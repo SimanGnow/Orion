@@ -1,0 +1,95 @@
+package com.orion.infrastructure.event.store.jpa;
+
+import com.orion.core.event.data.DomainEventData;
+import com.orion.core.exception.EventSaveException;
+import com.orion.infrastructure.event.data.GenericDomainEventData;
+import com.orion.infrastructure.event.store.AbstractEventStore;
+import com.orion.infrastructure.persistence.jpa.entity.DomainEventRecord;
+import com.orion.infrastructure.persistence.jpa.repository.DomainEventRecordRepository;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.stream.Collectors;
+
+@Slf4j
+public class JpaDomainEventStore extends AbstractEventStore {
+    private final DomainEventRecordRepository repository;
+
+    public JpaDomainEventStore(DomainEventRecordRepository repository) {
+        this.repository = repository;
+    }
+
+    @Override
+    @Transactional
+    protected void doAppend(List<DomainEventData<?>> events) {
+        try {
+            log.debug("Saving {} events for aggregate {}", events.size(), events.getFirst().getArId());
+
+            repository.saveAll(events.stream()
+                    .map(DomainEventRecord::new)
+                    .toList());
+
+            log.debug("Successfully saved {} events for aggregate {}", events.size(), events.getFirst().getArId());
+        } catch (Exception e) {
+            log.error("Failed to save events record", e);
+            throw new EventSaveException("Failed to save events record", e);
+        }
+    }
+
+    @Override
+    protected List<DomainEventData<?>> doLoad(String aggregateIdentifier, int limit) {
+        try {
+            log.debug("Loading events for aggregate: {} with limit: {}", aggregateIdentifier, limit);
+
+            List<DomainEventRecord> domainEventRecords = repository.findByAggregateId(aggregateIdentifier)
+                    .stream()
+                    .limit(limit)
+                    .toList();
+            
+            List<DomainEventData<?>> result = domainEventRecords.stream()
+                    .map(GenericDomainEventData::fromRecord)
+                    .collect(Collectors.toList());
+            
+            log.debug("Loaded {} events for aggregate: {}", result.size(), aggregateIdentifier);
+            return result;
+        } catch (Exception e) {
+            log.error("Failed to load events for aggregate: {}", aggregateIdentifier, e);
+            throw new RuntimeException("Failed to load events", e);
+        }
+    }
+
+    @Override
+    protected List<DomainEventData<?>> doLoad(String aggregateIdentifier, Instant headEventTime, Instant tailEventTime) {
+        try {
+            log.debug("Loading events for aggregate: {} between {} and {}",
+                    aggregateIdentifier, headEventTime, tailEventTime);
+
+            List<DomainEventRecord> domainEventRecords = repository.findByAggregateIdAndRaisedAtBetween(
+                    aggregateIdentifier, headEventTime, tailEventTime);
+
+            List<DomainEventData<?>> result = domainEventRecords.stream()
+                    .map(GenericDomainEventData::fromRecord)
+                    .collect(Collectors.toList());
+
+            log.debug("Loaded {} events for aggregate: {} in time range", result.size(), aggregateIdentifier);
+            return result;
+        } catch (Exception e) {
+            log.error("Failed to load events for aggregate: {} in time range", aggregateIdentifier, e);
+            throw new RuntimeException("Failed to load events", e);
+        }
+    }
+
+    @Override
+    public boolean exists(String aggregateIdentifier) {
+        try {
+            boolean exists = !repository.findByAggregateId(aggregateIdentifier).isEmpty();
+            log.debug("Aggregate {} exists: {}", aggregateIdentifier, exists);
+            return exists;
+        } catch (Exception e) {
+            log.error("Failed to check existence of aggregate: {}", aggregateIdentifier, e);
+            return false;
+        }
+    }
+}

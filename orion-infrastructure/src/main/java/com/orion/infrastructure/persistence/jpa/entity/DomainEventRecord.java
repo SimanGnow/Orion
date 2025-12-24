@@ -1,0 +1,74 @@
+package com.orion.infrastructure.persistence.jpa.entity;
+
+import com.orion.core.event.data.DomainEventData;
+import com.orion.core.util.JsonUtil;
+import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+import java.time.Instant;
+
+/**
+ * 事件记录表
+ */
+@Entity
+@Table(name = "event_record", indexes = {
+    @Index(name = "idx_aggregate_id", columnList = "aggregate_id"),
+    @Index(name = "idx_event_id", columnList = "event_id")
+})
+@Getter
+@NoArgsConstructor
+public class DomainEventRecord {
+    
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    /** 事件ID */
+    private String eventId;
+    
+    /** 聚合根ID */
+    private String aggregateId;
+
+    /** 事件完整类名 */
+    private String eventClass;
+    
+    /** 事件数据（JSON格式） */
+    @Column(columnDefinition = "JSON")
+    private String eventData;
+    
+    /** 事件产生时间 */
+    private Instant raisedAt;
+
+    /** 事件对应的聚合版本（来自聚合的 @Version） */
+    private Long eventVersion;
+
+    
+    /** 版本号（乐观锁） */
+    @Version
+    private Long version;
+
+    public DomainEventRecord(DomainEventData<?> eventData) {
+        this.eventData = JsonUtil.toJSONString(eventData.getPayload());
+        this.eventClass = eventData.getPayload().getClass().getName();
+        this.aggregateId = eventData.getArId();
+        this.eventId = eventData.getEventId();
+        this.raisedAt = eventData.getTimestamp();
+        // 从事件载荷读取版本与序号（若为空则保持null，便于兼容历史数据）
+        try {
+            var payload = eventData.getPayload();
+            java.lang.reflect.Method mv = payload.getClass().getMethod("getVersion");
+            Object v = mv.invoke(payload);
+            if (v instanceof Number n) this.eventVersion = n.longValue();
+        } catch (Exception ignore) {}
+        // 当前架构不需要同版本内事件序号（如需要可后续扩展）
+    }
+
+    public DomainEventRecord(String aggregateId, String eventId, String eventClass, String eventData, Instant raisedAt) {
+        this.aggregateId = aggregateId;
+        this.eventId = eventId;
+        this.eventClass = eventClass;
+        this.eventData = eventData;
+        this.raisedAt = raisedAt;
+    }
+}

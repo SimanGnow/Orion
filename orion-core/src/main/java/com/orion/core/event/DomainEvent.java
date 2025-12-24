@@ -1,0 +1,39 @@
+package com.orion.core.event;
+
+import com.orion.core.domain.AggregateRoot;
+import com.orion.core.id.UuidGenerator;
+import lombok.Getter;
+import lombok.Setter;
+
+import java.time.Instant;
+
+import static java.time.Instant.now;
+
+@Getter
+public abstract class DomainEvent implements Event {
+    /** 事件ID，不能为空 */
+    private final String id;
+
+    /** 事件对应的聚合根ID，不能为空 */
+    private String arId;
+
+    /** 事件产生时间 */
+    private final Instant raisedAt;
+
+    /**
+     * 聚合版本号（用于幂等与顺序判定）
+     */
+    @Setter
+    private Long version;
+
+
+    protected DomainEvent() {
+        this.raisedAt = now();
+        this.id = "event-" + UuidGenerator.newShortUuid();
+    }
+
+    public void setArInfo(AggregateRoot<?> ar) {
+        this.arId = ar.getId().getValue();
+    }
+
+}
