@@ -3,6 +3,7 @@ package com.orion.infrastructure.event.integration;
 import com.orion.core.event.IntegrationEvent;
 import com.orion.core.event.IntegrationHandler;
 import com.orion.core.event.data.IntegrationEventData;
+import com.orion.core.event.integration.IntegrationEventConsumer;
 import com.orion.core.util.ClassUtil;
 import com.orion.infrastructure.persistence.jpa.entity.ReceivedEvent;
 import com.orion.infrastructure.persistence.jpa.repository.ReceivedEventRepository;
@@ -22,12 +23,21 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 集成事件处理器调用器
- * 负责将集成事件分发到对应的处理器
+ *
+ * <p>负责将集成事件分发到对应的处理器。
+ * 实现 {@link IntegrationEventConsumer} 接口，供消息队列模块调用。
+ *
+ * <p>主要职责：
+ * <ul>
+ *   <li>幂等性检查（通过 ReceivedEventRepository）</li>
+ *   <li>事件路由到对应的 IntegrationEventHandler</li>
+ *   <li>按优先级顺序执行处理器</li>
+ * </ul>
  */
 @Slf4j
 @RequiredArgsConstructor
 @Component
-public class IntegrationEventHandlerInvoker {
+public class IntegrationEventHandlerInvoker implements IntegrationEventConsumer {
 
     private final Map<Class<?>, List<IntegrationHandler<?>>> handlerCache = new ConcurrentHashMap<>();
 
@@ -49,7 +59,28 @@ public class IntegrationEventHandlerInvoker {
     }
 
     /**
+     * 消费集成事件（实现 IntegrationEventConsumer 接口）
+     *
+     * <p>该方法由消息队列的监听器调用，内部委托给 {@link #handle(IntegrationEventData)} 方法。
+     *
+     * @param eventData 集成事件数据
+     */
+    @Override
+    public void consume(IntegrationEventData<?> eventData) {
+        handle(eventData);
+    }
+
+    /**
      * 处理单个集成事件
+     *
+     * <p>核心处理逻辑：
+     * <ol>
+     *   <li>幂等性检查：保存到 ReceivedEvent 表，避免重复消费</li>
+     *   <li>查找对应的事件处理器</li>
+     *   <li>按优先级顺序执行处理器</li>
+     * </ol>
+     *
+     * @param eventData 集成事件数据
      */
     @SuppressWarnings("unchecked")
     @Transactional(rollbackFor = Exception.class)
