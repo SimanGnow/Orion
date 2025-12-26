@@ -7,6 +7,4 @@ import java.util.concurrent.CompletableFuture;
 
 public interface IntegrationEventBus {
     CompletableFuture<String> publish(IntegrationEventData<?> event);
-
-    CompletableFuture<Void> publish(Collection<? extends IntegrationEventData<?>> events);
 }

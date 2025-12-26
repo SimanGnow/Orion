@@ -61,27 +61,20 @@ public class EventCompensator {
      * 补偿指定的事件列表
      */
     private void compensateEvents(List<OutboxEvent> events) {
-        List<DomainEventData<?>> domainEvents = new ArrayList<>();
-        List<IntegrationEventData<?>> integrationEvents = new ArrayList<>();
-
         // 转换事件数据
         for (OutboxEvent event : events) {
             try {
                 Object eventData = outboxEventMapper.mapToEventData(event);
                 
-                if (eventData instanceof DomainEventData) {
-                    domainEvents.add((DomainEventData<?>) eventData);
-                } else if (eventData instanceof IntegrationEventData) {
-                    integrationEvents.add((IntegrationEventData<?>) eventData);
+                if (eventData instanceof DomainEventData domainEventData) {
+                    eventBus.domain().publish(EventProcessingMode.SYNC, domainEventData);
+                } else if (eventData instanceof IntegrationEventData integrationEventData) {
+                    eventBus.integration().publish(integrationEventData);
                 }
-                
             } catch (Exception e) {
                 log.error("事件数据转换失败 eventId: {}, nextRetryAt: {}", event.getEventId(), event.getNextRetryAt(), e);
                 outboxEventService.markFailedByEventId(event.getEventId(), e.getMessage());
             }
         }
-
-        eventBus.domain().publish(EventProcessingMode.ASYNC, domainEvents);
-        eventBus.integration().publish(integrationEvents);
     }
 }

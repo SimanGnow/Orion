@@ -23,32 +23,8 @@ public class InMemoryEventBus implements DomainEventBus {
         this.strategies = strategyMap;
     }
 
-
     @Override
-    public void publish(EventProcessingMode mode, Collection<? extends DomainEventData<?>> events) {
-        if (CollectionUtils.isEmpty(events)) {
-            return;
-        }
-
-        EventProcessingStrategy strategy = resolveStrategy(mode);
-        strategy.handle(List.copyOf(events), batch ->
-                batch.forEach(event -> doProcess((DomainEventData<?>) event)));
-    }
-
-    private EventProcessingStrategy resolveStrategy(EventProcessingMode requestedMode) {
-        EventProcessingMode mode = requestedMode == null ? EventProcessingMode.AUTO : requestedMode;
-        EventProcessingStrategy strategy = strategies.get(mode);
-        if (strategy == null) {
-            strategy = strategies.values().stream().findFirst()
-                    .orElseThrow(() -> new IllegalStateException("未配置任何事件处理策略"));
-        }
-        return strategy;
-    }
-
-    private void doProcess(DomainEventData<?> event) {
-        try {
-            eventHandlerInvoker.handle(event);
-        } catch (Exception e) {
-        }
+    public void publish(EventProcessingMode mode, DomainEventData<?> events) {
+        eventHandlerInvoker.handle(events);
     }
 }

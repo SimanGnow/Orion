@@ -18,10 +18,4 @@ public class NoOpIntegrationEventBus implements IntegrationEventBus {
         log.debug("NoOp integration event bus: ignoring event {}", event.getEventId());
         return CompletableFuture.completedFuture(event.getEventId());
     }
-
-    @Override
-    public CompletableFuture<Void> publish(Collection<? extends IntegrationEventData<?>> events) {
-        log.debug("NoOp integration event bus: ignoring {} events", events.size());
-        return CompletableFuture.completedFuture(null);
-    }
 }

@@ -7,9 +7,6 @@ import java.util.Arrays;
 import java.util.Collection;
 
 public interface DomainEventBus {
-    default void publish(EventProcessingMode mode, DomainEventData<?>... events) {
-        publish(mode, Arrays.asList(events));
-    }
 
-    void publish(EventProcessingMode mode, Collection<? extends DomainEventData<?>> events);
+    void publish(EventProcessingMode mode, DomainEventData<?> events);
 }
