@@ -28,6 +28,9 @@
         <jakarta-validation.version>3.0.2</jakarta-validation.version>
         <jakarta-annotation.version>2.1.1</jakarta-annotation.version>
 
+        <!-- Hibernate 版本 -->
+        <hibernate.version>6.5.3.Final</hibernate.version>
+
         <!-- 其他依赖版本 -->
         <querydsl.version>5.1.0</querydsl.version>
         <lombok.version>1.18.36</lombok.version>
@@ -36,6 +39,9 @@
         <commons-collections4.version>4.4</commons-collections4.version>
         <jackson.version>2.18.2</jackson.version>
         <redisson.version>3.24.3</redisson.version>
+        <lettuce.version>6.4.0.RELEASE</lettuce.version>
+        <mongodb-driver.version>5.2.1</mongodb-driver.version>
+        <bson.version>5.2.1</bson.version>
     </properties>
 
     <dependencyManagement>
@@ -72,6 +78,18 @@
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-starter</artifactId>
                 <version>${spring-boot.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-starter-test</artifactId>
+                <version>${spring-boot.version}</version>
+            </dependency>
+
+            <!-- ========== Spring Data ========== -->
+            <dependency>
+                <groupId>org.springframework.data</groupId>
+                <artifactId>spring-data-commons</artifactId>
+                <version>${spring-data-commons.version}</version>
             </dependency>
 
             <!-- Spring Data JPA -->
@@ -110,6 +128,11 @@
                 <groupId>jakarta.validation</groupId>
                 <artifactId>jakarta.validation-api</artifactId>
                 <version>${jakarta-validation.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>jakarta.annotation</groupId>
+                <artifactId>jakarta.annotation-api</artifactId>
+                <version>${jakarta-annotation.version}</version>
             </dependency>
 
             <!-- ========== Redis ========== -->
