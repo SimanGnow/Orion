@@ -15,7 +15,6 @@ public class RedisEventBus implements IntegrationEventBus {
 
     private final RedisStreamService redisStreamService;
 
-
     @Override
     public CompletableFuture<String> publish(IntegrationEventData<?> event) {
         try {

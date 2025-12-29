@@ -60,7 +60,7 @@ public class RedisStreamService {
                 .withStreamKey(streamKey);
 
         RecordId recordId = redisTemplate.opsForStream().add(record);
-        log.trace("消息已发送 - Stream: {}, MessageId: {}", streamKey, recordId);
+        log.info("消息已发送 - Stream: {}, MessageId: {}", streamKey, recordId);
         return recordId;
     }
 

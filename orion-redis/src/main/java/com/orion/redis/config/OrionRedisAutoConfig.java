@@ -1,11 +1,14 @@
 package com.orion.redis.config;
 
+import com.orion.core.event.bus.IntegrationEventBus;
 import com.orion.core.event.integration.IntegrationEventConsumer;
+import com.orion.redis.bus.RedisEventBus;
 import com.orion.redis.bus.RedisStreamListener;
 import com.orion.redis.bus.RedisStreamService;
+import com.orion.redis.lock.RedisDistributedLock;
+import org.redisson.api.RedissonClient;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.*;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
@@ -33,5 +36,18 @@ public class OrionRedisAutoConfig {
     @Bean
     public RedisStreamService redisStreamService(StringRedisTemplate stringRedisTemplate) {
         return new RedisStreamService(stringRedisTemplate);
+    }
+
+    @Bean
+    @ConditionalOnClass(RedissonClient.class)
+    @ConditionalOnProperty(prefix = "orion.lock", name = "lockerType", havingValue = "redis", matchIfMissing = true)
+    public RedisDistributedLock redisDistributedLock(RedissonClient redisson) {
+        return new RedisDistributedLock(redisson);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(IntegrationEventBus.class)
+    public RedisEventBus redisEventBus(RedisStreamService redisStreamService) {
+        return new RedisEventBus(redisStreamService);
     }
 }
