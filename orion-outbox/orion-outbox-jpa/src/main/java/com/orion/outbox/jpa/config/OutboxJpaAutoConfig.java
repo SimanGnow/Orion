@@ -1,0 +1,125 @@
+package com.orion.outbox.jpa.config;
+
+import com.orion.core.event.bus.EventBus;
+import com.orion.core.lock.DistributedLock;
+import com.orion.outbox.core.compensator.EventCompensator;
+import com.orion.outbox.core.service.OutboxEventMapper;
+import com.orion.outbox.core.service.OutboxEventService;
+import com.orion.outbox.core.service.OutboxFindNextRetry;
+import com.orion.outbox.jpa.compensator.JpaEventCompensator;
+import com.orion.outbox.jpa.factory.JpaOutboxEventFactory;
+import com.orion.outbox.jpa.repository.OutboxEventRepository;
+import com.orion.outbox.jpa.scheduler.CompensationScheduler;
+import com.orion.outbox.jpa.scheduler.OutboxSchedulerProperties;
+import com.orion.outbox.jpa.service.JpaOutboxEventMapper;
+import com.orion.outbox.jpa.service.JpaOutboxEventService;
+import com.orion.outbox.jpa.service.JpaOutboxFindNextRetry;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.domain.EntityScan;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.scheduling.annotation.EnableScheduling;
+
+/**
+ * Outbox 自动配置类
+ * <p>
+ * 负责配置 Outbox 模式相关的组件：
+ * <ul>
+ *   <li>JPA 实体扫描</li>
+ *   <li>JPA 仓储扫描</li>
+ *   <li>Outbox 服务组件</li>
+ *   <li>事件补偿器</li>
+ *   <li>补偿调度器</li>
+ * </ul>
+ */
+@Slf4j
+@AutoConfiguration
+@ConditionalOnClass({EventBus.class, JpaEventCompensator.class})
+@ConditionalOnProperty(prefix = "orion.outbox", name = "enabled", havingValue = "true", matchIfMissing = true)
+@EnableConfigurationProperties(OutboxSchedulerProperties.class)
+@EntityScan(basePackages = "com.orion.outbox.jpa.entity")
+@EnableJpaRepositories(basePackages = "com.orion.outbox.jpa.repository")
+@ComponentScan(basePackages = "com.orion.outbox.jpa")
+@EnableScheduling
+public class OutboxJpaAutoConfig {
+
+    /**
+     * 配置 JPA Outbox 事件工厂
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public JpaOutboxEventFactory jpaOutboxEventFactory() {
+        log.info("配置 JpaOutboxEventFactory");
+        return new JpaOutboxEventFactory();
+    }
+
+    /**
+     * 配置 JPA Outbox 事件服务
+     */
+    @Bean
+    @ConditionalOnMissingBean(OutboxEventService.class)
+    public JpaOutboxEventService jpaOutboxEventService(
+            OutboxEventRepository repository) {
+        log.info("配置 JpaOutboxEventService");
+        return new JpaOutboxEventService(repository);
+    }
+
+    /**
+     * 配置 JPA Outbox 查询服务
+     */
+    @Bean
+    @ConditionalOnMissingBean(OutboxFindNextRetry.class)
+    public JpaOutboxFindNextRetry jpaOutboxFindNextRetry() {
+        log.info("配置 JpaOutboxFindNextRetry");
+        return new JpaOutboxFindNextRetry();
+    }
+
+    /**
+     * 配置 JPA Outbox 事件映射器
+     */
+    @Bean
+    @ConditionalOnMissingBean(OutboxEventMapper.class)
+    public JpaOutboxEventMapper jpaOutboxEventMapper() {
+        log.info("配置 JpaOutboxEventMapper");
+        return new JpaOutboxEventMapper();
+    }
+
+    /**
+     * 配置 JPA 事件补偿器
+     */
+    @Bean
+    @ConditionalOnMissingBean(EventCompensator.class)
+    @ConditionalOnBean(EventBus.class)
+    public JpaEventCompensator jpaEventCompensator(
+            EventBus eventBus,
+            OutboxFindNextRetry findNextRetry,
+            OutboxEventService eventService,
+            OutboxEventMapper eventMapper) {
+        log.info("配置 JpaEventCompensator");
+        return new JpaEventCompensator(eventBus, findNextRetry, eventService, eventMapper);
+    }
+
+    /**
+     * 配置补偿调度器
+     * <p>
+     * 仅在启用调度器且存在分布式锁实现时才配置
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    @ConditionalOnBean(DistributedLock.class)
+    @ConditionalOnProperty(prefix = "orion.outbox.scheduler", name = "enabled", havingValue = "true", matchIfMissing = true)
+    public CompensationScheduler compensationScheduler(
+            EventCompensator eventCompensator,
+            DistributedLock distributedLock,
+            OutboxSchedulerProperties properties) {
+        log.info("配置 CompensationScheduler - 启用定时补偿任务");
+        return new CompensationScheduler(eventCompensator, distributedLock, properties);
+    }
+}

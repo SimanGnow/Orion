@@ -1,7 +1,9 @@
-package com.orion.infrastructure.event.compensation;
+package com.orion.outbox.jpa.service;
 
-import com.orion.infrastructure.persistence.jpa.entity.OutboxEvent;
-import com.orion.infrastructure.persistence.jpa.repository.OutboxEventRepository;
+import com.orion.core.outbox.OutboxEventEntity;
+import com.orion.outbox.core.service.OutboxFindNextRetry;
+import com.orion.outbox.jpa.entity.OutboxEvent;
+import com.orion.outbox.jpa.repository.OutboxEventRepository;
 import jakarta.annotation.Resource;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -13,10 +15,11 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-import static com.orion.infrastructure.persistence.jpa.entity.OutboxEvent.EventState;
-
-@Component
-public class OutboxFindNextRetry {
+/**
+ * JPA 实现的 Outbox 查询服务
+ * 使用 Criteria API 进行类型安全的查询
+ */
+public class JpaOutboxFindNextRetry implements OutboxFindNextRetry {
 
     @Resource
     private OutboxEventRepository outboxEventRepository;
@@ -24,7 +27,12 @@ public class OutboxFindNextRetry {
     @PersistenceContext
     private EntityManager entityManager;
 
-    public List<OutboxEvent> findNextRetry(Instant lastTimestamp, Long lastId, int limit, int lookBackSeconds) {
+    @Override
+    public List<?> findNextRetry(Object cursor, int batchSize, int lookBackSeconds) {
+        OutboxCursor outboxCursor = cursor instanceof OutboxCursor ? (OutboxCursor) cursor : null;
+        Instant lastTimestamp = outboxCursor != null ? outboxCursor.timestamp() : null;
+        Long lastId = outboxCursor != null ? outboxCursor.id() : null;
+
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<OutboxEvent> query = cb.createQuery(OutboxEvent.class);
         Root<OutboxEvent> root = query.from(OutboxEvent.class);
@@ -36,10 +44,10 @@ public class OutboxFindNextRetry {
 
         // 状态条件: INIT (超过lookBackSeconds秒前) 或 FAILED
         Predicate initCondition = cb.and(
-                cb.equal(root.get("state"), EventState.INIT),
+                cb.equal(root.get("state"), OutboxEventEntity.EventState.INIT),
                 cb.lessThan(root.get("timestamp"), initThreshold)
         );
-        Predicate failedCondition = cb.equal(root.get("state"), EventState.FAILED);
+        Predicate failedCondition = cb.equal(root.get("state"), OutboxEventEntity.EventState.FAILED);
         predicates.add(cb.or(initCondition, failedCondition));
 
         // 下次重试时间条件
@@ -69,7 +77,7 @@ public class OutboxFindNextRetry {
                 );
 
         List<OutboxEvent> outboxEventList = entityManager.createQuery(query)
-                .setMaxResults(limit)
+                .setMaxResults(batchSize)
                 .getResultList();
 
         if (outboxEventList.isEmpty()) {

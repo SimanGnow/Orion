@@ -1,14 +1,16 @@
-package com.orion.infrastructure.persistence.jpa.entity;
+package com.orion.outbox.jpa.entity;
 
 import com.orion.core.constans.BaseEnum;
 import com.orion.core.constans.BaseEnumConverter;
 import com.orion.core.event.data.DomainEventData;
 import com.orion.core.event.data.EventData;
 import com.orion.core.event.data.IntegrationEventData;
+import com.orion.core.outbox.OutboxEventEntity;
 import com.orion.core.util.JsonUtil;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
@@ -23,8 +25,9 @@ import java.time.Instant;
     @Index(name = "idx_event_id", columnList = "event_id", unique = true)
 })
 @Getter
+@Setter
 @NoArgsConstructor
-public class OutboxEvent {
+public class OutboxEvent implements OutboxEventEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -41,10 +44,11 @@ public class OutboxEvent {
 
     /** 事件类型：DOMAIN 或 INTEGRATION */
     @Enumerated(EnumType.STRING)
-    private EventType eventType;
+    private OutboxEventEntity.EventType eventType;
 
     /** 事件状态 */
-    private EventState state = EventState.INIT;
+    @Enumerated(EnumType.STRING)
+    private OutboxEventEntity.EventState state = OutboxEventEntity.EventState.INIT;
 
     /** 重试次数 */
     private Integer retryCount = 0;
@@ -86,66 +90,31 @@ public class OutboxEvent {
         this.maxRetries = 3;
 
         if (eventData instanceof IntegrationEventData) {
-            this.eventType = EventType.INTEGRATION;
+            this.eventType = OutboxEventEntity.EventType.INTEGRATION;
         } else if (eventData instanceof DomainEventData) {
-            this.eventType = EventType.DOMAIN;
+            this.eventType = OutboxEventEntity.EventType.DOMAIN;
         } else {
             throw new IllegalArgumentException("Unsupported event data type: " + eventData.getClass().getName());
         }
     }
 
-    // 事件类型枚举
-    public enum EventType {
-        DOMAIN,
-        INTEGRATION
+    // 实现OutboxEventEntity接口的便捷方法
+    @Override
+    public void setErrorMessage(String errorMessage) {
+        this.errorMessage = errorMessage;
     }
 
-    public enum EventState implements BaseEnum {
-        /** 初始状态 */
-        INIT(0, "init"),
-
-        /** 待确认发送结果 */
-        PREPARED(1, "prepared"),
-
-        /** 已发送 */
-        SUCCEED(2, "succeed"),
-
-        /** 发送异常 */
-        FAILED(-1, "failed");
-
-        @Getter
-        private final Integer code;
-        @Getter
-        private final String name;
-
-        EventState(Integer code, String name) {
-            this.code = code;
-            this.name = name;
-        }
-
-        public static EventState fromCode(int code) {
-            return BaseEnum.fromCode(EventState.class, code);
-        }
-
-        @Converter(autoApply = true)
-        public static class EventStateConverter extends BaseEnumConverter<EventState> {
-            public EventStateConverter() {
-                super(EventState.class);
-            }
-        }
-    }
-
-    
     /**
      * 准备重试
      */
+    @Override
     public boolean prepareForRetry() {
         // 超过重试次数
         if (this.retryCount >= this.maxRetries) {
             return false;
         }
 
-        if (this.state != EventState.FAILED && this.state != EventState.INIT) {
+        if (this.state != OutboxEventEntity.EventState.FAILED && this.state != OutboxEventEntity.EventState.INIT) {
             return false;
         }
 

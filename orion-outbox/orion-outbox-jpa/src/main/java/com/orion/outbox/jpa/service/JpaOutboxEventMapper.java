@@ -1,41 +1,47 @@
-package com.orion.infrastructure.event.compensation;
+package com.orion.outbox.jpa.service;
 
 import com.orion.core.event.DomainEvent;
 import com.orion.core.event.IntegrationEvent;
 import com.orion.core.event.data.DomainEventData;
 import com.orion.core.event.data.IntegrationEventData;
+import com.orion.core.outbox.OutboxEventEntity;
 import com.orion.core.util.JsonUtil;
-import com.orion.infrastructure.persistence.jpa.entity.OutboxEvent;
+import com.orion.outbox.core.service.OutboxEventMapper;
+import com.orion.outbox.jpa.entity.OutboxEvent;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 
+/**
+ * JPA 实现的 Outbox 事件映射器
+ */
 @Slf4j
-@Component
-public class OutboxEventMapper {
-    
-    /**
-     * 转换OutboxEvent为EventData
-     */
-    public Object mapToEventData(OutboxEvent event) {
-        if (event == null || event.getEventType() == null) {
-            throw new IllegalArgumentException("事件或事件类型不能为空");
+public class JpaOutboxEventMapper implements OutboxEventMapper {
+
+    @Override
+    public Object mapToEventData(Object event) {
+        if (!(event instanceof OutboxEvent outboxEvent)) {
+            throw new IllegalArgumentException("事件类型必须是 OutboxEvent: " + event.getClass());
         }
-        
+
+        if (outboxEvent.getEventType() == null) {
+            throw new IllegalArgumentException("事件类型不能为空");
+        }
+
         try {
-            if (event.getEventType() == OutboxEvent.EventType.DOMAIN) {
-                return mapToDomainEventData(event);
+            if (outboxEvent.getEventType() == OutboxEventEntity.EventType.DOMAIN) {
+                return mapToDomainEventData(outboxEvent);
             } else {
-                return mapToIntegrationEventData(event);
+                return mapToIntegrationEventData(outboxEvent);
             }
         } catch (Exception e) {
             log.error("事件数据转换失败 eventId: {} eventType: {}",
-                     event.getEventId(), event.getEventType(), e);
+                     outboxEvent.getEventId(), outboxEvent.getEventType(), e);
             throw new RuntimeException("事件数据转换失败", e);
         }
     }
-    
+
     /**
      * 转换为领域事件数据
      */
@@ -48,7 +54,7 @@ public class OutboxEventMapper {
             public String getEventId() {
                 return event.getEventId();
             }
-            
+
             @Override
             public DomainEvent getPayload() {
                 return payload;
@@ -58,27 +64,27 @@ public class OutboxEventMapper {
             public String getArId() {
                 return "";
             }
-            
+
             @Override
             public Instant getTimestamp() {
                 return event.getRaisedAt() != null ? event.getRaisedAt() : event.getTimestamp();
             }
         };
     }
-    
+
     /**
      * 转换为集成事件数据
      */
     private IntegrationEventData<?> mapToIntegrationEventData(OutboxEvent event) throws ClassNotFoundException {
         Class<?> eventClass = Class.forName(event.getEventClass());
         IntegrationEvent payload = (IntegrationEvent) JsonUtil.parseObject(event.getEventData(), eventClass);
-        
+
         return new IntegrationEventData<>() {
             @Override
             public String getEventId() {
                 return event.getEventId();
             }
-            
+
             @Override
             public IntegrationEvent getPayload() {
                 return payload;
