@@ -1,7 +1,7 @@
-package com.orion.infrastructure.mediator.lock;
+package com.orion.core.exception;
 
 public class CommandLockedException extends RuntimeException {
     public CommandLockedException(String lockKey) {
-        super("Command is already running for key: " + lockKey);
+        super("命令执行中 - lockKey : " + lockKey);
     }
 }

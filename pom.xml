@@ -11,6 +11,8 @@
     <module>orion-bom</module>
     <module>orion-core</module>
     <module>orion-infrastructure</module>
+    <module>orion-outbox</module>
+    <module>orion-jpa</module>
     <module>orion-redis</module>
     <module>orion-spring-boot-starter</module>
   </modules>

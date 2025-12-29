@@ -42,10 +42,17 @@
         <lettuce.version>6.4.0.RELEASE</lettuce.version>
         <mongodb-driver.version>5.2.1</mongodb-driver.version>
         <bson.version>5.2.1</bson.version>
+        <slf4j.version>1.7.28</slf4j.version>
+        <h2.version>2.2.224</h2.version>
     </properties>
 
     <dependencyManagement>
         <dependencies>
+            <dependency>
+                <groupId>org.slf4j</groupId>
+                <artifactId>slf4j-api</artifactId>
+                <version>${slf4j.version}</version>
+            </dependency>
             <!-- ========== Spring Framework ========== -->
             <dependency>
                 <groupId>org.springframework</groupId>
@@ -77,6 +84,11 @@
             <dependency>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-starter</artifactId>
+                <version>${spring-boot.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-starter-web</artifactId>
                 <version>${spring-boot.version}</version>
             </dependency>
             <dependency>
@@ -197,6 +209,35 @@
                 <artifactId>querydsl-jpa</artifactId>
                 <version>${querydsl.version}</version>
                 <classifier>jakarta</classifier>
+            </dependency>
+
+            <!-- ========== Database ========== -->
+            <dependency>
+                <groupId>com.h2database</groupId>
+                <artifactId>h2</artifactId>
+                <version>${h2.version}</version>
+            </dependency>
+
+            <!-- ========== Orion Modules ========== -->
+            <dependency>
+                <groupId>com.orion</groupId>
+                <artifactId>orion-core</artifactId>
+                <version>1.0-SNAPSHOT</version>
+            </dependency>
+            <dependency>
+                <groupId>com.orion</groupId>
+                <artifactId>orion-infrastructure</artifactId>
+                <version>1.0-SNAPSHOT</version>
+            </dependency>
+            <dependency>
+                <groupId>com.orion</groupId>
+                <artifactId>orion-jpa</artifactId>
+                <version>1.0-SNAPSHOT</version>
+            </dependency>
+            <dependency>
+                <groupId>com.orion</groupId>
+                <artifactId>orion-redis</artifactId>
+                <version>1.0-SNAPSHOT</version>
             </dependency>
         </dependencies>
     </dependencyManagement>
