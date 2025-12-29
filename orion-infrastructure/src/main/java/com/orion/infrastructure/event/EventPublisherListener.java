@@ -6,7 +6,7 @@ import com.orion.core.event.data.DomainEventData;
 import com.orion.core.event.data.IntegrationEventData;
 import com.orion.infrastructure.event.domain.DomainEventTransactionCommittedEvent;
 import com.orion.infrastructure.event.integration.IntegrationEventTransactionCommittedEvent;
-import com.orion.infrastructure.event.service.OutboxEventService;
+import com.orion.outbox.core.service.OutboxEventService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;

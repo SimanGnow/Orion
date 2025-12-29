@@ -1,7 +1,5 @@
 package com.orion.infrastructure.extension.query;
 
-import com.orion.core.application.PageResult;
-import com.orion.core.application.PageUtil;
 import jakarta.annotation.Resource;
 import org.bson.Document;
 import org.springframework.data.domain.Page;
@@ -74,31 +72,31 @@ public class MongoQueryExecutor {
         return count(collectionName(targetClass), builder);
     }
 
-    public <T> PageResult<T> page(String collection, MongoQueryBuilder builder, Pageable pageable, Function<Document, T> mapper) {
-        Query baseQuery = builder.build();
-        long total = mongoTemplate.count(baseQuery, collection);
-        Query pageQuery = baseQuery;
-        if (pageable != null) {
-            pageQuery = baseQuery.with(pageable);
-        }
-        List<T> content = mongoTemplate.find(pageQuery, Document.class, collection).stream().map(mapper).toList();
-        Page<T> page = new PageImpl<>(content, pageable, total);
-        return PageUtil.toPageResult(page);
-    }
-
-    public <T> PageResult<T> page(String collection, MongoQueryBuilder builder, Pageable pageable, Class<T> targetClass) {
-        Query baseQuery = builder.build();
-        long total = mongoTemplate.count(baseQuery, collection);
-        Query pageQuery = baseQuery;
-        if (pageable != null) {
-            pageQuery = baseQuery.with(pageable);
-        }
-        List<T> content = mongoTemplate.find(pageQuery, targetClass, collection);
-        Page<T> page = new PageImpl<>(content, pageable, total);
-        return PageUtil.toPageResult(page);
-    }
-
-    public <T> PageResult<T> page(Class<T> targetClass, MongoQueryBuilder builder, Pageable pageable) {
-        return page(collectionName(targetClass), builder, pageable, targetClass);
-    }
+//    public <T> PageResult<T> page(String collection, MongoQueryBuilder builder, Pageable pageable, Function<Document, T> mapper) {
+//        Query baseQuery = builder.build();
+//        long total = mongoTemplate.count(baseQuery, collection);
+//        Query pageQuery = baseQuery;
+//        if (pageable != null) {
+//            pageQuery = baseQuery.with(pageable);
+//        }
+//        List<T> content = mongoTemplate.find(pageQuery, Document.class, collection).stream().map(mapper).toList();
+//        Page<T> page = new PageImpl<>(content, pageable, total);
+//        return PageUtil.toPageResult(page);
+//    }
+//
+//    public <T> PageResult<T> page(String collection, MongoQueryBuilder builder, Pageable pageable, Class<T> targetClass) {
+//        Query baseQuery = builder.build();
+//        long total = mongoTemplate.count(baseQuery, collection);
+//        Query pageQuery = baseQuery;
+//        if (pageable != null) {
+//            pageQuery = baseQuery.with(pageable);
+//        }
+//        List<T> content = mongoTemplate.find(pageQuery, targetClass, collection);
+//        Page<T> page = new PageImpl<>(content, pageable, total);
+//        return PageUtil.toPageResult(page);
+//    }
+//
+//    public <T> PageResult<T> page(Class<T> targetClass, MongoQueryBuilder builder, Pageable pageable) {
+//        return page(collectionName(targetClass), builder, pageable, targetClass);
+//    }
 }

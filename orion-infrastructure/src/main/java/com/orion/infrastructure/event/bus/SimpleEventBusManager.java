@@ -4,7 +4,9 @@ import com.orion.core.event.bus.DomainEventBus;
 import com.orion.core.event.bus.EventBus;
 import com.orion.core.event.bus.IntegrationEventBus;
 import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
 
+@Component
 @RequiredArgsConstructor
 public class SimpleEventBusManager implements EventBus {
 

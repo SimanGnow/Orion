@@ -2,6 +2,7 @@ package com.orion.infrastructure.event;
 
 import com.orion.core.domain.AggregateRoot;
 import com.orion.core.event.DomainEvent;
+import com.orion.core.event.collector.DomainEventCollector;
 import com.orion.infrastructure.event.domain.DomainEventEnvelope;
 import com.orion.infrastructure.event.process.DomainEventBatchProcessor;
 import lombok.extern.slf4j.Slf4j;
@@ -14,7 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 领域事件收集器
+ * 领域事件收集器的默认实现
  *
  * <p>统一的事件收集入口，负责管理事务同步和事件批处理。
  * 通过 {@link DomainEventBatchProcessor} 处理事件的持久化和发布。</p>
@@ -27,13 +28,15 @@ import java.util.List;
  * </ul>
  *
  * <p>注意：事件发布必须在事务内完成，以便 Spring 的 @TransactionalEventListener 能够正确注册和触发。</p>
+ *
+ * @see DomainEventCollector
  */
 @Slf4j
 @Component
-public class DomainEventCollector {
+public class DefaultDomainEventCollector implements DomainEventCollector {
 
     private final DomainEventBatchProcessor batchProcessor;
-    private static final String KEY = DomainEventCollector.class.getName();
+    private static final String KEY = DefaultDomainEventCollector.class.getName();
 
     /**
      * 事件桶，用于在事务内收集事件
@@ -42,7 +45,7 @@ public class DomainEventCollector {
         private final List<DomainEventEnvelope> envelopes = new ArrayList<>();
     }
 
-    public DomainEventCollector(DomainEventBatchProcessor batchProcessor) {
+    public DefaultDomainEventCollector(DomainEventBatchProcessor batchProcessor) {
         this.batchProcessor = batchProcessor;
     }
 
@@ -81,6 +84,7 @@ public class DomainEventCollector {
      *
      * @param entity 聚合根实体
      */
+    @Override
     public void collectFrom(Object entity) {
         if (!(entity instanceof AggregateRoot<?> aggregate)) {
             return;

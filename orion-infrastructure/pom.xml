@@ -27,12 +27,10 @@
             <artifactId>orion-redis</artifactId>
             <version>1.0-SNAPSHOT</version>
         </dependency>
-
-        <!-- Spring Boot -->
         <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-data-jpa</artifactId>
-            <optional>true</optional>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-outbox-core</artifactId>
+            <version>1.0-SNAPSHOT</version>
         </dependency>
 
         <dependency>
@@ -57,29 +55,10 @@
 
     <build>
         <plugins>
-            <!-- 继承父 POM（Lombok APT）并覆盖启用 QueryDSL APT 生成 Q 类 -->
+            <!-- 移除 QueryDSL APT 配置,已迁移到 orion-jpa -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
-                <configuration>
-                    <annotationProcessorPaths>
-                        <path>
-                            <groupId>org.projectlombok</groupId>
-                            <artifactId>lombok</artifactId>
-                            <version>1.18.36</version>
-                        </path>
-                        <path>
-                            <groupId>io.github.openfeign.querydsl</groupId>
-                            <artifactId>querydsl-apt</artifactId>
-                            <version>7.0</version>
-                            <classifier>jakarta</classifier>
-                        </path>
-                    </annotationProcessorPaths>
-                    <compilerArgs>
-                        <arg>-processor</arg>
-                        <arg>com.querydsl.apt.jpa.JPAAnnotationProcessor,lombok.launch.AnnotationProcessorHider$AnnotationProcessor</arg>
-                    </compilerArgs>
-                </configuration>
             </plugin>
         </plugins>
     </build>

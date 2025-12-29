@@ -4,9 +4,8 @@ import com.orion.core.event.IntegrationEvent;
 import com.orion.core.event.IntegrationHandler;
 import com.orion.core.event.data.IntegrationEventData;
 import com.orion.core.event.integration.IntegrationEventConsumer;
+import com.orion.core.event.integration.ReceivedEventRepository;
 import com.orion.core.util.ClassUtil;
-import com.orion.infrastructure.persistence.jpa.entity.ReceivedEvent;
-import com.orion.infrastructure.persistence.jpa.repository.ReceivedEventRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.Ordered;
@@ -20,6 +19,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * 集成事件处理器调用器
@@ -36,7 +36,6 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 @Slf4j
 @RequiredArgsConstructor
-@Component
 public class IntegrationEventHandlerInvoker implements IntegrationEventConsumer {
 
     private final Map<Class<?>, List<IntegrationHandler<?>>> handlerCache = new ConcurrentHashMap<>();
@@ -53,7 +52,7 @@ public class IntegrationEventHandlerInvoker implements IntegrationEventConsumer 
             return;
         }
 
-        List<IntegrationHandler<?>> handlers = handlerCache.computeIfAbsent(eventType, k -> new ArrayList<>());
+        List<IntegrationHandler<?>> handlers = handlerCache.computeIfAbsent(eventType, k -> new CopyOnWriteArrayList<>());
         handlers.add(handler);
         log.debug("注册集成事件处理器 handler: {} eventType: {}", handler.getClass().getSimpleName(), eventType.getSimpleName());
     }
@@ -61,42 +60,26 @@ public class IntegrationEventHandlerInvoker implements IntegrationEventConsumer 
     /**
      * 消费集成事件（实现 IntegrationEventConsumer 接口）
      *
-     * <p>该方法由消息队列的监听器调用，内部委托给 {@link #handle(IntegrationEventData)} 方法。
-     *
      * @param eventData 集成事件数据
      */
     @Override
-    public void consume(IntegrationEventData<?> eventData) {
-        handle(eventData);
-    }
-
-    /**
-     * 处理单个集成事件
-     *
-     * <p>核心处理逻辑：
-     * <ol>
-     *   <li>幂等性检查：保存到 ReceivedEvent 表，避免重复消费</li>
-     *   <li>查找对应的事件处理器</li>
-     *   <li>按优先级顺序执行处理器</li>
-     * </ol>
-     *
-     * @param eventData 集成事件数据
-     */
     @SuppressWarnings("unchecked")
     @Transactional(rollbackFor = Exception.class)
-    public void handle(IntegrationEventData<?> eventData) {
+    public void consume(IntegrationEventData<?> eventData) {
         if (eventData == null || eventData.getPayload() == null) {
             log.warn("Invalid integration event data: {}", eventData);
             return;
         }
 
+        // 幂等性检查：通过 ReceivedEventRepository 保存事件记录
         try {
-            receivedEventRepository.save(new ReceivedEvent(eventData));
+            receivedEventRepository.save(eventData);
         } catch (DuplicateKeyException e) {
             log.error("写入集成事件消费记录，唯一索引冲突 eventId: {} type: {}", eventData.getEventId(), eventData.getPayload(), e);
             return;
         }
 
+        // 查找并执行事件处理器
         Class<?> eventType = eventData.getPayload().getClass();
         List<IntegrationHandler<?>> handlers = handlerCache.get(eventType);
 
@@ -111,6 +94,7 @@ public class IntegrationEventHandlerInvoker implements IntegrationEventConsumer 
                         ((IntegrationHandler<IntegrationEvent>) handler).handle(eventData.getPayload());
                     } catch (Exception e) {
                         log.error("集成事件处理异常 Handler: {} EventId: {}", handler.getClass().getSimpleName(), eventData.getEventId(), e);
+                        throw e;
                     }
                 });
     }
