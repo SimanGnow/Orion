@@ -1,4 +1,4 @@
-package com.orion.infrastructure.extension;
+package com.orion.jpa.extension;
 
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import jakarta.persistence.EntityManager;

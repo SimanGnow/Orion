@@ -1,10 +1,10 @@
-package com.orion.infrastructure.extension;
+package com.orion.jpa.extension;
 
 import com.orion.core.domain.AggregateRoot;
 import com.orion.core.domain.EntityId;
 import com.orion.core.event.DomainEvent;
+import com.orion.core.event.collector.DomainEventCollector;
 import com.orion.core.exception.RepositoryException;
-import com.orion.infrastructure.event.DomainEventCollector;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.extern.slf4j.Slf4j;

@@ -1,6 +1,6 @@
-package com.orion.infrastructure.persistence.jpa.repository;
+package com.orion.jpa.repository;
 
-import com.orion.infrastructure.persistence.jpa.entity.DomainEventRecord;
+import com.orion.jpa.entity.DomainEventRecord;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 

@@ -1,8 +1,8 @@
-package com.orion.infrastructure.extension;
+package com.orion.jpa.extension;
 
 import com.orion.core.domain.AggregateRoot;
 import com.orion.core.domain.EntityId;
-import com.orion.infrastructure.event.DomainEventCollector;
+import com.orion.core.event.collector.DomainEventCollector;
 import jakarta.persistence.EntityManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.jpa.repository.support.JpaEntityInformation;

@@ -1,4 +1,4 @@
-package com.orion.infrastructure.persistence.jpa.entity;
+package com.orion.jpa.entity;
 
 import com.orion.core.event.data.IntegrationEventData;
 import com.orion.core.util.JsonUtil;

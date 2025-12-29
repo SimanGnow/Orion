@@ -1,11 +1,11 @@
-package com.orion.infrastructure.event.store.jpa;
+package com.orion.jpa.store;
 
 import com.orion.core.event.data.DomainEventData;
 import com.orion.core.exception.EventSaveException;
-import com.orion.infrastructure.event.data.GenericDomainEventData;
-import com.orion.infrastructure.event.store.AbstractEventStore;
-import com.orion.infrastructure.persistence.jpa.entity.DomainEventRecord;
-import com.orion.infrastructure.persistence.jpa.repository.DomainEventRecordRepository;
+import com.orion.jpa.GenericDomainEventData;
+import com.orion.core.event.AbstractEventStore;
+import com.orion.jpa.entity.DomainEventRecord;
+import com.orion.jpa.repository.DomainEventRecordRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.transaction.annotation.Transactional;
 
