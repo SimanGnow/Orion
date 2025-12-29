@@ -55,26 +55,6 @@ public class EventBusConfig {
         return new AsyncEventProcessingStrategy(asyncEventBusProperties);
     }
 
-//    /**
-//     * Configure Redis distributed event bus
-//     *
-//     * 只有当 aurora.event-bus.type=redis 时才创建
-//     */
-//    @Bean
-//    @ConditionalOnClass(StringRedisTemplate.class)
-//    @ConditionalOnProperty(
-//            prefix = "aurora.event-bus",
-//            name = "type",
-//            havingValue = "redis"
-//    )
-//    public IntegrationEventBus redisDomainEventBus(
-//            StringRedisTemplate stringRedisTemplate,
-//            OutboxEventService outboxEventService) {
-//        log.info("Creating Redis distributed event bus bean (type=redis)");
-//
-//        return new RedisEventBus(stringRedisTemplate, outboxEventService);
-//    }
-
     /**
      * Configure NoOp distributed event bus as fallback
      *

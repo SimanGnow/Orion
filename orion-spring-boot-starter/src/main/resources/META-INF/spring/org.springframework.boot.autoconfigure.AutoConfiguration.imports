@@ -1,0 +1,9 @@
+com.orion.starter.autoconfigure.OrionAutoConfig
+com.orion.starter.autoconfigure.DomainEventAutoConfig
+com.orion.starter.autoconfigure.EventBusConfig
+com.orion.starter.autoconfigure.EventHandlerConfig
+com.orion.starter.autoconfigure.EventStoreConfig
+com.orion.starter.autoconfigure.JacksonConfig
+com.orion.starter.autoconfigure.MediatorAutoConfig
+com.orion.outbox.jpa.config.OutboxJpaAutoConfig
+com.orion.starter.autoconfigure.ThreadPoolConfig

@@ -12,13 +12,6 @@ import org.springframework.context.annotation.Bean;
 import java.util.List;
 
 /**
- * Aurora DDD CQRS Mediator AutoConfiguration
- * 
- * Provides automatic configuration for:
- * - HandlerRegistry for command/query handler discovery
- * - IMediator for command/query dispatching
- * - Validator for request validation
- * 
  * @author siman
  * @since 2023/6/1
  */

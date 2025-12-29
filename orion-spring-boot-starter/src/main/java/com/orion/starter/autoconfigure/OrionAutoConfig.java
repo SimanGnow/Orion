@@ -1,6 +1,6 @@
 package com.orion.starter.autoconfigure;
 
-import com.orion.starter.properties.AuroraProperties;
+import com.orion.starter.properties.OrionProperties;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -14,14 +14,14 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
 @EnableAsync
 @EnableScheduling
 @EnableTransactionManagement
-@EnableConfigurationProperties(AuroraProperties.class)
+@EnableConfigurationProperties(OrionProperties.class)
 @ImportAutoConfiguration({
         MediatorAutoConfig.class,
         DomainEventAutoConfig.class
 })
-public class AuroraAutoConfig {
+public class OrionAutoConfig {
 
     static {
-        log.info("Initializing Aurora DDD Framework AutoConfiguration");
+        log.info("Initializing Orion DDD Framework AutoConfiguration");
     }
 }
