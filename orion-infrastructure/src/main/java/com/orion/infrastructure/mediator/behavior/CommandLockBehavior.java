@@ -9,11 +9,10 @@ import com.orion.core.lock.LockAdapter;
 import com.orion.core.exception.CommandLockedException;
 import lombok.RequiredArgsConstructor;
 import lombok.SneakyThrows;
-import org.springframework.core.annotation.Order;
-import org.springframework.stereotype.Component;
 
-@Component
-@Order(0)
+/**
+ * 命令锁行为 - 处理分布式锁逻辑
+ */
 @RequiredArgsConstructor
 public class CommandLockBehavior implements PipelineBehavior<Request, Object> {
     private final DistributedLock distributedLock;

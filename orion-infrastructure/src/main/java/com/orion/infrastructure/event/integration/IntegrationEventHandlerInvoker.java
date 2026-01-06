@@ -1,20 +1,18 @@
 package com.orion.infrastructure.event.integration;
 
-import com.orion.core.event.IntegrationEvent;
-import com.orion.core.event.IntegrationHandler;
+import com.orion.core.event.integration.IntegrationEvent;
+import com.orion.core.event.integration.IntegrationHandler;
 import com.orion.core.event.data.IntegrationEventData;
 import com.orion.core.event.integration.IntegrationEventConsumer;
 import com.orion.core.event.integration.ReceivedEventRepository;
-import com.orion.core.util.ClassUtil;
+import com.orion.core.kit.ClassKit;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.OrderUtils;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -46,7 +44,7 @@ public class IntegrationEventHandlerInvoker implements IntegrationEventConsumer 
      * 注册集成事件处理器
      */
     public void registerHandler(IntegrationHandler<?> handler) {
-        Class<?> eventType = ClassUtil.resolveGenericTypeClass(handler, 0, IntegrationHandler.class);
+        Class<?> eventType = ClassKit.resolveGenericTypeClass(handler, 0, IntegrationHandler.class);
         if (eventType == null) {
             log.warn("集成事件处理器[{}]事件类型为空", handler.getClass().getSimpleName());
             return;

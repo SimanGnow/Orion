@@ -3,11 +3,10 @@ package com.orion.infrastructure.event.domain;
 import com.orion.core.event.DomainEvent;
 import com.orion.core.event.DomainEventHandler;
 import com.orion.core.event.data.DomainEventData;
-import com.orion.core.util.ClassUtil;
+import com.orion.core.kit.ClassKit;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.OrderUtils;
-import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
@@ -21,7 +20,7 @@ public class EventHandlerInvoker {
     private final Map<Class<?>, List<DomainEventHandler<?>>> handlerCache = new ConcurrentHashMap<>();
     
     public void registerHandler(DomainEventHandler<?> handler) {
-        Class<?> eventType = ClassUtil.resolveGenericTypeClass(handler, 0, DomainEventHandler.class);
+        Class<?> eventType = ClassKit.resolveGenericTypeClass(handler, 0, DomainEventHandler.class);
         List<DomainEventHandler<?>> handlers = handlerCache.computeIfAbsent(eventType, k -> new ArrayList<>());
         handlers.add(handler);
         log.debug("注册集成事件处理器 handler: {} eventType: {}", handler.getClass().getSimpleName(), eventType.getSimpleName());

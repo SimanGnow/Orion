@@ -1,6 +1,6 @@
 package com.orion.infrastructure.event.integration;
 
-import com.orion.core.event.IntegrationEvent;
+import com.orion.core.event.integration.IntegrationEvent;
 import com.orion.core.event.integration.IntegrationEventTopicProvider;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
@@ -38,7 +38,6 @@ public class TopicRegistry implements IntegrationEventTopicProvider, Application
 
     private final List<String> scanPackages;
     private final Set<String> manualTopics;
-    private final boolean scanEnabled;
     private final ApplicationContext applicationContext;
     private final Set<String> TOPICS = new HashSet<>();
 
@@ -47,16 +46,13 @@ public class TopicRegistry implements IntegrationEventTopicProvider, Application
      *
      * @param scanPackages   要扫描的包路径列表
      * @param manualTopics   手动指定的 topic 集合
-     * @param scanEnabled    是否启用包扫描
      * @param applicationContext Spring 应用上下文
      */
     public TopicRegistry(List<String> scanPackages,
                         Set<String> manualTopics,
-                        boolean scanEnabled,
                         ApplicationContext applicationContext) {
         this.scanPackages = scanPackages != null ? scanPackages : List.of();
         this.manualTopics = manualTopics != null ? manualTopics : Set.of();
-        this.scanEnabled = scanEnabled;
         this.applicationContext = applicationContext;
     }
 
@@ -71,7 +67,7 @@ public class TopicRegistry implements IntegrationEventTopicProvider, Application
         }
 
         // 2. 扫描包路径
-        if (scanEnabled && !scanPackages.isEmpty()) {
+        if (!scanPackages.isEmpty()) {
             for (String scanPackage : scanPackages) {
                 scanPackageForTopics(scanPackage);
             }

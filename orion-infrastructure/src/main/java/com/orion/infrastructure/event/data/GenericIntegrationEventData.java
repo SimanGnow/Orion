@@ -1,16 +1,13 @@
 package com.orion.infrastructure.event.data;
 
-import com.fasterxml.jackson.annotation.JsonCreator;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.orion.core.event.IntegrationEvent;
+import com.orion.core.event.integration.IntegrationEvent;
 import com.orion.core.event.data.IntegrationEventData;
 import lombok.Getter;
 
 import java.time.Instant;
 
 @Getter
-@JsonIgnoreProperties(ignoreUnknown = true)
+
 public class GenericIntegrationEventData<T extends IntegrationEvent> implements IntegrationEventData<T> {
     private final String eventId;
     private final T payload;
@@ -26,13 +23,12 @@ public class GenericIntegrationEventData<T extends IntegrationEvent> implements 
         this.topic = payload.getTopic();
     }
 
-    @JsonCreator
     public GenericIntegrationEventData(
-            @JsonProperty("eventId") String eventId,
-            @JsonProperty("payload") T payload,
-            @JsonProperty("type") Class<T> type,
-            @JsonProperty("timestamp") Instant timestamp,
-            @JsonProperty("topic") String topic) {
+            String eventId,
+            T payload,
+            Class<T> type,
+            Instant timestamp,
+            String topic) {
         this.eventId = eventId;
         this.payload = payload;
         this.type = type;

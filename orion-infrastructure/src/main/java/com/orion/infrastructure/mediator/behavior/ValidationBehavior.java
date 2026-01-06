@@ -6,17 +6,16 @@ import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.core.annotation.Order;
-import org.springframework.stereotype.Component;
 import org.springframework.validation.annotation.Validated;
 
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+/**
+ * 参数校验行为 - 使用 JSR-303 验证请求参数
+ */
 @Slf4j
-@Component
-@Order(2)
 @RequiredArgsConstructor
 public class ValidationBehavior implements PipelineBehavior<Request, Object> {
 

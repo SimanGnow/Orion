@@ -18,7 +18,6 @@ import java.util.function.Consumer;
 
 
 @RequiredArgsConstructor
-@Component
 public class EventPublisherListener {
     private final EventBus eventBus;
     private final OutboxEventService outboxEventService;

@@ -3,12 +3,11 @@ package com.orion.infrastructure.mediator.behavior;
 import com.orion.core.application.Request;
 import com.orion.core.application.mediator.PipelineBehavior;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.core.annotation.Order;
-import org.springframework.stereotype.Component;
 
+/**
+ * 日志行为 - 记录请求处理日志和性能指标
+ */
 @Slf4j
-@Component
-@Order(1)
 public class LoggingBehavior implements PipelineBehavior<Request, Object> {
 
     @Override

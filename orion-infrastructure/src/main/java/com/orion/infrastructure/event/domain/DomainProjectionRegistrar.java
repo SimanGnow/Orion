@@ -19,7 +19,6 @@ import java.lang.reflect.Modifier;
  * 扫描带有 @DomainProjection 的 Bean，将其 on(Event) 方法注册为领域事件处理器。
  */
 @Slf4j
-@Component
 @RequiredArgsConstructor
 public class DomainProjectionRegistrar implements SmartInitializingSingleton, ApplicationContextAware {
 

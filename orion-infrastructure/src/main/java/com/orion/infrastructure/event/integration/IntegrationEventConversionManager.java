@@ -1,13 +1,11 @@
 package com.orion.infrastructure.event.integration;
 
 import com.orion.core.event.DomainEvent;
-import com.orion.core.event.DomainEventToIntegrationEventConverter;
-import com.orion.core.event.IntegrationEvent;
-import com.orion.core.util.ClassUtil;
+import com.orion.core.event.integration.IntegrationEventConverter;
+import com.orion.core.event.integration.IntegrationEvent;
+import com.orion.core.kit.ClassKit;
 import jakarta.annotation.PostConstruct;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Component;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -17,11 +15,14 @@ import java.util.concurrent.ConcurrentHashMap;
  * 负责管理领域事件到集成事件的转换器
  */
 @Slf4j
-@Component
-@RequiredArgsConstructor
 public class IntegrationEventConversionManager {
-    private final Collection<DomainEventToIntegrationEventConverter<?, ?>> converters;
-    private final Map<Class<?>, DomainEventToIntegrationEventConverter<?, ?>> converterMap = new ConcurrentHashMap<>();
+
+    public IntegrationEventConversionManager(Collection<IntegrationEventConverter<?, ?>> converters) {
+        this.converters = converters;
+    }
+
+    private final Collection<IntegrationEventConverter<?, ?>> converters;
+    private final Map<Class<?>, IntegrationEventConverter<?, ?>> converterMap = new ConcurrentHashMap<>();
     private final Set<Class<?>> supportedDomainEvents = new HashSet<>();
 
     /**
@@ -29,10 +30,10 @@ public class IntegrationEventConversionManager {
      * 
      * @param converter 转换器实例
      */
-    public void registerConverter(DomainEventToIntegrationEventConverter<?, ?> converter) {
+    public void registerConverter(IntegrationEventConverter<?, ?> converter) {
 
-        Class<?> domainEventClass = ClassUtil.resolveGenericTypeClass(converter, 0, DomainEventToIntegrationEventConverter.class);
-        Class<?> integrationEventClass = ClassUtil.resolveGenericTypeClass(converter, 1, DomainEventToIntegrationEventConverter.class);
+        Class<?> domainEventClass = ClassKit.resolveGenericTypeClass(converter, 0, IntegrationEventConverter.class);
+        Class<?> integrationEventClass = ClassKit.resolveGenericTypeClass(converter, 1, IntegrationEventConverter.class);
         
         if (domainEventClass == null) {
             throw new IllegalArgumentException("Cannot resolve domain event type from converter: " + converter.getClass().getName());
@@ -62,8 +63,8 @@ public class IntegrationEventConversionManager {
      * @return 转换器，如果不存在返回null
      */
     @SuppressWarnings("unchecked")
-    public <D extends DomainEvent, I extends IntegrationEvent> DomainEventToIntegrationEventConverter<D, I> getConverter(Class<?> domainEventClass) {
-        return (DomainEventToIntegrationEventConverter<D, I>) converterMap.get(domainEventClass);
+    public <D extends DomainEvent, I extends IntegrationEvent> IntegrationEventConverter<D, I> getConverter(Class<?> domainEventClass) {
+        return (IntegrationEventConverter<D, I>) converterMap.get(domainEventClass);
     }
 
     /**
@@ -73,7 +74,7 @@ public class IntegrationEventConversionManager {
      * @return 转换器，如果不存在返回null
      */
     @SuppressWarnings("unchecked")
-    public <D extends DomainEvent, I extends IntegrationEvent> DomainEventToIntegrationEventConverter<D, I> getConverter(DomainEvent domainEvent) {
+    public <D extends DomainEvent, I extends IntegrationEvent> IntegrationEventConverter<D, I> getConverter(DomainEvent domainEvent) {
         Objects.requireNonNull(domainEvent, "Domain event cannot be null");
 
         return getConverter(domainEvent.getClass());
@@ -88,7 +89,7 @@ public class IntegrationEventConversionManager {
     public <I extends IntegrationEvent> I convert(DomainEvent domainEvent) {
         Objects.requireNonNull(domainEvent, "领域事件不能为空");
 
-        DomainEventToIntegrationEventConverter<DomainEvent, I> converter = getConverter(domainEvent);
+        IntegrationEventConverter<DomainEvent, I> converter = getConverter(domainEvent);
         if (converter == null) {
             log.debug("找不到对应的集成事件转换器: {}", domainEvent.getClass().getSimpleName());
             return null;

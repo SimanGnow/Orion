@@ -2,11 +2,10 @@ package com.orion.infrastructure.event;
 
 import com.orion.core.domain.AggregateRoot;
 import com.orion.core.event.DomainEvent;
-import com.orion.core.event.collector.DomainEventCollector;
+import com.orion.core.event.DomainEventCollector;
 import com.orion.infrastructure.event.domain.DomainEventEnvelope;
 import com.orion.infrastructure.event.process.DomainEventBatchProcessor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.CollectionUtils;
@@ -32,7 +31,6 @@ import java.util.List;
  * @see DomainEventCollector
  */
 @Slf4j
-@Component
 public class DefaultDomainEventCollector implements DomainEventCollector {
 
     private final DomainEventBatchProcessor batchProcessor;
