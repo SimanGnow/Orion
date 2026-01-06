@@ -1,10 +1,10 @@
-package com.orion.core.id;
+package com.orion.core.uid;
 
 import com.orion.core.domain.EntityId;
 import lombok.experimental.UtilityClass;
 
 @UtilityClass
-public class IdUtil {
+public class IdGenerateService {
     public Long safeLong(EntityId id) {
         if (id == null)
             return null;

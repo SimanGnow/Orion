@@ -2,10 +2,11 @@ package com.orion.core.application.mediator.impl;
 
 import com.orion.core.application.RequestHandler;
 import com.orion.core.application.annotation.CommandHandler;
-import com.orion.core.application.annotation.QueryHandler;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationContext;
 
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -24,18 +25,16 @@ public class HandlerRegistry {
         for (RequestHandler handler : handlers.values()) {
             Class<?> handlerClass = handler.getClass();
             
-            if (handlerClass.isAnnotationPresent(CommandHandler.class)
-                    || handlerClass.isAnnotationPresent(QueryHandler.class)) {
+            if (handlerClass.isAnnotationPresent(CommandHandler.class)) {
                 registerHandler(handler, handlerClass);
             } else {
                 log.warn("Handler {} is not annotated with @CommandHandler or @QueryHandler", handlerClass.getName());
             }
         }
         
-        log.info("Discovered {} handlers: {} commands, {} queries", 
+        log.info("Discovered {} handlers: {} commands",
                 handlerMap.size(),
-                handlerMap.values().stream().filter(h -> h.getClass().isAnnotationPresent(CommandHandler.class)).count(),
-                handlerMap.values().stream().filter(h -> h.getClass().isAnnotationPresent(QueryHandler.class)).count());
+                handlerMap.values().stream().filter(h -> h.getClass().isAnnotationPresent(CommandHandler.class)).count());
     }
     
     @SuppressWarnings("unchecked")
@@ -52,11 +51,11 @@ public class HandlerRegistry {
     }
     
     private Class<?> getRequestType(Class<?> handlerClass) {
-        java.lang.reflect.Type[] interfaces = handlerClass.getGenericInterfaces();
+        Type[] interfaces = handlerClass.getGenericInterfaces();
         
-        for (java.lang.reflect.Type interfaceType : interfaces) {
+        for (Type interfaceType : interfaces) {
             if (interfaceType instanceof java.lang.reflect.ParameterizedType) {
-                java.lang.reflect.ParameterizedType parameterizedType = (java.lang.reflect.ParameterizedType) interfaceType;
+                ParameterizedType parameterizedType = (ParameterizedType) interfaceType;
                 if (parameterizedType.getRawType().equals(RequestHandler.class)) {
                     return (Class<?>) parameterizedType.getActualTypeArguments()[0];
                 }

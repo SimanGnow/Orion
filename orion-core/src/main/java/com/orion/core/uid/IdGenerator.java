@@ -1,4 +1,4 @@
-package com.orion.core.id;
+package com.orion.core.uid;
 
 import jakarta.annotation.Nonnull;
 

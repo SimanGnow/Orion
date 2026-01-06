@@ -1,4 +1,4 @@
-package com.orion.core.util;
+package com.orion.core.kit;
 
 import lombok.experimental.UtilityClass;
 import org.springframework.aop.support.AopUtils;
@@ -9,14 +9,9 @@ import java.lang.reflect.Type;
 import java.util.Arrays;
 
 @UtilityClass
-public class ClassUtil {
+public class ClassKit {
     /**
      * 获取指定类或接口泛型参数类型
-     *
-     * @param obj
-     * @param typeArgumentIndex
-     * @param superClasses
-     * @return
      */
     public Class<?> resolveGenericTypeClass(Object obj, int typeArgumentIndex, Class<?>... superClasses) {
         Class<?> clazz = AopUtils.getTargetClass(obj);

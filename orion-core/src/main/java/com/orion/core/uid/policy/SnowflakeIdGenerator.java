@@ -1,4 +1,4 @@
-package com.orion.core.id;
+package com.orion.core.uid.policy;
 
 import org.apache.commons.lang3.RandomUtils;
 

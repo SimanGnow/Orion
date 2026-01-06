@@ -4,7 +4,6 @@ import com.orion.core.application.Request;
 import com.orion.core.application.RequestHandler;
 import com.orion.core.application.mediator.IMediator;
 import com.orion.core.application.mediator.PipelineBehavior;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.List;
@@ -12,11 +11,16 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Slf4j
-@RequiredArgsConstructor
 public class Mediator implements IMediator {
-    
+
     private final HandlerRegistry handlerRegistry;
     private final List<PipelineBehavior<?, ?>> pipelineBehaviors;
+
+    public Mediator(HandlerRegistry handlerRegistry, PipelineBehaviorRegistry behaviorRegistry) {
+        this.handlerRegistry = handlerRegistry;
+        this.pipelineBehaviors = behaviorRegistry.getBehaviors();
+        log.debug("Mediator initialized with {} pipeline behavior(s)", pipelineBehaviors.size());
+    }
     
     private final Map<Class<?>, RequestHandler<?, ?>> handlerCache = new ConcurrentHashMap<>();
     

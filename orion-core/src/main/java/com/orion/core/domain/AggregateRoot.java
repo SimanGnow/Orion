@@ -2,7 +2,6 @@ package com.orion.core.domain;
 
 import com.orion.core.constans.Constant;
 import com.orion.core.event.DomainEvent;
-import com.orion.core.util.CollUtil;
 import org.apache.commons.collections4.CollectionUtils;
 import jakarta.persistence.*;
 import lombok.Getter;

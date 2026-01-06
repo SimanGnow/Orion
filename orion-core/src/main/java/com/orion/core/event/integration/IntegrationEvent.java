@@ -1,8 +1,9 @@
-package com.orion.core.event;
+package com.orion.core.event.integration;
 
 import com.google.common.base.CaseFormat;
 import com.orion.core.application.annotation.Subscribe;
-import com.orion.core.id.UuidGenerator;
+import com.orion.core.event.Event;
+import com.orion.core.uid.policy.UuidGenerator;
 import lombok.Getter;
 import org.apache.commons.lang3.StringUtils;
 

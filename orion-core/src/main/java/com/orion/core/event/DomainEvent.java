@@ -1,7 +1,7 @@
 package com.orion.core.event;
 
 import com.orion.core.domain.AggregateRoot;
-import com.orion.core.id.UuidGenerator;
+import com.orion.core.uid.policy.UuidGenerator;
 import lombok.Getter;
 import lombok.Setter;
 
