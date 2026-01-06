@@ -11,13 +11,13 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
 
 @Slf4j
 @AutoConfiguration
-@EnableAsync
-@EnableScheduling
 @EnableTransactionManagement
 @EnableConfigurationProperties(OrionProperties.class)
 @ImportAutoConfiguration({
         MediatorAutoConfig.class,
-        DomainEventAutoConfig.class
+        DomainEventAutoConfig.class,
+        EventHandlerConfig.class,
+        EventBusConfig.class
 })
 public class OrionAutoConfig {
 

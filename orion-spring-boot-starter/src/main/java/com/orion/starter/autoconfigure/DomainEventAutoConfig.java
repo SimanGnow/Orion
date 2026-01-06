@@ -1,16 +1,33 @@
 package com.orion.starter.autoconfigure;
 
+import com.orion.core.event.integration.IntegrationEventConverter;
+import com.orion.core.event.bus.DomainEventBus;
+import com.orion.core.event.bus.EventBus;
+import com.orion.core.event.bus.IntegrationEventBus;
+import com.orion.core.event.DomainEventCollector;
+import com.orion.core.outbox.OutboxEventFactory;
+import com.orion.infrastructure.event.DefaultDomainEventCollector;
+import com.orion.infrastructure.event.EventPublisherListener;
+import com.orion.infrastructure.event.bus.SimpleEventBusManager;
+import com.orion.infrastructure.event.domain.DomainProjectionRegistrar;
+import com.orion.infrastructure.event.domain.EventHandlerInvoker;
+import com.orion.infrastructure.event.integration.IntegrationEventConversionManager;
 import com.orion.infrastructure.event.integration.TopicRegistry;
+import com.orion.infrastructure.event.process.DomainEventBatchProcessor;
+import com.orion.outbox.core.service.OutboxEventService;
+import com.orion.outbox.jpa.repository.OutboxEventRepository;
 import com.orion.starter.properties.TopicRegistryProperties;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.autoconfigure.domain.EntityScan;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+
+import java.util.Collection;
 
 /**
  * @author siman
@@ -25,21 +42,63 @@ import org.springframework.context.annotation.Import;
         EventBusConfig.class
 })
 public class DomainEventAutoConfig {
-    /**
-     * 配置 Topic 注册表
-     */
     @Bean
     @ConditionalOnMissingBean
     public TopicRegistry topicRegistry(TopicRegistryProperties properties,
                                        ApplicationContext applicationContext) {
-        log.info("Configuring TopicRegistry with scan-packages: {}, manual topics: {}, scan-enabled: {}",
-                properties.getScanPackages(), properties.getTopics(), properties.isScanEnabled());
+        log.info("Configuring TopicRegistry with scan-packages: {}, manual topics: {}",
+                properties.getScanPackages(), properties.getTopics());
 
         return new TopicRegistry(
                 properties.getScanPackages(),
                 properties.getTopics(),
-                properties.isScanEnabled(),
                 applicationContext
         );
     }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public SimpleEventBusManager simpleEventBusManager(DomainEventBus domainEventBus, IntegrationEventBus integrationEventBus) {
+        return new  SimpleEventBusManager(domainEventBus, integrationEventBus);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public IntegrationEventConversionManager integrationEventConversionManager(Collection<IntegrationEventConverter<?, ?>> converters) {
+        return new IntegrationEventConversionManager(converters);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public DomainEventBatchProcessor domainEventBatchProcessor(OutboxEventRepository outboxRepository,
+                                                               OutboxEventFactory outboxEventFactory,
+                                                               IntegrationEventConversionManager integrationEventConversionManager,
+                                                               ApplicationEventPublisher applicationEventPublisher) {
+        return new DomainEventBatchProcessor(outboxRepository,
+                outboxEventFactory,
+                integrationEventConversionManager,
+                applicationEventPublisher);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public DomainEventCollector domainEventCollector(DomainEventBatchProcessor batchProcessor) {
+        return new DefaultDomainEventCollector(batchProcessor);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public EventPublisherListener eventPublisherListener(EventBus eventBus, OutboxEventService outboxEventService) {
+        return new EventPublisherListener(eventBus, outboxEventService);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public DomainProjectionRegistrar domainProjectionRegistrar(EventHandlerInvoker eventHandlerInvoker,
+                                                               ApplicationContext applicationContext) {
+        DomainProjectionRegistrar domainProjectionRegistrar = new DomainProjectionRegistrar(eventHandlerInvoker);
+        domainProjectionRegistrar.setApplicationContext(applicationContext);
+        return domainProjectionRegistrar;
+    }
+
 }

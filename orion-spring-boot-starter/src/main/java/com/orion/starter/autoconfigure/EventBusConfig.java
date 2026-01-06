@@ -18,13 +18,6 @@ import org.springframework.context.annotation.Primary;
 import java.util.EnumMap;
 
 /**
- * Event Bus Configuration
- * 
- * Supports multiple event bus implementations:
- * - In-memory event bus (default)
- * - Kafka event bus (future)
- * - RabbitMQ event bus (future)
- * 
  * @author siman
  * @since 2023/6/1
  */
@@ -32,9 +25,6 @@ import java.util.EnumMap;
 @EnableConfigurationProperties(AsyncEventBusProperties.class)
 public class EventBusConfig {
 
-    /**
-     * Configure in-memory event bus (always exists)
-     */
     @Bean
     @Primary
     @ConditionalOnMissingBean(EventBus.class)
@@ -55,12 +45,6 @@ public class EventBusConfig {
         return new AsyncEventProcessingStrategy(asyncEventBusProperties);
     }
 
-    /**
-     * Configure NoOp distributed event bus as fallback
-     *
-     * 当没有配置Redis时，创建一个空操作的分布式事件总线
-     * 确保InMemoryDomainEventBus总是有一个有效的DistributedDomainEventBus依赖
-     */
     @Bean
     @ConditionalOnMissingBean(IntegrationEventBus.class)
     public IntegrationEventBus noOpIntegrationEventBus() {
@@ -68,10 +52,6 @@ public class EventBusConfig {
         return new NoOpIntegrationEventBus();
     }
 
-    /**
-     * 统一事件总线门面
-     * 标记为 @Primary，优先注入
-     */
     @Bean
     @Primary
     @ConditionalOnMissingBean

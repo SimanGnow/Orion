@@ -63,14 +63,4 @@ public class TopicRegistryProperties {
      * <p>默认值：空集合
      */
     private Set<String> topics = new HashSet<>();
-
-    /**
-     * 是否启用包扫描
-     *
-     * <p>设置为 {@code false} 可完全禁用类扫描，仅使用手动配置的 topics。
-     * 适用于生产环境提升启动速度。
-     *
-     * <p>默认值：{@code true}
-     */
-    private boolean scanEnabled = true;
 }
