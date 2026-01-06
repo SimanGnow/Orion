@@ -2,7 +2,7 @@ package com.orion.redis.bus;
 
 import com.orion.core.event.bus.IntegrationEventBus;
 import com.orion.core.event.data.IntegrationEventData;
-import com.orion.core.util.JsonUtil;
+import com.orion.core.kit.GsonKit;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -18,7 +18,7 @@ public class RedisEventBus implements IntegrationEventBus {
     @Override
     public CompletableFuture<String> publish(IntegrationEventData<?> event) {
         try {
-            String eventStr = JsonUtil.toJSONString(event);
+            String eventStr = GsonKit.toJson(event);
             String key = STREAM_KEY_PREFIX + event.getPayload().getTopic();
             redisStreamService.sendMessage(key, eventStr);
 

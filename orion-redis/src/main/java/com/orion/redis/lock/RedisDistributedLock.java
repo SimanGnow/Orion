@@ -1,6 +1,6 @@
 package com.orion.redis.lock;
 
-import com.orion.core.exception.LockException;
+import com.orion.core.exception.OrionLockException;
 import com.orion.core.lock.DistributedLock;
 import com.orion.core.lock.LockAdapter;
 import lombok.AllArgsConstructor;
@@ -50,7 +50,7 @@ public class RedisDistributedLock implements DistributedLock {
                     rLock.unlock();
                 }
             } else {
-                throw new LockException("锁类型不匹配");
+                throw new OrionLockException("锁类型不匹配");
             }
         }
     }

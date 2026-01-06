@@ -2,11 +2,10 @@ package com.orion.redis.bus;
 
 import com.orion.core.event.data.IntegrationEventData;
 import com.orion.core.event.integration.IntegrationEventConsumer;
-import com.orion.core.util.JsonUtil;
+import com.orion.core.kit.GsonKit;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.connection.stream.ObjectRecord;
-import org.springframework.data.redis.connection.stream.RecordId;
 import org.springframework.data.redis.stream.StreamListener;
 
 @Slf4j
@@ -18,7 +17,7 @@ public class RedisStreamListener implements StreamListener<String, ObjectRecord<
     @Override
     public void onMessage(ObjectRecord<String, String> message) {
         String value = message.getValue();
-        IntegrationEventData<?> integrationEventData = JsonUtil.parseObject(value, IntegrationEventData.class);
+        IntegrationEventData<?> integrationEventData = GsonKit.fromJson(value, IntegrationEventData.class);
         try {
             eventConsumer.consume(integrationEventData);
         } catch (Throwable t) {

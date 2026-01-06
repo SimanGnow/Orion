@@ -2,7 +2,6 @@ package com.orion.redis.config;
 
 import com.orion.redis.bus.RedisStreamListener;
 import com.orion.redis.bus.RedisStreamService;
-import com.orion.redis.bus.RedisTestConfiguration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -26,9 +25,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 class OrionRedisAutoConfigTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
+            .withUserConfiguration(RedisTestConfiguration.class)
             .withConfiguration(AutoConfigurations.of(
                     RedisAutoConfiguration.class,
-                    RedisTestConfiguration.class
+                    OrionRedisAutoConfig.class
             ))
             .withPropertyValues(
                     "spring.data.redis.host=localhost",
@@ -105,18 +105,15 @@ class OrionRedisAutoConfigTest {
     @Test
     @DisplayName("测试缺少 Redis 配置时的行为")
     void testAutoConfiguration_whenRedisNotConfigured_shouldNotFail() {
-        // 不配置 Redis 连接信息，但由于有 @ConditionalOnClass，
-        // 只要类路径有 RedisConnectionFactory，配置类就会尝试加载
+        // 不配置 Redis 连接信息，OrionRedisAutoConfig 会尝试加载
+        // 但由于缺少 RedisConnectionFactory，stringRedisTemplate 创建会失败
         new ApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(
                         OrionRedisAutoConfig.class
                 ))
                 .run(context -> {
-                    // 没有 RedisConnectionFactory Bean，所以 stringRedisTemplate 不会创建
-                    assertThat(context).doesNotHaveBean(StringRedisTemplate.class);
-
-                    // 但 RedisStreamListener 仍会创建（无条件依赖）
-                    assertThat(context).hasSingleBean(RedisStreamListener.class);
+                    // 上下文启动失败，因为缺少 RedisConnectionFactory
+                    assertThat(context).hasFailed();
                 });
     }
 

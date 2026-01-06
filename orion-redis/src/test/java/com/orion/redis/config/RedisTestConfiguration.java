@@ -1,7 +1,8 @@
-package com.orion.redis.bus;
+package com.orion.redis.config;
 
-import com.orion.redis.config.OrionRedisAutoConfig;
+import com.orion.core.event.integration.IntegrationEventConsumer;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 
@@ -18,5 +19,15 @@ import org.springframework.context.annotation.Import;
 @EnableAutoConfiguration
 @Import(OrionRedisAutoConfig.class)
 public class RedisTestConfiguration {
-    // 测试配置类，用于集成测试
+
+    /**
+     * 提供测试用的 IntegrationEventConsumer Mock 实现
+     * 用于满足 RedisStreamListener 的创建条件
+     */
+    @Bean
+    public IntegrationEventConsumer integrationEventConsumer() {
+        return eventData -> {
+            // Mock 实现，测试时不做实际处理
+        };
+    }
 }

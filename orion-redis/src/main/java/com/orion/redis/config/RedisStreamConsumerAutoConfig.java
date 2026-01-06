@@ -1,14 +1,15 @@
 package com.orion.redis.config;
 
-import com.orion.core.event.data.IntegrationEventData;
 import com.orion.core.event.integration.IntegrationEventConsumer;
 import com.orion.core.event.integration.IntegrationEventTopicProvider;
-import com.orion.core.util.JsonUtil;
 import com.orion.redis.bus.RedisStreamListener;
+import com.orion.redis.bus.RedisStreamService;
+import com.orion.redis.config.properties.RedisStreamProperties;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.core.task.SimpleAsyncTaskExecutor;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.connection.stream.ObjectRecord;
@@ -35,37 +36,43 @@ import static org.springframework.data.redis.connection.stream.StreamOffset.crea
  * </ul>
  */
 @Slf4j
+@Configuration
+@RequiredArgsConstructor
 public class RedisStreamConsumerAutoConfig {
-    @Value("${spring.application.name}")
-    private String serviceName;
-    private static final String STREAM_KEY_PREFIX = "event:stream:";
-    private static final String CONSUMER_GROUP_PREFIX = "consumer:group:";
+
+    private final RedisStreamProperties properties;
 
     @Bean
-    @ConditionalOnBean({IntegrationEventTopicProvider.class, IntegrationEventConsumer.class})
+    @ConditionalOnBean({IntegrationEventTopicProvider.class, RedisStreamListener.class})
     public StreamMessageListenerContainer<String, ObjectRecord<String, String>> listenerContainer(
             RedisConnectionFactory factory,
             IntegrationEventTopicProvider topicProvider,
-            RedisStreamListener redisStreamListener) {
+            RedisStreamListener redisStreamListener,
+            RedisStreamService redisStreamService) {
         var options = StreamMessageListenerContainer.StreamMessageListenerContainerOptions
                 .builder()
-                .batchSize(10)
-                .executor(new SimpleAsyncTaskExecutor("aurora-integration-event-"))
+                .batchSize(properties.getBatchSize())
+                .executor(new SimpleAsyncTaskExecutor("orion-integration-event-"))
                 .targetType(String.class)
-                .errorHandler(t -> log.error("出现异常", t))
-                .pollTimeout(Duration.ofSeconds(1))
+                .errorHandler(t -> log.error("Redis Stream 消费异常", t))
+                .pollTimeout(Duration.ofSeconds(properties.getPollTimeoutSeconds()))
                 .build();
 
         var container = StreamMessageListenerContainer.create(factory, options);
 
         topicProvider.getTopics().forEach(topic -> {
-            String streamKey = STREAM_KEY_PREFIX + topic;
-            String consumerGroup = CONSUMER_GROUP_PREFIX + serviceName;
-            String consumerName = serviceName + "-" + topic;
+            String streamKey = properties.buildStreamKey(topic);
+            String consumerGroup = properties.getFullConsumerGroup();
+            String consumerName = properties.buildConsumerName(topic);
+
+            log.info("注册 Redis Stream 消费者 - Stream: {}, Group: {}, Consumer: {}",
+                    streamKey, consumerGroup, consumerName);
+
+            redisStreamService.streamBindingGroup(streamKey, consumerGroup);
 
             container.receiveAutoAck(
                     from(consumerGroup, consumerName),
-                    create(streamKey,  lastConsumed()),
+                    create(streamKey, lastConsumed()),
                     redisStreamListener);
         });
 
