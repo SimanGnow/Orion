@@ -1,15 +1,14 @@
 package com.orion.outbox.jpa.service;
 
 import com.orion.core.event.DomainEvent;
-import com.orion.core.event.IntegrationEvent;
+import com.orion.core.event.integration.IntegrationEvent;
 import com.orion.core.event.data.DomainEventData;
 import com.orion.core.event.data.IntegrationEventData;
+import com.orion.core.kit.GsonKit;
 import com.orion.core.outbox.OutboxEventEntity;
-import com.orion.core.util.JsonUtil;
 import com.orion.outbox.core.service.OutboxEventMapper;
 import com.orion.outbox.jpa.entity.OutboxEvent;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 
@@ -47,7 +46,7 @@ public class JpaOutboxEventMapper implements OutboxEventMapper {
      */
     private DomainEventData<?> mapToDomainEventData(OutboxEvent event) throws ClassNotFoundException {
         Class<?> eventClass = Class.forName(event.getEventClass());
-        DomainEvent payload = (DomainEvent) JsonUtil.parseObject(event.getEventData(), eventClass);
+        DomainEvent payload = (DomainEvent) GsonKit.fromJson(event.getEventData(), eventClass);
 
         return new DomainEventData<>() {
             @Override
@@ -77,7 +76,7 @@ public class JpaOutboxEventMapper implements OutboxEventMapper {
      */
     private IntegrationEventData<?> mapToIntegrationEventData(OutboxEvent event) throws ClassNotFoundException {
         Class<?> eventClass = Class.forName(event.getEventClass());
-        IntegrationEvent payload = (IntegrationEvent) JsonUtil.parseObject(event.getEventData(), eventClass);
+        IntegrationEvent payload = (IntegrationEvent) GsonKit.fromJson(event.getEventData(), eventClass);
 
         return new IntegrationEventData<>() {
             @Override
