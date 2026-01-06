@@ -1,0 +1,19 @@
+# Orion JPA 配置示例
+
+orion:
+  jpa:
+    # 领域仓储包扫描路径（必填）
+    # 指定业务方定义的 DomainRepository 子接口所在的包
+    # 支持多个包，逗号分隔或使用数组格式
+    domain-repository: com.example.domain
+
+    # 也可以使用数组格式配置多个包
+    # domain-repository-base-packages:
+    #   - com.example.user.domain
+    #   - com.example.order.domain
+    #   - com.example.product.domain
+
+    # 是否启用领域仓储自动配置（可选）
+    # 默认值：true
+    # 设置为 false 将完全禁用自动配置，需要手动配置 @EnableJpaRepositories
+    enabled: true

@@ -2,7 +2,7 @@ package com.orion.jpa;
 
 import com.orion.core.event.DomainEvent;
 import com.orion.core.event.data.DomainEventData;
-import com.orion.core.util.JsonUtil;
+import com.orion.core.kit.GsonKit;
 import com.orion.jpa.entity.DomainEventRecord;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
@@ -29,7 +29,7 @@ public class GenericDomainEventData<T extends DomainEvent> implements DomainEven
     public static <T extends DomainEvent> GenericDomainEventData<T> fromRecord(DomainEventRecord record) {
         try {
             Class<T> eventType = (Class<T>) Class.forName(record.getEventClass());
-            T payload = JsonUtil.parseObject(record.getEventData(), eventType);
+            T payload = GsonKit.fromJson(record.getEventData(), eventType);
             return new GenericDomainEventData<>(payload);
         } catch (Exception e) {
             throw new RuntimeException("事件解析失败", e);

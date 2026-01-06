@@ -3,8 +3,8 @@ package com.orion.jpa.extension;
 import com.orion.core.domain.AggregateRoot;
 import com.orion.core.domain.EntityId;
 import com.orion.core.event.DomainEvent;
-import com.orion.core.event.collector.DomainEventCollector;
-import com.orion.core.exception.RepositoryException;
+import com.orion.core.event.DomainEventCollector;
+import com.orion.core.exception.OrionRepositoryException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.extern.slf4j.Slf4j;
@@ -49,15 +49,11 @@ public class BaseRepository<T extends AggregateRoot<ID>, ID extends EntityId>
             List<DomainEvent> events = entity.getEvents();
 
             // 2. 保存聚合根并刷新，确保JPA将@Version等字段回写
-            S savedEntity = super.saveAndFlush(entity);
+            S savedEntity = super.save(entity);
+            super.flush();
 
             // 3. 回填事件版本
-            if (!CollectionUtils.isEmpty(events)) {
-                Long ver = savedEntity.version();
-                for (DomainEvent e : events) {
-                    e.setVersion(ver);
-                }
-            }
+            applyEventVersion(events, savedEntity.version());
 
             // 4. 通过 DomainEventCollector 统一处理事件
             if (!CollectionUtils.isEmpty(events)) {
@@ -72,7 +68,7 @@ public class BaseRepository<T extends AggregateRoot<ID>, ID extends EntityId>
         } catch (Exception e) {
             log.error("Failed to save entity: {} with ID: {}",
                     entity.getClass().getSimpleName(), entity.getId(), e);
-            throw new RepositoryException("Failed to save entity", e);
+            throw new OrionRepositoryException("Failed to save entity", e);
         }
     }
 
@@ -87,14 +83,10 @@ public class BaseRepository<T extends AggregateRoot<ID>, ID extends EntityId>
 
             // 2. 删除实体
             super.delete(entity);
+            super.flush();
 
             // 3. 回填事件版本（物理删除时可能无版本增长，此处使用删除前的版本）
-            if (!CollectionUtils.isEmpty(events)) {
-                Long ver = entity.version();
-                for (DomainEvent e : events) {
-                    e.setVersion(ver);
-                }
-            }
+            applyEventVersion(events, entity.version());
 
             // 4. 通过 DomainEventCollector 统一处理事件
             if (!CollectionUtils.isEmpty(events)) {
@@ -107,7 +99,7 @@ public class BaseRepository<T extends AggregateRoot<ID>, ID extends EntityId>
         } catch (Exception e) {
             log.error("Failed to delete entity: {} with ID: {}",
                     entity.getClass().getSimpleName(), entity.getId(), e);
-            throw new RepositoryException("Failed to delete entity", e);
+            throw new OrionRepositoryException("Failed to delete entity", e);
         }
     }
 
@@ -122,6 +114,15 @@ public class BaseRepository<T extends AggregateRoot<ID>, ID extends EntityId>
         } else {
             log.warn("Entity not found for deletion, ID: {}", id);
             throw new EntityNotFoundException("未找到ID为 " + id + " 的实体");
+        }
+    }
+
+    private void applyEventVersion(List<DomainEvent> events, Long version) {
+        if (CollectionUtils.isEmpty(events)) {
+            return;
+        }
+        for (DomainEvent event : events) {
+            event.setVersion(version);
         }
     }
 }

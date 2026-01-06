@@ -2,18 +2,19 @@ package com.orion.jpa.config;
 
 import com.orion.core.event.EventStore;
 import com.orion.core.event.integration.ReceivedEventRepository;
-import com.orion.jpa.extension.BaseRepositoryFactoryBean;
 import com.orion.jpa.repository.DomainEventRecordRepository;
 import com.orion.jpa.repository.JpaReceivedEventRepository;
 import com.orion.jpa.repository.ReceivedEventJpaRepository;
 import com.orion.jpa.store.JpaDomainEventStore;
+import com.orion.jpa.extension.BaseRepository;
+import com.orion.jpa.testdomain.TestAggregateRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
 import org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
-import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.aop.framework.AopProxyUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -30,6 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class OrionJpaAutoConfigTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
+            .withUserConfiguration(JpaTestConfiguration.class)
             .withConfiguration(AutoConfigurations.of(
                     DataSourceAutoConfiguration.class,
                     HibernateJpaAutoConfiguration.class,
@@ -44,7 +46,9 @@ class OrionJpaAutoConfigTest {
                     // JPA 配置
                     "spring.jpa.hibernate.ddl-auto=create-drop",
                     "spring.jpa.show-sql=false",
-                    "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
+                    "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect",
+                    // 业务仓储扫描配置
+                    "orion.jpa.domain-repository-base-packages=com.orion.jpa.testdomain"
             );
 
     @Test
@@ -148,6 +152,18 @@ class OrionJpaAutoConfigTest {
             // 间接验证：如果配置生效，应该能找到使用自定义工厂的仓储
             // 这里我们只验证配置类加载成功
             assertThat(context.getBean(OrionJpaAutoConfig.class)).isNotNull();
+        });
+    }
+
+    @Test
+    @DisplayName("测试业务仓储使用 BaseRepository 实现")
+    void testDomainRepository_shouldUseBaseRepository() {
+        contextRunner.run(context -> {
+            TestAggregateRepository repository = context.getBean(TestAggregateRepository.class);
+            assertThat(repository).isNotNull();
+
+            Class<?> targetClass = AopProxyUtils.ultimateTargetClass(repository);
+            assertThat(BaseRepository.class).isAssignableFrom(targetClass);
         });
     }
 

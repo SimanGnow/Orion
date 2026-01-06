@@ -1,7 +1,7 @@
 package com.orion.jpa.store;
 
 import com.orion.core.event.data.DomainEventData;
-import com.orion.core.exception.EventSaveException;
+import com.orion.core.exception.OrionEventSaveException;
 import com.orion.jpa.GenericDomainEventData;
 import com.orion.core.event.AbstractEventStore;
 import com.orion.jpa.entity.DomainEventRecord;
@@ -34,7 +34,7 @@ public class JpaDomainEventStore extends AbstractEventStore {
             log.debug("Successfully saved {} events for aggregate {}", events.size(), events.getFirst().getArId());
         } catch (Exception e) {
             log.error("Failed to save events record", e);
-            throw new EventSaveException("Failed to save events record", e);
+            throw new OrionEventSaveException("Failed to save events record", e);
         }
     }
 

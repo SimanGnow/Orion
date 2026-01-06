@@ -1,7 +1,7 @@
 package com.orion.jpa.entity;
 
 import com.orion.core.event.data.IntegrationEventData;
-import com.orion.core.util.JsonUtil;
+import com.orion.core.kit.GsonKit;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -39,7 +39,7 @@ public class ReceivedEvent {
     private Long version;
 
     public ReceivedEvent(IntegrationEventData<?> eventData) {
-        this.eventData = JsonUtil.toJSONString(eventData.getPayload());
+        this.eventData = GsonKit.toJson(eventData.getPayload());
         this.eventClass = eventData.getPayload().getClass().getName();
         this.eventId = eventData.getPayload().getId();
     }

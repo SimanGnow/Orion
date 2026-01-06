@@ -1,7 +1,7 @@
 package com.orion.jpa.entity;
 
 import com.orion.core.event.data.DomainEventData;
-import com.orion.core.util.JsonUtil;
+import com.orion.core.kit.GsonKit;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -49,7 +49,7 @@ public class DomainEventRecord {
     private Long version;
 
     public DomainEventRecord(DomainEventData<?> eventData) {
-        this.eventData = JsonUtil.toJSONString(eventData.getPayload());
+        this.eventData = GsonKit.toJson(eventData.getPayload());
         this.eventClass = eventData.getPayload().getClass().getName();
         this.aggregateId = eventData.getArId();
         this.eventId = eventData.getEventId();

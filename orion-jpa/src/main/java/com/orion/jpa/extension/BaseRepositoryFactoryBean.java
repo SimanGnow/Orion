@@ -2,8 +2,10 @@ package com.orion.jpa.extension;
 
 import com.orion.core.domain.AggregateRoot;
 import com.orion.core.domain.EntityId;
-import com.orion.core.event.collector.DomainEventCollector;
+import com.orion.core.event.DomainEventCollector;
 import jakarta.persistence.EntityManager;
+import lombok.NonNull;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.jpa.repository.support.JpaEntityInformation;
 import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
@@ -19,9 +21,6 @@ import java.io.Serializable;
 /**
  * 自定义Repository工厂Bean，用于创建BaseRepository实例
  *
- * <p>
- * 通过注入 {@link DomainEventCollector} 实现统一的事件处理机制。
- * </p>
  */
 public class BaseRepositoryFactoryBean<T extends Repository<S, ID>, S, ID extends Serializable>
         extends JpaRepositoryFactoryBean<T, S, ID> {
@@ -34,13 +33,14 @@ public class BaseRepositoryFactoryBean<T extends Repository<S, ID>, S, ID extend
     }
 
     @Override
-    protected RepositoryFactorySupport createRepositoryFactory(EntityManager entityManager) {
+    protected RepositoryFactorySupport createRepositoryFactory(@NonNull EntityManager entityManager) {
         return new BaseRepositoryFactory(entityManager, domainEventCollector);
     }
 
     /**
      * 自定义Repository工厂
      */
+    @Slf4j
     private static class BaseRepositoryFactory extends JpaRepositoryFactory {
 
         private final EntityManager entityManager;
@@ -54,21 +54,24 @@ public class BaseRepositoryFactoryBean<T extends Repository<S, ID>, S, ID extend
         }
 
         @Override
+        @NonNull
         protected JpaRepositoryImplementation<?, ?> getTargetRepository(
-                RepositoryInformation information, EntityManager entityManager) {
+                RepositoryInformation information, @NonNull EntityManager entityManager) {
 
             Class<?> domainType = information.getDomainType();
             Class<?> idType = information.getIdType();
 
             // 检查是否是AggregateRoot的子类
             if (!AggregateRoot.class.isAssignableFrom(domainType)) {
+                log.debug("实体 {} 不是 AggregateRoot，使用标准 SimpleJpaRepository（不支持领域事件）",
+                          domainType.getSimpleName());
                 return super.getTargetRepository(information, entityManager);
             }
 
             // 验证ID类型
             if (!EntityId.class.isAssignableFrom(idType)) {
                 throw new IllegalArgumentException(
-                        String.format("AggregateRoot %s must use EntityId as ID type, but got %s",
+                        String.format("AggregateRoot %s 必须使用 EntityId 作为 ID 类型，但实际类型为 %s",
                                 domainType.getSimpleName(), idType.getSimpleName()));
             }
 
