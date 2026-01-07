@@ -14,7 +14,10 @@ import java.util.Optional;
 import java.util.function.Function;
 
 /**
- * Generic Mongo query executor with builder-friendly API.
+ * Mongo 查询执行器。
+ *
+ * @author simanOne
+ * @since 2024/10/5
  */
 @Component
 public class MongoQueryExecutor {

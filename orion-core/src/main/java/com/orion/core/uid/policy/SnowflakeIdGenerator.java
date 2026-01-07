@@ -1,5 +1,6 @@
 package com.orion.core.uid.policy;
 
+import com.orion.core.uid.IdGenerator;
 import org.apache.commons.lang3.RandomUtils;
 
 import java.net.InetAddress;

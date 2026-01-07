@@ -1,11 +1,10 @@
 package com.orion.core.kit;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
-import com.google.gson.JsonElement;
+import com.google.gson.*;
 import com.google.gson.reflect.TypeToken;
 
 import java.lang.reflect.Type;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 
@@ -21,6 +20,9 @@ public class GsonKit {
 
     private static final Gson GSON = new GsonBuilder()
             .disableHtmlEscaping()
+            .registerTypeAdapter(Instant.class, (JsonSerializer<Instant>) (src, type, ctx) -> new JsonPrimitive(src.toString()))
+            .registerTypeAdapter(Instant.class, (JsonDeserializer<Instant>) (json, type, ctx) ->
+                    Instant.parse(json.getAsString()))
             .setDateFormat("yyyy-MM-dd HH:mm:ss")
             .create();
 

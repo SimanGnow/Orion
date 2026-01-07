@@ -8,6 +8,7 @@ import org.springframework.context.ApplicationContextAware;
 import org.springframework.stereotype.Component;
 
 @Component
+@Deprecated
 public class QueryDslHelper implements ApplicationContextAware {
     
     private static ApplicationContext applicationContext;

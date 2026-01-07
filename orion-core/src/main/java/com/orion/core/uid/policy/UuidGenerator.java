@@ -1,5 +1,6 @@
 package com.orion.core.uid.policy;
 
+import com.orion.core.uid.IdGenerator;
 import jakarta.annotation.Nonnull;
 
 import java.nio.ByteBuffer;

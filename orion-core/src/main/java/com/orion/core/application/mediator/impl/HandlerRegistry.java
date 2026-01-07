@@ -10,6 +10,12 @@ import java.lang.reflect.Type;
 import java.util.HashMap;
 import java.util.Map;
 
+/**
+ * 处理器注册器
+ *
+ * @author simanOne
+ * @since 2024/6/15
+ */
 @Slf4j
 public class HandlerRegistry {
     

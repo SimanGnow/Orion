@@ -1,6 +1,8 @@
 package com.orion.core.event;
 
+import com.orion.core.constans.Ids;
 import com.orion.core.domain.AggregateRoot;
+import com.orion.core.uid.IdGenerateService;
 import com.orion.core.uid.policy.UuidGenerator;
 import lombok.Getter;
 import lombok.Setter;
@@ -29,7 +31,7 @@ public abstract class DomainEvent implements Event {
 
     protected DomainEvent() {
         this.raisedAt = now();
-        this.id = "event-" + UuidGenerator.newShortUuid();
+        this.id = "event-" + IdGenerateService.generateAsString(Ids.Uuid);
     }
 
     public void setArInfo(AggregateRoot<?> ar) {

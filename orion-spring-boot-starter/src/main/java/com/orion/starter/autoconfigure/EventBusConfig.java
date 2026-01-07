@@ -19,7 +19,7 @@ import java.util.EnumMap;
 
 /**
  * @author siman
- * @since 2023/6/1
+ * @since 2024/6/1
  */
 @Slf4j
 @EnableConfigurationProperties(AsyncEventBusProperties.class)

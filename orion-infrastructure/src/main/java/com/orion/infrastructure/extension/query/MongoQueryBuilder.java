@@ -12,8 +12,9 @@ import java.util.Objects;
 import java.util.regex.Pattern;
 
 /**
- * Chainable builder for Mongo Query based on Spring Data Criteria.
- * Supports common operators and null-safe addition like MyBatis-Plus wrappers.
+ * Mongo查询的可链式构建器
+ * @author simanOne
+ * @since 2024/10/5
  */
 public class MongoQueryBuilder {
     private final List<Criteria> ands = new ArrayList<>();

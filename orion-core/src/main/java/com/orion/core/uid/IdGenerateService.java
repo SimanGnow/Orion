@@ -1,27 +1,33 @@
 package com.orion.core.uid;
 
-import com.orion.core.domain.EntityId;
-import lombok.experimental.UtilityClass;
+import com.orion.core.constans.Ids;
+import com.orion.core.uid.policy.SnowflakeIdGenerator;
+import com.orion.core.uid.policy.UuidGenerator;
 
-@UtilityClass
+import java.util.HashMap;
+import java.util.Map;
+
 public class IdGenerateService {
-    public Long safeLong(EntityId id) {
-        if (id == null)
-            return null;
-        try {
-            return safeLong(id.getValue());
-        } catch (NumberFormatException e) {
-            return null;
-        }
+    private final static Map<Ids, IdGenerator> idGeneratorMap = new HashMap<>(8);
+
+    static {
+        idGeneratorMap.put(Ids.SnowFlake, SnowflakeIdGenerator.getInstance());
+        idGeneratorMap.put(Ids.Uuid, UuidGenerator.getInstance());
     }
 
-    public Long safeLong(String idVal) {
-        if (idVal == null || idVal.isBlank())
-            return null;
-        try {
-            return Long.valueOf(idVal);
-        } catch (NumberFormatException e) {
-            return null;
+    private static IdGenerator get(Ids id) {
+        IdGenerator generator = idGeneratorMap.get(id);
+        if (generator == null) {
+            throw new IllegalArgumentException("Unknown ID type: " + id);
         }
+        return generator;
+    }
+
+    public static String generateAsString(Ids id) {
+        return get(id).generateAsString();
+    }
+
+    public static long generate(Ids id) {
+        return get(id).generate();
     }
 }

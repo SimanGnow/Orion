@@ -14,6 +14,10 @@ import org.springframework.context.annotation.Bean;
 
 import java.util.List;
 
+/**
+ * @author siman
+ * @since 2024/6/1
+ */
 @Slf4j
 @RequiredArgsConstructor
 public class EventHandlerConfig {

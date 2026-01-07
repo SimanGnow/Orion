@@ -2,7 +2,7 @@ package com.orion.redis.bus;
 
 import com.orion.core.event.integration.IntegrationEvent;
 import com.orion.core.event.data.IntegrationEventData;
-import com.orion.core.kit.JsonUtil;
+import com.orion.core.kit.GsonKit;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -88,7 +88,7 @@ class RedisEventBusTest {
         // 验证消息内容可以反序列化
         String capturedMessage = messageCaptor.getValue();
         assertThat(capturedMessage).isNotNull();
-        IntegrationEventData<?> deserializedEvent = JsonUtil.parseObject(capturedMessage, IntegrationEventData.class);
+        IntegrationEventData<?> deserializedEvent = GsonKit.fromJson(capturedMessage, IntegrationEventData.class);
         assertThat(deserializedEvent).isNotNull();
     }
 

@@ -34,7 +34,8 @@ import java.util.Set;
  *       scan-enabled: true
  * </pre>
  *
- * @since 1.0
+ * @author simanOne
+ * @since 2025/6/1
  */
 @Data
 @ConfigurationProperties("orion.event.topic-registry")

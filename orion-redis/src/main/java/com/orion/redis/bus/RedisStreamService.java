@@ -17,12 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-/**
- * Redis Stream 工具类
- *
- * @author Orion Framework Team
- * @since 1.0.0
- */
+
 @Slf4j
 @AllArgsConstructor
 public class RedisStreamService {

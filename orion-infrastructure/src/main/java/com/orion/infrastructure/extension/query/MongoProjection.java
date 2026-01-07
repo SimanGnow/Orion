@@ -7,7 +7,10 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 
 /**
- * Simple projection with include/exclude fields for Mongo queries.
+ * Mongo 查询提供包含/排除字段的简单投影
+ *
+ * @author simanOne
+ * @since 2024/10/5
  */
 public class MongoProjection {
     private final Set<String> include = new LinkedHashSet<>();

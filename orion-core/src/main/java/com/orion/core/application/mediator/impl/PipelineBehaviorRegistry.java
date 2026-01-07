@@ -10,8 +10,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 /**
  * Pipeline Behavior 注册器
  *
- * @author Orion Framework
- * @since 1.0
+ * @author simanOne
+ * @since 2024/6/15
  */
 @Slf4j
 public class PipelineBehaviorRegistry {

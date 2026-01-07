@@ -7,7 +7,6 @@ import org.springframework.context.ApplicationEvent;
 import java.util.List;
 
 @Getter
-
 public class IntegrationEventTransactionCommittedEvent extends ApplicationEvent {
     private final List<GenericIntegrationEventData<?>> events;
 

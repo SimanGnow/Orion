@@ -10,6 +10,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+/**
+ * 中介者实现类
+ *
+ * @author simanOne
+ * @since 2024/6/15
+ */
 @Slf4j
 public class Mediator implements IMediator {
 

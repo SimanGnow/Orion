@@ -11,6 +11,9 @@ import org.springframework.context.annotation.Bean;
 
 /**
  * Mediator 自动配置
+ *
+ * @author siman
+ * @since 2024/6/1
  */
 @AutoConfiguration
 public class MediatorAutoConfig {

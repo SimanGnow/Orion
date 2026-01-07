@@ -21,22 +21,12 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * 集成事件处理器调用器
- *
- * <p>负责将集成事件分发到对应的处理器。
- * 实现 {@link IntegrationEventConsumer} 接口，供消息队列模块调用。
- *
- * <p>主要职责：
- * <ul>
- *   <li>幂等性检查（通过 ReceivedEventRepository）</li>
- *   <li>事件路由到对应的 IntegrationEventHandler</li>
- *   <li>按优先级顺序执行处理器</li>
- * </ul>
  */
 @Slf4j
 @RequiredArgsConstructor
 public class IntegrationEventHandlerInvoker implements IntegrationEventConsumer {
 
-    private final Map<Class<?>, List<IntegrationHandler<?>>> handlerCache = new ConcurrentHashMap<>();
+    private final Map<Class<?>, List<IntegrationHandler<?>>> handlerRepository = new ConcurrentHashMap<>();
 
     private final ReceivedEventRepository receivedEventRepository;
 
@@ -50,7 +40,7 @@ public class IntegrationEventHandlerInvoker implements IntegrationEventConsumer 
             return;
         }
 
-        List<IntegrationHandler<?>> handlers = handlerCache.computeIfAbsent(eventType, k -> new CopyOnWriteArrayList<>());
+        List<IntegrationHandler<?>> handlers = handlerRepository.computeIfAbsent(eventType, k -> new CopyOnWriteArrayList<>());
         handlers.add(handler);
         log.debug("注册集成事件处理器 handler: {} eventType: {}", handler.getClass().getSimpleName(), eventType.getSimpleName());
     }
@@ -79,7 +69,7 @@ public class IntegrationEventHandlerInvoker implements IntegrationEventConsumer 
 
         // 查找并执行事件处理器
         Class<?> eventType = eventData.getPayload().getClass();
-        List<IntegrationHandler<?>> handlers = handlerCache.get(eventType);
+        List<IntegrationHandler<?>> handlers = handlerRepository.get(eventType);
 
         if (handlers == null || handlers.isEmpty()) {
             return;

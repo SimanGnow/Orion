@@ -23,6 +23,7 @@ import java.util.Optional;
 import java.util.function.Function;
 
 @Component
+@Deprecated
 public class ReadDb {
 
     @Resource
