@@ -1,0 +1,24 @@
+POST http://localhost:8080/api/orders
+Content-Type: application/json
+
+  {
+    "customerId": "CUST001",
+    "customerName": "张三",
+    "totalAmount": 299.99,
+    "remark": "客户备注：加急订单"
+  }
+
+###
+POST http://localhost:8080/api/orders/{{orderId}}}/pay
+
+###
+POST http://localhost:8080/api/orders/{{orderId}}}/complete
+
+###
+POST http://localhost:8080/api/orders/cancel
+Content-Type: application/json
+
+  {
+    "orderId": "{{orderId}}",
+    "reason": "客户要求取消"
+  }
