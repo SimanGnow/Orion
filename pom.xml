@@ -15,6 +15,7 @@
         <module>orion-jpa</module>
         <module>orion-redis</module>
         <module>orion-spring-boot-starter</module>
+        <module>orion-example</module>
     </modules>
 
     <properties>
