@@ -4,14 +4,16 @@ import com.orion.core.event.EventProcessingMode;
 import com.orion.core.event.bus.EventBus;
 import com.orion.core.event.data.DomainEventData;
 import com.orion.core.event.data.IntegrationEventData;
+import com.orion.core.outbox.WorkerIdGenerator;
 import com.orion.outbox.core.service.OutboxEventMapper;
 import com.orion.outbox.core.service.OutboxEventService;
 import com.orion.outbox.core.service.OutboxFindNextRetry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 
 /**
  * 补偿执行器抽象实现
@@ -19,9 +21,10 @@ import java.util.UUID;
  * 使用模板方法模式定义补偿流程，子类实现存储特定逻辑
  * </p>
  * <p>
- * P0-3 起：通过 {@link OutboxEventService#claim(String, String)} 原子抢占事件，
- * 抢占失败时跳过；workerId 暂以 {@code "compensator-" + UUID} 形式按 JVM 生成，
- * P0-4 引入 {@code WorkerIdGenerator} 后将统一替换。
+ * P0-3 起：通过 {@link OutboxEventService#claim(String, String)} 原子抢占事件。
+ * P0-4 起：使用 lease-aware claim 重载，允许接管 {@code claim_at < NOW - leaseMs} 的卡顿
+ * PROCESSING（原 worker 失联）；workerId 由 {@link WorkerIdGenerator} 统一生成，
+ * 与 {@code worker_registry} 表中的注册行对齐。
  * </p>
  */
 @Slf4j
@@ -32,8 +35,8 @@ public abstract class CompensationExecutor implements EventCompensator {
     protected final OutboxFindNextRetry findNextRetry;
     protected final OutboxEventService eventService;
     protected final OutboxEventMapper eventMapper;
-
-    protected final String workerId = "compensator-" + UUID.randomUUID();
+    protected final WorkerIdGenerator workerIdGenerator;
+    protected final long leaseMs;
 
     @Override
     public int compensate(int batchSize, int lookBackSeconds) {
@@ -71,13 +74,15 @@ public abstract class CompensationExecutor implements EventCompensator {
      */
     protected int compensateEvents(List<?> events) {
         int successCount = 0;
+        String workerId = workerIdGenerator.currentWorkerId();
+        Instant leaseExpiredBefore = Instant.now().minus(Duration.ofMillis(leaseMs));
 
         for (Object event : events) {
             String eventId = extractEventId(event);
             try {
-                // 1. 抢占（INIT/FAILED → PROCESSING）
-                if (!eventService.claim(eventId, workerId)) {
-                    log.warn("跳过事件 {}: claim 失败（不在 INIT/FAILED 或被其他 worker 持有）", eventId);
+                // 1. 抢占（INIT/FAILED → PROCESSING；并允许窃取 lease 过期的 PROCESSING）
+                if (!eventService.claim(eventId, workerId, leaseExpiredBefore)) {
+                    log.warn("跳过事件 {}: claim 失败（不在 INIT/FAILED/lease 过期 PROCESSING 或被其他 worker 持有）", eventId);
                     continue;
                 }
 
@@ -125,6 +130,7 @@ public abstract class CompensationExecutor implements EventCompensator {
      */
     protected void handleCompensationError(Object event, Exception e) {
         String eventId = extractEventId(event);
+        String workerId = workerIdGenerator.currentWorkerId();
         log.error("事件补偿失败: {}", eventId, e);
 
         // 标记为失败（截断错误信息，避免超长）

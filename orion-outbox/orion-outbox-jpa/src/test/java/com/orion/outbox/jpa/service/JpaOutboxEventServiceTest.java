@@ -17,6 +17,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.test.context.TestPropertySource;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -313,6 +314,51 @@ class JpaOutboxEventServiceTest {
         OutboxEvent finalRow = repository.findByEventId("evt-race");
         assertThat(finalRow.getState()).isEqualTo(EventState.PROCESSING);
         assertThat(finalRow.getWorkerId()).startsWith("worker-");
+    }
+
+    // ---------- P0-4: lease-aware claim ----------
+
+    @Test
+    void leaseAwareClaimStealsProcessingWhenLeaseExpired() throws Exception {
+        repository.saveAndFlush(rowInState("evt-stolen", EventState.INIT));
+        service.claim("evt-stolen", "worker-A");
+        Instant claimedAt = repository.findByEventId("evt-stolen").getClaimAt();
+
+        // 等一小段时间，让 leaseExpiredBefore = claimedAt + 1ms 严格大于 claimedAt
+        Thread.sleep(10);
+        Instant leaseExpiredBefore = claimedAt.plusMillis(1);
+
+        boolean stolen = service.claim("evt-stolen", "worker-B", leaseExpiredBefore);
+
+        assertThat(stolen).as("lease 过期允许其他 worker 抢回").isTrue();
+        OutboxEvent row = repository.findByEventId("evt-stolen");
+        assertThat(row.getWorkerId()).isEqualTo("worker-B");
+        assertThat(row.getClaimAt()).isAfter(claimedAt);
+    }
+
+    @Test
+    void leaseAwareClaimDoesNotStealProcessingWithinLease() {
+        repository.saveAndFlush(rowInState("evt-active", EventState.INIT));
+        service.claim("evt-active", "worker-A");
+
+        Instant leaseExpiredBefore = Instant.now().minus(Duration.ofHours(1));
+
+        boolean stolen = service.claim("evt-active", "worker-B", leaseExpiredBefore);
+
+        assertThat(stolen).as("lease 未过期不被抢").isFalse();
+        OutboxEvent row = repository.findByEventId("evt-active");
+        assertThat(row.getWorkerId()).isEqualTo("worker-A");
+    }
+
+    @Test
+    void leaseAwareClaimStillClaimsInitRow() {
+        repository.saveAndFlush(rowInState("evt-fresh", EventState.INIT));
+        Instant leaseExpiredBefore = Instant.now().minus(Duration.ofMinutes(1));
+
+        boolean claimed = service.claim("evt-fresh", "worker-A", leaseExpiredBefore);
+
+        assertThat(claimed).isTrue();
+        assertThat(repository.findByEventId("evt-fresh").getState()).isEqualTo(EventState.PROCESSING);
     }
 
     // ---------- helpers ----------

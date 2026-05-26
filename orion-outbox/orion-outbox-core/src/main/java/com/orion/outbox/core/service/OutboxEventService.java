@@ -28,6 +28,19 @@ public interface OutboxEventService {
     boolean claim(String eventId, String workerId);
 
     /**
+     * P0-4: lease-aware 抢占 —— 在 {@link #claim(String, String)} 行为之上额外允许把
+     * {@code claim_at < leaseExpiredBefore} 的 PROCESSING 行作为「原 worker 已失联」抢回。
+     * <p>
+     * 由 {@code CompensationScheduler} 周期调用（{@code leaseExpiredBefore = NOW - leaseMs}），
+     * 让活跃 worker 接管失联实例的 PROCESSING；正常路径（{@code EventPublisherListener}）
+     * 仍使用无 lease 分支的 {@link #claim(String, String)} 重载。
+     *
+     * @param leaseExpiredBefore PROCESSING 行的 claim_at 早于该时间视为 lease 过期
+     * @return true 表示抢占成功（含新拉起 INIT/FAILED 与 lease 过期窃取）
+     */
+    boolean claim(String eventId, String workerId, java.time.Instant leaseExpiredBefore);
+
+    /**
      * 把 {@code workerId} 持有的 PROCESSING 行推进到 SUCCEED。
      * <p>
      * SQL 语义：UPDATE ... SET state='SUCCEED', processed_at=NOW()

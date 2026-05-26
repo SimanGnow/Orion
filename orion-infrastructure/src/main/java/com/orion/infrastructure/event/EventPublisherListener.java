@@ -4,6 +4,7 @@ import com.orion.core.event.EventProcessingMode;
 import com.orion.core.event.bus.EventBus;
 import com.orion.core.event.data.DomainEventData;
 import com.orion.core.event.data.IntegrationEventData;
+import com.orion.core.outbox.WorkerIdGenerator;
 import com.orion.infrastructure.event.domain.DomainEventTransactionCommittedEvent;
 import com.orion.infrastructure.event.integration.IntegrationEventTransactionCommittedEvent;
 import com.orion.outbox.core.service.OutboxEventService;
@@ -14,17 +15,14 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.util.List;
-import java.util.UUID;
 import java.util.function.Consumer;
 
 /**
  * 监听事务提交后事件，按 outbox 状态机推进事件发布。
  * <p>
- * P0-3 起：使用 worker_id 抢占模型，{@link OutboxEventService#claim(String, String)}
- * 抢占失败时跳过该事件（可能已被补偿器 / 其他 listener 持有）。
- * <p>
- * workerId 暂以 {@code "publisher-listener-" + UUID} 形式按 JVM 生成，
- * P0-4 引入 {@code WorkerIdGenerator} 后将统一替换。
+ * P0-3 起：使用 worker_id 抢占模型；{@link OutboxEventService#claim(String, String)} 抢占失败时跳过。
+ * P0-4 起：workerId 通过 {@link WorkerIdGenerator} 统一从 JVM 注入，与 worker_registry 中本实例的注册行对齐；
+ * 本路径使用无 lease 分支的 claim（事件刚刚被本事务持久化为 INIT，不存在 lease 过期 PROCESSING 需窃取）。
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -32,8 +30,7 @@ public class EventPublisherListener {
 
     private final EventBus eventBus;
     private final OutboxEventService outboxEventService;
-
-    private final String workerId = "publisher-listener-" + UUID.randomUUID();
+    private final WorkerIdGenerator workerIdGenerator;
 
     @TransactionalEventListener
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -48,6 +45,7 @@ public class EventPublisherListener {
     }
 
     private <T> void processEvents(List<T> events, Consumer<T> publisher) {
+        String workerId = workerIdGenerator.currentWorkerId();
         for (T eventData : events) {
             String eventId = extractEventId(eventData);
             if (!outboxEventService.claim(eventId, workerId)) {

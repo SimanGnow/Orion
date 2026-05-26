@@ -2,6 +2,8 @@ package com.orion.outbox.jpa.config;
 
 import com.orion.core.event.bus.EventBus;
 import com.orion.core.lock.DistributedLock;
+import com.orion.core.outbox.DefaultWorkerIdGenerator;
+import com.orion.core.outbox.WorkerIdGenerator;
 import com.orion.outbox.core.compensator.EventCompensator;
 import com.orion.outbox.core.service.OutboxEventMapper;
 import com.orion.outbox.core.service.OutboxEventService;
@@ -9,7 +11,9 @@ import com.orion.outbox.core.service.OutboxFindNextRetry;
 import com.orion.outbox.jpa.admin.OutboxAdmin;
 import com.orion.outbox.jpa.compensator.JpaEventCompensator;
 import com.orion.outbox.jpa.factory.JpaOutboxEventFactory;
+import com.orion.outbox.jpa.recovery.CompensationStartupRecovery;
 import com.orion.outbox.jpa.repository.OutboxEventRepository;
+import com.orion.outbox.jpa.repository.WorkerRegistryRepository;
 import com.orion.outbox.jpa.scheduler.CompensationScheduler;
 import com.orion.outbox.jpa.scheduler.OutboxSchedulerProperties;
 import com.orion.outbox.jpa.service.JpaOutboxEventMapper;
@@ -100,9 +104,12 @@ public class OutboxJpaAutoConfig {
             EventBus eventBus,
             OutboxFindNextRetry findNextRetry,
             OutboxEventService eventService,
-            OutboxEventMapper eventMapper) {
-        log.info("配置 JpaEventCompensator");
-        return new JpaEventCompensator(eventBus, findNextRetry, eventService, eventMapper);
+            OutboxEventMapper eventMapper,
+            WorkerIdGenerator workerIdGenerator,
+            OutboxSchedulerProperties properties) {
+        log.info("配置 JpaEventCompensator (leaseMs={})", properties.getLeaseMs());
+        return new JpaEventCompensator(eventBus, findNextRetry, eventService, eventMapper,
+                workerIdGenerator, properties.getLeaseMs());
     }
 
     /**
@@ -130,5 +137,30 @@ public class OutboxJpaAutoConfig {
     public OutboxAdmin outboxAdmin(OutboxEventService outboxEventService) {
         log.info("配置 OutboxAdmin - 暴露 recover(workerId) 运维接口");
         return new OutboxAdmin(outboxEventService);
+    }
+
+    /**
+     * P0-4: 配置 WorkerIdGenerator（默认 ${HOSTNAME}#${UUID}，JVM 单例）
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public WorkerIdGenerator workerIdGenerator() {
+        WorkerIdGenerator generator = new DefaultWorkerIdGenerator();
+        log.info("配置 WorkerIdGenerator: workerId={}, hostname={}",
+                generator.currentWorkerId(), generator.currentHostname());
+        return generator;
+    }
+
+    /**
+     * P0-4: 配置启动期回放 + 退出期标记 —— @PostConstruct/@PreDestroy 维护 worker_registry
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public CompensationStartupRecovery compensationStartupRecovery(
+            WorkerIdGenerator workerIdGenerator,
+            WorkerRegistryRepository workerRegistryRepository,
+            OutboxEventService outboxEventService) {
+        log.info("配置 CompensationStartupRecovery - 启动期 PROCESSING 回放 + 退出期标记");
+        return new CompensationStartupRecovery(workerIdGenerator, workerRegistryRepository, outboxEventService);
     }
 }

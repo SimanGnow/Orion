@@ -54,4 +54,12 @@ public class OutboxSchedulerProperties {
      * 默认 -1
      */
     private int lockLeaseTime = -1;
+
+    /**
+     * P0-4: lease 时长（毫秒）
+     * <p>
+     * PROCESSING 行的 claim_at 超过 NOW - leaseMs 视为 lease 过期，可被任意活跃 worker 抢回。
+     * 默认 30000ms = 30s，对齐 04-data-layer.md §2 与 09-execution-plan.md P0-4 验收标准。
+     */
+    private long leaseMs = 30_000L;
 }

@@ -1,13 +1,13 @@
 package com.orion.outbox.jpa.compensator;
 
 import com.orion.core.event.bus.EventBus;
+import com.orion.core.outbox.WorkerIdGenerator;
 import com.orion.outbox.core.compensator.CompensationExecutor;
 import com.orion.outbox.core.service.OutboxEventMapper;
 import com.orion.outbox.core.service.OutboxEventService;
 import com.orion.outbox.core.service.OutboxFindNextRetry;
 import com.orion.outbox.jpa.entity.OutboxEvent;
 import com.orion.outbox.jpa.service.OutboxCursor;
-import org.springframework.stereotype.Component;
 
 import java.util.List;
 
@@ -22,8 +22,10 @@ public class JpaEventCompensator extends CompensationExecutor {
     public JpaEventCompensator(EventBus eventBus,
                                OutboxFindNextRetry findNextRetry,
                                OutboxEventService eventService,
-                               OutboxEventMapper eventMapper) {
-        super(eventBus, findNextRetry, eventService, eventMapper);
+                               OutboxEventMapper eventMapper,
+                               WorkerIdGenerator workerIdGenerator,
+                               long leaseMs) {
+        super(eventBus, findNextRetry, eventService, eventMapper, workerIdGenerator, leaseMs);
     }
 
     @Override

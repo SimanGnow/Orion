@@ -50,6 +50,34 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> 
               @Param("now") Instant now);
 
     /**
+     * lease-aware 抢占（P0-4）：在 {@link #claim} 之外，额外允许把 {@code claim_at < :leaseExpiredBefore}
+     * 的 PROCESSING 行作为「lease 过期、原 worker 已宕」抢回；新 worker_id 与 claim_at 覆写原值。
+     * <p>
+     * 配合 {@code CompensationScheduler} 周期调用，自动接管失联实例的卡顿 PROCESSING。
+     *
+     * @return 影响行数，1 表示抢占成功（含新拉起 INIT/FAILED 与 lease 过期窃取两种情形）
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            UPDATE OutboxEvent e
+            SET e.state     = com.orion.core.outbox.OutboxEventEntity.EventState.PROCESSING,
+                e.workerId  = :workerId,
+                e.claimAt   = :now,
+                e.updatedAt = :now
+            WHERE e.eventId = :eventId
+              AND (
+                   e.state = com.orion.core.outbox.OutboxEventEntity.EventState.INIT
+                OR e.state = com.orion.core.outbox.OutboxEventEntity.EventState.FAILED
+                OR (e.state = com.orion.core.outbox.OutboxEventEntity.EventState.PROCESSING
+                    AND e.claimAt < :leaseExpiredBefore)
+              )
+            """)
+    int claimOrStealStale(@Param("eventId") String eventId,
+                          @Param("workerId") String workerId,
+                          @Param("now") Instant now,
+                          @Param("leaseExpiredBefore") Instant leaseExpiredBefore);
+
+    /**
      * 推进到 SUCCEED：仅当本 worker 持有的 PROCESSING 行才成功。
      * 保留 worker_id / claim_at 作为审计痕迹，不清空。
      *

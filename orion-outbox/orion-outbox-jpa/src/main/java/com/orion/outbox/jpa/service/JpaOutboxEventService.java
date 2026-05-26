@@ -33,6 +33,12 @@ public class JpaOutboxEventService implements OutboxEventService {
 
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean claim(String eventId, String workerId, Instant leaseExpiredBefore) {
+        return outboxEventRepository.claimOrStealStale(eventId, workerId, Instant.now(), leaseExpiredBefore) == 1;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean markSucceed(String eventId, String workerId) {
         return outboxEventRepository.markSucceed(eventId, workerId, Instant.now()) == 1;
     }
