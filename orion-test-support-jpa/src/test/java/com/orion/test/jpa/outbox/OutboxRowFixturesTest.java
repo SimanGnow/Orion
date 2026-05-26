@@ -20,10 +20,10 @@ class OutboxRowFixturesTest {
     }
 
     @Test
-    void preparedRowHasPreparedState() {
-        OutboxEvent row = OutboxRowFixtures.preparedRow("evt-2");
+    void processingRowHasProcessingState() {
+        OutboxEvent row = OutboxRowFixtures.processingRow("evt-2");
 
-        assertThat(row.getState()).isEqualTo(OutboxEventEntity.EventState.PREPARED);
+        assertThat(row.getState()).isEqualTo(OutboxEventEntity.EventState.PROCESSING);
     }
 
     @Test
@@ -43,8 +43,8 @@ class OutboxRowFixturesTest {
 
     @Test
     void rowInStateProducesRequestedState() {
-        OutboxEvent row = OutboxRowFixtures.rowInState("evt-5", OutboxEventEntity.EventState.PREPARED);
+        OutboxEvent row = OutboxRowFixtures.rowInState("evt-5", OutboxEventEntity.EventState.PROCESSING);
 
-        assertThat(row.getState()).isEqualTo(OutboxEventEntity.EventState.PREPARED);
+        assertThat(row.getState()).isEqualTo(OutboxEventEntity.EventState.PROCESSING);
     }
 }

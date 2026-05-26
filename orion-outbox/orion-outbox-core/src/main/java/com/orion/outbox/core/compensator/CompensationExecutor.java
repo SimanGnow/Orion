@@ -11,11 +11,17 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.List;
+import java.util.UUID;
 
 /**
  * 补偿执行器抽象实现
  * <p>
  * 使用模板方法模式定义补偿流程，子类实现存储特定逻辑
+ * </p>
+ * <p>
+ * P0-3 起：通过 {@link OutboxEventService#claim(String, String)} 原子抢占事件，
+ * 抢占失败时跳过；workerId 暂以 {@code "compensator-" + UUID} 形式按 JVM 生成，
+ * P0-4 引入 {@code WorkerIdGenerator} 后将统一替换。
  * </p>
  */
 @Slf4j
@@ -26,6 +32,8 @@ public abstract class CompensationExecutor implements EventCompensator {
     protected final OutboxFindNextRetry findNextRetry;
     protected final OutboxEventService eventService;
     protected final OutboxEventMapper eventMapper;
+
+    protected final String workerId = "compensator-" + UUID.randomUUID();
 
     @Override
     public int compensate(int batchSize, int lookBackSeconds) {
@@ -65,12 +73,11 @@ public abstract class CompensationExecutor implements EventCompensator {
         int successCount = 0;
 
         for (Object event : events) {
+            String eventId = extractEventId(event);
             try {
-                String eventId = extractEventId(event);
-
-                // 1. 标记为 PREPARED
-                if (!eventService.markAsPreparedByEventId(eventId)) {
-                    log.warn("无法标记事件为 PREPARED: {}", eventId);
+                // 1. 抢占（INIT/FAILED → PROCESSING）
+                if (!eventService.claim(eventId, workerId)) {
+                    log.warn("跳过事件 {}: claim 失败（不在 INIT/FAILED 或被其他 worker 持有）", eventId);
                     continue;
                 }
 
@@ -81,8 +88,11 @@ public abstract class CompensationExecutor implements EventCompensator {
                 publishEvent(eventData);
 
                 // 4. 标记成功
-                eventService.markSucceedByEventId(eventId);
-                successCount++;
+                if (eventService.markSucceed(eventId, workerId)) {
+                    successCount++;
+                } else {
+                    log.warn("事件 {} markSucceed 失败：可能已被 lease 过期回收", eventId);
+                }
 
             } catch (Exception e) {
                 handleCompensationError(event, e);
@@ -119,7 +129,7 @@ public abstract class CompensationExecutor implements EventCompensator {
 
         // 标记为失败（截断错误信息，避免超长）
         String errorMsg = truncateErrorMessage(e.getMessage(), 500);
-        eventService.markFailedByEventId(eventId, errorMsg);
+        eventService.markFailed(eventId, workerId, errorMsg);
     }
 
     /**

@@ -61,6 +61,18 @@ public class OutboxEvent implements OutboxEventEntity {
     @Column(columnDefinition = "TEXT")
     private String errorMessage;
 
+    /**
+     * worker_id：当前持有 PROCESSING 行的 worker 标识（${HOSTNAME}#${UUID} 形式，P0-4 引入 WorkerIdGenerator 后由其统一生成）。
+     * INIT/SUCCEED/FAILED 状态下可为 null。
+     */
+    private String workerId;
+
+    /**
+     * claim_at：本次抢占（INIT/FAILED → PROCESSING）的时间戳。
+     * 配合 lease 机制判定 PROCESSING 是否过期（P0-4 启用）。
+     */
+    private Instant claimAt;
+
     /** 事件产生事件 */
     private Instant raisedAt;
 
@@ -74,10 +86,6 @@ public class OutboxEvent implements OutboxEventEntity {
 
     /** 处理时间 */
     private Instant processedAt;
-
-    /** 版本号（乐观锁） */
-    @Version
-    private Long version;
 
     public OutboxEvent(EventData<?> eventData) {
         this.eventData = GsonKit.toJson(eventData.getPayload());
