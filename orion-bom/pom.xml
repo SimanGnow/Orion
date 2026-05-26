@@ -47,6 +47,12 @@
         <h2.version>2.2.224</h2.version>
         <mysql.version>8.4.0</mysql.version>
         <testcontainers.version>2.0.5</testcontainers.version>
+
+        <!-- 测试 BOM / 工具 -->
+        <junit-jupiter.version>5.14.3</junit-jupiter.version>
+        <assertj.version>3.27.3</assertj.version>
+        <awaitility.version>4.2.2</awaitility.version>
+        <mockito.version>5.14.2</mockito.version>
     </properties>
 
     <dependencyManagement>
@@ -57,6 +63,37 @@
                 <version>${testcontainers.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
+            </dependency>
+
+            <!-- JUnit Jupiter BOM -->
+            <dependency>
+                <groupId>org.junit</groupId>
+                <artifactId>junit-bom</artifactId>
+                <version>${junit-jupiter.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+
+            <!-- AssertJ / Awaitility -->
+            <dependency>
+                <groupId>org.assertj</groupId>
+                <artifactId>assertj-core</artifactId>
+                <version>${assertj.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.awaitility</groupId>
+                <artifactId>awaitility</artifactId>
+                <version>${awaitility.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.mockito</groupId>
+                <artifactId>mockito-core</artifactId>
+                <version>${mockito.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.mockito</groupId>
+                <artifactId>mockito-junit-jupiter</artifactId>
+                <version>${mockito.version}</version>
             </dependency>
 
             <dependency>
@@ -248,6 +285,16 @@
             <dependency>
                 <groupId>com.orion</groupId>
                 <artifactId>orion-outbox-jpa</artifactId>
+                <version>1.0-SNAPSHOT</version>
+            </dependency>
+            <dependency>
+                <groupId>com.orion</groupId>
+                <artifactId>orion-test-support-core</artifactId>
+                <version>1.0-SNAPSHOT</version>
+            </dependency>
+            <dependency>
+                <groupId>com.orion</groupId>
+                <artifactId>orion-test-support-jpa</artifactId>
                 <version>1.0-SNAPSHOT</version>
             </dependency>
         </dependencies>

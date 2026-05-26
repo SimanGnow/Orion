@@ -17,6 +17,8 @@
         <module>orion-spring-boot-starter</module>
         <module>orion-example</module>
         <module>orion-integration-test</module>
+        <module>orion-test-support-core</module>
+        <module>orion-test-support-jpa</module>
     </modules>
 
     <properties>
