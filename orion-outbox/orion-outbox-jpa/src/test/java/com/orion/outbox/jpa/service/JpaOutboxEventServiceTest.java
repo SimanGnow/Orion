@@ -225,6 +225,23 @@ class JpaOutboxEventServiceTest {
     }
 
     @Test
+    void recoverStaleProcessingClearsWorkerIdAndClaimAtFields() {
+        repository.saveAndFlush(rowInState("evt-clear", EventState.INIT));
+        service.claim("evt-clear", "worker-A");
+
+        OutboxEvent afterClaim = repository.findByEventId("evt-clear");
+        assertThat(afterClaim.getWorkerId()).isEqualTo("worker-A");
+        assertThat(afterClaim.getClaimAt()).isNotNull();
+
+        service.recoverStaleProcessing("worker-A");
+
+        OutboxEvent afterRecover = repository.findByEventId("evt-clear");
+        assertThat(afterRecover.getWorkerId()).as("recover 后 worker_id 应清空").isNull();
+        assertThat(afterRecover.getClaimAt()).as("recover 后 claim_at 应清空").isNull();
+        assertThat(afterRecover.getErrorMessage()).contains("stale processing recovered");
+    }
+
+    @Test
     void recoverStaleProcessingWithNoMatchingRowsReturnsZero() {
         assertThat(service.recoverStaleProcessing("worker-none")).isZero();
     }
@@ -240,6 +257,25 @@ class JpaOutboxEventServiceTest {
         assertThat(repository.findByEventId("evt-happy").getState()).isEqualTo(EventState.PROCESSING);
         assertThat(service.markSucceed("evt-happy", "worker-A")).isTrue();
         assertThat(repository.findByEventId("evt-happy").getState()).isEqualTo(EventState.SUCCEED);
+    }
+
+    @Test
+    void claimAndMarkSucceedMaintainUpdatedAt() throws Exception {
+        repository.saveAndFlush(rowInState("evt-ts", EventState.INIT));
+        OutboxEvent original = repository.findByEventId("evt-ts");
+        Instant initialUpdatedAt = original.getUpdatedAt();
+        assertThat(initialUpdatedAt).as("@CreationTimestamp 应已设置").isNotNull();
+
+        Thread.sleep(10); // 确保后续 NOW 严格大于
+        service.claim("evt-ts", "worker-A");
+        Instant afterClaimUpdatedAt = repository.findByEventId("evt-ts").getUpdatedAt();
+
+        Thread.sleep(10);
+        service.markSucceed("evt-ts", "worker-A");
+        Instant afterSucceedUpdatedAt = repository.findByEventId("evt-ts").getUpdatedAt();
+
+        assertThat(afterClaimUpdatedAt).as("claim 应刷新 updated_at").isAfter(initialUpdatedAt);
+        assertThat(afterSucceedUpdatedAt).as("markSucceed 应再次刷新 updated_at").isAfterOrEqualTo(afterClaimUpdatedAt);
     }
 
     // ---------- 并发抢占 ----------

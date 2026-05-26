@@ -13,6 +13,9 @@ import java.time.Instant;
  * <p>
  * P0-3 起：所有状态推进通过 SQL 条件 UPDATE 完成，依据 affected rows 判定成功；
  * 不再使用 JPA 乐观锁，改由 {@code worker_id} 抢占保证并发安全。
+ * <p>
+ * 每个 UPDATE 都显式刷新 {@code updated_at}（JPQL bulk update 绕过
+ * Hibernate {@code @UpdateTimestamp}）。
  */
 @RequiredArgsConstructor
 public class JpaOutboxEventService implements OutboxEventService {
@@ -37,13 +40,15 @@ public class JpaOutboxEventService implements OutboxEventService {
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean markFailed(String eventId, String workerId, String errorMsg) {
-        return outboxEventRepository.markFailed(eventId, workerId, truncate(errorMsg, ERROR_MESSAGE_MAX_LENGTH)) == 1;
+        return outboxEventRepository.markFailed(
+                eventId, workerId, truncate(errorMsg, ERROR_MESSAGE_MAX_LENGTH), Instant.now()
+        ) == 1;
     }
 
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public int recoverStaleProcessing(String workerId) {
-        return outboxEventRepository.recoverStaleProcessing(workerId, STALE_RECOVER_REASON);
+        return outboxEventRepository.recoverStaleProcessing(workerId, STALE_RECOVER_REASON, Instant.now());
     }
 
     private static String truncate(String message, int maxLength) {

@@ -6,6 +6,7 @@ import com.orion.outbox.core.compensator.EventCompensator;
 import com.orion.outbox.core.service.OutboxEventMapper;
 import com.orion.outbox.core.service.OutboxEventService;
 import com.orion.outbox.core.service.OutboxFindNextRetry;
+import com.orion.outbox.jpa.admin.OutboxAdmin;
 import com.orion.outbox.jpa.compensator.JpaEventCompensator;
 import com.orion.outbox.jpa.factory.JpaOutboxEventFactory;
 import com.orion.outbox.jpa.repository.OutboxEventRepository;
@@ -119,5 +120,15 @@ public class OutboxJpaAutoConfig {
             OutboxSchedulerProperties properties) {
         log.info("配置 CompensationScheduler - 启用定时补偿任务");
         return new CompensationScheduler(eventCompensator, distributedLock, properties);
+    }
+
+    /**
+     * 配置 Outbox 运维入口（手工恢复 PROCESSING 行）
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public OutboxAdmin outboxAdmin(OutboxEventService outboxEventService) {
+        log.info("配置 OutboxAdmin - 暴露 recover(workerId) 运维接口");
+        return new OutboxAdmin(outboxEventService);
     }
 }

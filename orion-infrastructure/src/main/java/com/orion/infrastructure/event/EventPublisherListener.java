@@ -57,9 +57,19 @@ public class EventPublisherListener {
 
             try {
                 publisher.accept(eventData);
-                outboxEventService.markSucceed(eventId, workerId);
+                if (!outboxEventService.markSucceed(eventId, workerId)) {
+                    // 事件已成功发布，但 markSucceed 返回 0 — 通常意味着本 worker 的 lease 已过期、
+                    // 行被其他 worker 抢回；后续补偿调度可能重复发布。需要观测并按需告警。
+                    log.warn("事件 {} 已发布但 markSucceed 失败：worker={}，行可能已被其他 worker 抢回，存在重复发布风险",
+                            eventId, workerId);
+                }
             } catch (Exception e) {
-                outboxEventService.markFailed(eventId, workerId, e.getMessage());
+                boolean marked = outboxEventService.markFailed(eventId, workerId, e.getMessage());
+                if (marked) {
+                    log.warn("事件 {} 发布失败已标记 FAILED：worker={}", eventId, workerId, e);
+                } else {
+                    log.warn("事件 {} 发布失败但 markFailed 也失败：worker={}，行可能已被其他 worker 抢回", eventId, workerId, e);
+                }
             }
         }
     }

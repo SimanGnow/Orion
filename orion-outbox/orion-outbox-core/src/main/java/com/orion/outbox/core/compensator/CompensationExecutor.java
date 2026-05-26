@@ -129,7 +129,11 @@ public abstract class CompensationExecutor implements EventCompensator {
 
         // 标记为失败（截断错误信息，避免超长）
         String errorMsg = truncateErrorMessage(e.getMessage(), 500);
-        eventService.markFailed(eventId, workerId, errorMsg);
+        boolean marked = eventService.markFailed(eventId, workerId, errorMsg);
+        if (!marked) {
+            log.warn("事件 {} 补偿异常后 markFailed 失败：worker={}，行可能已被其他 worker 抢回或不在 PROCESSING",
+                    eventId, workerId);
+        }
     }
 
     /**
