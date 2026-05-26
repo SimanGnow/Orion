@@ -1,0 +1,59 @@
+# 验收记录索引
+
+> 上级文档：[`../../project-refactor-plan.md`](../../project-refactor-plan.md) · 实施计划：[`../09-execution-plan.md`](../09-execution-plan.md)
+
+本目录按 P0/P1 任务粒度记录**实际验收结果**与**已知遗留**，每个任务一份，与 `09-execution-plan.md` 中的任务一一对应。
+
+## 维护约定
+
+- **每个 commit 落地后**：开发者补一份对应任务的 `.md`（首次落地）或 append 续记（review followup）。
+- **文件命名**：`p{阶段}-{编号}-{kebab-case 简述}.md`，与分支命名一致（如 `refactor/p0-3-outbox-claim-state-machine` → `p0-3-outbox-state-machine.md`）。
+- **不在本目录记录**：通用问题（Flyway 是否引入、CI 配置等）落在 `../07-risks.md` 或单独议题。
+
+## 一致模板
+
+```
+# {任务编号} {标题}
+
+> 分支：`refactor/...` · 状态：`已验收` / `部分验收` / `已回滚`
+
+## 任务摘要
+## 实现摘要（影响文件 + commit）
+## 验收清单（来自 09-execution-plan.md 对应章节）
+## 测试结果
+## 已知遗留
+## Refs
+```
+
+## 已落地任务
+
+| 任务 | 状态 | 文档 | 主 commit |
+| --- | --- | --- | --- |
+| P0-1 引入 Testcontainers + IT 模块骨架 | ✅ 已验收 | [p0-1-testcontainers-it.md](./p0-1-testcontainers-it.md) | `ec869d1` |
+| P0-2 拆出 test-support-core / test-support-jpa | ✅ 已验收 | [p0-2-test-support.md](./p0-2-test-support.md) | `89000e7` |
+| P0-3 Outbox 状态机改造 + worker_id 抢占 | ✅ 已验收（review 已 followup） | [p0-3-outbox-state-machine.md](./p0-3-outbox-state-machine.md) | `745a7a9` + `6ddd65d` |
+
+## 跨任务通用遗留
+
+下列问题与具体任务无强绑定，记于此处避免在各任务文档中重复出现。每条标注**触发清理动作的最早任务**。
+
+1. **`orion-jpa` `OrionJpaAutoConfigTest.testDomainRepository_shouldUseBaseRepository` 预存在失败**（`NoSuchBeanDefinition: TestAggregateRepository`）
+   - 与 P0-1/P0-2/P0-3 均无关，跨任务暴露的存量问题。
+   - **触发清理**：P0-9 故障注入测试套件前必须修复（CI 绿是 P0 阶段门禁）。
+
+2. **Flyway 依赖尚未引入**
+   - P0-3 SQL 文件 (`V2_0_0_010__outbox_processing_state.sql`) 路径就位，`OutboxMigrationIT` 已通过 `ScriptUtils` 验证脚本可执行 + 效果正确。
+   - 部署侧自行启用 Flyway 即可拾取该脚本，生效 PREPARED→PROCESSING 自动迁移。
+   - **触发清理**：P0-5 索引补齐任务（V2_0_0_030）或 P0-4 worker_registry 表迁移（V2_0_0_020）任一引入新迁移时同步引入依赖。
+
+3. **`orion-example/pom.xml` 未提交的 2 行清理**（移除 `mysql.version` 局部覆盖）
+   - 与 P0 系列任务无关，自始至终保留 dirty 状态。
+   - **触发清理**：业务侧或 P1-8（example 拆分）时一并处理。
+
+4. **Mockito self-attaching agent 警告**（JDK 21 + Mockito 5.x 已知 deprecation 信息）
+   - 出现在 `JpaOutboxEventServiceTest` / `OutboxAssertionsTest` 等测试日志末尾，不影响通过判定。
+   - **触发清理**：P0-9 故障注入套件接入 CI 时考虑统一 `-javaagent:byte-buddy-agent.jar` 配置。
+
+5. **`.idea/` / `graphify-out/` 未入 `.gitignore`**
+   - 一直出现在 `git status` 噪声中。
+   - **触发清理**：可与上述任一任务一并补 `.gitignore`，本身工作量 <5 分钟。
