@@ -1,0 +1,214 @@
+# 02 · 架构、模块与 Starter
+
+> 上级文档：[`../project-refactor-plan.md`](../project-refactor-plan.md)
+> 相关：[`03-abstractions.md`](./03-abstractions.md) · [`04-data-layer.md`](./04-data-layer.md) · [`08-future-evolution.md`](./08-future-evolution.md)
+
+本文档定义 2.0 GA 的模块清单、依赖方向、CI 强制约束、Starter 拆分细节。
+2.1+/2.2+ 的预留模块在末尾"2.1+ 预留模块"小节列出，**不在 2.0 主线构建**。
+
+---
+
+## 1. 目标模块结构（2.0 GA）
+
+```text
+Orion 2.0
+├── orion-bom                       依赖版本声明（业务侧 import）
+├── orion-dependencies              内部依赖管理（plugin、processor 版本）
+│
+├── orion-api                       【纯业务契约层】零基础设施依赖，业务工程仅引用此包
+│   ├── command                     Command / CommandHandler 接口、@CommandHandler
+│   ├── query                       Query / QueryHandler 接口、@QueryHandler
+│   ├── domain                      AggregateRoot 接口、EntityId、DomainEvent、IntegrationEvent
+│   ├── messaging                   Message<H,P>、MessageHeaders（POJO，无 Reactor）
+│   └── annotation                  注解定义合集（@OnEvent 等）
+│
+├── orion-event-core                【事件基础设施端口】不归 orion-api
+│   ├── EventBus / EventBusImplementation（同步 SPI）
+│   ├── EventTypeRegistry / SchemaVersion
+│   └── IntegrationEventConverter
+│
+├── orion-outbox-core               【Outbox 端口】不归 orion-api
+│   ├── OutboxRecord / OutboxState
+│   ├── OutboxEventStore（含条件更新 + claim + markSucceed / markFailed）
+│   └── CompensationExecutor（模板方法抽象，配合调度器扫描 INIT/FAILED）
+│
+├── orion-lock-core                 【锁端口】不归 orion-api
+│   ├── DistributedLock / LockHandle / LockSpec
+│   └── （LeaderElection 推迟到 2.1+，不在 2.0 主线）
+│
+├── orion-core                      【核心实现】依赖 orion-api + 三个 *-core
+│   ├── modeling                    AggregateRootSupport（抽象类）、事件挂载、乐观锁
+│   ├── mediator                    Mediator、HandlerRegistry、FilterChain
+│   ├── filter                      Filter<Exchange> 同步抽象 + 内置 Filter
+│   ├── event                       DefaultDomainEventCollector、Dispatcher、in-process 派发
+│   ├── outbox                      默认 CompensationExecutor、AFTER_COMMIT 调度模板
+│   ├── serialization               EventTypeRegistry 默认实现、JSON 编解码抽象
+│   ├── id                          ID 生成（Snowflake、UUID、ULID）
+│   └── lock                        本地锁默认实现（不含 LeaderElection，Redisson 锁实现归 orion-lock-redis）
+│
+├── orion-event-bus-redis           Redis Stream EventBus 实现（手动 ACK、pending retry）
+├── orion-event-bus-inmemory        进程内 EventBus（单元测试、轻量场景）
+│
+├── orion-outbox-jpa                Outbox JPA 适配（条件更新、批量 claim、索引完备）
+│
+├── orion-persistence-jpa           BaseRepository、DomainEventStore（可选）、ReceivedEvent
+│
+├── orion-query-jpa                 QueryDSL + JPA 查询 DSL（从 orion-core 剥离）
+├── orion-query-mongo               Mongo 查询 DSL（从 orion-infrastructure 剥离；不含 Repository）
+│
+├── orion-lock-redis                Redisson 分布式锁（修复 isHeldByCurrentThread）
+│
+├── orion-spring                    与 Spring 框架的适配（独立于 Boot），bean 扫描、注解处理
+│
+├── orion-spring-boot-starter-core           Mediator + 事件最小集 + inmemory bus
+├── orion-spring-boot-starter-jpa            JPA 持久化 + Outbox-JPA
+├── orion-spring-boot-starter-redis          Redis Stream + Redis 锁
+├── orion-spring-boot-starter-all            全家桶（向后兼容当前 orion-spring-boot-starter）
+│
+├── orion-test-support              【P0 优先交付】命令/事件 DSL、Outbox 状态断言、Fake EventBus
+├── orion-integration-test          【P0 优先交付】Testcontainers + 故障注入测试
+│
+└── orion-example                   示例应用（拆分为 example-domain / example-application / example-api / example-bootstrap）
+```
+
+> **关于 Mongo**：当前仓库的 `orion-mongo/` 目录已不在父 pom 中、且无源码（仅遗留 `target/`）。
+> 2.0 GA **不交付** Mongo 持久化能力，**只**从 `orion-infrastructure` 剥离出 `orion-query-mongo`（即原 `MongoQueryBuilder` 等查询工具）。
+> 完整的 `orion-persistence-mongo`（聚合根 Mongo 仓储 + Mongo Outbox）与 `starter-mongo` 推到 2.1+，触发条件为「存在业务方明确使用 Mongo 持久化聚合」。
+
+### 1.1 2.1+ 预留模块（不在 2.0 构建）
+
+```text
+├── orion-reactive-api              Mono/Flux 版本 SPI（依赖 reactor-core）
+├── orion-reactive-event-bus-*      响应式 EventBus 适配
+├── orion-compiler                  APT 生成 META-INF/orion-metadata.json
+├── orion-aggregate-naming          NamedAggregate + 多租户路由
+├── orion-event-stream              完整 DomainEventStream + atomic batch
+├── orion-event-bus-kafka           Kafka EventBus
+├── orion-event-bus-rabbitmq        RabbitMQ EventBus
+├── orion-outbox-mongo              Mongo Outbox 适配
+├── orion-persistence-mongo         Mongo 聚合仓储 + DomainEventStore（Mongo 版本）
+├── orion-spring-boot-starter-mongo Mongo 全家桶 starter
+├── orion-outbox-publisher-pipeline 发布管道抽象：OutboxSourceReader / OutboxPublisher / OutboxCursorStore（CDC/Polling 接口位）
+├── orion-leader-election           LeaderElection 抽象（多实例发布 / B/C 模式启用）
+├── orion-leader-election-redisson  Redisson 实现
+├── orion-outbox-cdc-service        独立 CDC 进程（参考实现）
+└── orion-compensation-dashboard    补偿可视化前端
+```
+
+---
+
+## 2. 依赖方向（2.0 主线）
+
+```mermaid
+flowchart LR
+    API[orion-api]
+    EV_C[orion-event-core]
+    OB_C[orion-outbox-core]
+    LK_C[orion-lock-core]
+    CORE[orion-core]
+    BUS_R[orion-event-bus-redis]
+    BUS_M[orion-event-bus-inmemory]
+    OB_JPA[orion-outbox-jpa]
+    P_JPA[orion-persistence-jpa]
+    Q_JPA[orion-query-jpa]
+    Q_MGO[orion-query-mongo]
+    LOCK_R[orion-lock-redis]
+    SPRING[orion-spring]
+    ST_C[starter-core]
+    ST_J[starter-jpa]
+    ST_R[starter-redis]
+    ST_ALL[starter-all]
+    TEST[orion-test-support]
+    IT[orion-integration-test]
+    EX[orion-example]
+
+    EV_C --> API
+    OB_C --> API
+    LK_C --> API
+    CORE --> API
+    CORE --> EV_C
+    CORE --> OB_C
+    CORE --> LK_C
+
+    BUS_R --> EV_C
+    BUS_M --> EV_C
+    OB_JPA --> OB_C
+    P_JPA --> API
+    Q_JPA --> API
+    Q_MGO --> API
+    LOCK_R --> LK_C
+    SPRING --> CORE
+
+    ST_C --> SPRING
+    ST_C --> CORE
+    ST_C --> BUS_M
+    ST_J --> ST_C
+    ST_J --> P_JPA
+    ST_J --> OB_JPA
+    ST_J --> Q_JPA
+    ST_R --> ST_C
+    ST_R --> BUS_R
+    ST_R --> LOCK_R
+    ST_ALL --> ST_J
+    ST_ALL --> ST_R
+
+    TEST --> API
+    TEST --> CORE
+    TEST --> BUS_M
+    IT --> TEST
+    IT --> ST_ALL
+
+    EX --> ST_ALL
+    EX --> TEST
+```
+
+---
+
+## 3. CI 强制约束
+
+下列约束由 ArchUnit + `maven-enforcer-plugin` 校验，违反者编译失败：
+
+- `orion-api` 只含**业务契约**，不依赖任何基础设施抽象（不依赖 `*-core` / Spring / JPA / Redis / QueryDSL / Reactor），仅依赖 JDK + jakarta.validation。
+- `orion-event-core` / `orion-outbox-core` / `orion-lock-core` 仅依赖 `orion-api` + Slf4j；**互相之间不依赖**。
+- `orion-core` 依赖 `orion-api` + 三个 `*-core`，**不依赖任何具体 broker / 存储**。
+- 所有 `event-bus-*` / `outbox-*` / `persistence-*` / `query-*` / `lock-*` 只依赖对应的 `*-core` 或 `orion-api`，**不依赖 `orion-core`**。
+- Starter 不能跨层依赖具体技术包以外的内容（如 `starter-redis` 不能依赖 `outbox-jpa`）。
+- `orion-infrastructure` 当前角色被拆解：事件链路 → `orion-core/event`，Mongo 查询 → `orion-query-mongo`。
+- 任何模块都**不引入 `reactor-core`**；响应式适配统一走 2.1+ 的 `orion-reactive-*`。
+
+---
+
+## 4. Starter 拆分细节
+
+| Starter | AutoConfiguration 内容 | 默认条件 |
+| --- | --- | --- |
+| `starter-core` | Mediator、FilterChain、内置 Filter、`orion-event-bus-inmemory`、ID Generator | 总是启用 |
+| `starter-jpa` | `BaseRepositoryFactory`、`JpaOutboxEventStore`、Flyway migration（可选）、`DomainEventStore`（可选开关） | `@ConditionalOnClass(EntityManager.class)` + `orion.jpa.enabled=true` |
+| `starter-redis` | `RedisEventBus`、`RedissonDistributedLock`、Stream Consumer Container | `@ConditionalOnClass(RedisTemplate.class)` + `orion.redis.enabled=true` |
+| `starter-all` | 仅作为聚合 jar，依赖 starter-core/jpa/redis；等价当前 `orion-spring-boot-starter` | 向后兼容当前业务 |
+
+> **Mongo 查询**（`orion-query-mongo`）以独立 jar 形式发布，业务工程按需直接依赖；2.0 不提供 starter 包装。
+> `orion-spring-boot-starter-mongo`（完整 Mongo 持久化 + Outbox）随 `orion-persistence-mongo` 在 2.1+ 一同立项。
+
+启动配置示例（**2.0 GA 实际生效的配置 key**，未列出的均为 2.1+ 预案，详见 [`08-future-evolution.md`](./08-future-evolution.md)）：
+
+```yaml
+orion:
+  event:
+    bus:
+      type: redis              # 选择 EventBusImplementation（2.0：redis / inmemory）
+    serialization:
+      allowed-packages:
+        - com.acme.event       # EventTypeRegistry 反序列化白名单
+  outbox:
+    storage: jpa               # 2.0：jpa
+    compensation:
+      batch-size: 200
+      lease-ms: 30000
+      max-retries: 10
+  lock:
+    provider: redisson
+    default:
+      wait-time-ms: 200
+      lease-time-ms: 30000
+```

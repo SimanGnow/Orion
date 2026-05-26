@@ -1,0 +1,83 @@
+# 05 · 路线图与验证标准
+
+> 上级文档：[`../project-refactor-plan.md`](../project-refactor-plan.md)
+> 相关：[`02-architecture.md`](./02-architecture.md) · [`04-data-layer.md`](./04-data-layer.md) · [`07-risks.md`](./07-risks.md)
+
+本文档定义 2.0 GA 的分阶段交付节奏与必须达成的验证标准。
+2.1+/2.2+ 演进时间见 [`08-future-evolution.md`](./08-future-evolution.md)。
+
+---
+
+## 1. 分阶段落地路径
+
+> 评审共识：**先测试再改链路**。测试支撑骨架放 P0，可靠性改造必须在测试可回归的前提下进行。
+> APT / NamedAggregate / Kafka / CDC / Dashboard 等高阶能力推到 2.0 GA 之后。
+
+```mermaid
+gantt
+    title Orion 2.0 重构路线
+    dateFormat YYYY-MM-DD
+    section P0 测试骨架 + 可靠性止血
+    orion-test-support 初版 (Fake EventBus + Outbox DSL)  :p00, 2026-06-01, 10d
+    orion-integration-test 骨架 (Testcontainers)          :p01, after p00, 7d
+    故障注入测试：发布失败、锁失效、消费失败、PROCESSING 卡住 :p02, after p01, 10d
+    Outbox 条件更新 + 索引 + lease 过期 claim               :p03, after p02, 10d
+    PROCESSING 启动恢复 + worker_registry 表                :p03b, after p02, 7d
+    Redis Stream 手动 ACK + DLQ                            :p04, after p02, 10d
+    Redisson 锁 isHeldByCurrentThread                      :p05, 2026-06-08, 3d
+    InMemoryEventBus 接入现有 EventProcessingStrategy       :p06, after p01, 7d
+
+    section P1 模块切分（兼容旧 starter）
+    抽出 orion-api（仅业务契约）                            :p11, after p03, 10d
+    抽出 orion-event-core / outbox-core / lock-core         :p12, after p11, 10d
+    Starter 拆分 + starter-all 兼容                         :p13, after p12, 14d
+    orion-query-{jpa,mongo} 抽出                            :p14, after p11, 14d
+
+    section P2 事件元数据 + Filter 统一
+    Filter 链同步抽象（覆盖命令 + 查询）                    :p21, after p13, 14d
+    OutboxRecord 增加 event_type / schema_version           :p22, after p13, 7d
+    OutboxRecord 增加 stream_id / sequence_no （仅落库）    :p23, after p22, 5d
+    EventTypeRegistry + EventUpgrader                       :p24, after p22, 10d
+    集成测试加固：版本升级、消费幂等、并发抢占                :p25, after p24, 10d
+
+    section P3 2.0 GA 收尾
+    示例工程拆分 + 业务方升级指南                            :p31, after p25, 10d
+    ArchUnit / maven-enforcer 强制依赖方向                  :p32, after p13, 7d
+    性能基线 + 文档（架构 / 迁移 / 配置参考）                :p33, after p31, 10d
+
+    section 2.1+ 演进（不阻塞 2.0 GA）
+    orion-compiler APT                                      :2026-12-01, 21d
+    orion-aggregate-naming (NamedAggregate + 多租户)        :2026-12-22, 21d
+    orion-event-stream (完整 DomainEventStream + batch)     :2027-01-12, 21d
+    orion-reactive-* (Mono/Flux 适配)                       :2027-01-12, 14d
+    orion-event-bus-kafka                                   :2027-02-01, 14d
+    OpenTelemetry 接入                                      :2027-02-01, 14d
+
+    section 2.2+ 长期演进
+    orion-outbox-cdc-service (独立 CDC 进程)                :2027-03-01, 30d
+    orion-compensation-dashboard                            :2027-04-01, 30d
+```
+
+### 阶段交付物
+
+- **P0（测试骨架 + 可靠性止血）**：交付 `orion-test-support` + `orion-integration-test` 骨架，先有回归保护再修 Outbox/Redis/Lock。仅修 bug、补索引、修锁释放，**不影响业务依赖**；可在 1.x 小版本发布。
+- **P1（模块切分）**：发布 2.0-M1，新增 `orion-api`（仅业务契约）、`orion-event-core` / `orion-outbox-core` / `orion-lock-core`、`orion-spring-boot-starter-core/jpa/redis`；`orion-spring-boot-starter-all` 保持兼容。
+- **P2（事件元数据 + Filter）**：发布 2.0-M2，OutboxRecord 元数据扩展 + Filter 同步抽象 + EventTypeRegistry；提供从 1.x 到 2.0 的 Outbox 数据迁移脚本。
+- **P3（GA 收尾）**：发布 2.0-GA，示例工程拆分、依赖方向强制约束、文档齐全。
+- **2.1+**：APT、`NamedAggregate`、完整 `DomainEventStream`、Reactor 适配、Kafka 适配，由真实需求驱动单独立项。
+- **2.2+**：独立 CDC 进程、补偿 Dashboard，仅大规模生产场景需要时启动。
+
+---
+
+## 2. 验证标准
+
+| 类别 | 必须达到 |
+| --- | --- |
+| 模块依赖 | ArchUnit / `maven-enforcer` 强制 `orion-api` 不依赖 Spring / JPA / Redis；`orion-core` 不依赖任何具体 broker / 存储 |
+| 可靠性 | Testcontainers 集成测试：保存聚合 → Outbox INIT → 提交后 SUCCEED；模拟发布失败 → FAILED → 补偿 SUCCEED；Redis stream 消费失败保留 pending |
+| 可靠性（PROCESSING 恢复） | kill -9 强杀场景：原 PROCESSING 记录在 5s 内被本机重新发布（启动回放）；双实例场景：worker A lease 过期后 worker B 接管；lease 内 PROCESSING 不被抢占 |
+| 并发 | 两个 `CompensationScheduler` 并行运行 1k 条 Outbox，不允许重复发布；分布式锁释放在非持有线程时给出明确异常 |
+| 启动 | `starter-core` 启动应用不依赖任何外部中间件；`starter-jpa` 单跑 H2 通过；`starter-redis` 单跑 Redis Testcontainer 通过 |
+| 性能基线 | Outbox 补偿 1 万条耗时 < 5s（H2）；命令发起到 AFTER_COMMIT < 50ms（基线由 P0 阶段建立） |
+| 兼容性 | 业务代码不改、仅切换 starter artifactId 即可在 2.0-GA 上启动；事件历史数据按 `event_type` 反序列化成功 |
+| 文档 | 提供：架构总览、模块依赖图、事件生命周期、Outbox 状态机、Starter 接入指南、迁移指南、配置参考、Lint 报错排查 |

@@ -1,0 +1,181 @@
+# 03 · 关键抽象设计
+
+> 上级文档：[`../project-refactor-plan.md`](../project-refactor-plan.md)
+> 相关：[`02-architecture.md`](./02-architecture.md) · [`04-data-layer.md`](./04-data-layer.md)
+
+> 2.0 主线所有 SPI **保持同步签名**（同步方法 + 异常 + `CompletionStage` 为可选异步原语），
+> 避免把 Reactor 拽到基础 API 层。响应式适配统一交给 2.1+ 的 `orion-reactive-*` 通过 `Mono/Flux` 包装。
+
+---
+
+## 1. `orion-api` 关键接口（仅业务契约）
+
+```java
+// 消息基础（POJO，无 Reactor / Spring）
+public interface Message<H extends MessageHeaders, P> {
+    String id();
+    H headers();
+    P payload();
+}
+
+// 命令 / 查询 / 事件契约（业务 POJO 即可，无强制基类）
+public interface Command {}
+public interface Query<R> {}
+public interface DomainEvent { String eventType(); int schemaVersion(); }
+public interface IntegrationEvent extends DomainEvent { String topic(); }
+
+// Handler 注解
+@Target(TYPE) @Retention(RUNTIME) public @interface CommandHandler {}
+@Target(TYPE) @Retention(RUNTIME) public @interface QueryHandler {}
+@Target(METHOD) @Retention(RUNTIME) public @interface OnEvent { String value() default ""; }
+```
+
+> **不放入 orion-api 的内容**：`EventBus`、`OutboxRecord`、`DistributedLock` 等基础设施端口分别归 `orion-event-core` / `orion-outbox-core` / `orion-lock-core`。
+> `NamedAggregate`、`AggregateId` 多租户四元组属于 2.1+ 内容，2.0 仍使用现有 `EntityId`。
+
+---
+
+## 2. 命令 / 查询统一 Filter 链（同步版本，来自 Wow 思想）
+
+```java
+// 同步签名：执行成功返回，失败抛异常；Filter 顺序由 order 决定
+public interface Filter<T extends Exchange<?>> {
+    void filter(T exchange, FilterChain<T> next) throws Exception;
+    default int order() { return 0; }
+}
+
+public interface FilterChain<T extends Exchange<?>> {
+    void next(T exchange) throws Exception;
+}
+
+public interface Exchange<REQ> {
+    REQ request();
+    <V> V attribute(String key);
+    <V> void setAttribute(String key, V value);
+}
+
+// 内置 Filter（按 order 排序）
+//   100  TracingFilter      OpenTelemetry / MDC span 入口
+//   150  ValidationFilter   Jakarta Validation
+//   200  LockFilter         分布式锁（CommandExchange 专属）
+//   250  IdempotencyFilter  幂等校验
+//   300  DispatcherFilter   实际 handler 调用
+```
+
+> 现在的 `PipelineBehavior` 是命令专属、阻塞式；升级后 Filter 同时覆盖命令、查询、事件三类 `Exchange`，**API 仍是同步签名**，业务方不需要引入 Project Reactor。
+> 异步处理通过 Filter 内部线程池或 `CompletableFuture.supplyAsync` 实现；如需端到端响应式，统一从 2.1+ `orion-reactive-*` 模块订阅同步 SPI 包装后的版本。
+
+---
+
+## 3. 事件链路与元数据扩展（轻量版）
+
+2.0 **不引入完整 `DomainEventStream` 原子事件流**，避免下游消费格式破坏；仅在元数据层增加四个字段，
+为未来事件流化、版本升级、补偿回放预留扩展位：
+
+| 字段 | 含义 | 2.0 是否使用 |
+| --- | --- | --- |
+| `event_type` | 业务事件类型（如 `order.created`） | ✅ 替代 Java className 做反序列化路由 |
+| `schema_version` | 事件 schema 版本 | ✅ 配合 `EventTypeRegistry` 选择反序列化器 |
+| `stream_id` | 同一次命令产生的事件归并键 | ✅ 写入但发布端仍逐条投递；2.1+ 可启用 batch 发布 |
+| `sequence_no` | stream 内序号 | ✅ 写入但 2.0 未消费；2.1+ 用于乱序检测/聚合版本递增 |
+
+```java
+// orion-event-core
+public interface DomainEventCollector {
+    void collect(AggregateRoot<?> aggregate, DomainEvent event);
+}
+
+// orion-outbox-core
+public interface OutboxEventStore {
+    void saveAll(List<OutboxRecord> records);                      // 业务事务内
+
+    List<OutboxRecord> findNextRetry(int batchSize, Instant now);  // 补偿调度
+
+    // 抢占：接纳 INIT / FAILED / 以及租约过期的 PROCESSING（claim_at < leaseExpiredBefore）
+    int claim(List<String> outboxIds, String workerId, Instant leaseExpiredBefore);
+
+    int markSucceed(List<String> outboxIds, String workerId);
+    int markFailed(List<String> outboxIds, String workerId, String reason, Instant nextRetryAt);
+
+    // 启动期一次性恢复：把指定 workerId 名下的 PROCESSING 行重置为 FAILED，交给常规补偿流程
+    int recoverStaleProcessing(List<String> previousWorkerIds);
+}
+
+public interface OutboxRecord {
+    String id();
+    String eventId();
+    String eventType();         // 元数据
+    int schemaVersion();
+    String streamId();          // 同一次命令的归并键，2.0 仅落库
+    long sequenceNo();          // stream 内序号，2.0 仅落库
+    String aggregateId();
+    OutboxState state();
+    int retryCount();
+    Instant timestamp();
+    byte[] payload();           // JSON / Protobuf 编码后的事件数据
+    Map<String, String> headers();
+}
+
+public enum OutboxState { INIT, PROCESSING, SUCCEED, FAILED }
+```
+
+变化点：
+
+1. Outbox 写入粒度**仍然是「单条事件」**，但额外携带 `stream_id + sequence_no`，发布端仍逐条投递。2.1+ 如启用 stream 化，新增 `BatchOutboxPublisher` 即可，**不影响业务消费方**。
+2. `OutboxEventStore` 定义在 `orion-outbox-core`（不在 `orion-api`），`orion-outbox-jpa` 实现条件更新；`orion-infrastructure → orion-outbox-jpa` 这条反向依赖在 2.x 消失。
+3. 状态迁移走条件更新 SQL：`UPDATE outbox_event SET state = ? WHERE id IN (?) AND state IN (?, ?)`，返回行数决定是否成功。
+4. 补偿前 `claim` 抢占（带 `worker_id`、`claim_at`），避免多调度并发处理同一条。
+
+---
+
+## 4. EventBus SPI（同步签名，来自 eventuate-tram）
+
+```java
+// orion-event-core
+public interface EventBusImplementation {
+    String type();                                                  // "redis" / "kafka" / "rabbitmq"
+
+    // 同步发布：成功返回，失败抛 EventPublishException；调用方决定是否包装 CompletionStage
+    void publish(IntegrationEvent event, MessageHeaders headers);
+
+    // 订阅返回 Subscription（自定义类型，非 Reactor Disposable）
+    Subscription subscribe(String topic, MessageConsumer consumer);
+}
+
+@FunctionalInterface
+public interface MessageConsumer {
+    // 同步 ack 语义：返回值决定 broker 行为
+    Acknowledgement consume(Message<MessageHeaders, byte[]> msg) throws Exception;
+}
+
+public enum Acknowledgement { ACK, RETRY, DEAD_LETTER }
+
+public interface Subscription extends AutoCloseable {
+    void close();   // 取消订阅
+    boolean active();
+}
+```
+
+- 调用方需要异步的，使用 `CompletableFuture.runAsync(() -> bus.publish(...))`，**不强制响应式**。
+- `orion-event-bus-redis`：`receiveAutoAck` 替换为 `receive`，业务成功才 `xack`；失败保留 pending 进入 `XPENDING` 扫描；超过 `maxDeliveryCount` 写入 DLQ。
+- 发布端注入 `RedisStreamProperties`，与消费端共享 `buildStreamKey(topic)`。
+- 未来加入 `orion-event-bus-kafka`（2.1+）时仅需新增模块 + `@ConditionalOnMissingBean(EventBusImplementation.class)`。
+- 响应式版本 `ReactiveEventBusImplementation`（返回 `Mono<Void>`、`Flux<Subscription>`）由 2.1+ 的 `orion-reactive-event-bus-*` 提供，**与同步 SPI 互不依赖**。
+
+---
+
+## 5. 事件类型注册表（替代 className 强绑定）
+
+```java
+// orion-event-core
+public interface EventTypeRegistry {
+    void register(String eventType, int version, Class<?> javaType);
+    Class<?> resolve(String eventType, int version);
+    Optional<EventUpgrader> findUpgrader(String eventType, int fromVersion, int toVersion);
+}
+```
+
+- `OutboxRecord` 持久化字段从 `eventClass` 改为 `(eventType, schemaVersion)`，旧字段保留一个版本周期用于灰度。
+- 反序列化时仅允许从 `orion.event.allowed-packages` 配置的包加载，避免反序列化漏洞。
+- 增加 `EventUpgrader` 接口（来自 Wow），用于历史事件 Schema 升级。
+- 2.0 `EventTypeRegistry` 由业务方在 `@Configuration` 中**手动注册**或通过 Spring `BeanPostProcessor` 扫描注解（运行期反射），**不依赖 APT**。2.1+ 引入 `orion-compiler` 后改为编译期生成元数据自动注入。
