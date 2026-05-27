@@ -20,7 +20,13 @@ import java.time.Instant;
  */
 @Entity
 @Table(name = "outbox_event", indexes = {
-    @Index(name = "idx_event_id", columnList = "event_id", unique = true)
+    @Index(name = "idx_event_id", columnList = "event_id", unique = true),
+    // P0-3: worker_id 抢占查询（recoverStaleProcessing 等）
+    @Index(name = "idx_outbox_worker_state", columnList = "worker_id, state"),
+    // P0-5: 补偿调度主路径 —— state IN(INIT,FAILED) AND next_retry_at < NOW ORDER BY timestamp, id
+    @Index(name = "idx_outbox_state_retry", columnList = "state, next_retry_at, id"),
+    // P0-5: lease 过期回收 / 状态统计 —— state = PROCESSING AND timestamp ... ORDER BY timestamp, id
+    @Index(name = "idx_outbox_state_time", columnList = "state, timestamp, id")
 })
 @Getter
 @Setter
