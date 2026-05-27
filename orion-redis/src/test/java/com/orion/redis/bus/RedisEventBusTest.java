@@ -50,7 +50,10 @@ class RedisEventBusTest {
 
     @BeforeEach
     void setUp() {
-        redisEventBus = new RedisEventBus(redisStreamService);
+        // P0-7 P2 followup: RedisEventBus 现需注入 RedisStreamProperties 共享 stream key 命名规则
+        com.orion.redis.config.properties.RedisStreamProperties properties =
+                new com.orion.redis.config.properties.RedisStreamProperties();
+        redisEventBus = new RedisEventBus(redisStreamService, properties);
     }
 
     @Test

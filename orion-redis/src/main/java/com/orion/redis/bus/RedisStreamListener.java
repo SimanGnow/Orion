@@ -2,8 +2,8 @@ package com.orion.redis.bus;
 
 import com.orion.core.event.data.IntegrationEventData;
 import com.orion.core.event.integration.IntegrationEventConsumer;
-import com.orion.core.event.integration.ReceivedIntegrationEventData;
-import com.orion.core.kit.GsonKit;
+import com.orion.core.event.integration.IntegrationEventDeserializer;
+import com.orion.core.event.integration.IntegrationEventTypeResolver;
 import com.orion.redis.config.properties.RedisStreamProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,6 +21,11 @@ import org.springframework.data.redis.stream.StreamListener;
  *   <li>消费抛异常 → 不 ACK，entry 保留在 PEL，由 {@link RedisStreamPendingRecoveryScheduler}
  *       周期 {@code XCLAIM} 接管重投；投递次数超限则转 DLQ。</li>
  * </ul>
+ * <p>
+ * P0-7 P1 修复（review followup）：通过 {@link IntegrationEventTypeResolver}（可选）反序列化得到
+ * typed {@link com.orion.core.event.integration.IntegrationEvent} payload，让
+ * {@code IntegrationEventHandlerInvoker} 能基于 payload.getClass() 派发到 typed handler；
+ * 否则消息会被默认 consumer「null payload」分支静默 ACK 丢弃。
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -29,6 +34,8 @@ public class RedisStreamListener implements StreamListener<String, ObjectRecord<
     private final IntegrationEventConsumer eventConsumer;
     private final StringRedisTemplate redisTemplate;
     private final RedisStreamProperties properties;
+    /** 可选；缺失时 payload 为 null，handler 不会被派发，listener 会记 ERROR 让运维感知 */
+    private final IntegrationEventTypeResolver typeResolver;
 
     @Override
     public void onMessage(ObjectRecord<String, String> message) {
@@ -39,12 +46,19 @@ public class RedisStreamListener implements StreamListener<String, ObjectRecord<
 
         IntegrationEventData<?> integrationEventData;
         try {
-            // Gson 无法反序列化到 IntegrationEventData 接口，使用 ReceivedIntegrationEventData 具体类作为容器
-            integrationEventData = GsonKit.fromJson(value, ReceivedIntegrationEventData.class);
+            integrationEventData = IntegrationEventDeserializer.deserialize(value, typeResolver);
         } catch (Throwable t) {
             // 数据解析失败：直接 ACK 避免无限重投（坏数据应进 DLQ；此处选择丢弃 + ERROR 日志，简化处理）
             log.error("集成事件解析失败，已 ACK 丢弃 stream={} recordId={} payload={}",
                     streamKey, recordId, value, t);
+            ackQuietly(streamKey, consumerGroup, recordId);
+            return;
+        }
+
+        if (integrationEventData.getPayload() == null) {
+            // 未配置 TypeResolver 或 topic 未注册：handler 不可派发；记 ERROR 让运维感知，仍 ACK 避免无限重投
+            log.error("集成事件 payload 为 null（TypeResolver 未配置或 topic 未注册），handler 无法派发；ACK 丢弃 stream={} recordId={} topic={}",
+                    streamKey, recordId, integrationEventData.getTopic());
             ackQuietly(streamKey, consumerGroup, recordId);
             return;
         }

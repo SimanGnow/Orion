@@ -1,8 +1,10 @@
 package com.orion.it.redis;
 
 import com.orion.core.event.data.IntegrationEventData;
+import com.orion.core.event.integration.IntegrationEvent;
 import com.orion.core.event.integration.IntegrationEventConsumer;
 import com.orion.core.event.integration.IntegrationEventTopicProvider;
+import com.orion.core.event.integration.IntegrationEventTypeResolver;
 import com.orion.it.fixture.RedisContainerFixture;
 import com.orion.redis.bus.DeadLetterPublisher;
 import com.orion.redis.bus.RedisStreamListener;
@@ -69,6 +71,7 @@ class RedisStreamRecoveryIT {
     private static RedisStreamService streamService;
     private static RedisStreamProperties properties;
     private static IntegrationEventTopicProvider topicProvider;
+    private static IntegrationEventTypeResolver typeResolver;
     private static DeadLetterPublisher dlqPublisher;
     private static ControllableConsumer consumer;
     private static RedisStreamListener listener;
@@ -100,11 +103,13 @@ class RedisStreamRecoveryIT {
         properties.getRecovery().setBatchSize(50);
 
         topicProvider = () -> Set.of(TOPIC);
+        // P0-7 P1 fix: 提供 TypeResolver 让 listener / scheduler 能反序列化到 typed payload
+        typeResolver = topic -> TOPIC.equals(topic) ? P07TestEvent.class : null;
         dlqPublisher = new DeadLetterPublisher(redisTemplate, properties);
         consumer = new ControllableConsumer();
-        listener = new RedisStreamListener(consumer, redisTemplate, properties);
+        listener = new RedisStreamListener(consumer, redisTemplate, properties, typeResolver);
         recoveryScheduler = new RedisStreamPendingRecoveryScheduler(
-                redisTemplate, topicProvider, consumer, properties, dlqPublisher);
+                redisTemplate, topicProvider, consumer, properties, dlqPublisher, typeResolver);
     }
 
     @AfterAll
@@ -286,9 +291,14 @@ class RedisStreamRecoveryIT {
     }
 
     private RecordId sendEvent(String eventId) {
+        // P0-7 P1 fix: envelope 内含 payload subtree（含 topic / id 字段），让
+        // IntegrationEventDeserializer 能解析 topic 后通过 TypeResolver 拿到 P07TestEvent 类
+        // 反序列化整个 payload
         String json = "{\"eventId\":\"" + eventId + "\","
+                + "\"timestamp\":\"2026-01-01T00:00:00Z\","
+                + "\"payload\":{\"id\":\"iEvent-" + eventId + "\","
                 + "\"topic\":\"" + TOPIC + "\","
-                + "\"timestamp\":\"2026-01-01T00:00:00Z\"}";
+                + "\"raisedAt\":\"2026-01-01T00:00:00Z\"}}";
         return streamService.sendMessage(streamKey, json);
     }
 
@@ -327,6 +337,13 @@ class RedisStreamRecoveryIT {
             shouldFail.set(false);
             received.set(0);
             receivedIds.clear();
+        }
+    }
+
+    /** 测试用 IntegrationEvent：concrete 子类，让 TypeResolver + 反序列化能跑通 */
+    public static class P07TestEvent extends IntegrationEvent {
+        public P07TestEvent() {
+            super();
         }
     }
 }

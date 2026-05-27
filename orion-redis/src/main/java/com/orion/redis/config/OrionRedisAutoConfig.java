@@ -3,6 +3,7 @@ package com.orion.redis.config;
 import com.orion.core.event.bus.IntegrationEventBus;
 import com.orion.core.event.integration.IntegrationEventConsumer;
 import com.orion.core.event.integration.IntegrationEventTopicProvider;
+import com.orion.core.event.integration.IntegrationEventTypeResolver;
 import com.orion.core.lock.DistributedLock;
 import com.orion.redis.bus.DeadLetterPublisher;
 import com.orion.redis.bus.RedisEventBus;
@@ -43,8 +44,10 @@ public class OrionRedisAutoConfig {
     @ConditionalOnBean(IntegrationEventConsumer.class)
     public RedisStreamListener redisStreamListener(IntegrationEventConsumer eventConsumer,
                                                    StringRedisTemplate redisTemplate,
-                                                   RedisStreamProperties properties) {
-        return new RedisStreamListener(eventConsumer, redisTemplate, properties);
+                                                   RedisStreamProperties properties,
+                                                   org.springframework.beans.factory.ObjectProvider<IntegrationEventTypeResolver> typeResolverProvider) {
+        return new RedisStreamListener(eventConsumer, redisTemplate, properties,
+                typeResolverProvider.getIfAvailable());
     }
 
     @Bean
@@ -55,14 +58,16 @@ public class OrionRedisAutoConfig {
     @Bean
     @ConditionalOnMissingBean(DistributedLock.class)
     @ConditionalOnClass(RedissonClient.class)
+    @ConditionalOnBean(RedissonClient.class)
     public DistributedLock redisDistributedLock(RedissonClient redisson) {
         return new RedisDistributedLock(redisson);
     }
 
     @Bean
     @ConditionalOnMissingBean(IntegrationEventBus.class)
-    public RedisEventBus redisEventBus(RedisStreamService redisStreamService) {
-        return new RedisEventBus(redisStreamService);
+    public RedisEventBus redisEventBus(RedisStreamService redisStreamService,
+                                       RedisStreamProperties properties) {
+        return new RedisEventBus(redisStreamService, properties);
     }
 
     /**
@@ -90,8 +95,10 @@ public class OrionRedisAutoConfig {
             IntegrationEventTopicProvider topicProvider,
             IntegrationEventConsumer eventConsumer,
             RedisStreamProperties properties,
-            DeadLetterPublisher deadLetterPublisher) {
+            DeadLetterPublisher deadLetterPublisher,
+            org.springframework.beans.factory.ObjectProvider<IntegrationEventTypeResolver> typeResolverProvider) {
         return new RedisStreamPendingRecoveryScheduler(
-                redisTemplate, topicProvider, eventConsumer, properties, deadLetterPublisher);
+                redisTemplate, topicProvider, eventConsumer, properties, deadLetterPublisher,
+                typeResolverProvider.getIfAvailable());
     }
 }

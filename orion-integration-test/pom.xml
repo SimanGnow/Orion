@@ -84,6 +84,12 @@
             <artifactId>orion-redis</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- P0-7 P2 followup: fidelity IT 需要 IntegrationEventHandlerInvoker -->
+        <dependency>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-infrastructure</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>

@@ -15,12 +15,10 @@ import java.time.Instant;
  * （会抛 {@code JsonIOException: Interfaces can't be instantiated}），
  * 因此使用本具体类作为接收侧的「容器」，保留 eventId / topic / timestamp 等基本元数据。
  * <p>
- * 注意：
- * <ul>
- *   <li>{@code getPayload()} 始终返回 null —— 反序列化无法在不知道具体子类的情况下重建 {@link IntegrationEvent}；
- *       业务侧如需 typed payload，应在 consumer 内基于 topic / type 字段自行二次反序列化。</li>
- *   <li>{@code topic} 直接来自 JSON 顶层字段（消息发布时由 RedisEventBus 写入）。</li>
- * </ul>
+ * P0-7 P1 修复（review followup）：增加 mutable {@code payload} 字段，
+ * 配合 {@code IntegrationEventTypeResolver} 把 JSON payload 反序列化到具体 {@link IntegrationEvent}
+ * 子类，让 {@code IntegrationEventHandlerInvoker} 通过 payload.getClass() 真正派发到注册的 handler；
+ * 没有 typed payload 时 invoker 会跳过 handler 调用、listener 仍 XACK，导致消息静默丢失。
  */
 @Getter
 @Setter
@@ -30,11 +28,7 @@ public class ReceivedIntegrationEventData implements IntegrationEventData<Integr
     private String eventId;
     private Instant timestamp;
     private String topic;
-
-    @Override
-    public IntegrationEvent getPayload() {
-        return null;
-    }
+    private IntegrationEvent payload;
 
     @Override
     public Class<IntegrationEvent> getType() {

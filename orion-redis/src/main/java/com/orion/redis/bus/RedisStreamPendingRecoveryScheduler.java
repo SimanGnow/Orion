@@ -2,7 +2,9 @@ package com.orion.redis.bus;
 
 import com.orion.core.event.data.IntegrationEventData;
 import com.orion.core.event.integration.IntegrationEventConsumer;
+import com.orion.core.event.integration.IntegrationEventDeserializer;
 import com.orion.core.event.integration.IntegrationEventTopicProvider;
+import com.orion.core.event.integration.IntegrationEventTypeResolver;
 import com.orion.core.event.integration.ReceivedIntegrationEventData;
 import com.orion.core.kit.GsonKit;
 import com.orion.redis.config.properties.RedisStreamProperties;
@@ -42,6 +44,8 @@ public class RedisStreamPendingRecoveryScheduler {
     private final IntegrationEventConsumer eventConsumer;
     private final RedisStreamProperties properties;
     private final DeadLetterPublisher deadLetterPublisher;
+    /** 可选；缺失时 payload 为 null，重投会被消费方跳过，留 PEL 等下一轮（最终 DLQ） */
+    private final IntegrationEventTypeResolver typeResolver;
 
     /**
      * 周期扫描所有 topic 的 PEL，接管 idle 过长 / 投递超限的 entry。
@@ -166,8 +170,13 @@ public class RedisStreamPendingRecoveryScheduler {
             }
 
             try {
-                // Gson 无法反序列化到 IntegrationEventData 接口，使用 ReceivedIntegrationEventData 具体类
-                IntegrationEventData<?> data = GsonKit.fromJson(payload, ReceivedIntegrationEventData.class);
+                IntegrationEventData<?> data = IntegrationEventDeserializer.deserialize(payload, typeResolver);
+                if (data.getPayload() == null) {
+                    log.warn("Recovery 重投跳过：payload 为 null（TypeResolver 未配置或 topic 未注册）stream={} recordId={}",
+                            streamKey, rec.getId());
+                    // 不 ACK；留 PEL，下一轮 deliveryCount +1 直到进 DLQ
+                    continue;
+                }
                 eventConsumer.consume(data);
                 redisTemplate.opsForStream().acknowledge(streamKey, consumerGroup, rec.getId());
                 log.info("Recovery 重投成功 stream={} recordId={}", streamKey, rec.getId());

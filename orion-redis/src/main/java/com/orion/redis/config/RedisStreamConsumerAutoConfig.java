@@ -43,7 +43,6 @@ public class RedisStreamConsumerAutoConfig {
     private final RedisStreamProperties properties;
 
     @Bean
-    @ConditionalOnBean({IntegrationEventTopicProvider.class, RedisStreamListener.class})
     public StreamMessageListenerContainer<String, ObjectRecord<String, String>> listenerContainer(
             RedisConnectionFactory factory,
             IntegrationEventTopicProvider topicProvider,
