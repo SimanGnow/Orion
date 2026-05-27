@@ -33,6 +33,7 @@
 | P0-2 拆出 test-support-core / test-support-jpa | ✅ 已验收 | [p0-2-test-support.md](./p0-2-test-support.md) | `89000e7` |
 | P0-3 Outbox 状态机改造 + worker_id 抢占 | ✅ 已验收（review 已 followup） | [p0-3-outbox-state-machine.md](./p0-3-outbox-state-machine.md) | `745a7a9` + `6ddd65d` |
 | P0-4 PROCESSING 卡住的恢复闭环 + worker_registry | ✅ 已验收（review 已 followup） | [p0-4-processing-recovery.md](./p0-4-processing-recovery.md) | `cdee586` + `770a2d7` |
+| P0-5 Outbox 索引补齐 + event_record 唯一索引 | ✅ 已验收 | [p0-5-outbox-indexes.md](./p0-5-outbox-indexes.md) | `2748a72` |
 
 ## 跨任务通用遗留
 
