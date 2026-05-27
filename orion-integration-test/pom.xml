@@ -77,6 +77,13 @@
             <artifactId>assertj-core</artifactId>
             <scope>test</scope>
         </dependency>
+
+        <!-- P0-6: Redis 分布式锁释放修复 IT 需要 Redisson + orion-redis -->
+        <dependency>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-redis</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>

@@ -4,11 +4,26 @@ import com.orion.core.exception.OrionLockException;
 import com.orion.core.lock.DistributedLock;
 import com.orion.core.lock.LockAdapter;
 import lombok.AllArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 
 import java.util.concurrent.TimeUnit;
 
+/**
+ * Redisson 实现的分布式锁。
+ * <p>
+ * P0-6 修复：{@link #release(Object)} 改用 {@link RLock#isHeldByCurrentThread()} 判定，
+ * 不再用 {@link RLock#isLocked()}（后者只问「锁是否被任意线程持有」，不能验证当前线程身份）。
+ * <p>
+ * 释放语义：
+ * <ul>
+ *   <li>当前线程持有锁 → 正常 {@code unlock}</li>
+ *   <li>其他线程持有锁 → 抛 {@link OrionLockException}（避免误释放他人锁）</li>
+ *   <li>锁已过期或已释放（无人持有）→ 仅记录 WARN 日志，不抛异常（兼容业务侧 finally-release 模板）</li>
+ * </ul>
+ */
+@Slf4j
 @AllArgsConstructor
 public class RedisDistributedLock implements DistributedLock {
     private final RedissonClient redisson;
@@ -44,14 +59,25 @@ public class RedisDistributedLock implements DistributedLock {
 
     @Override
     public void release(Object lock) {
-        if (lock != null) {
-            if (lock instanceof RLock rLock) {
-                if (rLock.isLocked()) {
-                    rLock.unlock();
-                }
-            } else {
-                throw new OrionLockException("锁类型不匹配");
-            }
+        if (lock == null) {
+            return;
         }
+        if (!(lock instanceof RLock rLock)) {
+            throw new OrionLockException("锁类型不匹配");
+        }
+
+        // 当前线程持有 → 正常释放
+        if (rLock.isHeldByCurrentThread()) {
+            rLock.unlock();
+            return;
+        }
+
+        // 其他线程持有 → 拒绝误释放
+        if (rLock.isLocked()) {
+            throw new OrionLockException("锁未被当前线程持有");
+        }
+
+        // 锁已过期或已释放 → WARN 不抛（业务侧 finally-release 模板友好）
+        log.warn("锁已过期或已释放，跳过 release: {}", rLock.getName());
     }
 }
