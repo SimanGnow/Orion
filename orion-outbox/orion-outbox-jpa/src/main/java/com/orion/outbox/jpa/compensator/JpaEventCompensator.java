@@ -29,8 +29,8 @@ public class JpaEventCompensator extends CompensationExecutor {
     }
 
     @Override
-    protected List<?> findNextRetryBatch(Object cursor, int batchSize, int lookBackSeconds) {
-        return findNextRetry.findNextRetry(cursor, batchSize, lookBackSeconds);
+    protected List<?> findNextRetryBatch(Object cursor, int batchSize, int lookBackSeconds, java.time.Instant leaseExpiredBefore) {
+        return findNextRetry.findNextRetry(cursor, batchSize, lookBackSeconds, leaseExpiredBefore);
     }
 
     @Override

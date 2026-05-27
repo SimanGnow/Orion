@@ -3,12 +3,14 @@ package com.orion.it.outbox;
 import com.orion.core.outbox.OutboxEventEntity.EventState;
 import com.orion.core.outbox.WorkerIdGenerator;
 import com.orion.it.fixture.MySqlContainerFixture;
+import com.orion.outbox.core.compensator.EventCompensator;
 import com.orion.outbox.core.service.OutboxEventService;
 import com.orion.outbox.jpa.entity.OutboxEvent;
 import com.orion.outbox.jpa.entity.WorkerRegistryRecord;
 import com.orion.outbox.jpa.recovery.CompensationStartupRecovery;
 import com.orion.outbox.jpa.repository.OutboxEventRepository;
 import com.orion.outbox.jpa.repository.WorkerRegistryRepository;
+import com.orion.outbox.jpa.scheduler.OutboxSchedulerProperties;
 import com.orion.outbox.jpa.service.JpaOutboxEventService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -25,13 +27,13 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mysql.MySQLContainer;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -99,7 +101,10 @@ class OutboxLeaseRecoveryIT {
      * <p>
      * 模拟：上一次启动的 worker_registry 行未被 @PreDestroy 标记 exited_at（kill -9 不触发回调）；
      * outbox 表里残留 PROCESSING 行属于该 worker。新启动的同 hostname 实例执行
-     * CompensationStartupRecovery.onStart() 后，PROCESSING 应回放为 FAILED。
+     * CompensationStartupRecovery.onApplicationReady() 后，PROCESSING 应回放为 FAILED。
+     * <p>
+     * 注：本测试仅校验「回放」语义；「回放后 5s 内重新发布」由
+     * {@code OutboxStartupAutoConfigIT} 验证完整 ApplicationReadyEvent → compensate 链路。
      */
     @Test
     void killDashNineRestartRecoversProcessingViaWorkerRegistry() {
@@ -112,12 +117,20 @@ class OutboxLeaseRecoveryIT {
                 crashedWorkerId, hostname, Instant.now().minus(Duration.ofMinutes(3)), null));
         outboxRepository.saveAndFlush(buildRow("evt-kill9", crashedWorkerId, EventState.PROCESSING, Instant.now()));
 
-        // 2. 新实例启动
+        // 2. 新实例启动 —— P1 重构后 recovery 内部用 TransactionTemplate，外部直接调即可
+        AtomicInteger compensateCalls = new AtomicInteger();
+        EventCompensator stubCompensator = (b, l) -> {
+            compensateCalls.incrementAndGet();
+            return 0;
+        };
         CompensationStartupRecovery recovery = new CompensationStartupRecovery(
                 fixedGenerator(currentWorkerId, hostname),
                 workerRegistryRepository,
-                outboxEventService);
-        new TransactionTemplate(transactionManager).executeWithoutResult(s -> recovery.onStart());
+                outboxEventService,
+                stubCompensator,
+                new OutboxSchedulerProperties(),
+                transactionManager);
+        recovery.onApplicationReady();
 
         // 3. 上一实例 PROCESSING 已回放
         OutboxEvent recovered = outboxRepository.findByEventId("evt-kill9");
@@ -132,6 +145,9 @@ class OutboxLeaseRecoveryIT {
 
         // 5. 当前实例已注册
         assertThat(workerRegistryRepository.findById(currentWorkerId)).isPresent();
+
+        // 6. 启动期立即触发了 compensate
+        assertThat(compensateCalls.get()).isEqualTo(1);
     }
 
     /**
@@ -186,8 +202,11 @@ class OutboxLeaseRecoveryIT {
         CompensationStartupRecovery recovery = new CompensationStartupRecovery(
                 fixedGenerator(myHostname + "#me", myHostname),
                 workerRegistryRepository,
-                outboxEventService);
-        new TransactionTemplate(transactionManager).executeWithoutResult(s -> recovery.onStart());
+                outboxEventService,
+                (b, l) -> 0,
+                new OutboxSchedulerProperties(),
+                transactionManager);
+        recovery.onApplicationReady();
 
         OutboxEvent foreign = outboxRepository.findByEventId("evt-foreign");
         assertThat(foreign.getState()).as("跨 hostname 的 PROCESSING 不应被触碰").isEqualTo(EventState.PROCESSING);

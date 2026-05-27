@@ -2,11 +2,13 @@ package com.orion.outbox.jpa.recovery;
 
 import com.orion.core.outbox.OutboxEventEntity.EventState;
 import com.orion.core.outbox.WorkerIdGenerator;
+import com.orion.outbox.core.compensator.EventCompensator;
 import com.orion.outbox.core.service.OutboxEventService;
 import com.orion.outbox.jpa.entity.OutboxEvent;
 import com.orion.outbox.jpa.entity.WorkerRegistryRecord;
 import com.orion.outbox.jpa.repository.OutboxEventRepository;
 import com.orion.outbox.jpa.repository.WorkerRegistryRepository;
+import com.orion.outbox.jpa.scheduler.OutboxSchedulerProperties;
 import com.orion.outbox.jpa.service.JpaOutboxEventService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,20 +25,22 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * {@link CompensationStartupRecovery} 启动期回放 / 退出期标记测试。
  * <p>
- * 关键设计：CompensationStartupRecovery <b>不</b>作为 Bean 自动加载，
- * 避免 @PostConstruct 在 Spring 上下文初始化时被触发；每个测试方法
- * 手动 new + 调用 onStart()/onShutdown() 校验语义。
+ * P1 重构后：recovery 内部用 TransactionTemplate 包事务，测试直接调用
+ * {@link CompensationStartupRecovery#onApplicationReady()} / {@link CompensationStartupRecovery#onShutdown()}
+ * 即可，不再需要手工套事务。
+ * <p>
+ * EventCompensator 替换为计数 stub，让本测试聚焦于「回放」语义；
+ * 「回放+立即 compensate」全链路由 {@code OutboxStartupAutoConfigIT} 覆盖。
  */
 @SpringBootTest(classes = CompensationStartupRecoveryTest.TestApplication.class)
 @TestPropertySource(properties = {
@@ -74,93 +78,87 @@ class CompensationStartupRecoveryTest {
     @Autowired
     private PlatformTransactionManager transactionManager;
 
-    private TransactionTemplate txTemplate;
+    private AtomicInteger compensateInvocations;
+    private EventCompensator countingCompensator;
+    private OutboxSchedulerProperties properties;
 
     @BeforeEach
     @AfterEach
     void cleanup() {
         outboxEventRepository.deleteAll();
         workerRegistryRepository.deleteAll();
-        txTemplate = new TransactionTemplate(transactionManager);
+        compensateInvocations = new AtomicInteger();
+        countingCompensator = (batchSize, lookBackSeconds) -> {
+            compensateInvocations.incrementAndGet();
+            return 0;
+        };
+        properties = new OutboxSchedulerProperties();
     }
 
-    /**
-     * 把直接 new 出来的 recovery 包进事务里调用：
-     * recovery 的 @Transactional 仅在 Spring 代理路径生效，测试需自行托管事务上下文。
-     */
-    private void inTx(Runnable action) {
-        txTemplate.executeWithoutResult(status -> action.run());
+    private CompensationStartupRecovery newRecovery(WorkerIdGenerator generator) {
+        return new CompensationStartupRecovery(
+                generator,
+                workerRegistryRepository,
+                outboxEventService,
+                countingCompensator,
+                properties,
+                transactionManager);
     }
 
     @Test
-    void onStartRegistersSelfAndRecoversPredecessorsProcessing() {
+    void onApplicationReadyRegistersSelfAndRecoversPredecessorsProcessing() {
         String hostname = "test-host";
         String prevWorkerId = hostname + "#prev";
         String myWorkerId = hostname + "#current";
 
-        // 1. 模拟上一实例未优雅退出
         workerRegistryRepository.saveAndFlush(new WorkerRegistryRecord(
                 prevWorkerId, hostname, Instant.now().minus(Duration.ofMinutes(10)), null));
-
-        // 2. 上一实例名下 1 个 PROCESSING + 1 个 SUCCEED
         outboxEventRepository.saveAndFlush(rowWithWorker("evt-stuck", prevWorkerId, EventState.PROCESSING));
         outboxEventRepository.saveAndFlush(rowWithWorker("evt-done", prevWorkerId, EventState.SUCCEED));
 
-        // 3. 当前实例启动
-        WorkerIdGenerator fixedGen = fixedGenerator(myWorkerId, hostname);
-        CompensationStartupRecovery recovery = new CompensationStartupRecovery(
-                fixedGen, workerRegistryRepository, outboxEventService);
-        inTx(recovery::onStart);
+        newRecovery(fixedGenerator(myWorkerId, hostname)).onApplicationReady();
 
-        // 4. 当前 worker 已注册
         assertThat(workerRegistryRepository.findById(myWorkerId)).isPresent();
-
-        // 5. 上一实例 PROCESSING 行被回放为 FAILED + 字段清空
         OutboxEvent stuck = outboxEventRepository.findByEventId("evt-stuck");
         assertThat(stuck.getState()).isEqualTo(EventState.FAILED);
         assertThat(stuck.getWorkerId()).isNull();
         assertThat(stuck.getClaimAt()).isNull();
 
-        // 6. 上一实例非 PROCESSING 行不受影响
         OutboxEvent done = outboxEventRepository.findByEventId("evt-done");
         assertThat(done.getState()).isEqualTo(EventState.SUCCEED);
 
-        // 7. 上一实例 worker_registry 行 exited_at 已被标记
         WorkerRegistryRecord prev = workerRegistryRepository.findById(prevWorkerId).orElseThrow();
         assertThat(prev.getExitedAt()).isNotNull();
+
+        assertThat(compensateInvocations.get())
+                .as("回放完成后必须立即触发 compensate（P1-2 验收）").isEqualTo(1);
     }
 
     @Test
-    void onStartWithNoPredecessorOnlyRegistersSelf() {
+    void onApplicationReadyWithNoPredecessorOnlyRegistersSelfAndStillTriggersCompensate() {
         String myWorkerId = "lone-host#current";
 
-        WorkerIdGenerator fixedGen = fixedGenerator(myWorkerId, "lone-host");
-        CompensationStartupRecovery recovery = new CompensationStartupRecovery(
-                fixedGen, workerRegistryRepository, outboxEventService);
-        inTx(recovery::onStart);
+        newRecovery(fixedGenerator(myWorkerId, "lone-host")).onApplicationReady();
 
         assertThat(workerRegistryRepository.findAll()).hasSize(1);
         assertThat(workerRegistryRepository.findById(myWorkerId)).isPresent();
+        assertThat(compensateInvocations.get())
+                .as("即使无 predecessor 也应触发一次启动期 compensate（拾起其他来源 FAILED）").isEqualTo(1);
     }
 
     @Test
-    void onStartIgnoresGracefullyExitedPredecessors() {
+    void onApplicationReadyIgnoresGracefullyExitedPredecessors() {
         String hostname = "exit-host";
         String gracefulWorkerId = hostname + "#graceful";
         String myWorkerId = hostname + "#current";
 
-        // 上一实例已优雅退出（exited_at 非 null）
         workerRegistryRepository.saveAndFlush(new WorkerRegistryRecord(
                 gracefulWorkerId, hostname, Instant.now().minus(Duration.ofMinutes(20)),
                 Instant.now().minus(Duration.ofMinutes(15))));
         outboxEventRepository.saveAndFlush(rowWithWorker("evt-leftover", gracefulWorkerId, EventState.PROCESSING));
 
-        WorkerIdGenerator fixedGen = fixedGenerator(myWorkerId, hostname);
-        CompensationStartupRecovery recovery =
-                new CompensationStartupRecovery(fixedGen, workerRegistryRepository, outboxEventService);
-        inTx(recovery::onStart);
+        newRecovery(fixedGenerator(myWorkerId, hostname)).onApplicationReady();
 
-        // 不应回放优雅退出实例的 PROCESSING（理论上不存在这种情况，但本测试明确边界）
         OutboxEvent leftover = outboxEventRepository.findByEventId("evt-leftover");
         assertThat(leftover.getState()).isEqualTo(EventState.PROCESSING);
         assertThat(leftover.getWorkerId()).isEqualTo(gracefulWorkerId);
@@ -169,43 +167,49 @@ class CompensationStartupRecoveryTest {
     @Test
     void onShutdownMarksOwnExitedAt() {
         String myWorkerId = "shutdown-host#current";
-        WorkerIdGenerator fixedGen = fixedGenerator(myWorkerId, "shutdown-host");
-
-        CompensationStartupRecovery recovery = new CompensationStartupRecovery(
-                fixedGen, workerRegistryRepository, outboxEventService);
-        inTx(recovery::onStart);
-        inTx(recovery::onShutdown);
+        CompensationStartupRecovery recovery = newRecovery(fixedGenerator(myWorkerId, "shutdown-host"));
+        recovery.onApplicationReady();
+        recovery.onShutdown();
 
         WorkerRegistryRecord self = workerRegistryRepository.findById(myWorkerId).orElseThrow();
         assertThat(self.getExitedAt()).isNotNull();
     }
 
     @Test
-    void onStartDoesNotTouchOtherHostnamesProcessing() {
+    void onApplicationReadyDoesNotTouchOtherHostnamesProcessing() {
         String myHostname = "host-A";
         String foreignHostname = "host-B";
         String foreignWorkerId = foreignHostname + "#foreign";
         String myWorkerId = myHostname + "#current";
 
-        // 不同 hostname 的未退出 worker
         workerRegistryRepository.saveAndFlush(new WorkerRegistryRecord(
                 foreignWorkerId, foreignHostname, Instant.now().minus(Duration.ofMinutes(5)), null));
         outboxEventRepository.saveAndFlush(rowWithWorker("evt-foreign", foreignWorkerId, EventState.PROCESSING));
 
-        new CompensationStartupRecovery(
-                fixedGenerator(myWorkerId, myHostname), workerRegistryRepository, outboxEventService);
-        CompensationStartupRecovery recovery2 = new CompensationStartupRecovery(
-                fixedGenerator(myWorkerId, myHostname), workerRegistryRepository, outboxEventService);
-        inTx(recovery2::onStart);
+        newRecovery(fixedGenerator(myWorkerId, myHostname)).onApplicationReady();
 
-        // host-A 启动不应回放 host-B 名下的 PROCESSING
         OutboxEvent foreign = outboxEventRepository.findByEventId("evt-foreign");
         assertThat(foreign.getState()).isEqualTo(EventState.PROCESSING);
         assertThat(foreign.getWorkerId()).isEqualTo(foreignWorkerId);
 
-        // host-B 的 worker_registry 行也未被触碰
         WorkerRegistryRecord foreignRow = workerRegistryRepository.findById(foreignWorkerId).orElseThrow();
         assertThat(foreignRow.getExitedAt()).isNull();
+    }
+
+    @Test
+    void recoveryFailureDoesNotBlockCompensateTrigger() {
+        // 用一个会让回放 fail 的 generator（hostname 为 null）
+        WorkerIdGenerator brokenGen = new WorkerIdGenerator() {
+            @Override public String currentWorkerId() { return "broken#worker"; }
+            @Override public String currentHostname() { return null; }
+        };
+
+        // hostname=null 会导致 worker_registry.save 抛 not-null 约束
+        newRecovery(brokenGen).onApplicationReady();
+
+        // compensate 仍应被调用一次（回放异常被 catch 不阻塞后续 trigger）
+        assertThat(compensateInvocations.get())
+                .as("回放抛异常仍应触发 compensate，不让 lease 兜底链路因启动期问题断掉").isEqualTo(1);
     }
 
     // ---------- helpers ----------

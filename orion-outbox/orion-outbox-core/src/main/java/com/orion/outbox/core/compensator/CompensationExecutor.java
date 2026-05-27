@@ -42,17 +42,19 @@ public abstract class CompensationExecutor implements EventCompensator {
     public int compensate(int batchSize, int lookBackSeconds) {
         int totalCompensated = 0;
         Object lastCursor = null;
+        // 同一轮 compensate 使用同一 leaseExpiredBefore，保证 findNextRetry 与 claim 判定同步
+        Instant leaseExpiredBefore = Instant.now().minus(Duration.ofMillis(leaseMs));
 
         while (true) {
-            // 1. 查询待重试事件（子类实现）
-            List<?> nextBatch = findNextRetryBatch(lastCursor, batchSize, lookBackSeconds);
+            // 1. 查询待重试事件（INIT/FAILED + lease 过期的 PROCESSING），由子类实现
+            List<?> nextBatch = findNextRetryBatch(lastCursor, batchSize, lookBackSeconds, leaseExpiredBefore);
 
             if (nextBatch.isEmpty()) {
                 break;
             }
 
             // 2. 补偿事件（通用逻辑）
-            int compensated = compensateEvents(nextBatch);
+            int compensated = compensateEvents(nextBatch, leaseExpiredBefore);
             totalCompensated += compensated;
 
             // 3. 更新游标（子类实现）
@@ -69,13 +71,13 @@ public abstract class CompensationExecutor implements EventCompensator {
     /**
      * 补偿事件列表（通用逻辑）
      *
-     * @param events 事件列表
+     * @param events             事件列表
+     * @param leaseExpiredBefore 与 findNextRetry 同一窗口的 lease 过期阈值
      * @return 成功补偿的事件数量
      */
-    protected int compensateEvents(List<?> events) {
+    protected int compensateEvents(List<?> events, Instant leaseExpiredBefore) {
         int successCount = 0;
         String workerId = workerIdGenerator.currentWorkerId();
-        Instant leaseExpiredBefore = Instant.now().minus(Duration.ofMillis(leaseMs));
 
         for (Object event : events) {
             String eventId = extractEventId(event);
@@ -174,12 +176,13 @@ public abstract class CompensationExecutor implements EventCompensator {
     /**
      * 查询下一批待重试事件
      *
-     * @param cursor 游标对象
-     * @param batchSize 批次大小
-     * @param lookBackSeconds 查询时间窗口（秒）
+     * @param cursor             游标对象
+     * @param batchSize          批次大小
+     * @param lookBackSeconds    INIT 状态查询时间窗口
+     * @param leaseExpiredBefore PROCESSING lease 过期阈值（P0-4）
      * @return 待重试的事件列表
      */
-    protected abstract List<?> findNextRetryBatch(Object cursor, int batchSize, int lookBackSeconds);
+    protected abstract List<?> findNextRetryBatch(Object cursor, int batchSize, int lookBackSeconds, Instant leaseExpiredBefore);
 
     /**
      * 从事件中提取事件 ID

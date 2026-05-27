@@ -152,15 +152,30 @@ public class OutboxJpaAutoConfig {
     }
 
     /**
-     * P0-4: 配置启动期回放 + 退出期标记 —— @PostConstruct/@PreDestroy 维护 worker_registry
+     * P0-4: 配置启动期回放 + 退出期标记 —— @EventListener(ApplicationReadyEvent) 维护 worker_registry
+     * <p>
+     * P1 重构后：使用 ApplicationReadyEvent + 显式 TransactionTemplate，回避 @PostConstruct 的事务边界陷阱；
+     * 回放完成后立即触发 compensate，让 PROCESSING 残留行在 5s 内重新发布。
+     * <p>
+     * 不使用 @ConditionalOnBean —— 同一 AutoConfig 类内的 bean 顺序在 conditional 评估时不可靠
+     * (Spring 已知行为)；构造参数注入会在依赖缺失时直接报错。
      */
     @Bean
     @ConditionalOnMissingBean
     public CompensationStartupRecovery compensationStartupRecovery(
             WorkerIdGenerator workerIdGenerator,
             WorkerRegistryRepository workerRegistryRepository,
-            OutboxEventService outboxEventService) {
-        log.info("配置 CompensationStartupRecovery - 启动期 PROCESSING 回放 + 退出期标记");
-        return new CompensationStartupRecovery(workerIdGenerator, workerRegistryRepository, outboxEventService);
+            OutboxEventService outboxEventService,
+            EventCompensator eventCompensator,
+            OutboxSchedulerProperties properties,
+            org.springframework.transaction.PlatformTransactionManager transactionManager) {
+        log.info("配置 CompensationStartupRecovery - ApplicationReadyEvent 触发回放 + 立即 compensate");
+        return new CompensationStartupRecovery(
+                workerIdGenerator,
+                workerRegistryRepository,
+                outboxEventService,
+                eventCompensator,
+                properties,
+                transactionManager);
     }
 }
