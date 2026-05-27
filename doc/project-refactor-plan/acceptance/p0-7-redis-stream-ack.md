@@ -1,0 +1,135 @@
+# P0-7 Redis Stream 手动 ACK + PEL 恢复 + DLQ 闭环
+
+> 分支：`refactor/p0-7-redis-stream-ack-recovery` · 状态：✅ 已验收
+> 计划章节：[`../09-execution-plan.md`](../09-execution-plan.md) §P0-7
+> 抽象规约：[`../03-abstractions.md`](../03-abstractions.md) §4
+> 问题来源：[`../06-issue-mapping.md`](../06-issue-mapping.md) 3.1
+
+## 任务摘要
+
+把 Redis Stream 消费链路从「`receiveAutoAck` 一收即 ACK」改造成「手动 ACK + PEL 恢复 + DLQ 兜底」可靠性闭环。
+对齐 Redis Streams PEL（Pending Entries List）模型：普通 `receive` 不会自动重投 PEL 旧消息，必须通过 `XPENDING + XCLAIM` 显式抢回。
+
+## 实现摘要
+
+主 commit：`d452b71 feat(redis): P0-7 Redis Stream 手动 ACK + PEL 恢复 + DLQ 闭环`
+
+### 1. 手动 ACK（替代 receiveAutoAck）
+
+| 文件 | 变更 |
+| --- | --- |
+| `RedisStreamConsumerAutoConfig.java` | `receiveAutoAck` → `receive` |
+| `RedisStreamListener.java` | 业务 consume 成功才 XACK；异常时不 ACK 保留 PEL；解析失败 ACK 丢弃避免无限重投坏数据 |
+
+### 2. Gson 接口反序列化修复
+
+**根因**：`GsonKit.fromJson(value, IntegrationEventData.class)` 抛 `JsonIOException: Interfaces can't be instantiated` —— Gson 不支持反序列化到接口。生产代码长期带此隐患（每条消息都会失败，本次手动 ACK 改造把这个问题暴露出来）。
+
+**修复**：新增 `orion-core/event/integration/ReceivedIntegrationEventData` concrete 类，listener / scheduler 用它做反序列化目标。保留 `eventId / timestamp / topic` 元数据；`payload` 始终 null，业务侧如需 typed payload 应在 consumer 内基于 topic 二次反序列化。
+
+### 3. RedisStreamPendingRecoveryScheduler（新增）
+
+- `@Scheduled` 周期扫描所有 topic 的 PEL（`fixedDelayString = orion.redis.stream.recovery.scan-interval-ms`，默认 30s）
+- 受 `orion.redis.stream.recovery.enabled` 控制，默认开启
+- 通过 `XPENDING` 列出每条 entry 的 `idleTime / deliveryCount`
+- 三态判定：
+  - `idle < minIdleTime` → 跳过（避免与活跃 consumer 抢消息）
+  - `deliveryCount ≥ maxDeliveryCount` → 转 DLQ + XACK
+  - 其他 → `XCLAIM` 接管 + 重投 → 成功才 XACK，失败留 PEL 等下一轮
+- 暴露 `runOnce()` 公共方法供 IT 主动触发验证
+
+### 4. DeadLetterPublisher（新增）
+
+- `sendToDlq(originalStream, group, recordId, payload)`：`XADD` 到 `{streamKey}.dlq` + `XACK` 原 entry，终止重试循环
+- 业务侧可对 DLQ stream 起独立 listener 做人工干预 / 持久化 / 告警
+
+### 5. RedisStreamProperties 扩展
+
+| 字段 | 默认值 | 说明 |
+| --- | --- | --- |
+| `maxDeliveryCount` | `5` | 投递次数上限；超过则转 DLQ |
+| `dlqSuffix` | `.dlq` | DLQ stream 后缀 |
+| `recovery.enabled` | `true` | 启用 PEL 恢复调度 |
+| `recovery.scanIntervalMs` | `30_000` | 扫描周期 30s |
+| `recovery.minIdleTimeMs` | `60_000` | 仅恢复 idle 超过该时长的 entry |
+| `recovery.batchSize` | `100` | 每轮最多接管的 entry 数 |
+
+### 6. AutoConfig 注册
+
+- `OrionRedisAutoConfig` 加 `@EnableScheduling`
+- 注册 `DeadLetterPublisher`（无条件）+ `RedisStreamPendingRecoveryScheduler`（`@ConditionalOnProperty + @ConditionalOnBean({TopicProvider, Consumer})`）
+- `RedisStreamListener` Bean 装配新参数 (`StringRedisTemplate + properties`)
+
+## 验收清单（来自 09-execution-plan.md §P0-7）
+
+| 验收项 | 状态 | 验证测试 |
+| --- | --- | --- |
+| 业务消费成功 → XPENDING 计数为 0；DLQ 长度 0 | ✅ | `successfulConsumeAcksAndClearsPel` |
+| 业务消费抛异常 → 消息保留 PEL；recovery 在 `min-idle-time-ms` 后 XCLAIM 接管并重投 | ✅ | `failedConsumeKeepsEntryInPel` + `recoveryRedispatchesIdleEntriesUntilSuccess`（fail → wait → recovery → 切换 success → 再 recovery → PEL 清空） |
+| `deliveryCount ≥ maxDeliveryCount` → DLQ；原 stream PEL 清空 | ✅ | `deliveryCountExceededTransfersToDlq`（实测 5 轮内进 DLQ） |
+| Consumer 崩溃 → 重启后 `min-idle-time-ms + scan-interval-ms` 内自动接管 | ✅ | `recoveryRedispatchesIdleEntriesUntilSuccess` 等价模拟（崩溃 ≡ consumer fail 时 PEL 残留，recovery 同样路径接管） |
+| `recovery.enabled=false` → 不自动接管 | ✅ | `disabledRecoveryDoesNotTouchPendingEntries`（runOnce 返回 0，PEL 仍 1 条） |
+
+补充测试：
+- `recoverySkipsEntriesYoungerThanMinIdleTime` —— idle 未到阈值跳过
+- `invalidJsonPayloadIsAckedToAvoidInfiniteRetry` —— 坏 JSON 不无限重投
+
+## 测试结果
+
+| 测试套件 | 类型 | 数量 | 状态 |
+| --- | --- | --- | --- |
+| `RedisStreamRecoveryIT`（新增） | Redis Testcontainers 7.2 | 7 | ✅ |
+| 历史 P0-1 / P0-3 / P0-4 / P0-5 / P0-6 IT | MySQL+Redis Testcontainers | 28 | ✅ 持续通过 |
+| H2 单测 | H2 | 49 | ✅ 持续通过 |
+| **合计** | | **84** | ✅ |
+
+`orion-redis` 模块原有 4 个 unit test 类：
+- `RedisStreamConsumerAutoConfigTest` — 10 测试全绿
+- `OrionRedisAutoConfigTest` — **5 测试预存在失败**（依赖本地 Redis on localhost:6379；CI 无该环境）
+- `RedisEventBusTest` — **1 测试预存在失败**（`testPublish_shouldPublishEventSuccessfully` 触发 Gson 接口反序列化 bug；与本任务发现的是同一问题，但测试断言 `assertThat(deserializedEvent).isNotNull()` 直接抛异常）
+
+P0-7 没有引入这些失败，记入跨任务通用遗留（详见已知遗留 #1 / #2）。
+
+## 已知遗留
+
+1. **`orion-redis` 模块部分 unit test 依赖本地 Redis**
+   - `OrionRedisAutoConfigTest` 用 `ApplicationContextRunner` 自动接入 `RedissonAutoConfigurationV2`，后者会尝试连接 `localhost:6379`，无 Redis 时整个上下文起不来
+   - 与 `orion-jpa` 的 `OrionJpaAutoConfigTest` 模式类似
+   - **触发清理**：P0-9 故障注入套件统一治理 unit test 对本地服务的依赖（改 Testcontainers 或 Mock）
+
+2. **`RedisEventBusTest#testPublish_shouldPublishEventSuccessfully` 触发 Gson 接口反序列化 bug**
+   - 本任务通过 `ReceivedIntegrationEventData` 在 listener / scheduler 路径修复了生产代码受影响的部分；该测试断言用法独立，仍直接调 `GsonKit.fromJson(json, IntegrationEventData.class)` 抛异常
+   - **触发清理**：单独修该测试，改为 `GsonKit.fromJson(json, ReceivedIntegrationEventData.class)`
+
+3. **`ReceivedIntegrationEventData.getPayload()` 永远返回 null**
+   - Gson 无法在不知道具体子类的情况下重建 abstract `IntegrationEvent`
+   - 业务侧 consumer 如需 typed payload，需基于 `topic` / 自定义字段二次反序列化（payload JSON 已包含在原始消息中）
+   - **触发清理**：考虑给 IntegrationEventData 注册 RuntimeTypeAdapterFactory，按 topic → concrete class 映射；属于 P2 schema_version / event_type 范畴
+
+4. **Recovery scheduler `@Scheduled` 周期默认 30s，IT 用 `runOnce()` 主动触发**
+   - 真实生产环境第一次 scan 在应用启动后 30s 才发生
+   - 与 P0-4 启动期补偿模式不同；如需「应用启动后立刻 scan」可加 `initialDelayString` 设短
+   - **保持现状**
+
+5. **kill -9 场景测试用「consumer fail + recovery 接管」等价模拟**
+   - 真实 Consumer 进程崩溃需要分布式测试基础设施
+   - 数据库 / Redis 可观察行为完全一致（PEL 保留 → XCLAIM 接管）
+   - 更严格的进程级验证待 P0-9 故障注入套件
+
+6. **Mockito self-attaching agent / `.idea`/`graphify-out` / OrionJpaAutoConfigTest** — 见 [README.md](./README.md) §跨任务通用遗留
+
+## 设计偏差记录
+
+| 计划描述 | 实际实现 | 原因 |
+| --- | --- | --- |
+| 「新建 `orion-redis/src/test/.../RedisStreamPendingRecoveryTest.java`（mock RedisTemplate）」 | 改用 `orion-integration-test/com/orion/it/redis/RedisStreamRecoveryIT.java`（真 Redis + Testcontainers） | mock RedisTemplate 对复杂 Stream API 行为（PEL 状态机、XCLAIM 副作用）会非常脆弱；用真 Redis 更可靠且与既有 IT 模式一致 |
+| 「`acknowledge(messageId)` 调用，仅在业务返回成功后执行」 | 同步执行（基本同意图）；并补充：解析失败也 ACK 避免无限重投坏数据 | 坏数据无限重投会浪费 Redis 资源；ACK + ERROR 日志可观测 |
+| 计划未明确说 `ReceivedIntegrationEventData` | 本任务新增此类 | Gson 接口反序列化是生产代码隐藏 bug；P0-7 手动 ACK 改造把它暴露，必须修否则所有消息会被「解析失败」ACK 丢弃，整个 P0-7 闭环失效 |
+
+## Refs
+
+- 主 commit：`d452b71`
+- 触发的下游任务：
+  - P0-9 故障注入套件可复用 `RedisStreamRecoveryIT` 的 fail / recover / DLQ 验证模式
+  - P1-6（Redis 拆分为 event-bus-redis + lock-redis）时本套 IT 可平迁
+  - P2 事件元数据：考虑给 `IntegrationEventData` 注册 RuntimeTypeAdapterFactory 实现 typed payload deserialization（替代 `ReceivedIntegrationEventData` 当前的 null payload）

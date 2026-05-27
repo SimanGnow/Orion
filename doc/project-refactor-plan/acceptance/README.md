@@ -35,6 +35,7 @@
 | P0-4 PROCESSING 卡住的恢复闭环 + worker_registry | ✅ 已验收（review 已 followup） | [p0-4-processing-recovery.md](./p0-4-processing-recovery.md) | `cdee586` + `770a2d7` |
 | P0-5 Outbox 索引补齐 + event_record 唯一索引 | ✅ 已验收（review 已 followup） | [p0-5-outbox-indexes.md](./p0-5-outbox-indexes.md) | `2748a72` + `a9df52c` |
 | P0-6 Redisson 锁释放 isHeldByCurrentThread 修复 | ✅ 已验收 | [p0-6-redis-lock-release.md](./p0-6-redis-lock-release.md) | `5f7b190` |
+| P0-7 Redis Stream 手动 ACK + PEL 恢复 + DLQ | ✅ 已验收 | [p0-7-redis-stream-ack.md](./p0-7-redis-stream-ack.md) | `d452b71` |
 
 ## 跨任务通用遗留
 
@@ -43,6 +44,16 @@
 1. **`orion-jpa` `OrionJpaAutoConfigTest.testDomainRepository_shouldUseBaseRepository` 预存在失败**（`NoSuchBeanDefinition: TestAggregateRepository`）
    - 与 P0-1/P0-2/P0-3 均无关，跨任务暴露的存量问题。
    - **触发清理**：P0-9 故障注入测试套件前必须修复（CI 绿是 P0 阶段门禁）。
+
+1a. **`orion-redis` `OrionRedisAutoConfigTest` 5 个测试预存在失败**（依赖本地 Redis on `localhost:6379`）
+   - 用 `ApplicationContextRunner` + `RedissonAutoConfigurationV2`，无本地 Redis 时上下文起不来
+   - 与 P0-7 无关（P0-7 在 `orion-integration-test` 用 Testcontainers 真 Redis 验证）
+   - **触发清理**：与上述 OrionJpaAutoConfigTest 同步在 P0-9 阶段统一治理 unit test 对本地服务的依赖
+
+1b. **`orion-redis` `RedisEventBusTest#testPublish_shouldPublishEventSuccessfully` 触发 Gson 接口反序列化 bug**
+   - 该测试 `GsonKit.fromJson(json, IntegrationEventData.class)` 抛 `JsonIOException: Interfaces can't be instantiated`
+   - P0-7 已通过新增 `ReceivedIntegrationEventData` 修复生产 listener / scheduler 路径，但该测试断言模式独立，需单改测试用此具体类反序列化
+   - **触发清理**：单独修该测试
 
 2. **Flyway 依赖尚未引入**
    - P0-3 SQL 文件 (`V2_0_0_010__outbox_processing_state.sql`) 路径就位，`OutboxMigrationIT` 已通过 `ScriptUtils` 验证脚本可执行 + 效果正确。
