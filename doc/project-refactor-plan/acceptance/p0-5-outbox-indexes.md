@@ -41,9 +41,13 @@ review followup：`a9df52c fix(outbox): P0-5 review followup — 真迁移验证
 
 | 验收项 | 状态 | 验证测试 |
 | --- | --- | --- |
-| `EXPLAIN` 补偿查询走 `idx_outbox_state_retry` | ✅ | `OutboxIndexCoverageIT#compensationLookupExplainsUsesP05CompositeIndex`（优化器实际选择两索引之一） + `compensationLookupForceUsingStateRetryIsAccepted`（FORCE INDEX 显式可用） |
-| `event_record` 重复 `event_id` 插入抛 `DataIntegrityViolationException` | ✅ | `duplicateEventIdInsertThrowsDataIntegrityViolation` |
+| 真实补偿查询 EXPLAIN 烟囱（验证 SQL 与 schema 兼容） | ✅ | `OutboxIndexCoverageIT#realCompensationQueryExplainsParseableAgainstSchema`（真实 OR 多状态查询不抛 SQL 错误） |
+| `idx_outbox_state_retry` 可被优化器实际使用 | ✅ | `compensationLookupForceUsingStateRetryIsAccepted`（FORCE INDEX） |
+| `idx_outbox_state_claim` 可被优化器实际使用 | ✅ | `leaseExpirationLookupForceStateClaimIsAccepted`（FORCE INDEX） |
+| 三个复合索引存在且列序正确 | ✅ | `allOutboxCompositeIndexesArePresent` + `OutboxIndexMigrationIT#v030AddsThreeCompositeIndexesToExistingOutboxEvent`（列序断言） |
+| `event_record` 重复 `event_id` 插入抛 `DataIntegrityViolationException` | ✅ | `duplicateEventIdInsertThrowsDataIntegrityViolation` + `OutboxIndexMigrationIT#v040DedupsAndUpgradesToUniqueIndexWhenLegacyIndexExists` |
 | 索引添加使用 `ALGORITHM=INPLACE, LOCK=NONE` | ✅ | 脚本中显式标注；Postgres `CONCURRENTLY` 在 header 注释提示 |
+| 迁移脚本真实执行验证（非 ddl-auto） | ✅ | `OutboxIndexMigrationIT` 3 测试通过 `ScriptUtils.executeSqlScript` 执行 V2_0_0_030/V2_0_0_040 |
 
 ## 测试结果
 

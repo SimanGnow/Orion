@@ -40,15 +40,25 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * P0-5 IT: 补偿查询索引覆盖 + event_record 唯一性。
  * <p>
- * 覆盖 09-execution-plan.md §P0-5 全部验收：
+ * 通过 ddl-auto=create-drop 让 Hibernate 根据实体 {@code @Index} 注解生成 schema，
+ * 验证 OutboxEvent / DomainEventRecord 实体与 P0-5 索引设计对齐。
+ * 与 {@link OutboxIndexMigrationIT} 互补：本测试看 ddl-auto 路径，后者看 Flyway 脚本路径。
+ * <p>
+ * 覆盖 09-execution-plan.md §P0-5（含 review followup）验收：
  * <ul>
- *   <li>EXPLAIN 补偿查询使用 {@code idx_outbox_state_retry}</li>
- *   <li>{@code idx_outbox_state_time} 索引就位（lease 过期回收用）</li>
+ *   <li>三个 P0-5 复合索引存在：
+ *     <ul>
+ *       <li>{@code idx_outbox_state_retry (state, next_retry_at, id)} — INIT/FAILED 补偿主路径</li>
+ *       <li>{@code idx_outbox_state_time  (state, timestamp,     id)} — 状态时间排序</li>
+ *       <li>{@code idx_outbox_state_claim (state, claim_at,      id)} — PROCESSING lease 过期回收</li>
+ *     </ul>
+ *   </li>
+ *   <li>真实补偿查询 EXPLAIN 烟囱（验证查询语句与 schema 兼容；不强制 type/key）</li>
+ *   <li>FORCE INDEX 证明 idx_outbox_state_retry / idx_outbox_state_claim 真实可用</li>
  *   <li>{@code event_record.event_id} 重复插入抛 {@link DataIntegrityViolationException}</li>
  * </ul>
  * <p>
- * 索引由实体 {@code @Index} 注解 + Flyway 迁移共同维护（Hibernate ddl-auto=create-drop 在测试中创建）。
- * 生产部署侧自行启用 Flyway。
+ * 生产部署侧自行启用 Flyway 即可拾取 V2_0_0_030 / V2_0_0_040 脚本。
  */
 @SpringBootTest(classes = OutboxIndexCoverageIT.TestApplication.class)
 @Testcontainers

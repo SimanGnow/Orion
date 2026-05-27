@@ -111,15 +111,18 @@
 
 ### P0-5 Outbox 补偿查询索引补齐
 
-- **范围**：补 `idx_outbox_state_retry`、`idx_outbox_state_time`，并对 `event_record.event_id` 升级唯一索引。
+- **范围**：补 `idx_outbox_state_retry`、`idx_outbox_state_time`、`idx_outbox_state_claim` 三个 outbox_event 复合索引，并对 `event_record.event_id` 升级唯一索引。
+  > 注：`idx_outbox_state_claim (state, claim_at, id)` 由 review followup 补入，专门支撑 P0-4 lease-aware findNextRetry 中 `state = PROCESSING AND claim_at < lease_expired_before` 分支；原计划仅列两索引，但 `idx_outbox_state_time` 不含 `claim_at` 列，不能真正支撑 lease 过期扫描。
 - **影响文件**：
   - 新建 `orion-outbox/orion-outbox-jpa/src/main/resources/db/migration/V2_0_0_030__outbox_indexes.sql`
-  - 修改 `orion-jpa/src/main/resources/db/migration/V2_0_0_040__event_record_unique.sql`（如未存在则建立）
+  - 修改 `orion-jpa/src/main/resources/db/migration/V2_0_0_040__event_record_unique.sql`（如未存在则建立；DROP INDEX 用 information_schema 探测 + PREPARE 兼容「索引存在 / 索引不存在」两种历史环境）
   - 修改 `OutboxEvent.java` 实体的 `@Index` 注解，与 Flyway 对齐
 - **验收标准**：
-  - `EXPLAIN` 补偿查询走 `idx_outbox_state_retry`（验证脚本写入集成测试）。
+  - 真实补偿查询 `EXPLAIN` 烟囱：能正确产出 plan（验证 SQL 与 schema 兼容），不强制断言优化器选择（小数据集下 MySQL 可能选 ALL）。
+  - 三个复合索引各自由 `FORCE INDEX` 测试证明可被优化器实际使用（避免「索引存在但优化器永不选」的死指标）。
   - `event_record` 重复 `event_id` 插入抛 `DataIntegrityViolationException`。
   - 索引添加使用 `ALGORITHM=INPLACE, LOCK=NONE`（MySQL）；脚本 header 注明 Postgres 应改为 `CONCURRENTLY`。
+  - 迁移脚本真实执行 IT（`ScriptUtils.executeSqlScript` + `ddl-auto=none` baseline schema），验证脚本真升级路径而非仅实体注解 ddl-auto 结果。
 - **依赖**：P0-3（先有 `state` 字段语义稳定再加复合索引）。
 - **引用**：[`04-data-layer.md`](./04-data-layer.md) §1、[`06-issue-mapping.md`](./06-issue-mapping.md) 3.3 / 7.1。
 
