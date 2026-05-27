@@ -32,7 +32,7 @@
 | P0-1 引入 Testcontainers + IT 模块骨架 | ✅ 已验收 | [p0-1-testcontainers-it.md](./p0-1-testcontainers-it.md) | `ec869d1` |
 | P0-2 拆出 test-support-core / test-support-jpa | ✅ 已验收 | [p0-2-test-support.md](./p0-2-test-support.md) | `89000e7` |
 | P0-3 Outbox 状态机改造 + worker_id 抢占 | ✅ 已验收（review 已 followup） | [p0-3-outbox-state-machine.md](./p0-3-outbox-state-machine.md) | `745a7a9` + `6ddd65d` |
-| P0-4 PROCESSING 卡住的恢复闭环 + worker_registry | ✅ 已验收 | [p0-4-processing-recovery.md](./p0-4-processing-recovery.md) | `cdee586` |
+| P0-4 PROCESSING 卡住的恢复闭环 + worker_registry | ✅ 已验收（review 已 followup） | [p0-4-processing-recovery.md](./p0-4-processing-recovery.md) | `cdee586` + `770a2d7` |
 
 ## 跨任务通用遗留
 
