@@ -23,10 +23,12 @@ import java.time.Instant;
     @Index(name = "idx_event_id", columnList = "event_id", unique = true),
     // P0-3: worker_id 抢占查询（recoverStaleProcessing 等）
     @Index(name = "idx_outbox_worker_state", columnList = "worker_id, state"),
-    // P0-5: 补偿调度主路径 —— state IN(INIT,FAILED) AND next_retry_at < NOW ORDER BY timestamp, id
+    // P0-5: 补偿调度 INIT/FAILED 主路径
     @Index(name = "idx_outbox_state_retry", columnList = "state, next_retry_at, id"),
-    // P0-5: lease 过期回收 / 状态统计 —— state = PROCESSING AND timestamp ... ORDER BY timestamp, id
-    @Index(name = "idx_outbox_state_time", columnList = "state, timestamp, id")
+    // P0-5: 状态时间排序（ORDER BY timestamp, id 优化）
+    @Index(name = "idx_outbox_state_time", columnList = "state, timestamp, id"),
+    // P0-5 P1 fix: PROCESSING lease 过期回收专用（state, claim_at, id）
+    @Index(name = "idx_outbox_state_claim", columnList = "state, claim_at, id")
 })
 @Getter
 @Setter
