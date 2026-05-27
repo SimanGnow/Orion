@@ -70,7 +70,9 @@ public class RedisStreamConsumerAutoConfig {
 
             redisStreamService.streamBindingGroup(streamKey, consumerGroup);
 
-            container.receiveAutoAck(
+            // P0-7: 改为 receive（手动 ACK），不再用 receiveAutoAck；
+            // listener 在业务成功后才调 acknowledge；异常时保留 PEL 由 RedisStreamPendingRecoveryScheduler 兜底
+            container.receive(
                     from(consumerGroup, consumerName),
                     create(streamKey, lastConsumed()),
                     redisStreamListener);
