@@ -35,7 +35,7 @@
 | P0-4 PROCESSING 卡住的恢复闭环 + worker_registry | ✅ 已验收（review 已 followup） | [p0-4-processing-recovery.md](./p0-4-processing-recovery.md) | `cdee586` + `770a2d7` |
 | P0-5 Outbox 索引补齐 + event_record 唯一索引 | ✅ 已验收（review 已 followup） | [p0-5-outbox-indexes.md](./p0-5-outbox-indexes.md) | `2748a72` + `a9df52c` |
 | P0-6 Redisson 锁释放 isHeldByCurrentThread 修复 | ✅ 已验收 | [p0-6-redis-lock-release.md](./p0-6-redis-lock-release.md) | `5f7b190` |
-| P0-7 Redis Stream 手动 ACK + PEL 恢复 + DLQ | ✅ 已验收 | [p0-7-redis-stream-ack.md](./p0-7-redis-stream-ack.md) | `d452b71` |
+| P0-7 Redis Stream 手动 ACK + PEL 恢复 + DLQ | ✅ 已验收（review 已 followup） | [p0-7-redis-stream-ack.md](./p0-7-redis-stream-ack.md) | `d452b71` + `9a18baa` |
 
 ## 跨任务通用遗留
 

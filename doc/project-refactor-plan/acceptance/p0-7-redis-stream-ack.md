@@ -1,6 +1,6 @@
 # P0-7 Redis Stream 手动 ACK + PEL 恢复 + DLQ 闭环
 
-> 分支：`refactor/p0-7-redis-stream-ack-recovery` · 状态：✅ 已验收
+> 分支：`refactor/p0-7-redis-stream-ack-recovery` · 状态：✅ 已验收（review 已 followup）
 > 计划章节：[`../09-execution-plan.md`](../09-execution-plan.md) §P0-7
 > 抽象规约：[`../03-abstractions.md`](../03-abstractions.md) §4
 > 问题来源：[`../06-issue-mapping.md`](../06-issue-mapping.md) 3.1
@@ -13,6 +13,7 @@
 ## 实现摘要
 
 主 commit：`d452b71 feat(redis): P0-7 Redis Stream 手动 ACK + PEL 恢复 + DLQ 闭环`
+review followup commit：`9a18baa fix(redis): P0-7 review followup — typed handler 派发、DLQ 顺序、共享 properties、fidelity IT`
 
 ### 1. 手动 ACK（替代 receiveAutoAck）
 
@@ -90,6 +91,51 @@
 
 P0-7 没有引入这些失败，记入跨任务通用遗留（详见已知遗留 #1 / #2）。
 
+## P1 / P2 review followup 修复对照
+
+### P1 默认消费链路 ACK 但 handler 不执行（最严重）
+
+**根因**：原 `ReceivedIntegrationEventData.getPayload()` 永远返回 null；默认 `IntegrationEventHandlerInvoker.consume()` 看到 null payload 只 WARN 后 return；listener 随后 XACK → 消息从 PEL 清掉，但业务 handler 没执行 = 静默丢失业务事件。
+
+**修复**：
+- 新增 `IntegrationEventTypeResolver` 接口（orion-core）：`Class<? extends IntegrationEvent> resolveType(String topic)`
+- `TopicRegistry` 同时实现 `TopicProvider + TypeResolver`，扫描包时建 `topic→class` 映射
+- 新增 `IntegrationEventDeserializer` 工具：解析 JSON 树 → 提取 `payload.topic` → 通过 resolver 查 typed class → 反序列化 payload 到 typed IntegrationEvent
+- `ReceivedIntegrationEventData` 加 mutable `payload` 字段（可被 deserializer 注入 typed event）
+- `RedisStreamListener` / `RedisStreamPendingRecoveryScheduler` 注入 `TypeResolver`（`@Autowired ObjectProvider` 可选）替代直接 `GsonKit.fromJson`；payload 为 null 时 listener 明确 ERROR 日志而非静默 ACK 丢弃
+
+### P1 DLQ 写失败仍 ACK 原消息
+
+**根因**：原 `DeadLetterPublisher.sendToDlq` 不论 DLQ XADD 成功与否都执行原 stream XACK → 极端情况「消息既不在 PEL 又不在 DLQ」的丢失场景。
+
+**修复**：
+- DLQ XADD 失败 → 返回 null，**不 ACK**，原消息保留 PEL 等下一轮 recovery 重试
+- DLQ XADD 成功 → 安全 XACK 原 entry；XACK 极小概率失败仅 ERROR 不抛（业务侧 DLQ 消费需带幂等）
+
+### P2 RedisEventBus 硬编码 stream key 前缀
+
+**根因**：`RedisEventBus.STREAM_KEY_PREFIX = "event:stream:"` 硬编码；与消费端 `properties.buildStreamKey(topic)` 解耦 → 业务方自定义 `orion.redis.stream.stream-key-prefix` 时 publisher 写到默认 key、consumer 监听自定义 key，导致收不到消息。
+
+**修复**：`RedisEventBus` 注入 `RedisStreamProperties`，使用 `properties.buildStreamKey(topic)`；与 consumer / recovery 共享命名规则。
+
+### P2 fidelity IT 覆盖真容器 + 真 handler
+
+**根因**：原 `RedisStreamRecoveryIT` 不启动 `StreamMessageListenerContainer`，手工 XREADGROUP + 调用 listener；测试 consumer 也只计数，不验证 typed payload + handler 调用 → 未覆盖默认 `IntegrationEventHandlerInvoker` 真实处理路径。
+
+**修复**：新增 `RedisStreamFidelityIT`（`orion-integration-test/redis/`）：
+- `@SpringBootTest` + `@Container Redis` + `@ImportAutoConfiguration({RedisAutoConfiguration, OrionRedisAutoConfig})` 真实启动 `StreamMessageListenerContainer`
+- 真实 `IntegrationEventHandlerInvoker` consumer + in-memory `ReceivedEventRepository`
+- `FidelityEvent` (`@Subscribe(TOPIC)` IntegrationEvent 子类) + `FidelityHandler` 注册到 invoker
+- 两个测试：
+  - `publishViaBusInvokesTypedHandlerWithRealContainer`：publish → 真 container 自动消费 → typed handler 调用，payload 非 null
+  - `handlerFailureLeavesPelAndRecoverySchedulerRedispatches`：handler 失败 → PEL 保留 → 切成功 + scheduler.runOnce() → typed handler 再次被调用
+
+### 配套底层修复
+
+- `RedisStreamConsumerAutoConfig` 移除 `@ConditionalOnBean({TopicProvider, Listener})` —— 同 AutoConfig 内不可靠（与 P0-4 CompensationStartupRecovery 同样的 Spring 限制），改由构造注入 fail-fast
+- `OrionRedisAutoConfig` 的 `redisDistributedLock` 加 `@ConditionalOnBean(RedissonClient.class)`，让无 Redisson 的测试场景能跳过 lock bean
+- `RedisEventBusTest` 同步更新（新构造）
+
 ## 已知遗留
 
 1. **`orion-redis` 模块部分 unit test 依赖本地 Redis**
@@ -101,10 +147,10 @@ P0-7 没有引入这些失败，记入跨任务通用遗留（详见已知遗留
    - 本任务通过 `ReceivedIntegrationEventData` 在 listener / scheduler 路径修复了生产代码受影响的部分；该测试断言用法独立，仍直接调 `GsonKit.fromJson(json, IntegrationEventData.class)` 抛异常
    - **触发清理**：单独修该测试，改为 `GsonKit.fromJson(json, ReceivedIntegrationEventData.class)`
 
-3. **`ReceivedIntegrationEventData.getPayload()` 永远返回 null**
-   - Gson 无法在不知道具体子类的情况下重建 abstract `IntegrationEvent`
-   - 业务侧 consumer 如需 typed payload，需基于 `topic` / 自定义字段二次反序列化（payload JSON 已包含在原始消息中）
-   - **触发清理**：考虑给 IntegrationEventData 注册 RuntimeTypeAdapterFactory，按 topic → concrete class 映射；属于 P2 schema_version / event_type 范畴
+3. ~~**`ReceivedIntegrationEventData.getPayload()` 永远返回 null**~~ — **P1 review followup 已修复**
+   - 通过 `IntegrationEventTypeResolver` + `IntegrationEventDeserializer` 实现 topic→typed payload 反序列化
+   - 业务侧需在 `TopicRegistry` 通过包扫描注册 IntegrationEvent 子类（或手动 `registerTopicClass`），否则 listener 拿到 null payload → ERROR 日志 + ACK 丢弃
+   - 未来 P2 可考虑给 `IntegrationEventData` 注册 RuntimeTypeAdapterFactory 实现更通用的 typed payload deserialization
 
 4. **Recovery scheduler `@Scheduled` 周期默认 30s，IT 用 `runOnce()` 主动触发**
    - 真实生产环境第一次 scan 在应用启动后 30s 才发生
@@ -129,7 +175,8 @@ P0-7 没有引入这些失败，记入跨任务通用遗留（详见已知遗留
 ## Refs
 
 - 主 commit：`d452b71`
+- review followup commit：`9a18baa`
 - 触发的下游任务：
-  - P0-9 故障注入套件可复用 `RedisStreamRecoveryIT` 的 fail / recover / DLQ 验证模式
+  - P0-9 故障注入套件可复用 `RedisStreamRecoveryIT` + `RedisStreamFidelityIT` 的 fail / recover / DLQ 验证模式
   - P1-6（Redis 拆分为 event-bus-redis + lock-redis）时本套 IT 可平迁
-  - P2 事件元数据：考虑给 `IntegrationEventData` 注册 RuntimeTypeAdapterFactory 实现 typed payload deserialization（替代 `ReceivedIntegrationEventData` 当前的 null payload）
+  - P2 事件元数据：考虑给 `IntegrationEventData` 注册 RuntimeTypeAdapterFactory 实现 typed payload deserialization（替代当前依赖 `TopicRegistry` 包扫描）
