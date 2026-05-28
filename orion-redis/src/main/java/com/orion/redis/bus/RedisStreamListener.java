@@ -56,10 +56,12 @@ public class RedisStreamListener implements StreamListener<String, ObjectRecord<
         }
 
         if (integrationEventData.getPayload() == null) {
-            // 未配置 TypeResolver 或 topic 未注册：handler 不可派发；记 ERROR 让运维感知，仍 ACK 避免无限重投
-            log.error("集成事件 payload 为 null（TypeResolver 未配置或 topic 未注册），handler 无法派发；ACK 丢弃 stream={} recordId={} topic={}",
-                    streamKey, recordId, integrationEventData.getTopic());
-            ackQuietly(streamKey, consumerGroup, recordId);
+            // 未配置 TypeResolver 或 topic 未注册（含 manual topics 配置场景）：
+            // handler 不可派发；<b>不 ACK</b>，保留 PEL 让 recovery 兜底 → 最终经 maxDeliveryCount 进 DLQ；
+            // 这样运维能在 DLQ 看到「类型解析失败」的真实事件，而不是静默吞掉。
+            log.error("集成事件 payload 为 null（TypeResolver 未配置或 topic 未注册），保留 PEL 等待 recovery → DLQ "
+                            + "stream={} recordId={} topic={} eventId={}",
+                    streamKey, recordId, integrationEventData.getTopic(), integrationEventData.getEventId());
             return;
         }
 

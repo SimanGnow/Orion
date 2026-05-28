@@ -259,15 +259,17 @@ class RedisStreamRecoveryIT {
         }
     }
 
-    // ---------- 验收 #7：反序列化失败 → ACK 丢弃避免无限重投 ----------
+    // ---------- 验收 #7：反序列化失败 → 保留 PEL 等 recovery → 最终 DLQ ----------
 
     @Test
-    void invalidJsonPayloadIsAckedToAvoidInfiniteRetry() {
+    void invalidJsonPayloadKeepsPelUntilRecoveryRoutesToDlq() {
         sendRawPayload("not-a-valid-json{");
         dispatchPendingMessages();
 
+        // P0-7 review followup #2: 坏 JSON 不再 ACK 丢弃，统一保留 PEL 让 recovery / DLQ 兜底，
+        // 避免与「合法事件但 unresolved type」的路径分歧（manual topics 配置场景）
         assertThat(pendingCount(streamKey, fullConsumerGroup))
-                .as("解析失败的消息应被 ACK 丢弃，避免无限重投").isZero();
+                .as("解析失败的消息应保留 PEL，由 recovery 路径走 DLQ").isEqualTo(1);
     }
 
     // ---------- helpers ----------

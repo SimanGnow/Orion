@@ -106,8 +106,12 @@ public class RedisStreamPendingRecoveryScheduler {
                 // 投递超限 → DLQ
                 String payload = readPayloadFromPel(streamKey, consumerGroup, consumerName, id, minIdleTime);
                 if (payload != null) {
-                    deadLetterPublisher.sendToDlq(streamKey, consumerGroup, id, payload);
-                    processed++;
+                    RecordId dlqRecordId = deadLetterPublisher.sendToDlq(streamKey, consumerGroup, id, payload);
+                    if (dlqRecordId != null) {
+                        // 仅在 DLQ 写成功（已 ACK 原 entry）时计入 processed，避免 runOnce 误报
+                        processed++;
+                    }
+                    // DLQ 写失败：sendToDlq 已保留 PEL，等下一轮 scan 继续；不 processed++
                 }
                 continue;
             }
