@@ -15,19 +15,20 @@
 主 commit：`d452b71 feat(redis): P0-7 Redis Stream 手动 ACK + PEL 恢复 + DLQ 闭环`
 review followup commit：`9a18baa fix(redis): P0-7 review followup — typed handler 派发、DLQ 顺序、共享 properties、fidelity IT`
 review followup #2 commit：`545bbd8 fix(redis): P0-7 review followup #2 — unresolved type 不 ACK / DLQ 计数修正 / 文件末尾空行`
+review followup #3 commit：`2e29cf7 fix(redis): P0-7 保留反序列化异常消息到 PEL`
 
 ### 1. 手动 ACK（替代 receiveAutoAck）
 
 | 文件 | 变更 |
 | --- | --- |
 | `RedisStreamConsumerAutoConfig.java` | `receiveAutoAck` → `receive` |
-| `RedisStreamListener.java` | 业务 consume 成功才 XACK；异常时不 ACK 保留 PEL；解析失败 ACK 丢弃避免无限重投坏数据 |
+| `RedisStreamListener.java` | 业务 consume 成功才 XACK；业务异常、typed payload 缺失、反序列化过程异常均不 ACK，保留 PEL 交由 recovery / DLQ 兜底 |
 
 ### 2. Gson 接口反序列化修复
 
 **根因**：`GsonKit.fromJson(value, IntegrationEventData.class)` 抛 `JsonIOException: Interfaces can't be instantiated` —— Gson 不支持反序列化到接口。生产代码长期带此隐患（每条消息都会失败，本次手动 ACK 改造把这个问题暴露出来）。
 
-**修复**：新增 `orion-core/event/integration/ReceivedIntegrationEventData` concrete 类，listener / scheduler 用它做反序列化目标。保留 `eventId / timestamp / topic` 元数据；`payload` 始终 null，业务侧如需 typed payload 应在 consumer 内基于 topic 二次反序列化。
+**修复**：新增 `orion-core/event/integration/ReceivedIntegrationEventData` concrete 类，listener / scheduler 用它做反序列化目标。保留 `eventId / timestamp / topic` 元数据；review followup 后通过 `IntegrationEventTypeResolver` 将 payload 反序列化为 typed `IntegrationEvent`，供默认 `IntegrationEventHandlerInvoker` 派发。
 
 ### 3. RedisStreamPendingRecoveryScheduler（新增）
 
@@ -74,16 +75,18 @@ review followup #2 commit：`545bbd8 fix(redis): P0-7 review followup #2 — unr
 
 补充测试：
 - `recoverySkipsEntriesYoungerThanMinIdleTime` —— idle 未到阈值跳过
-- `invalidJsonPayloadIsAckedToAvoidInfiniteRetry` —— 坏 JSON 不无限重投
+- `invalidJsonPayloadKeepsPelUntilRecoveryRoutesToDlq` —— 坏 JSON 保留 PEL，交由 recovery / DLQ 兜底
+- `malformedEnvelopeThatThrowsDuringDeserializeKeepsPel` —— envelope 字段类型异常导致反序列化过程抛错时，也不 ACK 丢弃
 
 ## 测试结果
 
 | 测试套件 | 类型 | 数量 | 状态 |
 | --- | --- | --- | --- |
-| `RedisStreamRecoveryIT`（新增） | Redis Testcontainers 7.2 | 7 | ✅ |
+| `RedisStreamRecoveryIT`（新增） | Redis Testcontainers 7.2 | 8 | ✅ |
+| `RedisStreamFidelityIT`（新增） | Redis Testcontainers 7.2 + Spring Boot container | 2 | ✅ |
 | 历史 P0-1 / P0-3 / P0-4 / P0-5 / P0-6 IT | MySQL+Redis Testcontainers | 28 | ✅ 持续通过 |
 | H2 单测 | H2 | 49 | ✅ 持续通过 |
-| **合计** | | **84** | ✅ |
+| **合计** | | **87** | ✅ |
 
 `orion-redis` 模块原有 4 个 unit test 类：
 - `RedisStreamConsumerAutoConfigTest` — 10 测试全绿
@@ -145,6 +148,12 @@ P0-7 没有引入这些失败，记入跨任务通用遗留（详见已知遗留
 | P3 DLQ 写失败时仍 `processed++`，runOnce 误报已处理 | `recoverTopic` 仅在 `sendToDlq` 返回非 null（已 ACK 原 entry）时计入 processed；DLQ 写失败保留 PEL 等下一轮 |
 | P3 `TopicRegistry.java` 文件末尾多余空行 | 删除，git diff --check 通过 |
 
+### review followup #3 修复
+
+| 反馈 | 修复 |
+| --- | --- |
+| P2 `IntegrationEventDeserializer.deserialize` 抛异常时 listener catch 分支仍 ACK 丢弃 | listener catch 分支改为 ERROR + 不 ACK，保留 PEL，让 recovery 按 deliveryCount 兜底转 DLQ；新增 `malformedEnvelopeThatThrowsDuringDeserializeKeepsPel` 覆盖 `eventId` 字段类型异常场景 |
+
 ## 已知遗留
 
 1. **`orion-redis` 模块部分 unit test 依赖本地 Redis**
@@ -158,7 +167,7 @@ P0-7 没有引入这些失败，记入跨任务通用遗留（详见已知遗留
 
 3. ~~**`ReceivedIntegrationEventData.getPayload()` 永远返回 null**~~ — **P1 review followup 已修复**
    - 通过 `IntegrationEventTypeResolver` + `IntegrationEventDeserializer` 实现 topic→typed payload 反序列化
-   - 业务侧需在 `TopicRegistry` 通过包扫描注册 IntegrationEvent 子类（或手动 `registerTopicClass`），否则 listener 拿到 null payload → ERROR 日志 + ACK 丢弃
+   - 业务侧需在 `TopicRegistry` 通过包扫描注册 IntegrationEvent 子类（或手动 `registerTopicClass`），否则 listener 拿到 null payload → ERROR 日志 + 不 ACK，最终由 recovery 转 DLQ
    - 未来 P2 可考虑给 `IntegrationEventData` 注册 RuntimeTypeAdapterFactory 实现更通用的 typed payload deserialization
 
 4. **Recovery scheduler `@Scheduled` 周期默认 30s，IT 用 `runOnce()` 主动触发**
@@ -178,7 +187,7 @@ P0-7 没有引入这些失败，记入跨任务通用遗留（详见已知遗留
 | 计划描述 | 实际实现 | 原因 |
 | --- | --- | --- |
 | 「新建 `orion-redis/src/test/.../RedisStreamPendingRecoveryTest.java`（mock RedisTemplate）」 | 改用 `orion-integration-test/com/orion/it/redis/RedisStreamRecoveryIT.java`（真 Redis + Testcontainers） | mock RedisTemplate 对复杂 Stream API 行为（PEL 状态机、XCLAIM 副作用）会非常脆弱；用真 Redis 更可靠且与既有 IT 模式一致 |
-| 「`acknowledge(messageId)` 调用，仅在业务返回成功后执行」 | 同步执行（基本同意图）；并补充：解析失败也 ACK 避免无限重投坏数据 | 坏数据无限重投会浪费 Redis 资源；ACK + ERROR 日志可观测 |
+| 「`acknowledge(messageId)` 调用，仅在业务返回成功后执行」 | 同步执行；并补充：typed payload 缺失 / 解析异常不 ACK，保留 PEL 由 recovery / DLQ 兜底 | 避免 manual topics、字段类型异常等坏数据或配置错误被静默吞掉；DLQ 提供可观测与人工处理入口 |
 | 计划未明确说 `ReceivedIntegrationEventData` | 本任务新增此类 | Gson 接口反序列化是生产代码隐藏 bug；P0-7 手动 ACK 改造把它暴露，必须修否则所有消息会被「解析失败」ACK 丢弃，整个 P0-7 闭环失效 |
 
 ## Refs
@@ -186,6 +195,7 @@ P0-7 没有引入这些失败，记入跨任务通用遗留（详见已知遗留
 - 主 commit：`d452b71`
 - review followup commit：`9a18baa`
 - review followup #2 commit：`545bbd8`
+- review followup #3 commit：`2e29cf7`
 - 触发的下游任务：
   - P0-9 故障注入套件可复用 `RedisStreamRecoveryIT` + `RedisStreamFidelityIT` 的 fail / recover / DLQ 验证模式
   - P1-6（Redis 拆分为 event-bus-redis + lock-redis）时本套 IT 可平迁
