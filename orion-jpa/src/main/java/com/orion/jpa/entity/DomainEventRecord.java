@@ -14,7 +14,8 @@ import java.time.Instant;
 @Entity
 @Table(name = "event_record", indexes = {
     @Index(name = "idx_aggregate_id", columnList = "aggregate_id"),
-    @Index(name = "idx_event_id", columnList = "event_id")
+    // P0-5: event_id 升级为唯一索引（防止重复持久化）
+    @Index(name = "uk_event_id", columnList = "event_id", unique = true)
 })
 @Getter
 @NoArgsConstructor

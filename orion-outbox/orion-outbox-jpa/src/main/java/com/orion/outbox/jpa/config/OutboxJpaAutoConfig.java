@@ -2,13 +2,18 @@ package com.orion.outbox.jpa.config;
 
 import com.orion.core.event.bus.EventBus;
 import com.orion.core.lock.DistributedLock;
+import com.orion.core.outbox.DefaultWorkerIdGenerator;
+import com.orion.core.outbox.WorkerIdGenerator;
 import com.orion.outbox.core.compensator.EventCompensator;
 import com.orion.outbox.core.service.OutboxEventMapper;
 import com.orion.outbox.core.service.OutboxEventService;
 import com.orion.outbox.core.service.OutboxFindNextRetry;
+import com.orion.outbox.jpa.admin.OutboxAdmin;
 import com.orion.outbox.jpa.compensator.JpaEventCompensator;
 import com.orion.outbox.jpa.factory.JpaOutboxEventFactory;
+import com.orion.outbox.jpa.recovery.CompensationStartupRecovery;
 import com.orion.outbox.jpa.repository.OutboxEventRepository;
+import com.orion.outbox.jpa.repository.WorkerRegistryRepository;
 import com.orion.outbox.jpa.scheduler.CompensationScheduler;
 import com.orion.outbox.jpa.scheduler.OutboxSchedulerProperties;
 import com.orion.outbox.jpa.service.JpaOutboxEventMapper;
@@ -99,9 +104,12 @@ public class OutboxJpaAutoConfig {
             EventBus eventBus,
             OutboxFindNextRetry findNextRetry,
             OutboxEventService eventService,
-            OutboxEventMapper eventMapper) {
-        log.info("配置 JpaEventCompensator");
-        return new JpaEventCompensator(eventBus, findNextRetry, eventService, eventMapper);
+            OutboxEventMapper eventMapper,
+            WorkerIdGenerator workerIdGenerator,
+            OutboxSchedulerProperties properties) {
+        log.info("配置 JpaEventCompensator (leaseMs={})", properties.getLeaseMs());
+        return new JpaEventCompensator(eventBus, findNextRetry, eventService, eventMapper,
+                workerIdGenerator, properties.getLeaseMs());
     }
 
     /**
@@ -119,5 +127,55 @@ public class OutboxJpaAutoConfig {
             OutboxSchedulerProperties properties) {
         log.info("配置 CompensationScheduler - 启用定时补偿任务");
         return new CompensationScheduler(eventCompensator, distributedLock, properties);
+    }
+
+    /**
+     * 配置 Outbox 运维入口（手工恢复 PROCESSING 行）
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public OutboxAdmin outboxAdmin(OutboxEventService outboxEventService) {
+        log.info("配置 OutboxAdmin - 暴露 recover(workerId) 运维接口");
+        return new OutboxAdmin(outboxEventService);
+    }
+
+    /**
+     * P0-4: 配置 WorkerIdGenerator（默认 ${HOSTNAME}#${UUID}，JVM 单例）
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public WorkerIdGenerator workerIdGenerator() {
+        WorkerIdGenerator generator = new DefaultWorkerIdGenerator();
+        log.info("配置 WorkerIdGenerator: workerId={}, hostname={}",
+                generator.currentWorkerId(), generator.currentHostname());
+        return generator;
+    }
+
+    /**
+     * P0-4: 配置启动期回放 + 退出期标记 —— @EventListener(ApplicationReadyEvent) 维护 worker_registry
+     * <p>
+     * P1 重构后：使用 ApplicationReadyEvent + 显式 TransactionTemplate，回避 @PostConstruct 的事务边界陷阱；
+     * 回放完成后立即触发 compensate，让 PROCESSING 残留行在 5s 内重新发布。
+     * <p>
+     * 不使用 @ConditionalOnBean —— 同一 AutoConfig 类内的 bean 顺序在 conditional 评估时不可靠
+     * (Spring 已知行为)；构造参数注入会在依赖缺失时直接报错。
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public CompensationStartupRecovery compensationStartupRecovery(
+            WorkerIdGenerator workerIdGenerator,
+            WorkerRegistryRepository workerRegistryRepository,
+            OutboxEventService outboxEventService,
+            EventCompensator eventCompensator,
+            OutboxSchedulerProperties properties,
+            org.springframework.transaction.PlatformTransactionManager transactionManager) {
+        log.info("配置 CompensationStartupRecovery - ApplicationReadyEvent 触发回放 + 立即 compensate");
+        return new CompensationStartupRecovery(
+                workerIdGenerator,
+                workerRegistryRepository,
+                outboxEventService,
+                eventCompensator,
+                properties,
+                transactionManager);
     }
 }

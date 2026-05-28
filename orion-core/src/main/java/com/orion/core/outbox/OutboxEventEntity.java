@@ -64,11 +64,19 @@ public interface OutboxEventEntity {
 
     /**
      * 事件状态枚举
+     * <p>
+     * 状态机：
+     * <pre>
+     *   INIT ──claim──▶ PROCESSING ──succeed──▶ SUCCEED
+     *                       │
+     *                       └──fail──▶ FAILED ──claim──▶ PROCESSING
+     * </pre>
+     * <b>P0-3 起 PREPARED 重命名为 PROCESSING</b>，对齐 worker_id 抢占语义。
      */
     @Getter
     enum EventState {
         INIT(0, "init"),
-        PREPARED(1, "prepared"),
+        PROCESSING(1, "processing"),
         SUCCEED(2, "succeed"),
         FAILED(-1, "failed");
 

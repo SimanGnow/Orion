@@ -20,7 +20,15 @@ import java.time.Instant;
  */
 @Entity
 @Table(name = "outbox_event", indexes = {
-    @Index(name = "idx_event_id", columnList = "event_id", unique = true)
+    @Index(name = "idx_event_id", columnList = "event_id", unique = true),
+    // P0-3: worker_id 抢占查询（recoverStaleProcessing 等）
+    @Index(name = "idx_outbox_worker_state", columnList = "worker_id, state"),
+    // P0-5: 补偿调度 INIT/FAILED 主路径
+    @Index(name = "idx_outbox_state_retry", columnList = "state, next_retry_at, id"),
+    // P0-5: 状态时间排序（ORDER BY timestamp, id 优化）
+    @Index(name = "idx_outbox_state_time", columnList = "state, timestamp, id"),
+    // P0-5 P1 fix: PROCESSING lease 过期回收专用（state, claim_at, id）
+    @Index(name = "idx_outbox_state_claim", columnList = "state, claim_at, id")
 })
 @Getter
 @Setter
@@ -61,6 +69,18 @@ public class OutboxEvent implements OutboxEventEntity {
     @Column(columnDefinition = "TEXT")
     private String errorMessage;
 
+    /**
+     * worker_id：当前持有 PROCESSING 行的 worker 标识（${HOSTNAME}#${UUID} 形式，P0-4 引入 WorkerIdGenerator 后由其统一生成）。
+     * INIT/SUCCEED/FAILED 状态下可为 null。
+     */
+    private String workerId;
+
+    /**
+     * claim_at：本次抢占（INIT/FAILED → PROCESSING）的时间戳。
+     * 配合 lease 机制判定 PROCESSING 是否过期（P0-4 启用）。
+     */
+    private Instant claimAt;
+
     /** 事件产生事件 */
     private Instant raisedAt;
 
@@ -74,10 +94,6 @@ public class OutboxEvent implements OutboxEventEntity {
 
     /** 处理时间 */
     private Instant processedAt;
-
-    /** 版本号（乐观锁） */
-    @Version
-    private Long version;
 
     public OutboxEvent(EventData<?> eventData) {
         this.eventData = GsonKit.toJson(eventData.getPayload());

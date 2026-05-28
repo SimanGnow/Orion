@@ -19,7 +19,9 @@ ALTER TABLE event_record ADD COLUMN schema_version INT NOT NULL DEFAULT 1;
 
 -- 2. outbox_event（补偿核心）
 CREATE INDEX idx_outbox_state_retry ON outbox_event (state, next_retry_at, id);
-CREATE INDEX idx_outbox_state_time ON outbox_event (state, timestamp, id);
+CREATE INDEX idx_outbox_state_time  ON outbox_event (state, timestamp, id);
+-- P0-5 review followup 补：lease 过期回收专用，支撑 PROCESSING + claim_at < lease_expired_before 查询
+CREATE INDEX idx_outbox_state_claim ON outbox_event (state, claim_at, id);
 ALTER TABLE outbox_event ADD COLUMN worker_id VARCHAR(64) NULL;
 ALTER TABLE outbox_event ADD COLUMN claim_at DATETIME(3) NULL;
 ALTER TABLE outbox_event ADD COLUMN event_type VARCHAR(128);

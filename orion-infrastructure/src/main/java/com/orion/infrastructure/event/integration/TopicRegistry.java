@@ -2,6 +2,7 @@ package com.orion.infrastructure.event.integration;
 
 import com.orion.core.event.integration.IntegrationEvent;
 import com.orion.core.event.integration.IntegrationEventTopicProvider;
+import com.orion.core.event.integration.IntegrationEventTypeResolver;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -16,41 +17,48 @@ import org.springframework.util.ClassUtils;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Topic 注册表
  *
  * <p>通过扫描 IntegrationEvent 子类自动注册集成事件的 Topic。
- * 实现 {@link IntegrationEventTopicProvider} 接口，供消息队列模块使用。
+ * 同时实现 {@link IntegrationEventTopicProvider}（topic 集合）与
+ * {@link IntegrationEventTypeResolver}（topic → 具体类映射），
+ * 供 Redis / Kafka 等消息队列模块在消费端做 typed 反序列化使用。
  *
  * <p>支持两种 Topic 发现方式：
  * <ul>
- *   <li>包扫描：扫描指定包路径下的 IntegrationEvent 子类</li>
- *   <li>手动配置：直接指定 topic 列表</li>
+ *   <li>包扫描：扫描指定包路径下的 IntegrationEvent 子类（自动获得 topic→class 映射）</li>
+ *   <li>手动配置：直接指定 topic 列表（仅 topic 集合，无 class 映射 —— 消费端将无法 typed dispatch）</li>
  * </ul>
  *
  * <p><b>注意</b>：此类不使用 {@code @Component} 注解，应通过配置类手动创建 Bean。
  * 配置参数通过构造函数注入，而非 {@code @ConfigurationProperties}，以保持模块独立性。
  */
 @Slf4j
-public class TopicRegistry implements IntegrationEventTopicProvider, ApplicationListener<ContextRefreshedEvent> {
+public class TopicRegistry implements IntegrationEventTopicProvider,
+        IntegrationEventTypeResolver,
+        ApplicationListener<ContextRefreshedEvent> {
 
     private final List<String> scanPackages;
     private final Set<String> manualTopics;
     private final ApplicationContext applicationContext;
     private final Set<String> TOPICS = new HashSet<>();
+    private final Map<String, Class<? extends IntegrationEvent>> topicToClass = new ConcurrentHashMap<>();
 
     /**
      * 构造函数 - 接收配置参数
      *
-     * @param scanPackages   要扫描的包路径列表
-     * @param manualTopics   手动指定的 topic 集合
+     * @param scanPackages       要扫描的包路径列表
+     * @param manualTopics       手动指定的 topic 集合
      * @param applicationContext Spring 应用上下文
      */
     public TopicRegistry(List<String> scanPackages,
-                        Set<String> manualTopics,
-                        ApplicationContext applicationContext) {
+                         Set<String> manualTopics,
+                         ApplicationContext applicationContext) {
         this.scanPackages = scanPackages != null ? scanPackages : List.of();
         this.manualTopics = manualTopics != null ? manualTopics : Set.of();
         this.applicationContext = applicationContext;
@@ -59,14 +67,15 @@ public class TopicRegistry implements IntegrationEventTopicProvider, Application
     @PostConstruct
     private void registerTopic() {
         TOPICS.clear();
+        topicToClass.clear();
 
-        // 1. 添加手动配置的 topics
+        // 1. 添加手动配置的 topics（无 class 映射）
         if (!manualTopics.isEmpty()) {
             TOPICS.addAll(manualTopics);
-            log.info("手动配置的 topics: {}", manualTopics);
+            log.info("手动配置的 topics（无 class 映射，消费端将无法 typed dispatch）: {}", manualTopics);
         }
 
-        // 2. 扫描包路径
+        // 2. 扫描包路径（同时建 topic→class 映射）
         if (!scanPackages.isEmpty()) {
             for (String scanPackage : scanPackages) {
                 scanPackageForTopics(scanPackage);
@@ -76,13 +85,15 @@ public class TopicRegistry implements IntegrationEventTopicProvider, Application
         // 3. 检查结果
         if (TOPICS.isEmpty()) {
             log.warn("未发现任何集成事件 Topic！请检查配置：" +
-                     "orion.event.topic-registry.scan-packages 或 " +
-                     "orion.event.topic-registry.topics");
+                    "orion.event.topic-registry.scan-packages 或 " +
+                    "orion.event.topic-registry.topics");
         } else {
-            log.info("已注册 {} 个集成事件 Topic: {}", TOPICS.size(), TOPICS);
+            log.info("已注册 {} 个集成事件 Topic: {}（含 class 映射 {} 个）",
+                    TOPICS.size(), TOPICS, topicToClass.size());
         }
     }
 
+    @SuppressWarnings("unchecked")
     private void scanPackageForTopics(String scanPackage) {
         // 使用 Spring 的 ClassPathScanningCandidateComponentProvider 扫描类
         ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false);
@@ -99,6 +110,7 @@ public class TopicRegistry implements IntegrationEventTopicProvider, Application
                     String topic = extractTopicFromEventClass(clazz);
                     if (StringUtils.isNotBlank(topic)) {
                         TOPICS.add(topic);
+                        topicToClass.put(topic, (Class<? extends IntegrationEvent>) clazz);
                     }
                 }
             } catch (Exception e) {
@@ -109,6 +121,22 @@ public class TopicRegistry implements IntegrationEventTopicProvider, Application
 
     public Set<String> getTopics() {
         return Collections.unmodifiableSet(TOPICS);
+    }
+
+    @Override
+    public Class<? extends IntegrationEvent> resolveType(String topic) {
+        return topic == null ? null : topicToClass.get(topic);
+    }
+
+    /**
+     * 手动注册 topic → class 映射（供运行期动态扩展使用）。
+     */
+    public void registerTopicClass(String topic, Class<? extends IntegrationEvent> eventClass) {
+        if (StringUtils.isBlank(topic) || eventClass == null) {
+            return;
+        }
+        TOPICS.add(topic);
+        topicToClass.put(topic, eventClass);
     }
 
     private String extractTopicFromEventClass(Class<?> eventClass) {
@@ -128,6 +156,7 @@ public class TopicRegistry implements IntegrationEventTopicProvider, Application
     public void onApplicationEvent(ContextRefreshedEvent event) {
         if (event.getApplicationContext().getParent() == null) {
             TOPICS.clear();
+            topicToClass.clear();
             registerTopic();
         }
     }

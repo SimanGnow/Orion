@@ -28,7 +28,7 @@ public class JpaOutboxFindNextRetry implements OutboxFindNextRetry {
     private EntityManager entityManager;
 
     @Override
-    public List<?> findNextRetry(Object cursor, int batchSize, int lookBackSeconds) {
+    public List<?> findNextRetry(Object cursor, int batchSize, int lookBackSeconds, Instant leaseExpiredBefore) {
         OutboxCursor outboxCursor = cursor instanceof OutboxCursor ? (OutboxCursor) cursor : null;
         Instant lastTimestamp = outboxCursor != null ? outboxCursor.timestamp() : null;
         Long lastId = outboxCursor != null ? outboxCursor.id() : null;
@@ -42,20 +42,28 @@ public class JpaOutboxFindNextRetry implements OutboxFindNextRetry {
 
         List<Predicate> predicates = new ArrayList<>();
 
-        // 状态条件: INIT (超过lookBackSeconds秒前) 或 FAILED
+        // 状态条件:
+        //   ① INIT 且 timestamp 已过 lookBackSeconds（防止刚提交的事件被竞争）
+        //   ② FAILED（任意时间窗口）
+        //   ③ P0-4: PROCESSING 且 claim_at 早于 leaseExpiredBefore（lease 过期）
         Predicate initCondition = cb.and(
                 cb.equal(root.get("state"), OutboxEventEntity.EventState.INIT),
                 cb.lessThan(root.get("timestamp"), initThreshold)
         );
         Predicate failedCondition = cb.equal(root.get("state"), OutboxEventEntity.EventState.FAILED);
-        predicates.add(cb.or(initCondition, failedCondition));
+        Predicate leaseExpiredCondition = cb.and(
+                cb.equal(root.get("state"), OutboxEventEntity.EventState.PROCESSING),
+                cb.lessThan(root.get("claimAt"), leaseExpiredBefore)
+        );
+        predicates.add(cb.or(initCondition, failedCondition, leaseExpiredCondition));
 
-        // 下次重试时间条件
-        Predicate nextRetryCondition = cb.or(
+        // 下次重试时间条件（仅约束非 PROCESSING 路径，PROCESSING 抢回不看 next_retry_at）
+        Predicate nextRetryGate = cb.or(
+                cb.equal(root.get("state"), OutboxEventEntity.EventState.PROCESSING),
                 cb.isNull(root.get("nextRetryAt")),
                 cb.lessThan(root.get("nextRetryAt"), now)
         );
-        predicates.add(nextRetryCondition);
+        predicates.add(nextRetryGate);
 
         // 重试次数条件
         predicates.add(cb.lessThan(root.get("retryCount"), root.get("maxRetries")));
@@ -85,7 +93,14 @@ public class JpaOutboxFindNextRetry implements OutboxFindNextRetry {
         }
 
         List<OutboxEvent> retryableEvents = outboxEventList.stream()
-                .filter(OutboxEvent::prepareForRetry)
+                .filter(event -> {
+                    // PROCESSING（lease 过期）直接通过，由 claimOrStealStale 原子抢回；retry_count 不在此处递增
+                    if (event.getState() == OutboxEventEntity.EventState.PROCESSING) {
+                        return true;
+                    }
+                    // INIT/FAILED 走 prepareForRetry 流程（递增 retry_count + 计算 next_retry_at）
+                    return event.prepareForRetry();
+                })
                 .toList();
 
         outboxEventRepository.saveAll(outboxEventList);

@@ -6,6 +6,7 @@ import com.orion.core.event.bus.EventBus;
 import com.orion.core.event.bus.IntegrationEventBus;
 import com.orion.core.event.DomainEventCollector;
 import com.orion.core.outbox.OutboxEventFactory;
+import com.orion.core.outbox.WorkerIdGenerator;
 import com.orion.infrastructure.event.DefaultDomainEventCollector;
 import com.orion.infrastructure.event.EventPublisherListener;
 import com.orion.infrastructure.event.bus.SimpleEventBusManager;
@@ -88,8 +89,10 @@ public class DomainEventAutoConfig {
 
     @Bean
     @ConditionalOnMissingBean
-    public EventPublisherListener eventPublisherListener(EventBus eventBus, OutboxEventService outboxEventService) {
-        return new EventPublisherListener(eventBus, outboxEventService);
+    public EventPublisherListener eventPublisherListener(EventBus eventBus,
+                                                         OutboxEventService outboxEventService,
+                                                         WorkerIdGenerator workerIdGenerator) {
+        return new EventPublisherListener(eventBus, outboxEventService, workerIdGenerator);
     }
 
     @Bean
