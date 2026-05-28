@@ -25,7 +25,7 @@ import org.springframework.data.redis.stream.StreamListener;
  * P0-7 P1 修复（review followup）：通过 {@link IntegrationEventTypeResolver}（可选）反序列化得到
  * typed {@link com.orion.core.event.integration.IntegrationEvent} payload，让
  * {@code IntegrationEventHandlerInvoker} 能基于 payload.getClass() 派发到 typed handler；
- * 否则消息会被默认 consumer「null payload」分支静默 ACK 丢弃。
+ * 若无法解析 typed payload，则保留 PEL 交由 recovery / DLQ 兜底。
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -48,10 +48,10 @@ public class RedisStreamListener implements StreamListener<String, ObjectRecord<
         try {
             integrationEventData = IntegrationEventDeserializer.deserialize(value, typeResolver);
         } catch (Throwable t) {
-            // 数据解析失败：直接 ACK 避免无限重投（坏数据应进 DLQ；此处选择丢弃 + ERROR 日志，简化处理）
-            log.error("集成事件解析失败，已 ACK 丢弃 stream={} recordId={} payload={}",
+            // 数据解析过程出现异常：不 ACK，保留 PEL，让 recovery 按 deliveryCount 兜底转 DLQ。
+            // 这覆盖 eventId/topic 字段类型错误、TypeResolver 异常等无法 typed dispatch 的坏数据。
+            log.error("集成事件解析异常，保留 PEL 等待 recovery → DLQ stream={} recordId={} payload={}",
                     streamKey, recordId, value, t);
-            ackQuietly(streamKey, consumerGroup, recordId);
             return;
         }
 

@@ -272,6 +272,15 @@ class RedisStreamRecoveryIT {
                 .as("解析失败的消息应保留 PEL，由 recovery 路径走 DLQ").isEqualTo(1);
     }
 
+    @Test
+    void malformedEnvelopeThatThrowsDuringDeserializeKeepsPel() {
+        sendRawPayload("{\"eventId\":{},\"payload\":{\"topic\":\"" + TOPIC + "\"}}");
+        dispatchPendingMessages();
+
+        assertThat(pendingCount(streamKey, fullConsumerGroup))
+                .as("反序列化过程抛异常时也应保留 PEL，不能 ACK 丢弃").isEqualTo(1);
+    }
+
     // ---------- helpers ----------
 
     private void dispatchPendingMessages() {
