@@ -14,6 +14,7 @@
 
 主 commit：`d452b71 feat(redis): P0-7 Redis Stream 手动 ACK + PEL 恢复 + DLQ 闭环`
 review followup commit：`9a18baa fix(redis): P0-7 review followup — typed handler 派发、DLQ 顺序、共享 properties、fidelity IT`
+review followup #2 commit：`545bbd8 fix(redis): P0-7 review followup #2 — unresolved type 不 ACK / DLQ 计数修正 / 文件末尾空行`
 
 ### 1. 手动 ACK（替代 receiveAutoAck）
 
@@ -136,6 +137,14 @@ P0-7 没有引入这些失败，记入跨任务通用遗留（详见已知遗留
 - `OrionRedisAutoConfig` 的 `redisDistributedLock` 加 `@ConditionalOnBean(RedissonClient.class)`，让无 Redisson 的测试场景能跳过 lock bean
 - `RedisEventBusTest` 同步更新（新构造）
 
+### review followup #2 修复
+
+| 反馈 | 修复 |
+| --- | --- |
+| P1 manual topics 配置场景：unresolved type → 静默 ACK 丢弃合法事件 | listener 改为「payload=null 时 ERROR + 不 ACK，保留 PEL」，重投仍 unresolved → deliveryCount 累计 → DLQ；运维可在 DLQ 看到类型解析失败的真实事件。同步把「坏 JSON ACK 丢弃」改为「保留 PEL → DLQ」，统一行为 |
+| P3 DLQ 写失败时仍 `processed++`，runOnce 误报已处理 | `recoverTopic` 仅在 `sendToDlq` 返回非 null（已 ACK 原 entry）时计入 processed；DLQ 写失败保留 PEL 等下一轮 |
+| P3 `TopicRegistry.java` 文件末尾多余空行 | 删除，git diff --check 通过 |
+
 ## 已知遗留
 
 1. **`orion-redis` 模块部分 unit test 依赖本地 Redis**
@@ -176,6 +185,7 @@ P0-7 没有引入这些失败，记入跨任务通用遗留（详见已知遗留
 
 - 主 commit：`d452b71`
 - review followup commit：`9a18baa`
+- review followup #2 commit：`545bbd8`
 - 触发的下游任务：
   - P0-9 故障注入套件可复用 `RedisStreamRecoveryIT` + `RedisStreamFidelityIT` 的 fail / recover / DLQ 验证模式
   - P1-6（Redis 拆分为 event-bus-redis + lock-redis）时本套 IT 可平迁
