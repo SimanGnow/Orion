@@ -1,6 +1,6 @@
 # ArchUnit Violation Store — Baseline 审计记录
 
-> **本文件仅人读，不参与 CI 校验。** 
+> **本文件仅人读，不参与 CI 校验。**
 > 权威来源是 ArchUnit 自动生成的 `arch-violations-store/` 下的 freeze 记录。
 > 手工编辑本 README 不会影响 CI 结果；但 freeze 记录文件**禁止手工编辑**。
 

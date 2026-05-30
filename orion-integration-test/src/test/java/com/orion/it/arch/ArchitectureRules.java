@@ -40,6 +40,19 @@ public final class ArchitectureRules {
             "reactor.core.."
     };
 
+    /**
+     * orion-api 仅允许依赖的包（正向 allow-list，P1-2 激活时替换 deny-list 规则）。
+     *
+     * <p>语义：「orion-api 的类仅能依赖这些包中的类」——这比 deny-list 更强：
+     * Guava / Jackson / commons-lang / Gson 等库在 deny-list 下会被放过，
+     * 但在 allow-list 下会直接失败。</p>
+     */
+    public static final String[] API_ALLOWED_PACKAGES = {
+            "com.orion.api..",
+            "java..",
+            "jakarta.validation.."
+    };
+
     /** orion-core 中属于"应迁移到 *-core / *-jpa / *-query 子模块"的外部基础设施包（基线冻结） */
     public static final String[] CORE_BASELINE_BANNED_PACKAGES = {
             "org.springframework.data..",
@@ -64,12 +77,26 @@ public final class ArchitectureRules {
     }
 
     /**
-     * 构建 orion-api 硬性规则（不冻结）。
+     * 构建 orion-api deny-list 规则（当前使用，不冻结）。
      *
-     * <p>当前 orion-api 模块尚不存在（P1-2 创建），此规则在 P1-2 激活。</p>
+     * <p>注意：deny-list 只禁止特定包，仍允许 Guava / Jackson / Gson 等
+     * 工具库进入 API 层。P1-2 激活时应改用 {@link #apiOnlyAllowedDeps()}。</p>
      */
     public static ArchRule apiNoExternalDeps() {
         return noDependencyOn(API_BANNED_PACKAGES,
                 "orion-api must not depend on Spring, JPA, Redis, QueryDSL, or Reactor");
+    }
+
+    /**
+     * 构建 orion-api 正向 allow-list 规则（P1-2 激活时使用）。
+     *
+     * <p>仅允许 {@code com.orion.api..} / {@code java..} / {@code jakarta.validation..}；
+     * 任何 Guava、Jackson、Gson、commons-lang 等工库引入会立即失败。</p>
+     */
+    public static ArchRule apiOnlyAllowedDeps() {
+        return classes()
+                .should().onlyDependOnClassesThat()
+                .resideInAnyPackage(API_ALLOWED_PACKAGES)
+                .as("orion-api must only depend on JDK + jakarta.validation + itself");
     }
 }

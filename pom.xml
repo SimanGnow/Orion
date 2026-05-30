@@ -26,6 +26,8 @@
         <java.version>21</java.version>
         <maven.compiler.source>21</maven.compiler.source>
         <maven.compiler.target>21</maven.compiler.target>
+        <!-- P1-1: enforcer 默认对所有模块 skip；新建模块（orion-api 等）设 false -->
+        <enforcer.skip.banned-deps>true</enforcer.skip.banned-deps>
     </properties>
 
     <dependencyManagement>
@@ -98,5 +100,22 @@
                 </plugin>
             </plugins>
         </pluginManagement>
+        <plugins>
+            <!-- P1-1: enforcer 全量继承但默认 skip；P1-2 orion-api 设 false 激活 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>enforce-banned-dependencies</id>
+                        <goals><goal>enforce</goal></goals>
+                        <phase>verify</phase>
+                        <configuration>
+                            <skip>${enforcer.skip.banned-deps}</skip>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
     </build>
 </project>
