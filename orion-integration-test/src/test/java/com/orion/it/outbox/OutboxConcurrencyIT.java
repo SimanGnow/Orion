@@ -31,6 +31,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -106,12 +107,13 @@ class OutboxConcurrencyIT {
         CountDownLatch startLatch = new CountDownLatch(1);
         CountDownLatch doneLatch = new CountDownLatch(CONCURRENCY);
         List<Boolean> results = Collections.synchronizedList(new ArrayList<>());
+        List<Future<?>> futures = new ArrayList<>();
 
         ExecutorService executor = Executors.newFixedThreadPool(CONCURRENCY);
         try {
             for (int i = 0; i < CONCURRENCY; i++) {
                 final String workerId = "worker-" + i;
-                executor.submit(() -> {
+                futures.add(executor.submit(() -> {
                     try {
                         startLatch.await();
                         boolean claimed = service.claim(eventId, workerId);
@@ -121,13 +123,19 @@ class OutboxConcurrencyIT {
                     } finally {
                         doneLatch.countDown();
                     }
-                });
+                }));
             }
 
             // 同时起跑
             startLatch.countDown();
             assertThat(doneLatch.await(10, TimeUnit.SECONDS))
                     .as("所有线程应在超时前完成").isTrue();
+
+            // 逐个 get() 传播线程异常（避免 claim() 抛 RuntimeException 被 Future 吞掉）
+            for (Future<?> f : futures) {
+                f.get();
+            }
+            assertThat(results).as("每个线程必须写入一个 claim 结果").hasSize(CONCURRENCY);
 
             long winners = results.stream().filter(Boolean::booleanValue).count();
             assertThat(winners).as("仅 1 个线程应 claim 成功").isEqualTo(1);
@@ -159,13 +167,14 @@ class OutboxConcurrencyIT {
         CountDownLatch startLatch = new CountDownLatch(1);
         CountDownLatch doneLatch = new CountDownLatch(count);
         AtomicInteger successCount = new AtomicInteger(0);
+        List<Future<?>> futures = new ArrayList<>();
 
         ExecutorService executor = Executors.newFixedThreadPool(count);
         try {
             for (int i = 0; i < count; i++) {
                 final String eventId = eventIds.get(i);
                 final String workerId = "worker-" + i;
-                executor.submit(() -> {
+                futures.add(executor.submit(() -> {
                     try {
                         startLatch.await();
                         boolean claimed = service.claim(eventId, workerId);
@@ -177,12 +186,16 @@ class OutboxConcurrencyIT {
                     } finally {
                         doneLatch.countDown();
                     }
-                });
+                }));
             }
 
             startLatch.countDown();
             assertThat(doneLatch.await(10, TimeUnit.SECONDS))
                     .as("所有线程应在超时前完成").isTrue();
+
+            for (Future<?> f : futures) {
+                f.get();
+            }
 
             assertThat(successCount.get()).as("所有不同行的 claim 应全部成功").isEqualTo(count);
 
@@ -244,6 +257,7 @@ class OutboxConcurrencyIT {
 
         CountDownLatch doneLatch = new CountDownLatch(workers);
         AtomicInteger totalSucceeded = new AtomicInteger(0);
+        List<Future<?>> futures = new ArrayList<>();
 
         ExecutorService executor = Executors.newFixedThreadPool(workers);
         try {
@@ -253,7 +267,7 @@ class OutboxConcurrencyIT {
                 final List<String> shuffledIds = new ArrayList<>(eventIds);
                 Collections.shuffle(shuffledIds);
 
-                executor.submit(() -> {
+                futures.add(executor.submit(() -> {
                     try {
                         int succeeded = 0;
                         for (String eventId : shuffledIds) {
@@ -267,11 +281,15 @@ class OutboxConcurrencyIT {
                     } finally {
                         doneLatch.countDown();
                     }
-                });
+                }));
             }
 
             assertThat(doneLatch.await(30, TimeUnit.SECONDS))
                     .as("所有 worker 应在超时前完成").isTrue();
+
+            for (Future<?> f : futures) {
+                f.get();
+            }
 
             // 每个事件仅被处理一次
             assertThat(totalSucceeded.get()).as("成功处理数应等于总事件数").isEqualTo(totalEvents);

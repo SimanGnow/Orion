@@ -39,7 +39,7 @@ class OrionJpaAutoConfigTest {
             ))
             .withPropertyValues(
                     // 配置内存数据库
-                    "spring.datasource.url=jdbc:h2:mem:testdb",
+                    "spring.datasource.url=jdbc:h2:mem:testdb;NON_KEYWORDS=VALUE",
                     "spring.datasource.driver-class-name=org.h2.Driver",
                     "spring.datasource.username=sa",
                     "spring.datasource.password=",
