@@ -1,6 +1,6 @@
 # P1-1 前置边界守卫基线（ArchUnit + maven-enforcer）
 
-> 分支：`refactor/p1-1-archunit-baseline` · 状态：✅ 已验收
+> 分支：`refactor/p1-1-archunit-baseline` · 状态：✅ 已验收（review 已 followup）
 > 计划章节：[`../09-execution-plan.md`](../09-execution-plan.md) §P1-1
 > 引用：[`../02-architecture.md`](../02-architecture.md) §3、[`../05-roadmap.md`](../05-roadmap.md) §2「模块依赖」
 
@@ -11,6 +11,7 @@
 ## 实现摘要
 
 主 commit：`033fc27` feat(arch): P1-1 前置边界守卫基线
+review followup commit：`45a4ed7` fix(arch): P1-1 review followup — enforcer 绑定 execution + API allow-list + store 安全
 
 ### 1. ArchUnit 规则常量 + 测试
 
@@ -73,8 +74,32 @@
    - 当前无 `orion-api` 或其他新建模块命中规则，CI 不触发 enforcer。
    - **触发清理**：P1-2 创建 `orion-api` 时在排除列表追加对应条目；此后每个 P1 新建模块同步追加。
 
+## P1 / P2 review followup 修复对照
+
+commit：`45a4ed7` fix(arch): P1-1 review followup — enforcer 绑定 execution + API allow-list + store 安全
+
+### P2 maven-enforcer-plugin 仅在 pluginManagement 注册，不会被执行
+**根因**：父 pom 仅在 `pluginManagement` 配置规则，无模块声明执行 → `mvn verify` 不触发 enforcer → P1-2 即使追加 excludes 也形同虚设。
+**修复**：
+- 父 pom `<build><plugins>` 新增 enforcer execution：绑定 `verify` phase，`<skip>${enforcer.skip.banned-deps}</skip>`，默认 `true`
+- P1-2 orion-api 在其 pom 中设 `<enforcer.skip.banned-deps>false</enforcer.skip.banned-deps>` 激活
+
+### P2 orion-api 规则为 deny-list，不满足「仅允许 JDK + jakarta.validation」
+**根因**：`apiNoExternalDeps()` 只禁止 Spring/JPA/Redis/QueryDSL/Reactor，Guava、Jackson、Gson 等仍可进入 API 层；enforcer 也仅 deny-list。
+**修复**：
+- 新增 `API_ALLOWED_PACKAGES` 正向 allow-list 常量（`com.orion.api..` / `java..` / `jakarta.validation..`）
+- 新增 `apiOnlyAllowedDeps()` 工厂方法（`resideInAnyPackage` 正向规则）
+- P1-2 激活时将 `OrionApiBoundaryTest` 切换至 allow-list 规则
+
+### P3 freeze.store.default.allowStoreCreation=true 弱化 baseline 权威
+**根因**：CI 上若 freeze store 被误删或规则 key 漂移，ArchUnit 会静默重新生成 baseline 并测试通过，失去「store 是 baseline 唯一权威来源」的约束力。
+**修复**：`allowStoreCreation` 改为 `false`；本地 refreeze 用命令行 `-Dfreeze.store.default.allowStoreCreation=true` 临时打开
+
+### P3 arch-violations-store/README.md 尾随空格
+**修复**：`sed 's/[[:space:]]*$//'` 清理
+
 ## Refs
 
-- 主 commit：`033fc27`
+- 主 commit：`033fc27` + followup `45a4ed7`
 - 依赖任务：P0-1 ~ P0-9（已验收/部分验收）
 - 下游任务：P1-2（抽出 orion-api + 激活 OrionApiBoundaryTest）、P1-3~P1-8（每新建模块时追加 ArchUnit 规则 + maven-enforcer bannedDependencies）、P1-9（移除 freeze 开启硬性规则）
