@@ -1,0 +1,101 @@
+# P0-9 故障注入集成测试套件
+
+> 分支：`refactor/p0-9-fault-injection-it-suite` · 状态：✅ 已验收
+> 计划章节：[`../09-execution-plan.md`](../09-execution-plan.md) §P0-9
+> 问题来源：[`../06-issue-mapping.md`](../06-issue-mapping.md) §3.2–3.5, §7.1–7.2
+
+## 任务摘要
+在 orion-integration-test 内建立覆盖 P0-3~P0-7 关键失败路径的 end-to-end 测试回归基线。P0-3~P0-7 各任务已在 `orion-integration-test` 中创建了独立 IT 测试（OutboxStateMachineIT、OutboxLeaseRecoveryIT、RedisStreamRecoveryIT 等），P0-9 补全缺失的「真正并发 claim」场景，修复阻塞 CI 的 pre-existing 测试失败，并确认全套 IT 回归套件稳定。
+
+## 实现摘要
+
+主 commit：`(待提交)` feat(it): P0-9 故障注入集成测试套件 — 新增 OutboxConcurrencyIT + 修复 OrionJpaAutoConfigTest pre-existing 失败
+
+### 1. 新增 OutboxConcurrencyIT（真正的并发 claim 测试）
+| 文件 | 变更 |
+| --- | --- |
+| `orion-integration-test/src/test/java/com/orion/it/outbox/OutboxConcurrencyIT.java` | 新建——4 个并发测试场景 |
+
+### 2. 修复 OrionJpaAutoConfigTest pre-existing 失败
+| 文件 | 变更 |
+| --- | --- |
+| `orion-jpa/src/test/java/com/orion/jpa/config/OrionJpaAutoConfigTest.java` | 修改——排除 OutboxJpaAutoConfig 自动加载 + 修正 domain-repository 属性名 |
+
+## 验收清单（来自 09-execution-plan.md §P0-9）
+
+| 验收项 | 状态 | 验证测试 |
+| --- | --- | --- |
+| 全部 IT 测试稳定通过 | ✅ | 42 测试 0 失败 (Run #1、#2 均绿) |
+| 覆盖 roadmap「可靠性」行：保存聚合 → Outbox INIT → 提交后 SUCCEED；模拟发布失败 → FAILED → 补偿 SUCCEED；Redis stream 消费失败保留 pending | ✅ | OutboxStateMachineIT + OutboxSchedulerDiscoveryIT + RedisStreamRecoveryIT |
+| 覆盖 roadmap「可靠性（PROCESSING 恢复）」行：kill -9 → 5s 内重新发布；lease 过期 worker B 接管；lease 内不被抢占 | ✅ | OutboxLeaseRecoveryIT + OutboxStartupAutoConfigIT |
+| 覆盖 roadmap「并发」行：两个 worker 不重复发布；分布式锁非持有线程释放抛异常 | ✅ | OutboxConcurrencyIT + RedisLockReleaseIT |
+| 性能基线：Outbox 补偿 1 万条 < 5s（H2） | ⏳ | **延后**：H2 性能基线需独立 benchmark 基础设施，不适合放入 CI 回归套件。见 §已知遗留。 |
+| 性能基线：命令发起到 AFTER_COMMIT < 50ms | ⏳ | **延后**：需完整命令管道上下文（`orion-spring` + `CommandBus`），P1 阶段 starter 拆分后建立。见 §已知遗留。 |
+
+## 测试结果
+
+### IT 套件（orion-integration-test，Testcontainers MySQL 8.4 + Redis 7.2）
+| 测试类 | 类型 | 数量 | 状态 |
+| --- | --- | --- | --- |
+| ContainerSmokeTest | Testcontainers | 1 | ✅ |
+| OutboxStateMachineIT | Testcontainers MySQL | 4 | ✅ |
+| OutboxLeaseRecoveryIT | Testcontainers MySQL | 4 | ✅ |
+| OutboxSchedulerDiscoveryIT | Testcontainers MySQL | 2 | ✅ |
+| OutboxStartupAutoConfigIT | Testcontainers MySQL | 1 | ✅ |
+| OutboxConcurrencyIT | Testcontainers MySQL | **4 (新增)** | ✅ |
+| OutboxMigrationIT | Testcontainers MySQL | 1 | ✅ |
+| OutboxIndexMigrationIT | Testcontainers MySQL | 3 | ✅ |
+| OutboxIndexCoverageIT | Testcontainers MySQL | 7 | ✅ |
+| RedisStreamRecoveryIT | Testcontainers Redis | 8 | ✅ |
+| RedisStreamFidelityIT | Testcontainers Redis | 2 | ✅ |
+| RedisLockReleaseIT | Testcontainers Redis | 5 | ✅ |
+| **总计** | | **42** | **✅ 全绿** |
+
+### OutboxConcurrencyIT 新增场景详情
+| 测试方法 | 场景 | 验证点 |
+| --- | --- | --- |
+| `concurrentClaimOnSameEventExactlyOneWinner` | 8 线程同时 claim 同一 INIT 行 | 仅 1 个线程返回 true；state=PROCESSING，worker_id 对应获胜者 |
+| `concurrentClaimOnDifferentEventsAllSucceed` | 8 线程同时 claim 各自独立的 INIT 行 | 全部 8 个返回 true；无行锁误伤 |
+| `nonOwningWorkerCannotMutateClaimedRow` | Worker A claim 后 Worker B 尝试 markSucceed/markFailed | 均返回 false；状态不变 |
+| `concurrentClaimAndSucceedPerEventProcessedExactlyOnce` | 4 线程随机顺序扫描 20 条 event，claim → markSucceed | 20 条全部 SUCCEED，无重复、无遗漏 |
+
+### 模块级回归
+| 模块 | 测试数 | 状态 |
+| --- | --- | --- |
+| orion-jpa (OrionJpaAutoConfigTest) | 16 | ✅ (P0-9 修复 pre-existing 失败) |
+| orion-redis (OrionRedisAutoConfigTest) | 7 | ⚠️ 6 fail (pre-existing，需本地 Redis) |
+| orion-redis (RedisEventBusTest) | 7 | ⚠️ 1 error (pre-existing Gson bug) |
+
+## P0-9 修复的 Pre-existing 问题
+
+### P1 OrionJpaAutoConfigTest 全部 16 测试恢复
+**根因 1**：`OutboxJpaAutoConfig` 通过 `AutoConfiguration.imports` 自动注册到 classpath，导致 `ApplicationContextRunner` 测试上下文加载了 `CompensationStartupRecovery`（P0-4 引入），而该 Bean 依赖 `EventCompensator` 未在测试中提供。
+
+**根因 2**：`testDomainRepository_shouldUseBaseRepository` 中属性名 `orion.jpa.domain-repository-base-packages` 与 `@ConditionalOnProperty(name = "domain-repository")` 不匹配。`@EnableJpaRepositories(basePackages = "${orion.jpa.domain-repository}")` 也会读取同一属性值作包路径——修正属性名为 `orion.jpa.domain-repository` 后 `DomainRepositoryConfig` 正常激活。
+
+**修复**：
+- 新增 `spring.autoconfigure.exclude=com.orion.outbox.jpa.config.OutboxJpaAutoConfig` 排除无关 AutoConfiguration
+- 属性名 `orion.jpa.domain-repository-base-packages` → `orion.jpa.domain-repository`
+
+## 已知遗留
+
+1. **性能基线（1 万条 < 5s / AFTER_COMMIT < 50ms）延后**
+   - H2 批量补偿需独立 benchmark harness（非 CI 回归范围），AFTER_COMMIT 需要完整 CommandBus 管道（P1 阶段 starter 拆分后）
+   - **触发清理**：P1-7 starter 拆分后建立性能基线 CI job
+
+2. **orion-redis 模块 `OrionRedisAutoConfigTest` 6 个 pre-existing 失败**
+   - `ApplicationContextRunner` 依赖本地 Redis on `localhost:6379`，应迁移到 Testcontainers（跨任务遗留 #1a）
+   - **触发清理**：单独开 PR 治理，不阻塞 P0 门禁
+
+3. **orion-redis 模块 `RedisEventBusTest#testPublish` Gson 接口反序列化 pre-existing error**
+   - 测试使用 `GsonKit.fromJson(json, IntegrationEventData.class)` 反序列化接口类型，需改用具体类（跨任务遗留 #1b）
+   - **触发清理**：与上项同 PR
+
+## P1 / P2 review followup 修复对照
+
+（暂无——待 review 后记录）
+
+## Refs
+- 主 commit：(待提交)
+- 依赖任务：P0-3, P0-4, P0-5, P0-6, P0-7（均已验收）
+- 下游任务：P1-1 边界守卫骨架

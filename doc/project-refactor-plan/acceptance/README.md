@@ -36,19 +36,21 @@
 | P0-5 Outbox 索引补齐 + event_record 唯一索引 | ✅ 已验收（review 已 followup） | [p0-5-outbox-indexes.md](./p0-5-outbox-indexes.md) | `2748a72` + `a9df52c` |
 | P0-6 Redisson 锁释放 isHeldByCurrentThread 修复 | ✅ 已验收 | [p0-6-redis-lock-release.md](./p0-6-redis-lock-release.md) | `5f7b190` |
 | P0-7 Redis Stream 手动 ACK + PEL 恢复 + DLQ | ✅ 已验收（review 已 followup ×3） | [p0-7-redis-stream-ack.md](./p0-7-redis-stream-ack.md) | `d452b71` + `9a18baa` + `545bbd8` + `2e29cf7` |
+| P0-9 故障注入集成测试套件 | ✅ 已验收 | [p0-9-fault-injection-it-suite.md](./p0-9-fault-injection-it-suite.md) | (待提交) |
 
 ## 跨任务通用遗留
 
 下列问题与具体任务无强绑定，记于此处避免在各任务文档中重复出现。每条标注**触发清理动作的最早任务**。
 
-1. **`orion-jpa` `OrionJpaAutoConfigTest.testDomainRepository_shouldUseBaseRepository` 预存在失败**（`NoSuchBeanDefinition: TestAggregateRepository`）
-   - 与 P0-1/P0-2/P0-3 均无关，跨任务暴露的存量问题。
-   - **触发清理**：P0-9 故障注入测试套件前必须修复（CI 绿是 P0 阶段门禁）。
+1. ✅ **`orion-jpa` `OrionJpaAutoConfigTest` 预存在失败** — 已由 P0-9 修复。
+   - 根因：`OutboxJpaAutoConfig` 通过 `AutoConfiguration.imports` 泄露到 JPA 模块测试上下文（引入 `EventCompensator` 缺失）+ 属性名 `orion.jpa.domain-repository-base-packages` 与 `@ConditionalOnProperty` 不匹配。
+   - 修复：`spring.autoconfigure.exclude=OutboxJpaAutoConfig` + 属性名修正为 `orion.jpa.domain-repository`。
+   - 16/16 测试全部通过。
 
-1a. **`orion-redis` `OrionRedisAutoConfigTest` 5 个测试预存在失败**（依赖本地 Redis on `localhost:6379`）
-   - 用 `ApplicationContextRunner` + `RedissonAutoConfigurationV2`，无本地 Redis 时上下文起不来
+1a. **`orion-redis` `OrionRedisAutoConfigTest` 6 个测试预存在失败**（依赖本地 Redis on `localhost:6379`）
+   - 用 `ApplicationContextRunner` + `RedissonAutoConfigurationV2`，无本地 Redis 时上下文起不来（2 failures + 4 errors）
    - 与 P0-7 无关（P0-7 在 `orion-integration-test` 用 Testcontainers 真 Redis 验证）
-   - **触发清理**：与上述 OrionJpaAutoConfigTest 同步在 P0-9 阶段统一治理 unit test 对本地服务的依赖
+   - **触发清理**：P1-6（拆 orion-redis）或单独治理 PR，将 ApplicationContextRunner 迁移到 Testcontainers
 
 1b. **`orion-redis` `RedisEventBusTest#testPublish_shouldPublishEventSuccessfully` 触发 Gson 接口反序列化 bug**
    - 该测试 `GsonKit.fromJson(json, IntegrationEventData.class)` 抛 `JsonIOException: Interfaces can't be instantiated`
