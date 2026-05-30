@@ -76,6 +76,26 @@
                     <artifactId>maven-surefire-plugin</artifactId>
                     <version>3.5.3</version>
                 </plugin>
+                <!-- P1-1: maven-enforcer-plugin 初版（仅对 orion-api 与新建模块硬性启用） -->
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-enforcer-plugin</artifactId>
+                    <version>3.5.0</version>
+                    <configuration>
+                        <rules>
+                            <bannedDependencies>
+                                <searchTransitive>false</searchTransitive>
+                                <excludes>
+                                    <!--
+                                      P1-1: 初版 bannedDependencies 仅针对 orion-api 与新建 *-core 模块。
+                                      orion-api 尚不存在（P1-2 创建），当前无模块命中规则。
+                                      P1-2 ~ P1-8 每新建一个模块时在此追加对应的 banned 条目。
+                                    -->
+                                </excludes>
+                            </bannedDependencies>
+                        </rules>
+                    </configuration>
+                </plugin>
             </plugins>
         </pluginManagement>
     </build>
