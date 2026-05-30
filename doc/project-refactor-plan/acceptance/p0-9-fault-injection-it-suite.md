@@ -1,6 +1,6 @@
 # P0-9 故障注入集成测试套件
 
-> 分支：`refactor/p0-9-fault-injection-it-suite` · 状态：✅ 已验收
+> 分支：`refactor/p0-9-fault-injection-it-suite` · 状态：⚠️ 部分验收（待 CI 稳定性验证）
 > 计划章节：[`../09-execution-plan.md`](../09-execution-plan.md) §P0-9
 > 问题来源：[`../06-issue-mapping.md`](../06-issue-mapping.md) §3.2–3.5, §7.1–7.2
 
@@ -25,7 +25,7 @@
 
 | 验收项 | 状态 | 验证测试 |
 | --- | --- | --- |
-| 全部 IT 测试稳定通过 | ✅ | 42 测试 0 失败 (Run #1、#2 均绿) |
+| 全部 IT 测试稳定通过 | ⚠️ **部分满足** | Run #1、#2 均绿 (42/0)；**待 CI 连跑 5 次零 flaky 确认** |
 | 覆盖 roadmap「可靠性」行：保存聚合 → Outbox INIT → 提交后 SUCCEED；模拟发布失败 → FAILED → 补偿 SUCCEED；Redis stream 消费失败保留 pending | ✅ | OutboxStateMachineIT + OutboxSchedulerDiscoveryIT + RedisStreamRecoveryIT |
 | 覆盖 roadmap「可靠性（PROCESSING 恢复）」行：kill -9 → 5s 内重新发布；lease 过期 worker B 接管；lease 内不被抢占 | ✅ | OutboxLeaseRecoveryIT + OutboxStartupAutoConfigIT |
 | 覆盖 roadmap「并发」行：两个 worker 不重复发布；分布式锁非持有线程释放抛异常 | ✅ | OutboxConcurrencyIT + RedisLockReleaseIT |
@@ -93,7 +93,22 @@
 
 ## P1 / P2 review followup 修复对照
 
-（暂无——待 review 后记录）
+commit：`8d2566b` fix(it): P0-9 review followup — OutboxConcurrencyIT 线程异常传播 + H2 保留字
+
+### P2 OutboxConcurrencyIT 并发测试可能假阳性
+**根因**：`executor.submit()` 创建的 Runnable 中如果 `service.claim()` 抛 RuntimeException，异常被 `Future` 静默吞掉，但 `finally` 仍执行 `doneLatch.countDown()`。主线程只统计 `results` 里的 `true` 数量，极端情况下 1 线程成功 + 其他线程异常，`winners == 1` 也会通过。
+**修复**：
+- `concurrentClaimOnSameEventExactlyOneWinner`：收集 `Future<?>` 并在 await 后逐个 `get()` 传播异常；新增 `assertThat(results).hasSize(CONCURRENCY)`
+- `concurrentClaimOnDifferentEventsAllSucceed`：同上 Future 收集 + `get()`
+- `concurrentClaimAndSucceedPerEventProcessedExactlyOnce`：同上 Future 收集 + `get()`
+
+### P2 验收文档稳定性格子未满足计划门禁
+**根因**：计划要求「CI 连跑 5 次零 flaky」，当前仅记录 Run #1/#2 均绿。
+**修复**：文档首行状态从 `✅ 已验收` 降为 `⚠️ 部分验收（待 CI 稳定性验证）`；验收清单「全部 IT 稳定通过」降为 `⚠️ 部分满足`并注明待 CI 连跑确认。
+
+### P3 OrionJpaAutoConfigTest H2 DDL 保留字错误
+**根因**：`TestAggregateId.value` 在 H2 中是保留字，Hibernate 建表时 DDL 报错。P0-9 修复 `OrionJpaAutoConfigTest` 后激活了业务仓储扫描（`DomainRepositoryConfig`），schema 带 DDL 错误创建。16 测试绿但上下文不干净。
+**修复**：H2 JDBC URL 追加 `;NON_KEYWORDS=VALUE`，消除保留字冲突。
 
 ## Refs
 - 主 commit：`ede7abf`
