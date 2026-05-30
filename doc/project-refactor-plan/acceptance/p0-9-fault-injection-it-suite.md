@@ -9,7 +9,7 @@
 
 ## 实现摘要
 
-主 commit：`(待提交)` feat(it): P0-9 故障注入集成测试套件 — 新增 OutboxConcurrencyIT + 修复 OrionJpaAutoConfigTest pre-existing 失败
+主 commit：`ede7abf` feat(it): P0-9 故障注入集成测试套件 — 新增 OutboxConcurrencyIT + 修复 OrionJpaAutoConfigTest
 
 ### 1. 新增 OutboxConcurrencyIT（真正的并发 claim 测试）
 | 文件 | 变更 |
@@ -96,6 +96,6 @@
 （暂无——待 review 后记录）
 
 ## Refs
-- 主 commit：(待提交)
+- 主 commit：`ede7abf`
 - 依赖任务：P0-3, P0-4, P0-5, P0-6, P0-7（均已验收）
 - 下游任务：P1-1 边界守卫骨架
