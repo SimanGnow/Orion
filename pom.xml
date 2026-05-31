@@ -10,6 +10,8 @@
     <modules>
         <module>orion-bom</module>
         <module>orion-api</module>
+        <module>orion-outbox-core</module>
+        <module>orion-lock-core</module>
         <module>orion-core</module>
         <module>orion-infrastructure</module>
         <module>orion-outbox</module>

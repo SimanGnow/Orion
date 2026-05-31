@@ -16,7 +16,6 @@
     <description>Orion Outbox - Transactional Outbox Pattern Implementation</description>
 
     <modules>
-        <module>orion-outbox-core</module>
         <module>orion-outbox-jpa</module>
     </modules>
 

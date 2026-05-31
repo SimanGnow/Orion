@@ -7,8 +7,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 锁对象抽象
+ * 锁对象抽象。
+ *
+ * @deprecated 迁移到 {@link com.orion.lock.LockAdapter}（P1-3）。
+ *             P1-9 删除。
  */
+@Deprecated
 @AllArgsConstructor
 public class LockAdapter implements AutoCloseable {
     @Getter

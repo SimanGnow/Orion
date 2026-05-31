@@ -1,5 +1,7 @@
 package com.orion.core.outbox;
 
+/** @deprecated P1-3 迁移到 com.orion.outbox.core.port 包（orion-outbox-core 模块）。旧路径保留兼容，P1-9 删除。 */
+
 import lombok.Getter;
 
 /**

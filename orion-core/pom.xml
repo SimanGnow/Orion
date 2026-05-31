@@ -21,6 +21,11 @@
             <groupId>com.orion</groupId>
             <artifactId>orion-api</artifactId>
         </dependency>
+        <!-- P1-3: orion-lock-core 端口模块 (orion-outbox-core 尚未解耦 EventData→保持旧路径) -->
+        <dependency>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-lock-core</artifactId>
+        </dependency>
         <dependency>
             <groupId>jakarta.annotation</groupId>
             <artifactId>jakarta.annotation-api</artifactId>
