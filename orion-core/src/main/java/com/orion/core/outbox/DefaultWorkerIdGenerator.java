@@ -17,6 +17,7 @@ import java.util.UUID;
  *   <li>fallback 字面量 {@code "unknown-host"}</li>
  * </ol>
  */
+@Deprecated
 public final class DefaultWorkerIdGenerator implements WorkerIdGenerator {
 
     private final String hostname;

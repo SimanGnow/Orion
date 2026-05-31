@@ -12,6 +12,7 @@ package com.orion.core.outbox;
  * worker_id 形式：{@code ${HOSTNAME}#${UUID}}，对齐
  * {@code doc/project-refactor-plan/04-data-layer.md §2.2}。
  */
+@Deprecated
 public interface WorkerIdGenerator {
 
     /**

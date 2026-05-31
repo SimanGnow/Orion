@@ -1,7 +1,7 @@
 package com.orion.outbox.jpa.scheduler;
 
-import com.orion.core.lock.DistributedLock;
-import com.orion.core.lock.LockAdapter;
+import com.orion.lock.DistributedLock;
+import com.orion.lock.LockAdapter;
 import com.orion.outbox.core.compensator.EventCompensator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

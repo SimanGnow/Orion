@@ -8,6 +8,7 @@ import com.orion.core.event.data.EventData;
  * Outbox事件工厂接口
  * 用于创建具体的Outbox事件实体
  */
+@Deprecated
 public interface OutboxEventFactory {
 
     /**

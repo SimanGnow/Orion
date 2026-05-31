@@ -53,6 +53,25 @@ public final class ArchitectureRules {
             "jakarta.validation.."
     };
 
+    /** orion-lock-core 仅允许依赖的包（P1-3 硬性规则） */
+    public static final String[] LOCK_CORE_ALLOWED_PACKAGES = {
+            "com.orion.lock..",
+            "com.orion.api..",
+            "java..",
+            "org.slf4j..",
+            "lombok.."
+    };
+
+    /** orion-outbox-core 仅允许依赖的包（P1-3 硬性规则；设计偏差：仍依赖 orion-core） */
+    public static final String[] OUTBOX_CORE_ALLOWED_PACKAGES = {
+            "com.orion.outbox..",
+            "com.orion.core..",
+            "com.orion.api..",
+            "java..",
+            "org.slf4j..",
+            "lombok.."
+    };
+
     /** orion-core 中属于"应迁移到 *-core / *-jpa / *-query 子模块"的外部基础设施包（基线冻结） */
     public static final String[] CORE_BASELINE_BANNED_PACKAGES = {
             "org.springframework.data..",
@@ -94,9 +113,27 @@ public final class ArchitectureRules {
      * 任何 Guava、Jackson、Gson、commons-lang 等工库引入会立即失败。</p>
      */
     public static ArchRule apiOnlyAllowedDeps() {
+        return onlyAllowedDeps(API_ALLOWED_PACKAGES,
+                "orion-api must only depend on JDK + jakarta.validation + itself");
+    }
+
+    /** 构建正向 allow-list 规则。 */
+    public static ArchRule onlyAllowedDeps(String[] allowed, String description) {
         return classes()
                 .should().onlyDependOnClassesThat()
-                .resideInAnyPackage(API_ALLOWED_PACKAGES)
-                .as("orion-api must only depend on JDK + jakarta.validation + itself");
+                .resideInAnyPackage(allowed)
+                .as(description);
+    }
+
+    /** orion-lock-core: 仅 orion-api + slf4j + lombok（P1-3 硬性规则）。 */
+    public static ArchRule lockCoreOnlyAllowedDeps() {
+        return onlyAllowedDeps(LOCK_CORE_ALLOWED_PACKAGES,
+                "orion-lock-core must only depend on orion-api + slf4j");
+    }
+
+    /** orion-outbox-core: 目前允许 orion-core（P1-3 设计偏差，P1-4 收紧）。 */
+    public static ArchRule outboxCoreOnlyAllowedDeps() {
+        return onlyAllowedDeps(OUTBOX_CORE_ALLOWED_PACKAGES,
+                "orion-outbox-core must only depend on orion-api + orion-core（P1-4 收紧）");
     }
 }

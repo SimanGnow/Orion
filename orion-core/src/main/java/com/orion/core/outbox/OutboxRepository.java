@@ -9,6 +9,7 @@ import java.util.List;
  * Outbox仓储接口
  * 用于解耦infrastructure层与具体持久化实现
  */
+@Deprecated
 public interface OutboxRepository<T extends OutboxEventEntity> {
 
     /**

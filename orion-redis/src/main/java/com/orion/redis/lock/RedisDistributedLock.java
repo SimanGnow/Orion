@@ -1,8 +1,8 @@
 package com.orion.redis.lock;
 
 import com.orion.core.exception.OrionLockException;
-import com.orion.core.lock.DistributedLock;
-import com.orion.core.lock.LockAdapter;
+import com.orion.lock.DistributedLock;
+import com.orion.lock.LockAdapter;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RLock;
@@ -12,6 +12,7 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Redisson 实现的分布式锁。
+ * P1-3: 实现 {@link com.orion.lock.DistributedLock}（新接口），旧 {@code com.orion.core.lock.*} 保留 @Deprecated 别名。
  * <p>
  * P0-6 修复：{@link #release(Object)} 改用 {@link RLock#isHeldByCurrentThread()} 判定，
  * 不再用 {@link RLock#isLocked()}（后者只问「锁是否被任意线程持有」，不能验证当前线程身份）。

@@ -1,7 +1,7 @@
 package com.orion.it.lock;
 
 import com.orion.core.exception.OrionLockException;
-import com.orion.core.lock.LockAdapter;
+import com.orion.lock.LockAdapter;
 import com.orion.it.fixture.RedisContainerFixture;
 import com.orion.redis.lock.RedisDistributedLock;
 import org.junit.jupiter.api.AfterAll;

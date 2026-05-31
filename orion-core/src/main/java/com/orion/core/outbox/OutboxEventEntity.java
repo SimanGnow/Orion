@@ -8,6 +8,7 @@ import lombok.Getter;
  * Outbox事件实体接口
  * 用于解耦infrastructure层与具体持久化实现
  */
+@Deprecated
 public interface OutboxEventEntity {
 
     /**

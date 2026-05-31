@@ -4,7 +4,7 @@ import com.orion.core.event.bus.IntegrationEventBus;
 import com.orion.core.event.integration.IntegrationEventConsumer;
 import com.orion.core.event.integration.IntegrationEventTopicProvider;
 import com.orion.core.event.integration.IntegrationEventTypeResolver;
-import com.orion.core.lock.DistributedLock;
+import com.orion.lock.DistributedLock;
 import com.orion.redis.bus.DeadLetterPublisher;
 import com.orion.redis.bus.RedisEventBus;
 import com.orion.redis.bus.RedisStreamListener;

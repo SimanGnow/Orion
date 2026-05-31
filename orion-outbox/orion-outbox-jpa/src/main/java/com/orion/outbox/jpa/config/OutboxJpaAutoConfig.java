@@ -1,7 +1,7 @@
 package com.orion.outbox.jpa.config;
 
 import com.orion.core.event.bus.EventBus;
-import com.orion.core.lock.DistributedLock;
+import com.orion.lock.DistributedLock;
 import com.orion.core.outbox.DefaultWorkerIdGenerator;
 import com.orion.core.outbox.WorkerIdGenerator;
 import com.orion.outbox.core.compensator.EventCompensator;
