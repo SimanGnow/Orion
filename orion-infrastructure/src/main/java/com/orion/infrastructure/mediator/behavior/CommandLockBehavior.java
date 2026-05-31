@@ -1,6 +1,6 @@
 package com.orion.infrastructure.mediator.behavior;
 
-import com.orion.core.application.Request;
+import com.orion.api.command.Request;
 import com.orion.core.application.mediator.CommandLock;
 import com.orion.core.application.mediator.LockConfig;
 import com.orion.core.application.mediator.PipelineBehavior;
@@ -11,7 +11,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.SneakyThrows;
 
 /**
- * 命令锁行为 - 处理分布式锁逻辑
+ * 命令锁行为 - 处理分布式锁逻辑。
+ * P1-2: bound 从旧 {@code com.orion.core.application.Request} 切换到新 {@code com.orion.api.command.Request}。
  */
 @RequiredArgsConstructor
 public class CommandLockBehavior implements PipelineBehavior<Request, Object> {

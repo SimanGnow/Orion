@@ -84,10 +84,10 @@ review followup commit：`31c7989` fix(api): P1-2 review followup — registrar 
 
 ## 已知遗留
 
-1. **orion-example 需配置 `orion.handler.scan-packages` 后验证**
-   - 旧 `@CommandHandler` 的 `@Service` 元注解已剥离，orion-example 的 4 个 handler 类（`OrderCreateCmdHandler` 等）依赖 registrar 扫描注册。
-   - 当前 registrar 已就位，扫描新旧两套 `@CommandHandler`；orion-example 配置 `orion.handler.scan-packages=com.orion.example.application` 后 Spring 上下文可发现 handler。
-   - **触发清理**：P1-9 收口时统一验证 example 全链路。
+1. **orion-example 全链路回归测试待补**
+   - review followup 后 registrar 已从 `AutoConfigurationPackages` 推导业务启动包（三级回退），旧 `@CommandHandler` handler 可被自动发现，无需显式配置 `orion.handler.scan-packages`。
+   - 需补一个 `@SpringBootTest` 验证：引入 `orion-spring-boot-starter` 启动后，`HandlerRegistry`/`IMediator` 发现并调用 example 的 `@CommandHandler` handler。
+   - **触发清理**：P1-9 收口时统一验证 example + 全链路。
 
 2. **`@QueryHandler` / `@OnEvent` 不在当前代码库中**
    - 计划文档描述迁移 `@QueryHandler` / `@OnEvent`，但代码库中这两个注解不存在（仅 `@CommandHandler` 和 `@Subscribe`）。

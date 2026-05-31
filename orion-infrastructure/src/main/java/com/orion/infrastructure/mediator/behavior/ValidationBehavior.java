@@ -1,6 +1,6 @@
 package com.orion.infrastructure.mediator.behavior;
 
-import com.orion.core.application.Request;
+import com.orion.api.command.Request;
 import com.orion.core.application.mediator.PipelineBehavior;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
@@ -13,7 +13,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * 参数校验行为 - 使用 JSR-303 验证请求参数
+ * 参数校验行为 - 使用 JSR-303 验证请求参数。
+ * P1-2: bound 从旧 {@code com.orion.core.application.Request} 切换到新 {@code com.orion.api.command.Request}。
  */
 @Slf4j
 @RequiredArgsConstructor
