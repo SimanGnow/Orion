@@ -1,10 +1,10 @@
 package com.orion.core.application.mediator.impl;
 
 import com.orion.core.application.RequestHandler;
-import com.orion.core.application.annotation.CommandHandler;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationContext;
 
+import java.lang.annotation.Annotation;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.util.HashMap;
@@ -31,16 +31,17 @@ public class HandlerRegistry {
         for (RequestHandler handler : handlers.values()) {
             Class<?> handlerClass = handler.getClass();
             
-            if (handlerClass.isAnnotationPresent(CommandHandler.class)) {
+            if (isCommandHandler(handlerClass)) {
                 registerHandler(handler, handlerClass);
             } else {
-                log.warn("Handler {} is not annotated with @CommandHandler or @QueryHandler", handlerClass.getName());
+                log.warn("Handler {} is not annotated with @CommandHandler (old or new path)",
+                        handlerClass.getName());
             }
         }
-        
+
         log.info("Discovered {} handlers: {} commands",
                 handlerMap.size(),
-                handlerMap.values().stream().filter(h -> h.getClass().isAnnotationPresent(CommandHandler.class)).count());
+                handlerMap.values().stream().filter(h -> isCommandHandler(h.getClass())).count());
     }
     
     @SuppressWarnings("unchecked")
@@ -48,14 +49,23 @@ public class HandlerRegistry {
         try {
             Class<?> requestType = getRequestType(handlerClass);
             handlerMap.put(requestType, handler);
-            String handlerType = handlerClass.isAnnotationPresent(CommandHandler.class) ? "command" : "query";
+            String handlerType = isCommandHandler(handlerClass) ? "command" : "query";
             log.debug("Registered {} handler {} for request type {}", handlerType, handlerClass.getSimpleName(), requestType.getSimpleName());
         } catch (Exception e) {
-            String handlerType = handlerClass.isAnnotationPresent(CommandHandler.class) ? "command" : "query";
+            String handlerType = isCommandHandler(handlerClass) ? "command" : "query";
             log.error("Failed to register {} handler: {}", handlerType, handlerClass.getName(), e);
         }
     }
     
+    /**
+     * P1-2: 同时识别新旧两套 @CommandHandler（兼容期）。
+     * P1-9 收口时仅保留 api 路径。
+     */
+    private static boolean isCommandHandler(Class<?> clazz) {
+        return clazz.isAnnotationPresent(com.orion.api.annotation.CommandHandler.class)
+                || clazz.isAnnotationPresent(com.orion.core.application.annotation.CommandHandler.class);
+    }
+
     private Class<?> getRequestType(Class<?> handlerClass) {
         Type[] interfaces = handlerClass.getGenericInterfaces();
         

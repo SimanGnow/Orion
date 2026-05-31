@@ -1,6 +1,6 @@
 package com.orion.core.application.mediator.impl;
 
-import com.orion.core.application.Request;
+import com.orion.api.command.Request;
 import com.orion.core.application.RequestHandler;
 import com.orion.core.application.mediator.IMediator;
 import com.orion.core.application.mediator.PipelineBehavior;

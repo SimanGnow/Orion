@@ -2,6 +2,10 @@ package com.orion.spring.scan;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.BeansException;
+import org.springframework.beans.factory.BeanFactory;
+import org.springframework.beans.factory.BeanFactoryAware;
+import org.springframework.beans.factory.ListableBeanFactory;
 import org.springframework.beans.factory.annotation.AnnotatedBeanDefinition;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
@@ -13,6 +17,7 @@ import org.springframework.core.type.AnnotationMetadata;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -32,7 +37,8 @@ import java.util.Set;
  *       {@code @Import(OrionHandlerBeanDefinitionRegistrar.class)}</li>
  * </ul>
  */
-public class OrionHandlerBeanDefinitionRegistrar implements ImportBeanDefinitionRegistrar, EnvironmentAware {
+public class OrionHandlerBeanDefinitionRegistrar implements ImportBeanDefinitionRegistrar,
+        EnvironmentAware, BeanFactoryAware {
 
     private static final Logger log = LoggerFactory.getLogger(OrionHandlerBeanDefinitionRegistrar.class);
 
@@ -45,10 +51,18 @@ public class OrionHandlerBeanDefinitionRegistrar implements ImportBeanDefinition
             com.orion.core.application.annotation.CommandHandler.class;
 
     private Environment environment;
+    private ListableBeanFactory beanFactory;
 
     @Override
     public void setEnvironment(Environment environment) {
         this.environment = environment;
+    }
+
+    @Override
+    public void setBeanFactory(BeanFactory beanFactory) throws BeansException {
+        if (beanFactory instanceof ListableBeanFactory listable) {
+            this.beanFactory = listable;
+        }
     }
 
     @Override
@@ -125,7 +139,38 @@ public class OrionHandlerBeanDefinitionRegistrar implements ImportBeanDefinition
             }
         }
 
+        // 3. 从 Spring Boot AutoConfigurationPackages 推导业务启动包（starter 隐式导入场景）。
+        //    使用反射避免 orion-spring 对 spring-boot-autoconfigure 的硬编译依赖。
+        if (packages.isEmpty() && beanFactory != null) {
+            List<String> autoPackages = getAutoConfigurationPackages(beanFactory);
+            if (autoPackages != null && !autoPackages.isEmpty()) {
+                packages.addAll(autoPackages);
+                log.debug("OrionHandlerBeanDefinitionRegistrar: 从 AutoConfigurationPackages 推导扫描包 {}",
+                        autoPackages);
+            }
+        }
+
         return packages;
+    }
+
+    /**
+     * 通过反射调用 Spring Boot 的 {@code AutoConfigurationPackages.get(beanFactory)}
+     * 以推导业务启动包。在 Spring Boot 环境下可用；在纯 Spring 环境下返回 null。
+     */
+    @SuppressWarnings("unchecked")
+    private static List<String> getAutoConfigurationPackages(ListableBeanFactory beanFactory) {
+        try {
+            Class<?> acpClass = Class.forName(
+                    "org.springframework.boot.autoconfigure.AutoConfigurationPackages");
+            java.lang.reflect.Method hasMethod = acpClass.getMethod("has", BeanFactory.class);
+            java.lang.reflect.Method getMethod = acpClass.getMethod("get", BeanFactory.class);
+            if (Boolean.TRUE.equals(hasMethod.invoke(null, beanFactory))) {
+                return (List<String>) getMethod.invoke(null, beanFactory);
+            }
+        } catch (Exception e) {
+            log.debug("AutoConfigurationPackages 不可用（非 Spring Boot 环境）: {}", e.toString());
+        }
+        return null;
     }
 
     /**

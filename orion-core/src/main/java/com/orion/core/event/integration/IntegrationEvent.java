@@ -1,7 +1,6 @@
 package com.orion.core.event.integration;
 
 import com.google.common.base.CaseFormat;
-import com.orion.core.application.annotation.Subscribe;
 import com.orion.core.event.Event;
 import com.orion.core.uid.policy.UuidGenerator;
 import lombok.Getter;
@@ -31,14 +30,30 @@ public abstract class IntegrationEvent implements Event {
     }
 
     private String generateTopic() {
-        // 检查是否有 @Subscribe 注解
-        Subscribe annotation = this.getClass().getAnnotation(Subscribe.class);
-        if (annotation != null && StringUtils.isNotBlank(annotation.value())) {
-            return annotation.value();
+        // P1-2: 同时检查新旧两套 @Subscribe（兼容期）
+        String customTopic = resolveCustomTopic();
+        if (StringUtils.isNotBlank(customTopic)) {
+            return customTopic;
         }
-        
-        // 否则使用默认的 topic 生成逻辑
         return generateDefaultTopic();
+    }
+
+    /**
+     * P1-2: 优先使用新路径 {@code com.orion.api.annotation.Subscribe}，
+     * 回退到旧路径 {@code com.orion.core.application.annotation.Subscribe}。
+     */
+    private String resolveCustomTopic() {
+        com.orion.api.annotation.Subscribe newAnno =
+                this.getClass().getAnnotation(com.orion.api.annotation.Subscribe.class);
+        if (newAnno != null && StringUtils.isNotBlank(newAnno.value())) {
+            return newAnno.value();
+        }
+        com.orion.core.application.annotation.Subscribe oldAnno =
+                this.getClass().getAnnotation(com.orion.core.application.annotation.Subscribe.class);
+        if (oldAnno != null && StringUtils.isNotBlank(oldAnno.value())) {
+            return oldAnno.value();
+        }
+        return null;
     }
 
     private String generateDefaultTopic() {
