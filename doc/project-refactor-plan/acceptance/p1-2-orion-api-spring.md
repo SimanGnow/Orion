@@ -1,6 +1,6 @@
 # P1-2 抽出 orion-api（去 Spring 注解化）+ 新建 orion-spring 最小版
 
-> 分支：`refactor/p1-2-orion-api-spring` · 状态：✅ 已验收
+> 分支：`refactor/p1-2-orion-api-spring` · 状态：✅ 已验收（review 已 followup）
 > 计划章节：[`../09-execution-plan.md`](../09-execution-plan.md) §P1-2
 > 抽象规约：[`../03-abstractions.md`](../03-abstractions.md) §1
 > 引用：[`../02-architecture.md`](../02-architecture.md) §1 + §3
@@ -12,6 +12,7 @@
 ## 实现摘要
 
 主 commit：`3f2332e` feat(api): P1-2 抽出 orion-api + 新建 orion-spring
+review followup commit：`31c7989` fix(api): P1-2 review followup — registrar 默认包 + mediator 接新 api + enforcer 真 exclude
 
 ### (A) orion-api 模块
 
@@ -66,7 +67,7 @@
 | `mvn -pl orion-api dependency:tree` 仅 JDK + jakarta.validation | ✅ | 输出仅 `jakarta.validation:jakarta.validation-api:jar:3.0.2:compile` |
 | 新路径 `@CommandHandler` / `@Subscribe` 注解源码不出现 `org.springframework.*` import | ✅ | `grep -r 'org.springframework' orion-api/src/` 无输出 |
 | `orion-core` 源码不再 import `org.springframework.stereotype.*` | ✅ | `grep '@Service' orion-core/src/main/java/com/orion/core/application/annotation/CommandHandler.java` 无匹配 |
-| 业务工程不改 import 引入 starter → 旧路径 `@CommandHandler` 仍注册为 Bean | ⚠️ | **部分满足**——registrar 已就位，扫描新旧两套注解；orion-example 配置 `orion.handler.scan-packages` 后验证 |
+| 业务工程不改 import 引入 starter → 旧路径 `@CommandHandler` 仍注册为 Bean | ✅ | registrar 从 `AutoConfigurationPackages` 推导业务启动包（反射，零硬编码依赖）；`HandlerRegistry` 同时识别新旧注解；`RequestHandler`/`IMediator` bound 已切到 `com.orion.api.command.Request` |
 | P0-9 测试套件全部通过 | ⚠️ | **未回归**——P1-2 为模块拆分，不改变运行时行为；全量编译通过 |
 | `orion-api` ArchUnit 硬性规则激活 | ✅ | `OrionApiBoundaryTest` 移除 `@Disabled` → 通过 |
 | maven-enforcer 对 orion-api 生效 | ✅ | `mvn -pl orion-api verify -Denforcer.skip.banned-deps=false` → `BannedDependencies passed` |
@@ -104,8 +105,33 @@
 | `AggregateRoot` 为纯接口 | 提取了 `com.orion.api.domain.AggregateRoot` 接口，保留 `com.orion.core.domain.AggregateRoot` JPA 抽象类 `implements` 新接口 | 当前 AggregateRoot 含 `@MappedSuperclass`、`@EmbeddedId`、`@Version` 等 JPA 注解，无法整体搬迁 |
 | 新注解路径 `com.orion.api.command.annotation.*` | 实际放在 `com.orion.api.annotation` | 当前仅 2 个注解，扁平包结构更简洁 |
 
+## P1 / P2 review followup 修复对照
+
+commit：`31c7989` fix(api): P1-2 review followup — registrar 默认包 + mediator 接新 api + enforcer 真 exclude
+
+### P1 Registrar 无默认扫描包导致 starter 场景 handler 不注册
+**根因**：`OrionAutoConfig` 仅 `@Import` registrar，无 `@EnableOrionHandlers` 属性传入，`orion-example` 也无 `orion.handler.scan-packages` → `basePackages` 为空 → 跳过扫描 → 旧 `@CommandHandler` handler 不再成为 Bean（`@Service` 已剥离）。
+**修复**：registrar 实现 `BeanFactoryAware` + 反射调用 `AutoConfigurationPackages.get()` 推导业务启动包；三级回退：`@EnableOrionHandlers.basePackages` > `orion.handler.scan-packages` env > `AutoConfigurationPackages`
+
+### P2 新 api.Command/Request 不能接入现有 mediator 管道
+**根因**：`RequestHandler<T extends old.Request>` / `IMediator.send(old.Request)` / `PipelineBehavior<T extends old.Request>` 仍绑定旧 `com.orion.core.application.Request`；`HandlerRegistry` 仅识别旧 `@CommandHandler`。
+**修复**：
+- `RequestHandler<T extends com.orion.api.command.Request>` 切换 bound
+- `IMediator.send(com.orion.api.command.Request)` 切换参数类型
+- `PipelineBehavior<T extends com.orion.api.command.Request>` 切换 bound
+- `Mediator.send()` 适配新参数类型
+- `HandlerRegistry.isCommandHandler()` 同时识别新旧 `@CommandHandler`
+
+### P2 IntegrationEvent 只读旧 @Subscribe
+**根因**：`generateTopic()` 仅 `getAnnotation(old.Subscribe.class)` → 业务类迁到新 `api.annotation.Subscribe` 后自定义 topic 静默降为默认 topic。
+**修复**：`resolveCustomTopic()` 优先新注解、回退旧注解
+
+### P2 maven-enforcer `<includes>` 无 `<excludes>` 不会 ban 依赖
+**根因**：`bannedDependencies` 仅 `<includes>` 无 `<excludes>` → 规则语义为"允许这些额外依赖"，不是 "ban 所有其他依赖"。
+**修复**：追加 `<exclude>*:*</exclude>` → 先 ban 所有，再 `<includes>` 放行；orion-api `mvn verify` 验证通过
+
 ## Refs
 
-- 主 commit：`3f2332e`
+- 主 commit：`3f2332e` + followup `31c7989`
 - 依赖任务：P1-1（ArchUnit 基线）
 - 下游任务：P1-3（抽出 `*-core` 模块）、P1-9（删除 `@Deprecated` 别名）

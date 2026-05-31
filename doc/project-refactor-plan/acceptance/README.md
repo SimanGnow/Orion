@@ -39,7 +39,7 @@
 | P0-8 InMemoryEventBus 按 mode 派发 EventProcessingStrategy | ✅ 已验收 | [p0-8-inmemory-eventbus-strategy.md](./p0-8-inmemory-eventbus-strategy.md) | `5d346a2` |
 | P0-9 故障注入集成测试套件 | ⚠️ 部分验收（review 已 followup） | [p0-9-fault-injection-it-suite.md](./p0-9-fault-injection-it-suite.md) | `ede7abf` + `8d2566b` + `d73901e` |
 | P1-1 前置边界守卫基线（ArchUnit + maven-enforcer） | ✅ 已验收（review 已 followup ×2） | [p1-1-archunit-baseline.md](./p1-1-archunit-baseline.md) | `033fc27` + `45a4ed7` + `08871cb` |
-| P1-2 抽出 orion-api（纯业务契约）+ 新建 orion-spring（registrar） | ✅ 已验收 | [p1-2-orion-api-spring.md](./p1-2-orion-api-spring.md) | `3f2332e` |
+| P1-2 抽出 orion-api（纯业务契约）+ 新建 orion-spring（registrar） | ✅ 已验收（review 已 followup） | [p1-2-orion-api-spring.md](./p1-2-orion-api-spring.md) | `3f2332e` + `31c7989` |
 
 ## 跨任务通用遗留
 
