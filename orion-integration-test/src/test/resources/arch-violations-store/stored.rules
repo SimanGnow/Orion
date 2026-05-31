@@ -1,0 +1,3 @@
+#
+#Sun May 31 03:06:12 CST 2026
+orion-core\ must\ not\ gain\ new\ dependencies\ on\ Spring\ Data,\ JPA,\ or\ QueryDSL=5b388675-d1cc-42d6-81dd-159a3eb6fe1c

@@ -90,6 +90,18 @@
             <artifactId>orion-infrastructure</artifactId>
             <scope>test</scope>
         </dependency>
+
+        <!-- P1-1: ArchUnit 模块边界守卫 -->
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit-junit5</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-core</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>

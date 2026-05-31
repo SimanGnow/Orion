@@ -1,0 +1,102 @@
+package com.orion.it.arch;
+
+import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.lang.ArchRule;
+
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+
+/**
+ * P1-1: 模块边界规则常量。
+ *
+ * <p>本类封装所有 ArchUnit 规则的<b>文字定义</b>，供
+ * {@link ModuleBoundaryTest} 及其他 P1 阶段的规则测试引用。
+ * 每新增一个模块时在此追加对应的 banned 包列表，并在对应 Test 类中组装为
+ * {@code FreezingArchRule}（基线模式）或直接作为硬性规则。</p>
+ *
+ * <h3>规则生命周期</h3>
+ * <ul>
+ *   <li><b>P1-1</b>：orion-core 基线规则（frozen） + orion-api 硬性规则（disabled，P1-2 激活）</li>
+ *   <li><b>P1-2</b>：orion-api 硬性规则激活</li>
+ *   <li><b>P1-3 ~ P1-8</b>：新建 *-core / *-bus-* 模块时各自追加 banned list</li>
+ *   <li><b>P1-9</b>：orion-core 硬性规则打开（移除 freeze）、收口全量模块规则</li>
+ * </ul>
+ */
+public final class ArchitectureRules {
+
+    private ArchitectureRules() {
+    }
+
+    // ============ 通用 banned 包（多个模块复用） ============
+
+    /** orion-api 禁止依赖的所有包（硬性规则，违反即 CI 失败） */
+    public static final String[] API_BANNED_PACKAGES = {
+            "org.springframework..",
+            "jakarta.persistence..",
+            "io.lettuce..",
+            "org.redisson..",
+            "org.springframework.data..",
+            "com.querydsl..",
+            "io.projectreactor..",
+            "reactor.core.."
+    };
+
+    /**
+     * orion-api 仅允许依赖的包（正向 allow-list，P1-2 激活时替换 deny-list 规则）。
+     *
+     * <p>语义：「orion-api 的类仅能依赖这些包中的类」——这比 deny-list 更强：
+     * Guava / Jackson / commons-lang / Gson 等库在 deny-list 下会被放过，
+     * 但在 allow-list 下会直接失败。</p>
+     */
+    public static final String[] API_ALLOWED_PACKAGES = {
+            "com.orion.api..",
+            "java..",
+            "jakarta.validation.."
+    };
+
+    /** orion-core 中属于"应迁移到 *-core / *-jpa / *-query 子模块"的外部基础设施包（基线冻结） */
+    public static final String[] CORE_BASELINE_BANNED_PACKAGES = {
+            "org.springframework.data..",
+            "jakarta.persistence..",
+            "com.querydsl.."
+    };
+
+    // ============ 规则工厂方法 ============
+
+    /**
+     * 构建「禁止依赖指定包」规则。
+     *
+     * @param bannedPackages 禁止依赖的包模式（如 {@code "org.springframework.data.."}）
+     * @param description    规则描述
+     * @return 未冻结的 ArchRule
+     */
+    public static ArchRule noDependencyOn(String[] bannedPackages, String description) {
+        return classes()
+                .should().onlyDependOnClassesThat()
+                .resideOutsideOfPackages(bannedPackages)
+                .as(description);
+    }
+
+    /**
+     * 构建 orion-api deny-list 规则（当前使用，不冻结）。
+     *
+     * <p>注意：deny-list 只禁止特定包，仍允许 Guava / Jackson / Gson 等
+     * 工具库进入 API 层。P1-2 激活时应改用 {@link #apiOnlyAllowedDeps()}。</p>
+     */
+    public static ArchRule apiNoExternalDeps() {
+        return noDependencyOn(API_BANNED_PACKAGES,
+                "orion-api must not depend on Spring, JPA, Redis, QueryDSL, or Reactor");
+    }
+
+    /**
+     * 构建 orion-api 正向 allow-list 规则（P1-2 激活时使用）。
+     *
+     * <p>仅允许 {@code com.orion.api..} / {@code java..} / {@code jakarta.validation..}；
+     * 任何 Guava、Jackson、Gson、commons-lang 等工库引入会立即失败。</p>
+     */
+    public static ArchRule apiOnlyAllowedDeps() {
+        return classes()
+                .should().onlyDependOnClassesThat()
+                .resideInAnyPackage(API_ALLOWED_PACKAGES)
+                .as("orion-api must only depend on JDK + jakarta.validation + itself");
+    }
+}
