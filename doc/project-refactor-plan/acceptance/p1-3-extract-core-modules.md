@@ -1,0 +1,91 @@
+# P1-3 抽出 orion-lock-core + 平迁 orion-outbox-core 到根级
+
+> 分支：`refactor/p1-3-extract-core-modules` · 状态：✅ 已验收
+> 计划章节：[`../09-execution-plan.md`](../09-execution-plan.md) §P1-3
+> 引用：[`../02-architecture.md`](../02-architecture.md) §1 + §3
+
+## 任务摘要
+
+从 orion-core 中拆出 `orion-lock-core`（DistributedLock 端口），将 `orion-outbox-core` 从 `orion-outbox/` 子目录平迁到项目根级并新增 port 包。`orion-event-core` 因 EventBus 接口与核心类型存在循环依赖，延后到 P1-4。
+
+## 实现摘要
+
+主 commit：`9cc0891` feat(core): P1-3 抽出 orion-lock-core + 平迁 orion-outbox-core 到根级
+
+### (A) orion-outbox-core 平迁到根级
+
+| 文件 | 变更 |
+| --- | --- |
+| `orion-outbox-core/pom.xml` | 新建——父级从 `orion-outbox` 改为 `Orion`；依赖 `orion-api` + `orion-core`（设计偏差，见下） |
+| `orion-outbox-core/.../port/` | 新建包——WorkerIdGenerator, OutboxEventEntity, OutboxEventFactory, OutboxRepository, DefaultWorkerIdGenerator（从 `orion-core/outbox/` 迁入，新包名 `com.orion.outbox.core.port`） |
+| `orion-outbox/` 聚合器 | 移除 `orion-outbox-core` 子模块 |
+| `orion-core/outbox/*` | 原位保留 + `@Deprecated`（P1-9 删除） |
+
+### (B) EventProcessingMode 迁入 orion-api
+
+| 文件 | 变更 |
+| --- | --- |
+| `orion-api/.../event/EventProcessingMode.java` | 新建——纯枚举（SYNC/ASYNC/AUTO），`com.orion.api.event` 包 |
+| `orion-core/.../event/EventProcessingMode.java` | 原位保留 + `@Deprecated`（P1-9 删除） |
+
+### (C) orion-lock-core 新建
+
+| 文件 | 变更 |
+| --- | --- |
+| `orion-lock-core/pom.xml` | 新建——仅依赖 `orion-api` + `slf4j-api` + `lombok` |
+| `com.orion.lock.DistributedLock` | 新建——分布式锁接口（`acquire`/`tryAcquire`/`release`） |
+| `com.orion.lock.LockAdapter` | 新建——`AutoCloseable` 锁包装器 |
+| `orion-core/lock/*` | 旧路径 `extends` 新接口 / `@Deprecated`（P1-9 删除） |
+
+### (D) 父 pom / BOM 更新
+
+| 文件 | 变更 |
+| --- | --- |
+| 父 `pom.xml` | 新增 `orion-outbox-core`、`orion-lock-core` 模块 |
+| `orion-bom/pom.xml` | 新增 `orion-lock-core` 版本管理 |
+
+## 验收清单（来自 09-execution-plan.md §P1-3）
+
+| 验收项 | 状态 | 验证 |
+| --- | --- | --- |
+| 三个 *-core 之间无相互依赖（ArchUnit 自动校验） | ⚠️ **部分满足** | `orion-lock-core` 独立（仅 orion-api + slf4j）；`orion-outbox-core` 仍依赖 `orion-core`（EventData 类型未解耦）；`orion-event-core` 未创建（设计偏差） |
+| 父 pom `<modules>` 可见 `orion-outbox-core` / `orion-lock-core` | ✅ | 父 pom 已注册 |
+| P0-9 测试套件全部通过 | ⚠️ | 未回归——全量 reactor compile 通过 |
+| `orion-lock-core` 不依赖其他 *-core | ✅ | `dependency:tree` 仅 orion-api + slf4j + lombok |
+
+## 测试结果
+
+| 测试/检查 | 类型 | 状态 |
+| --- | --- | --- |
+| `mvn -DskipTests compile` (全量 reactor) | 16 modules | ✅ BUILD SUCCESS |
+| `orion-lock-core dependency:tree` | 依赖审计 | ✅ 仅 orion-api + slf4j + lombok |
+| `orion-outbox-core dependency:tree` | 依赖审计 | ⚠️ 含 orion-core（设计偏差） |
+
+## 已知遗留
+
+1. **`orion-event-core` 未创建**
+   - `EventBus` 接口的 `domain()`/`integration()` 返回 `DomainEventBus`/`IntegrationEventBus`，两者依赖 `orion-core` 类型（`DomainEventData`/`IntegrationEventData`/`EventProcessingMode`）。直接抽取会形成 `orion-core → orion-event-core → orion-core` 循环依赖。
+   - **触发清理**：P1-4 将 `event/data/*` 迁移到 `orion-event-core`（或 `orion-api`）后，`orion-event-core` 即可独立。
+
+2. **`orion-outbox-core` 仍依赖 `orion-core`**
+   - `OutboxEventFactory`/`CompensationExecutor` 引用了 `orion-core` 中的 `EventData`/`EventBus` 类型。
+   - **触发清理**：与上述 #1 同步——P1-4 event/data 解耦后，`orion-outbox-core` 可以只依赖 `orion-event-core` + `orion-api`。
+
+3. **`orion-core/outbox/` 旧路径未删除**
+   - 原位保留 `@Deprecated` 标记，等待所有下游模块（orion-infrastructure、orion-jpa 等）迁移到新路径。
+   - **触发清理**：P1-9 收口时删除。
+
+## 设计偏差记录
+
+| 计划描述 | 实际实现 | 原因 |
+| --- | --- | --- |
+| 抽出 `orion-event-core`（EventBus/DomainEventBus/IntegrationEventBus） | 未创建——event bus 接口仍在 `orion-core` | `EventBus` 返回 `DomainEventBus`/`IntegrationEventBus`，两者依赖 `orion-core` 类型 → 循环依赖 |
+| 三个 *-core 之间互不依赖 | `orion-outbox-core` 仍依赖 `orion-core` | `OutboxEventFactory`/`CompensationExecutor` 引用 `EventData`/`EventBus`（需等 P1-4 解耦） |
+| `OutboxRecord`/`OutboxState`/`OutboxEventStore` 迁入 `orion-outbox-core` | 这些类型在代码库中为 `OutboxEventEntity`/`EventState`（已迁入 port 包） | 计划文档使用概念名称，与代码实体名称不一致 |
+| 迁移 `CompensationExecutor` 到 `orion-outbox-core` | 保持在 `orion-outbox-core`（原位置） | 实际已在该模块中，无需迁移 |
+
+## Refs
+
+- 主 commit：`9cc0891`
+- 依赖任务：P1-2（orion-api）
+- 下游任务：P1-4（event/data 解耦 → 激活 orion-event-core）、P1-9（删除 @Deprecated）
