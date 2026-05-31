@@ -87,13 +87,17 @@
                         <rules>
                             <bannedDependencies>
                                 <searchTransitive>false</searchTransitive>
-                                <excludes>
-                                    <!--
-                                      P1-1: 初版 bannedDependencies 仅针对 orion-api 与新建 *-core 模块。
-                                      orion-api 尚不存在（P1-2 创建），当前无模块命中规则。
-                                      P1-2 ~ P1-8 每新建一个模块时在此追加对应的 banned 条目。
-                                    -->
-                                </excludes>
+                                <!--
+                                  P1-1: orion-api allow-list 模式——仅允许 jakarta.validation + JDK。
+                                  使用 <includes> 意味着除列出项外所有依赖均被 ban。
+                                  现有模块通过 enforcer.skip.banned-deps=true 不触发；
+                                  P1-2 创建 orion-api 时设 false 激活。
+                                  P1-3 ~ P1-8 新建 *-core 模块时各自的 bannedDependencies
+                                  规则在对应模块 POM 中覆盖（非继承此 allow-list）。
+                                -->
+                                <includes>
+                                    <include>jakarta.validation:jakarta.validation-api</include>
+                                </includes>
                             </bannedDependencies>
                         </rules>
                     </configuration>

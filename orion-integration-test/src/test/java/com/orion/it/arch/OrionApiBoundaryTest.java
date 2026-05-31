@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
  * <p>P1-1 阶段 orion-api 模块尚不存在，测试标记为 {@code @Disabled}。
  * P1-2 创建 orion-api 后移除 {@code @Disabled} 即可激活。</p>
  *
- * @see ArchitectureRules#API_BANNED_PACKAGES
+ * @see ArchitectureRules#API_ALLOWED_PACKAGES
  */
 @Disabled("P1-2 创建 orion-api 模块后激活")
 @DisplayName("orion-api 硬性依赖边界（P1-2 激活）")
@@ -25,9 +25,9 @@ class OrionApiBoundaryTest {
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS);
 
     @Test
-    @DisplayName("orion-api: 零 Spring / JPA / Redis / QueryDSL / Reactor 依赖")
-    void orionApiNoExternalDeps() {
-        ArchitectureRules.apiNoExternalDeps()
+    @DisplayName("orion-api: 仅允许 JDK + jakarta.validation（正向 allow-list）")
+    void orionApiOnlyAllowedDeps() {
+        ArchitectureRules.apiOnlyAllowedDeps()
                 .check(IMPORTER.importPackages("com.orion.api"));
     }
 }

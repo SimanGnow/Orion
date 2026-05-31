@@ -25,7 +25,7 @@ review followup commit：`45a4ed7` fix(arch): P1-1 review followup — enforcer 
 
 | 文件 | 变更 |
 | --- | --- |
-| `archunit.properties` | 新建——`freeze.store.default.path=src/test/resources/arch-violations-store` + `allowStoreCreation=true` |
+| `archunit.properties` | 新建——`freeze.store.default.path=src/test/resources/arch-violations-store`；`allowStoreCreation=true`（首建 baseline）→ review followup 后改为 `false`（refreeze 由命令行临时打开） |
 | `arch-violations-store/stored.rules` | ArchUnit 自动生成——baseline 规则指纹（UUID → 规则描述映射） |
 | `arch-violations-store/5b388675-*.csv` | ArchUnit 自动生成——当前违规明细（约 80 条：AggregateRoot @MappedSuperclass/@Version/@EmbeddedId、DomainRepository extends Repository、QuerydslWrapper 全量） |
 | `arch-violations-store/README.md` | 仅人读——3 项违规摘要 + 清理责任人（P1-5）+ refreeze 操作指南 |
@@ -34,7 +34,7 @@ review followup commit：`45a4ed7` fix(arch): P1-1 review followup — enforcer 
 
 | 文件 | 变更 |
 | --- | --- |
-| 父 `pom.xml` | `pluginManagement` 中注册 `maven-enforcer-plugin:3.5.0`，`bannedDependencies.searchTransitive=false`，初版 `excludes` 为空（无现有模块命中） |
+| 父 `pom.xml` | `pluginManagement` 中注册 `maven-enforcer-plugin:3.5.0` + `bannedDependencies` allow-list（仅 `jakarta.validation:jakarta.validation-api`）；`build.plugins` 绑定 `verify` phase execution，默认 `skip=true`；review followup 后 `excludes` → `includes`（allow-list 模式） |
 
 ### 4. 依赖管理
 
@@ -50,7 +50,7 @@ review followup commit：`45a4ed7` fix(arch): P1-1 review followup — enforcer 
 | ArchUnit freeze baseline 建立：orion-core 3 处违规冻结，不阻塞 CI | ✅ | `ModuleBoundaryTest` 首次运行 → freeze store 写入 → 通过；二次运行 → 无新增违规 → 通过 |
 | 除了基线违规外，orion-core 无新依赖/新 import 违规 | ✅ | 基线 frozen 后二次运行 0/0/0 |
 | orion-api 硬性规则就位（P1-2 激活） | ✅ | `OrionApiBoundaryTest` 已定义，`@Disabled` 等待 P1-2 |
-| maven-enforcer-plugin 注册但不对现有模块生效 | ✅ | `pluginManagement` 中注册，初版 `excludes` 为空 |
+| maven-enforcer-plugin 注册并绑定 verify，默认 skip | ✅ | `pluginManagement` allow-list + `build.plugins` execution（`skip=true`）；`mvn verify -Denforcer.skip.banned-deps=false` 可手动验证 |
 | arch-violations-store/ 提交进 git 作为 baseline 唯一权威来源 | ✅ | `stored.rules` + 约 80 条违规 CSV 已提交 |
 
 ## 测试结果
@@ -70,9 +70,9 @@ review followup commit：`45a4ed7` fix(arch): P1-1 review followup — enforcer 
    - `src/test/resources/arch-violations-store` 依赖 Maven 以模块 basedir 为 CWD 的习惯。极端非 Maven 执行环境可能需要适配。
    - **保持现状**：Maven + IDE 标准执行均按模块 basedir 运行，此路径正确。
 
-3. **maven-enforcer-plugin 初版 excludes 为空**
-   - 当前无 `orion-api` 或其他新建模块命中规则，CI 不触发 enforcer。
-   - **触发清理**：P1-2 创建 `orion-api` 时在排除列表追加对应条目；此后每个 P1 新建模块同步追加。
+3. **maven-enforcer-plugin 对新建 *-core 模块的独立 bannedDependencies 规则待追加**
+   - 当前 `bannedDependencies.includes` 为 orion-api 的 allow-list（仅 `jakarta.validation:jakarta.validation-api`）。P1-3 ~ P1-8 新建的 `orion-event-core` / `orion-outbox-core` / `orion-lock-core` 等模块有各自不同的依赖许可范围（如允许 `orion-api` + `slf4j`），不能直接复用 orion-api 的 allow-list。
+   - **触发清理**：每个新建模块在其 pom 中声明自己的 `<plugin><artifactId>maven-enforcer-plugin</artifactId>` 并覆盖 `bannedDependencies` 配置。
 
 ## P1 / P2 review followup 修复对照
 
@@ -98,8 +98,24 @@ commit：`45a4ed7` fix(arch): P1-1 review followup — enforcer 绑定 execution
 ### P3 arch-violations-store/README.md 尾随空格
 **修复**：`sed 's/[[:space:]]*$//'` 清理
 
+### review followup #2
+
+commit：`(待提交)` fix(arch): P1-1 review followup #2 — OrionApiBoundaryTest 切 allow-list + enforcer includes + 验收 doc 去重
+
+#### P2 OrionApiBoundaryTest 仍调用旧 deny-list
+**根因**：`OrionApiBoundaryTest.orionApiNoExternalDeps()` 调 `apiNoExternalDeps()`（deny-list），`apiOnlyAllowedDeps()` 已定义但未被测试引用；P1-2 只移除 `@Disabled` 后 Guava/Jackson/Gson 等仍可通过。
+**修复**：测试切换为调用 `apiOnlyAllowedDeps()`（`resideInAnyPackage("com.orion.api..", "java..", "jakarta.validation..")`）；方法名从 `orionApiNoExternalDeps` 改为 `orionApiOnlyAllowedDeps`；Javadoc `@see` 指向 `API_ALLOWED_PACKAGES`。
+
+#### P2 enforcer bannedDependencies.excludes 为空，allow-list=0 条 ≠ 约束
+**根因**：`<excludes>` 为空列表且 `<skip>` 控制是否执行 → P1-2 设 `skip=false` 后 enforcer 执行但无任何依赖被禁止。
+**修复**：`<excludes>` 改为 `<includes>`（allow-list 模式），仅允许 `jakarta.validation:jakarta.validation-api`；所有其他依赖自动被 ban。
+
+#### P3 验收文档后半段与前半段事实不一致
+**根因**：§2 仍写 `allowStoreCreation=true`；§3 仍写「pluginManagement 中注册」「excludes 为空」；followup 段落有纠正但主文未更新。
+**修复**：§2 标注首建 baseline=true → review followup 后改为 false；§3 更新为 pluginManagement allow-list + build.plugins execution；验收清单对应行更新；已知遗留 #3 重写为描述新建模块独立规则。
+
 ## Refs
 
-- 主 commit：`033fc27` + followup `45a4ed7`
+- 主 commit：`033fc27` + followup `45a4ed7` + followup #2 `(待提交)`
 - 依赖任务：P0-1 ~ P0-9（已验收/部分验收）
 - 下游任务：P1-2（抽出 orion-api + 激活 OrionApiBoundaryTest）、P1-3~P1-8（每新建模块时追加 ArchUnit 规则 + maven-enforcer bannedDependencies）、P1-9（移除 freeze 开启硬性规则）
