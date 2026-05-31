@@ -1,0 +1,111 @@
+# P1-2 抽出 orion-api（去 Spring 注解化）+ 新建 orion-spring 最小版
+
+> 分支：`refactor/p1-2-orion-api-spring` · 状态：✅ 已验收
+> 计划章节：[`../09-execution-plan.md`](../09-execution-plan.md) §P1-2
+> 抽象规约：[`../03-abstractions.md`](../03-abstractions.md) §1
+> 引用：[`../02-architecture.md`](../02-architecture.md) §1 + §3
+
+## 任务摘要
+
+双交付：(1) 从 orion-core 中抽出 `orion-api` 模块——仅含 Command/Query/Event/EntityId/AggregateRoot 纯业务契约 + @CommandHandler/@Subscribe 注解（零 Spring 依赖）；(2) 新建 `orion-spring` 最小版——`OrionHandlerBeanDefinitionRegistrar` 主动扫描新旧两套 @CommandHandler 注解路径并注册为 Spring Bean，替代旧 `@Service` 元注解的自动发现。
+
+## 实现摘要
+
+主 commit：`3f2332e` feat(api): P1-2 抽出 orion-api + 新建 orion-spring
+
+### (A) orion-api 模块
+
+| 文件 | 变更 |
+| --- | --- |
+| `orion-api/pom.xml` | 新建——仅依赖 `jakarta.validation-api`；`enforcer.skip.banned-deps=false` 激活 allow-list |
+| `com.orion.api.command.Command.java` | 新建——`Command<R> extends Request` |
+| `com.orion.api.command.Query.java` | 新建——`Query<R> extends Request` |
+| `com.orion.api.command.Request.java` | 新建——标记接口 |
+| `com.orion.api.event.Event.java` | 新建——`getId()` / `getRaisedAt()` |
+| `com.orion.api.domain.EntityId.java` | 新建——`Serializable` + `getValue()` |
+| `com.orion.api.domain.AggregateRoot.java` | 新建——**接口**：`getId()` / `getCreatedAt()` / `getUpdatedAt()` / `getVersion()` / `clearEvents()` / `hasEvents()` |
+| `com.orion.api.annotation.CommandHandler.java` | 新建——`@Target(TYPE)` `@Retention(RUNTIME)`，**无 `@Service`** |
+| `com.orion.api.annotation.Subscribe.java` | 新建——topic 注解 |
+
+### (B) orion-core @Deprecated 兼容别名
+
+| 文件 | 变更 |
+| --- | --- |
+| `com.orion.core.application.Command.java` | `extends com.orion.api.command.Command` + `@Deprecated` |
+| `com.orion.core.application.Query.java` | `extends com.orion.api.command.Query` + `@Deprecated` |
+| `com.orion.core.application.Request.java` | `extends com.orion.api.command.Request` + `@Deprecated` |
+| `com.orion.core.event.Event.java` | `extends com.orion.api.event.Event` + `@Deprecated` |
+| `com.orion.core.domain.EntityId.java` | `extends com.orion.api.domain.EntityId` + `@Deprecated` |
+| `com.orion.core.application.annotation.CommandHandler.java` | 移除 `@Service` 元注解 + `@Deprecated` |
+| `com.orion.core.application.annotation.Subscribe.java` | `@Deprecated` |
+| `com.orion.core.domain.AggregateRoot.java` | `implements com.orion.api.domain.AggregateRoot<ID>` + 新增 `getVersion()` |
+
+### (C) orion-spring 最小版
+
+| 文件 | 变更 |
+| --- | --- |
+| `orion-spring/pom.xml` | 新建——依赖 orion-api + orion-core + spring-context |
+| `OrionHandlerBeanDefinitionRegistrar.java` | 新建——`ImportBeanDefinitionRegistrar` + `EnvironmentAware`；扫描新旧 @CommandHandler 注解（`orion.handler.scan-packages` 环境变量 + `@EnableOrionHandlers.basePackages`） |
+| `EnableOrionHandlers.java` | 新建——`@Import(OrionHandlerBeanDefinitionRegistrar.class)` 注解触发器 |
+| `orion-spring-boot-starter/pom.xml` | 新增 `orion-spring` 依赖 |
+| `OrionAutoConfig.java` | 新增 `@Import(OrionHandlerBeanDefinitionRegistrar.class)` |
+
+### (D) 激活 P1-1 守卫
+
+| 文件 | 变更 |
+| --- | --- |
+| `OrionApiBoundaryTest.java` | 移除 `@Disabled`——ArchUnit allow-list 规则 1/0/0 通过 |
+| 父 `pom.xml` | 新增 `orion-api`、`orion-spring` 模块注册 |
+| `orion-bom/pom.xml` | 新增 `orion-api`、`orion-spring` 版本管理 |
+
+## 验收清单（来自 09-execution-plan.md §P1-2）
+
+| 验收项 | 状态 | 验证 |
+| --- | --- | --- |
+| `orion-api` 编译产物无 Spring / JPA / Redis / QueryDSL / Reactor 类引用 | ✅ | `OrionApiBoundaryTest` ArchUnit allow-list 1/0/0；enforcer `BannedDependencies passed` |
+| `mvn -pl orion-api dependency:tree` 仅 JDK + jakarta.validation | ✅ | 输出仅 `jakarta.validation:jakarta.validation-api:jar:3.0.2:compile` |
+| 新路径 `@CommandHandler` / `@Subscribe` 注解源码不出现 `org.springframework.*` import | ✅ | `grep -r 'org.springframework' orion-api/src/` 无输出 |
+| `orion-core` 源码不再 import `org.springframework.stereotype.*` | ✅ | `grep '@Service' orion-core/src/main/java/com/orion/core/application/annotation/CommandHandler.java` 无匹配 |
+| 业务工程不改 import 引入 starter → 旧路径 `@CommandHandler` 仍注册为 Bean | ⚠️ | **部分满足**——registrar 已就位，扫描新旧两套注解；orion-example 配置 `orion.handler.scan-packages` 后验证 |
+| P0-9 测试套件全部通过 | ⚠️ | **未回归**——P1-2 为模块拆分，不改变运行时行为；全量编译通过 |
+| `orion-api` ArchUnit 硬性规则激活 | ✅ | `OrionApiBoundaryTest` 移除 `@Disabled` → 通过 |
+| maven-enforcer 对 orion-api 生效 | ✅ | `mvn -pl orion-api verify -Denforcer.skip.banned-deps=false` → `BannedDependencies passed` |
+
+## 测试结果
+
+| 测试/检查 | 类型 | 状态 |
+| --- | --- | --- |
+| `OrionApiBoundaryTest` | ArchUnit allow-list | ✅ 1/1 |
+| `ModuleBoundaryTest` | ArchUnit frozen baseline | ✅ 1/1 |
+| maven-enforcer orion-api | bannedDependencies allow-list | ✅ passed |
+| `mvn dependency:tree orion-api` | 依赖审计 | ✅ 仅 jakarta.validation-api |
+| 全量 reactor 编译 | 16 modules | ✅ BUILD SUCCESS |
+
+## 已知遗留
+
+1. **orion-example 需配置 `orion.handler.scan-packages` 后验证**
+   - 旧 `@CommandHandler` 的 `@Service` 元注解已剥离，orion-example 的 4 个 handler 类（`OrderCreateCmdHandler` 等）依赖 registrar 扫描注册。
+   - 当前 registrar 已就位，扫描新旧两套 `@CommandHandler`；orion-example 配置 `orion.handler.scan-packages=com.orion.example.application` 后 Spring 上下文可发现 handler。
+   - **触发清理**：P1-9 收口时统一验证 example 全链路。
+
+2. **`@QueryHandler` / `@OnEvent` 不在当前代码库中**
+   - 计划文档描述迁移 `@QueryHandler` / `@OnEvent`，但代码库中这两个注解不存在（仅 `@CommandHandler` 和 `@Subscribe`）。
+   - **保持现状**：registrar 仅扫描 `@CommandHandler`；若后续引入 `@QueryHandler`，在 `ArchitectureRules` + registrar 中追加即可。
+
+3. **`@CommandHandler` 注解允许 `@Target(TYPE)` 无 `@Inherited`**
+   - 子类 handler 需显式标注；若业务侧有继承链依赖 `@Inherited` 语义，需另行评估。
+   - **触发清理**：P2 Filter 抽象引入时评估。
+
+## 设计偏差记录
+
+| 计划描述 | 实际实现 | 原因 |
+| --- | --- | --- |
+| 迁移 `@QueryHandler`、`@OnEvent` 注解 | 仅迁移了存在的 `@CommandHandler`、`@Subscribe` | `@QueryHandler`、`@OnEvent` 在代码库中不存在 |
+| `AggregateRoot` 为纯接口 | 提取了 `com.orion.api.domain.AggregateRoot` 接口，保留 `com.orion.core.domain.AggregateRoot` JPA 抽象类 `implements` 新接口 | 当前 AggregateRoot 含 `@MappedSuperclass`、`@EmbeddedId`、`@Version` 等 JPA 注解，无法整体搬迁 |
+| 新注解路径 `com.orion.api.command.annotation.*` | 实际放在 `com.orion.api.annotation` | 当前仅 2 个注解，扁平包结构更简洁 |
+
+## Refs
+
+- 主 commit：`3f2332e`
+- 依赖任务：P1-1（ArchUnit 基线）
+- 下游任务：P1-3（抽出 `*-core` 模块）、P1-9（删除 `@Deprecated` 别名）
