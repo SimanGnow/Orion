@@ -13,6 +13,7 @@
 
 主 commit：`3f2332e` feat(api): P1-2 抽出 orion-api + 新建 orion-spring
 review followup commit：`31c7989` fix(api): P1-2 review followup — registrar 默认包 + mediator 接新 api + enforcer 真 exclude
+review followup #2 commit：`7bae333` fix(api): P1-2 review followup #2 — PipelineBehavior 实现切 api.Request + 验收 doc 去重
 
 ### (A) orion-api 模块
 
@@ -130,8 +131,20 @@ commit：`31c7989` fix(api): P1-2 review followup — registrar 默认包 + medi
 **根因**：`bannedDependencies` 仅 `<includes>` 无 `<excludes>` → 规则语义为"允许这些额外依赖"，不是 "ban 所有其他依赖"。
 **修复**：追加 `<exclude>*:*</exclude>` → 先 ban 所有，再 `<includes>` 放行；orion-api `mvn verify` 验证通过
 
+### review followup #2
+
+commit：`7bae333` fix(api): P1-2 review followup #2 — PipelineBehavior 实现切 api.Request + 验收 doc 去重
+
+#### P2 PipelineBehavior 三个实现仍绑定旧 core.application.Request
+**根因**：`CommandLockBehavior`/`LoggingBehavior`/`ValidationBehavior` 的 `implements PipelineBehavior<old.Request, Object>` 未随接口 bound 切换更新。编译器生成 bridge method 将 `api.Request` 强转为 `old.Request`；新 `api.Command` 经 pipeline → `ClassCastException`。
+**修复**：三个 behavior 的 import + bound 改为 `com.orion.api.command.Request`；旧 `Command`/`Query` extends 新 `Request`，故旧调用方仍兼容
+
+#### P3 验收 doc 已知遗留 #1 事实过时
+**根因**：仍写 "需配置 orion.handler.scan-packages"（修复前），与 followup 已实现的 AutoConfigurationPackages 自动推导冲突
+**修复**：改为 "需补自动推导场景回归测试"
+
 ## Refs
 
-- 主 commit：`3f2332e` + followup `31c7989`
+- 主 commit：`3f2332e` + followup `31c7989` + followup #2 `7bae333`
 - 依赖任务：P1-1（ArchUnit 基线）
 - 下游任务：P1-3（抽出 `*-core` 模块）、P1-9（删除 `@Deprecated` 别名）
