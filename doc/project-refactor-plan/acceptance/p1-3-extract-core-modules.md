@@ -1,6 +1,6 @@
 # P1-3 抽出 orion-lock-core + 平迁 orion-outbox-core 到根级
 
-> 分支：`refactor/p1-3-extract-core-modules` · 状态：✅ 已验收
+> 分支：`refactor/p1-3-extract-core-modules` · 状态：✅ 已验收（review 已 followup）
 > 计划章节：[`../09-execution-plan.md`](../09-execution-plan.md) §P1-3
 > 引用：[`../02-architecture.md`](../02-architecture.md) §1 + §3
 
@@ -11,6 +11,7 @@
 ## 实现摘要
 
 主 commit：`9cc0891` feat(core): P1-3 抽出 orion-lock-core + 平迁 orion-outbox-core 到根级
+review followup commit：`9c3e26c` fix(core): P1-3 review followup — LockAdapter 继承链 + outbox @Deprecated + lock imports + ArchUnit
 
 ### (A) orion-outbox-core 平迁到根级
 
@@ -84,8 +85,30 @@
 | `OutboxRecord`/`OutboxState`/`OutboxEventStore` 迁入 `orion-outbox-core` | 这些类型在代码库中为 `OutboxEventEntity`/`EventState`（已迁入 port 包） | 计划文档使用概念名称，与代码实体名称不一致 |
 | 迁移 `CompensationExecutor` 到 `orion-outbox-core` | 保持在 `orion-outbox-core`（原位置） | 实际已在该模块中，无需迁移 |
 
+## P1 / P2 review followup 修复对照
+
+commit：`9c3e26c` fix(core): P1-3 review followup — LockAdapter 继承链 + outbox @Deprecated + lock imports + ArchUnit
+
+### P1 RedisDistributedLock 返回类型不兼容
+**根因**：旧 `DistributedLock extends new DistributedLock` → `acquire()` 返回新 `com.orion.lock.LockAdapter`；但 `RedisDistributedLock` 返回旧 `com.orion.core.lock.LockAdapter` → clean build 失败
+**修复**：
+- 旧 `LockAdapter extends 新 com.orion.lock.LockAdapter`（协变返回兼容）
+- `RedisDistributedLock` 实现新 `com.orion.lock.DistributedLock`
+- 全量 lock import 文件切换到新类型（`CompensationScheduler`、`CommandLockBehavior`、`OutboxJpaAutoConfig`、`OrionRedisAutoConfig`、`RedisLockReleaseIT`）
+
+### P2 旧 outbox 类型无 @Deprecated 注解、无继承新 port
+**根因**：仅 Javadoc `@deprecated` 无 `@Deprecated` 注解；因循环依赖不能 extends port 类型
+**修复**：所有旧 outbox 类型追加 `@Deprecated` 注解；`extends` 链待 P1-4 event/data 解耦
+
+### P2 缺 ArchUnit/enforcer 边界守卫
+**根因**：P1-3 计划要求为新建 *-core 模块添加边界规则
+**修复**：
+- `ArchitectureRules` 新增 `LOCK_CORE_ALLOWED_PACKAGES` / `OUTBOX_CORE_ALLOWED_PACKAGES`
+- `CoreModulesBoundaryTest`: lock-core ✅ / outbox-core `@Disabled`（过渡期）
+- `orion-lock-core/pom.xml` 新增 maven-enforcer allow-list execution（`verify` 阶段 `BannedDependencies passed`）
+
 ## Refs
 
-- 主 commit：`9cc0891`
+- 主 commit：`9cc0891` + followup `9c3e26c`
 - 依赖任务：P1-2（orion-api）
 - 下游任务：P1-4（event/data 解耦 → 激活 orion-event-core）、P1-9（删除 @Deprecated）
