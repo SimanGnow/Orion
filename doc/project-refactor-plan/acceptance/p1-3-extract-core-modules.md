@@ -1,6 +1,6 @@
 # P1-3 抽出 orion-lock-core + 平迁 orion-outbox-core 到根级
 
-> 分支：`refactor/p1-3-extract-core-modules` · 状态：✅ 已验收（review 已 followup）
+> 分支：`refactor/p1-3-extract-core-modules` · 状态：⚠️ 部分验收（review 已 followup ×2）
 > 计划章节：[`../09-execution-plan.md`](../09-execution-plan.md) §P1-3
 > 引用：[`../02-architecture.md`](../02-architecture.md) §1 + §3
 
@@ -72,6 +72,11 @@ review followup commit：`9c3e26c` fix(core): P1-3 review followup — LockAdapt
    - `OutboxEventFactory`/`CompensationExecutor` 引用了 `orion-core` 中的 `EventData`/`EventBus` 类型。
    - **触发清理**：与上述 #1 同步——P1-4 event/data 解耦后，`orion-outbox-core` 可以只依赖 `orion-event-core` + `orion-api`。
 
+2a. **新 port 包（`com.orion.outbox.core.port.*`）尚未激活**
+   - JPA entity/starter/config 仍使用旧 `com.orion.core.outbox.*` 类型；新 port 类型虽然结构相同但无继承关系，下游注入面未切。
+   - **触发清理**：P1-4 完成 `event/data` 解耦 + `orion-core/outbox` 建立 `extends` 继承链后，JPA/starter 切换到新 port。
+   - 在此期间旧路径为 **canonical**，新 port 为 **published but not yet activated**。
+
 3. **`orion-core/outbox/` 旧路径未删除**
    - 原位保留 `@Deprecated` 标记，等待所有下游模块（orion-infrastructure、orion-jpa 等）迁移到新路径。
    - **触发清理**：P1-9 收口时删除。
@@ -109,6 +114,28 @@ commit：`9c3e26c` fix(core): P1-3 review followup — LockAdapter 继承链 + o
 
 ## Refs
 
-- 主 commit：`9cc0891` + followup `9c3e26c`
+### review followup #2
+
+commit：`(待提交)` fix(core): P1-3 review followup #2 — 旧 DistributedLock 协变返回 + EventProcessingMode 切 orion-api + 验收降级
+
+#### P2 旧 DistributedLock 协变返回不兼容
+**根因**：旧 `DistributedLock extends new` 但未重新声明 acquire/tryAcquire 返回旧 LockAdapter → 旧调用方 `com.orion.core.lock.LockAdapter lock = dlock.acquire(...)` 编译失败（返回 new LockAdapter 无法赋值给旧类型）
+**修复**：旧接口重新声明全部 8 个 acquire/tryAcquire overload，返回 `com.orion.core.lock.LockAdapter`（协变返回，旧 extends 新 成立）
+
+#### P2 EventProcessingMode 迁入 orion-api 无消费者
+**根因**：旧 `com.orion.core.event.EventProcessingMode` 无 `@Deprecated`；`DomainEventBus` 和所有实现（8 个文件）仍 import 旧 enum；新 `com.orion.api.event.EventProcessingMode` 无引用
+**修复**：8 个文件的 import 切换为 `com.orion.api.event.EventProcessingMode`；旧 enum 加 `@Deprecated`
+
+#### P2 新 outbox port 包未接入现有实现
+**根因**：P1-3 创建了 `com.orion.outbox.core.port.*` 但 JPA/starter 仍使用旧路径，且无 extends 继承链
+**修复**：验收 doc 已知遗留新增 #2a "published but not yet activated"；P1-4 完成继承链后激活
+
+#### P3 验收状态与实际不符
+**根因**：orion-event-core 未创建 + outbox-core 仍依赖 orion-core + P0-9 未回归 → 仍标 ✅ 已验收
+**修复**：状态降为 ⚠️ 部分验收（review 已 followup ×2）
+
+## Refs
+
+- 主 commit：`9cc0891` + followup `9c3e26c` + followup #2 `(待提交)`
 - 依赖任务：P1-2（orion-api）
 - 下游任务：P1-4（event/data 解耦 → 激活 orion-event-core）、P1-9（删除 @Deprecated）

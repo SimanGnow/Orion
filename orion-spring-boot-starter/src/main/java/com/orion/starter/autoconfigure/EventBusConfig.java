@@ -1,6 +1,6 @@
 package com.orion.starter.autoconfigure;
 
-import com.orion.core.event.EventProcessingMode;
+import com.orion.api.event.EventProcessingMode;
 import com.orion.core.event.EventProcessingStrategy;
 import com.orion.core.event.bus.DomainEventBus;
 import com.orion.core.event.bus.EventBus;

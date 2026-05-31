@@ -1,7 +1,7 @@
 package com.orion.test.eventbus;
 
 import com.orion.core.event.DomainEvent;
-import com.orion.core.event.EventProcessingMode;
+import com.orion.api.event.EventProcessingMode;
 import com.orion.core.event.data.DomainEventData;
 import org.junit.jupiter.api.Test;
 

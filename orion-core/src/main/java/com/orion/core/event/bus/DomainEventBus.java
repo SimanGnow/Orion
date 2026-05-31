@@ -1,6 +1,6 @@
 package com.orion.core.event.bus;
 
-import com.orion.core.event.EventProcessingMode;
+import com.orion.api.event.EventProcessingMode;
 import com.orion.core.event.data.DomainEventData;
 
 import java.util.Arrays;

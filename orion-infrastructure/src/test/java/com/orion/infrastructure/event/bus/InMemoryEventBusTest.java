@@ -2,7 +2,7 @@ package com.orion.infrastructure.event.bus;
 
 import com.orion.core.event.DomainEvent;
 import com.orion.core.event.DomainEventHandler;
-import com.orion.core.event.EventProcessingMode;
+import com.orion.api.event.EventProcessingMode;
 import com.orion.core.event.EventProcessingStrategy;
 import com.orion.core.event.data.DomainEventData;
 import com.orion.infrastructure.event.domain.EventHandlerInvoker;
