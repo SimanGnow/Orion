@@ -1,0 +1,31 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.orion</groupId>
+        <artifactId>Orion</artifactId>
+        <version>1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>orion-spring</artifactId>
+    <packaging>jar</packaging>
+    <description>Orion Spring integration — handler bean definition registrar (minimal, P1-2)</description>
+
+    <dependencies>
+        <!-- orion-api: 扫描新/旧 @CommandHandler 注解 -->
+        <dependency>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-api</artifactId>
+        </dependency>
+        <!-- orion-core: 旧 @Deprecated 别名兼容 -->
+        <dependency>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-core</artifactId>
+        </dependency>
+        <!-- Spring context (ClassPathScanningCandidateComponentProvider) -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-context</artifactId>
+        </dependency>
+    </dependencies>
+</project>

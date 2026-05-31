@@ -16,6 +16,11 @@
     </properties>
 
     <dependencies>
+        <!-- P1-2: orion-api 纯业务契约 -->
+        <dependency>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-api</artifactId>
+        </dependency>
         <dependency>
             <groupId>jakarta.annotation</groupId>
             <artifactId>jakarta.annotation-api</artifactId>
