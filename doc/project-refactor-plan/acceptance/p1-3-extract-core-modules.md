@@ -12,6 +12,7 @@
 
 主 commit：`9cc0891` feat(core): P1-3 抽出 orion-lock-core + 平迁 orion-outbox-core 到根级
 review followup commit：`9c3e26c` fix(core): P1-3 review followup — LockAdapter 继承链 + outbox @Deprecated + lock imports + ArchUnit
+review followup #2 commit：`85cc8e9` fix(core): P1-3 review followup #2 — 旧 DistributedLock 协变返回 + EventProcessingMode 切 orion-api + 验收降级
 
 ### (A) orion-outbox-core 平迁到根级
 
@@ -116,7 +117,7 @@ commit：`9c3e26c` fix(core): P1-3 review followup — LockAdapter 继承链 + o
 
 ### review followup #2
 
-commit：`(待提交)` fix(core): P1-3 review followup #2 — 旧 DistributedLock 协变返回 + EventProcessingMode 切 orion-api + 验收降级
+commit：`85cc8e9` fix(core): P1-3 review followup #2 — 旧 DistributedLock 协变返回 + EventProcessingMode 切 orion-api + 验收降级
 
 #### P2 旧 DistributedLock 协变返回不兼容
 **根因**：旧 `DistributedLock extends new` 但未重新声明 acquire/tryAcquire 返回旧 LockAdapter → 旧调用方 `com.orion.core.lock.LockAdapter lock = dlock.acquire(...)` 编译失败（返回 new LockAdapter 无法赋值给旧类型）
@@ -136,6 +137,6 @@ commit：`(待提交)` fix(core): P1-3 review followup #2 — 旧 DistributedLoc
 
 ## Refs
 
-- 主 commit：`9cc0891` + followup `9c3e26c` + followup #2 `(待提交)`
+- 主 commit：`9cc0891` + followup `9c3e26c` + followup #2 `85cc8e9`
 - 依赖任务：P1-2（orion-api）
 - 下游任务：P1-4（event/data 解耦 → 激活 orion-event-core）、P1-9（删除 @Deprecated）
