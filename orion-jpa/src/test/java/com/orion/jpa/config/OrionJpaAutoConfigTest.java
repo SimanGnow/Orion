@@ -39,7 +39,7 @@ class OrionJpaAutoConfigTest {
             ))
             .withPropertyValues(
                     // 配置内存数据库
-                    "spring.datasource.url=jdbc:h2:mem:testdb",
+                    "spring.datasource.url=jdbc:h2:mem:testdb;NON_KEYWORDS=VALUE",
                     "spring.datasource.driver-class-name=org.h2.Driver",
                     "spring.datasource.username=sa",
                     "spring.datasource.password=",
@@ -48,7 +48,11 @@ class OrionJpaAutoConfigTest {
                     "spring.jpa.show-sql=false",
                     "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect",
                     // 业务仓储扫描配置
-                    "orion.jpa.domain-repository-base-packages=com.orion.jpa.testdomain"
+                    "orion.jpa.domain-repository=com.orion.jpa.testdomain",
+                    // P0-9: 排除 OutboxJpaAutoConfig——该 AutoConfiguration 在 classpath 上
+                    // （orion-outbox-jpa 的 AutoConfiguration.imports），引入 EventCompensator 等
+                    // 本测试不关心的依赖。JPA 模块自身测试不应拉入 Outbox 基础设施。
+                    "spring.autoconfigure.exclude=com.orion.outbox.jpa.config.OutboxJpaAutoConfig"
             );
 
     @Test
