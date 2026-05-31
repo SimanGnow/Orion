@@ -12,6 +12,7 @@
 
 主 commit：`033fc27` feat(arch): P1-1 前置边界守卫基线
 review followup commit：`45a4ed7` fix(arch): P1-1 review followup — enforcer 绑定 execution + API allow-list + store 安全
+review followup #2 commit：`08871cb` fix(arch): P1-1 review followup #2 — OrionApiBoundaryTest 切 allow-list + enforcer includes + 验收 doc 去重
 
 ### 1. ArchUnit 规则常量 + 测试
 
@@ -100,7 +101,7 @@ commit：`45a4ed7` fix(arch): P1-1 review followup — enforcer 绑定 execution
 
 ### review followup #2
 
-commit：`(待提交)` fix(arch): P1-1 review followup #2 — OrionApiBoundaryTest 切 allow-list + enforcer includes + 验收 doc 去重
+commit：`08871cb` fix(arch): P1-1 review followup #2 — OrionApiBoundaryTest 切 allow-list + enforcer includes + 验收 doc 去重
 
 #### P2 OrionApiBoundaryTest 仍调用旧 deny-list
 **根因**：`OrionApiBoundaryTest.orionApiNoExternalDeps()` 调 `apiNoExternalDeps()`（deny-list），`apiOnlyAllowedDeps()` 已定义但未被测试引用；P1-2 只移除 `@Disabled` 后 Guava/Jackson/Gson 等仍可通过。
@@ -116,6 +117,6 @@ commit：`(待提交)` fix(arch): P1-1 review followup #2 — OrionApiBoundaryTe
 
 ## Refs
 
-- 主 commit：`033fc27` + followup `45a4ed7` + followup #2 `(待提交)`
+- 主 commit：`033fc27` + followup `45a4ed7` + followup #2 `08871cb`
 - 依赖任务：P0-1 ~ P0-9（已验收/部分验收）
 - 下游任务：P1-2（抽出 orion-api + 激活 OrionApiBoundaryTest）、P1-3~P1-8（每新建模块时追加 ArchUnit 规则 + maven-enforcer bannedDependencies）、P1-9（移除 freeze 开启硬性规则）
