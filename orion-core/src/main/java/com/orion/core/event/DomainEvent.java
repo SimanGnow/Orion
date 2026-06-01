@@ -12,7 +12,7 @@ import java.time.Instant;
 import static java.time.Instant.now;
 
 @Getter
-public abstract class DomainEvent implements Event {
+public abstract class DomainEvent implements com.orion.api.event.DomainEvent, Event {
     /** 事件ID，不能为空 */
     private final String id;
 

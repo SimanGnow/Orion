@@ -13,7 +13,7 @@ import static com.orion.core.constans.Constant.INTEGRATION_EVENT;
 import static java.time.Instant.now;
 
 @Getter
-public abstract class IntegrationEvent implements Event {
+public abstract class IntegrationEvent implements com.orion.api.event.IntegrationEvent, Event {
     /** 事件ID，不能为空 */
     private final String id;
 

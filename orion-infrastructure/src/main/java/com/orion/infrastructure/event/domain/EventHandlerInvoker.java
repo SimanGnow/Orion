@@ -2,7 +2,7 @@ package com.orion.infrastructure.event.domain;
 
 import com.orion.core.event.DomainEvent;
 import com.orion.core.event.DomainEventHandler;
-import com.orion.core.event.data.DomainEventData;
+import com.orion.api.event.data.DomainEventData;
 import com.orion.core.kit.ClassKit;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.Ordered;
@@ -38,7 +38,9 @@ public class EventHandlerInvoker {
     @SuppressWarnings("unchecked")
     @Transactional(rollbackFor = Exception.class)
     public void handle(DomainEventData<?> eventData) {
-        DomainEvent event = eventData.getPayload();
+        // P1-4: 总线签名改用 api.DomainEventData，getPayload() 返回 api.event.DomainEvent；
+        // 运行时 payload 恒为具体 core.DomainEvent 子类，下转型回 core 类型以匹配 handler bound。
+        DomainEvent event = (DomainEvent) eventData.getPayload();
         List<DomainEventHandler<?>> handlers = handlerCache.get(event.getClass());
 
         if (handlers == null || handlers.isEmpty()) {

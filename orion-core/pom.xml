@@ -26,6 +26,11 @@
             <groupId>com.orion</groupId>
             <artifactId>orion-lock-core</artifactId>
         </dependency>
+        <!-- P1-4: orion-event-core 总线端口（core.event.bus.* 旧路径 extends 之，shim 兼容） -->
+        <dependency>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-event-core</artifactId>
+        </dependency>
         <dependency>
             <groupId>jakarta.annotation</groupId>
             <artifactId>jakarta.annotation-api</artifactId>

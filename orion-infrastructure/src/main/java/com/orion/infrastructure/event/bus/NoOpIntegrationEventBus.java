@@ -1,7 +1,7 @@
 package com.orion.infrastructure.event.bus;
 
 import com.orion.core.event.bus.IntegrationEventBus;
-import com.orion.core.event.data.IntegrationEventData;
+import com.orion.api.event.data.IntegrationEventData;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.Collection;

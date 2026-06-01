@@ -2,7 +2,7 @@ package com.orion.test.eventbus;
 
 import com.orion.api.event.EventProcessingMode;
 import com.orion.core.event.bus.DomainEventBus;
-import com.orion.core.event.data.DomainEventData;
+import com.orion.api.event.data.DomainEventData;
 
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;

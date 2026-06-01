@@ -1,6 +1,6 @@
 package com.orion.core.event;
 
-import com.orion.core.event.data.EventData;
+import com.orion.api.event.data.EventData;
 
 import java.util.List;
 import java.util.function.Consumer;

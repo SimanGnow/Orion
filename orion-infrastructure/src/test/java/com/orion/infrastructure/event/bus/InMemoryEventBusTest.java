@@ -218,8 +218,8 @@ class InMemoryEventBusTest {
         int invocationCount = 0;
 
         @Override
-        public void handle(java.util.List<? extends com.orion.core.event.data.EventData<?>> events,
-                           java.util.function.Consumer<java.util.List<? extends com.orion.core.event.data.EventData<?>>> processorChain) {
+        public void handle(java.util.List<? extends com.orion.api.event.data.EventData<?>> events,
+                           java.util.function.Consumer<java.util.List<? extends com.orion.api.event.data.EventData<?>>> processorChain) {
             invocationCount++;
             processorChain.accept(events);
         }

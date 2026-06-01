@@ -62,7 +62,22 @@ public final class ArchitectureRules {
             "lombok.."
     };
 
-    /** orion-outbox-core 仅允许依赖的包（P1-3 硬性规则；设计偏差：仍依赖 orion-core） */
+    /** orion-event-core 仅允许依赖的包（P1-4 硬性规则） */
+    public static final String[] EVENT_CORE_ALLOWED_PACKAGES = {
+            "com.orion.event..",
+            "com.orion.api..",
+            "java..",
+            "org.slf4j..",
+            "lombok.."
+    };
+
+    /**
+     * orion-outbox-core 仅允许依赖的包。
+     *
+     * <p>P1-3 设计偏差：仍依赖 orion-core。P1-4 已把 event 契约/数据/总线解耦到 orion-api /
+     * orion-event-core，但 outbox-core 摘 orion-core 受 P1-3 遗留的 {@code WorkerIdGenerator}
+     * 接口重复阻塞（core.outbox 与 outbox.core.port 无继承关系），收紧顺延到后续任务。</p>
+     */
     public static final String[] OUTBOX_CORE_ALLOWED_PACKAGES = {
             "com.orion.outbox..",
             "com.orion.core..",
@@ -131,9 +146,15 @@ public final class ArchitectureRules {
                 "orion-lock-core must only depend on orion-api + slf4j");
     }
 
-    /** orion-outbox-core: 目前允许 orion-core（P1-3 设计偏差，P1-4 收紧）。 */
+    /** orion-event-core: 仅 orion-api + slf4j + lombok（P1-4 硬性规则）。 */
+    public static ArchRule eventCoreOnlyAllowedDeps() {
+        return onlyAllowedDeps(EVENT_CORE_ALLOWED_PACKAGES,
+                "orion-event-core must only depend on orion-api + slf4j");
+    }
+
+    /** orion-outbox-core: 目前允许 orion-core（P1-3 设计偏差；摘 core 受 WorkerIdGenerator 重复阻塞，顺延后续）。 */
     public static ArchRule outboxCoreOnlyAllowedDeps() {
         return onlyAllowedDeps(OUTBOX_CORE_ALLOWED_PACKAGES,
-                "orion-outbox-core must only depend on orion-api + orion-core（P1-4 收紧）");
+                "orion-outbox-core must only depend on orion-api + orion-core（收紧顺延后续任务）");
     }
 }

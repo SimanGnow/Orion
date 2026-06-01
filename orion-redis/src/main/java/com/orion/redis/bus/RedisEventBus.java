@@ -1,7 +1,7 @@
 package com.orion.redis.bus;
 
 import com.orion.core.event.bus.IntegrationEventBus;
-import com.orion.core.event.data.IntegrationEventData;
+import com.orion.api.event.data.IntegrationEventData;
 import com.orion.core.kit.GsonKit;
 import com.orion.redis.config.properties.RedisStreamProperties;
 import lombok.RequiredArgsConstructor;

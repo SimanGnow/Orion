@@ -1,10 +1,8 @@
 package com.orion.core.event.bus;
 
-import com.orion.core.event.data.IntegrationEventData;
-
-import java.util.Collection;
-import java.util.concurrent.CompletableFuture;
-
-public interface IntegrationEventBus {
-    CompletableFuture<String> publish(IntegrationEventData<?> event);
+/**
+ * @deprecated 迁移到 {@link com.orion.event.bus.IntegrationEventBus}（P1-4）。旧路径保留兼容，P1-9 删除。
+ */
+@Deprecated
+public interface IntegrationEventBus extends com.orion.event.bus.IntegrationEventBus {
 }
