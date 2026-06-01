@@ -14,6 +14,7 @@
 review followup commit：`9c3e26c` fix(core): P1-3 review followup — LockAdapter 继承链 + outbox @Deprecated + lock imports + ArchUnit
 review followup #2 commit：`85cc8e9` fix(core): P1-3 review followup #2 — 旧 DistributedLock 协变返回 + EventProcessingMode 切 orion-api + 验收降级
 review followup #3 commit：`12522e9` fix(core): P1-3 review followup #3 — 旧 Lock/Enum Bean 兼容 + DomainEventBus 旧 enum 重载
+review followup #4 commit：`acfde7a` fix(core): P1-3 review followup #4 — Redis lock Bean 返回旧接口兼容旧注入方
 
 ### (A) orion-outbox-core 平迁到根级
 
@@ -114,8 +115,6 @@ commit：`9c3e26c` fix(core): P1-3 review followup — LockAdapter 继承链 + o
 - `CoreModulesBoundaryTest`: lock-core ✅ / outbox-core `@Disabled`（过渡期）
 - `orion-lock-core/pom.xml` 新增 maven-enforcer allow-list execution（`verify` 阶段 `BannedDependencies passed`）
 
-## Refs
-
 ### review followup #2
 
 commit：`85cc8e9` fix(core): P1-3 review followup #2 — 旧 DistributedLock 协变返回 + EventProcessingMode 切 orion-api + 验收降级
@@ -136,8 +135,6 @@ commit：`85cc8e9` fix(core): P1-3 review followup #2 — 旧 DistributedLock �
 **根因**：orion-event-core 未创建 + outbox-core 仍依赖 orion-core + P0-9 未回归 → 仍标 ✅ 已验收
 **修复**：状态降为 ⚠️ 部分验收（review 已 followup ×2）
 
-## Refs
-
 ### review followup #3
 
 commit：`12522e9` fix(core): P1-3 review followup #3 — 旧 Lock/Enum Bean 兼容 + DomainEventBus 旧 enum 重载
@@ -150,8 +147,16 @@ commit：`12522e9` fix(core): P1-3 review followup #3 — 旧 Lock/Enum Bean 兼
 **根因**：参数从 `com.orion.core.event.EventProcessingMode` 切到 `com.orion.api.event.EventProcessingMode` → 旧调用方传 `old.SYNC` 编译失败（不同 enum type）
 **修复**：新增 `@Deprecated default publish(old.EnumMode, ...)` 重载 → 内部 `name()` 映射到新 enum；P1-9 删除
 
+### review followup #4
+
+commit：`acfde7a` fix(core): P1-3 review followup #4 — Redis lock Bean 返回旧接口兼容旧注入方
+
+#### P2 OrionRedisAutoConfig Bean 返回类型仍是新 DistributedLock
+**根因**：`RedisDistributedLock` 已实现旧接口，但 `OrionRedisAutoConfig.redisDistributedLock()` 的返回类型和 `@ConditionalOnMissingBean` 仍是新 `com.orion.lock.DistributedLock`。Spring 只按 `@Bean` 方法签名注册类型时，旧注入方 `@Autowired com.orion.core.lock.DistributedLock` 仍可能无法匹配。
+**修复**：`OrionRedisAutoConfig` import 改回旧 `com.orion.core.lock.DistributedLock`，Bean 返回旧接口。旧接口 extends 新接口，因此新旧注入方均可匹配。
+
 ## Refs
 
-- 主 commit：`9cc0891` + followup `9c3e26c` + followup #2 `85cc8e9` + followup #3 `12522e9`
+- 主 commit：`9cc0891` + followup `9c3e26c` + followup #2 `85cc8e9` + followup #3 `12522e9` + followup #4 `acfde7a`
 - 依赖任务：P1-2（orion-api）
 - 下游任务：P1-4（event/data 解耦 → 激活 orion-event-core）、P1-9（删除 @Deprecated）
