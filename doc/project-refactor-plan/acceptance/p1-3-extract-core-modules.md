@@ -15,6 +15,7 @@ review followup commit：`9c3e26c` fix(core): P1-3 review followup — LockAdapt
 review followup #2 commit：`85cc8e9` fix(core): P1-3 review followup #2 — 旧 DistributedLock 协变返回 + EventProcessingMode 切 orion-api + 验收降级
 review followup #3 commit：`12522e9` fix(core): P1-3 review followup #3 — 旧 Lock/Enum Bean 兼容 + DomainEventBus 旧 enum 重载
 review followup #4 commit：`acfde7a` fix(core): P1-3 review followup #4 — Redis lock Bean 返回旧接口兼容旧注入方
+review followup #5 commit：`7a38c17` fix(core): P1-3 review followup #5 — lock 条件双类型 backoff + 旧 enum null 兼容
 
 ### (A) orion-outbox-core 平迁到根级
 
@@ -155,8 +156,20 @@ commit：`acfde7a` fix(core): P1-3 review followup #4 — Redis lock Bean 返回
 **根因**：`RedisDistributedLock` 已实现旧接口，但 `OrionRedisAutoConfig.redisDistributedLock()` 的返回类型和 `@ConditionalOnMissingBean` 仍是新 `com.orion.lock.DistributedLock`。Spring 只按 `@Bean` 方法签名注册类型时，旧注入方 `@Autowired com.orion.core.lock.DistributedLock` 仍可能无法匹配。
 **修复**：`OrionRedisAutoConfig` import 改回旧 `com.orion.core.lock.DistributedLock`，Bean 返回旧接口。旧接口 extends 新接口，因此新旧注入方均可匹配。
 
+### review followup #5
+
+commit：`7a38c17` fix(core): P1-3 review followup #5 — lock 条件双类型 backoff + 旧 enum null 兼容
+
+#### P2 OrionRedisAutoConfig 只按旧 DistributedLock 判断缺失
+**根因**：Bean 返回类型已改旧接口，但 `@ConditionalOnMissingBean` 只检查旧类型；业务方若按新 `com.orion.lock.DistributedLock` 提供 Bean，自动配置不会 back off，最终新类型注入看到两个 Bean。
+**修复**：`@ConditionalOnMissingBean({com.orion.core.lock.DistributedLock.class, com.orion.lock.DistributedLock.class})` 同时检查新旧两类
+
+#### P3 DomainEventBus 旧 enum overload 未处理 null
+**根因**：兼容 overload 直接 `oldMode.name()`，旧调用方传 `(old.EventProcessingMode) null` 会 NPE；实现层约定 null → AUTO。
+**修复**：oldMode 为 null 时映射到新 `EventProcessingMode.AUTO`
+
 ## Refs
 
-- 主 commit：`9cc0891` + followup `9c3e26c` + followup #2 `85cc8e9` + followup #3 `12522e9` + followup #4 `acfde7a`
+- 主 commit：`9cc0891` + followup `9c3e26c` + followup #2 `85cc8e9` + followup #3 `12522e9` + followup #4 `acfde7a` + followup #5 `7a38c17`
 - 依赖任务：P1-2（orion-api）
 - 下游任务：P1-4（event/data 解耦 → 激活 orion-event-core）、P1-9（删除 @Deprecated）
