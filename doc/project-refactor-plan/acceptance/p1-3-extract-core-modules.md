@@ -13,6 +13,7 @@
 主 commit：`9cc0891` feat(core): P1-3 抽出 orion-lock-core + 平迁 orion-outbox-core 到根级
 review followup commit：`9c3e26c` fix(core): P1-3 review followup — LockAdapter 继承链 + outbox @Deprecated + lock imports + ArchUnit
 review followup #2 commit：`85cc8e9` fix(core): P1-3 review followup #2 — 旧 DistributedLock 协变返回 + EventProcessingMode 切 orion-api + 验收降级
+review followup #3 commit：`12522e9` fix(core): P1-3 review followup #3 — 旧 Lock/Enum Bean 兼容 + DomainEventBus 旧 enum 重载
 
 ### (A) orion-outbox-core 平迁到根级
 
@@ -137,6 +138,20 @@ commit：`85cc8e9` fix(core): P1-3 review followup #2 — 旧 DistributedLock �
 
 ## Refs
 
-- 主 commit：`9cc0891` + followup `9c3e26c` + followup #2 `85cc8e9`
+### review followup #3
+
+commit：`12522e9` fix(core): P1-3 review followup #3 — 旧 Lock/Enum Bean 兼容 + DomainEventBus 旧 enum 重载
+
+#### P2 RedisDistributedLock 未实现旧接口 → Spring 旧注入方找不到 Bean
+**根因**：`RedisDistributedLock` 仅 `implements com.orion.lock.DistributedLock`；旧调用方 `@Autowired com.orion.core.lock.DistributedLock` Spring 上下文无匹配
+**修复**：`RedisDistributedLock implements com.orion.core.lock.DistributedLock`（旧 extends 新 → 兼容新旧注入方）
+
+#### P2 DomainEventBus.publish 新 enum 签名破坏旧调用方
+**根因**：参数从 `com.orion.core.event.EventProcessingMode` 切到 `com.orion.api.event.EventProcessingMode` → 旧调用方传 `old.SYNC` 编译失败（不同 enum type）
+**修复**：新增 `@Deprecated default publish(old.EnumMode, ...)` 重载 → 内部 `name()` 映射到新 enum；P1-9 删除
+
+## Refs
+
+- 主 commit：`9cc0891` + followup `9c3e26c` + followup #2 `85cc8e9` + followup #3 `12522e9`
 - 依赖任务：P1-2（orion-api）
 - 下游任务：P1-4（event/data 解耦 → 激活 orion-event-core）、P1-9（删除 @Deprecated）
