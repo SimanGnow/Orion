@@ -22,6 +22,7 @@
 | 07 | [`风险与对策`](./project-refactor-plan/07-risks.md) | 范围蔓延、API 同步签名、字段闲置等主要风险 |
 | 08 | [`2.1+ 演进附录`](./project-refactor-plan/08-future-evolution.md) | CDC / Polling / LeaderElection / NamedAggregate / APT 等高阶能力的演进预案 |
 | 09 | [`实施计划（P0/P1 可执行任务清单）`](./project-refactor-plan/09-execution-plan.md) | P0（9 个）+ P1（9 个）共 18 个可分派 todo 任务（含影响文件、验收标准、依赖图）；P2+ 仅保留里程碑 |
+| 10 | [`领域事件 vs 集成事件 — 三家对比与 Orion 取舍`](./project-refactor-plan/10-event-model-comparison.md) | Wow / eventuate-tram / Orion 三种事件模型立场对比；2.0 保持双总线现状、P2 Filter 链统一时再评审是否合并的决策依据 |
 
 ---
 
