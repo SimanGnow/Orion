@@ -71,6 +71,7 @@ review followup #5 commit：`7a38c17` fix(core): P1-3 review followup #5 — loc
 1. **`orion-event-core` 未创建**
    - `EventBus` 接口的 `domain()`/`integration()` 返回 `DomainEventBus`/`IntegrationEventBus`，两者依赖 `orion-core` 类型（`DomainEventData`/`IntegrationEventData`/`EventProcessingMode`）。直接抽取会形成 `orion-core → orion-event-core → orion-core` 循环依赖。
    - **触发清理**：P1-4 将 `event/data/*` 迁移到 `orion-event-core`（或 `orion-api`）后，`orion-event-core` 即可独立。
+   - ✅ **已由 P1-4 解决**（commit `1ed4abc`）：event 契约/数据接口上移 `orion-api`、总线端口抽到 `orion-event-core`（独立）。详见 [`p1-4-extract-event-core.md`](./p1-4-extract-event-core.md)。
 
 2. **`orion-outbox-core` 仍依赖 `orion-core`**
    - `OutboxEventFactory`/`CompensationExecutor` 引用了 `orion-core` 中的 `EventData`/`EventBus` 类型。

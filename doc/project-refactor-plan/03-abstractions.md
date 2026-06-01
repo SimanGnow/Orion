@@ -33,6 +33,12 @@ public interface IntegrationEvent extends DomainEvent { String topic(); }
 > **不放入 orion-api 的内容**：`EventBus`、`OutboxRecord`、`DistributedLock` 等基础设施端口分别归 `orion-event-core` / `orion-outbox-core` / `orion-lock-core`。
 > `NamedAggregate`、`AggregateId` 多租户四元组属于 2.1+ 内容，2.0 仍使用现有 `EntityId`。
 
+> **P1-4 实际落地**（`refactor/p1-4-extract-event-core`）：上方 `DomainEvent`/`IntegrationEvent` 为 P2 目标签名（父子 + `eventType`/`schemaVersion`）。2.0 为兼容现存抽象类，按**接口/抽象类拆分**落地（复刻 `api.domain.AggregateRoot` 先例）：
+> - `orion-api` 新增纯接口 `event.DomainEvent`（`getArId`/`getVersion`）、`event.IntegrationEvent`（`getTopic`），二者均 `extends event.Event`——**保持 sibling，不合并父子**（合并按 [`10-event-model-comparison.md`](./10-event-model-comparison.md) 留 P2）；方法名沿用现有抽象类 getter，避免改动 ~31 个事件子类。
+> - `orion-core` 抽象类 `event.DomainEvent` / `event.integration.IntegrationEvent` 原地保留，改 `implements` 指向 api 接口（兼容旧 `core.event.Event`）。
+> - 事件数据接口 `EventData`/`DomainEventData`/`IntegrationEventData` 上移 `com.orion.api.event.data`；旧 `core.event.data.*` 降级为 `@Deprecated` dual-extends shim（同时继承 api 版与旧 `EventData`，保住旧层级）。
+> - 总线端口 `EventBus`/`DomainEventBus`/`IntegrationEventBus` 抽到 `orion-event-core`（`com.orion.event.bus`），旧 `core.event.bus.*` 降级为 shim。
+
 ---
 
 ## 2. 命令 / 查询统一 Filter 链（同步版本，来自 Wow 思想）

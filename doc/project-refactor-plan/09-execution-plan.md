@@ -308,6 +308,8 @@
 - **依赖**：P1-2。
 - **引用**：[`02-architecture.md`](./02-architecture.md) §1 + §3。
 
+> **P1-4 补记**：`orion-event-core`（曾因循环依赖遗留未建）已由分支 `refactor/p1-4-extract-event-core` 创建并独立（仅 orion-api + slf4j + lombok），事件契约/数据接口上移 `orion-api`。`orion-lock-core` / `orion-event-core` 已互不依赖且不依赖 orion-core；`orion-outbox-core` 摘 orion-core 受 P1-3 遗留的 `WorkerIdGenerator` 接口重复阻塞，顺延后续（见 [`acceptance/p1-4-extract-event-core.md`](./acceptance/p1-4-extract-event-core.md)）。
+
 ---
 
 ### P1-4 拆解 `orion-infrastructure`：纯事件逻辑入 `orion-core/event`，Spring 适配补全 `orion-spring`，Mongo 查询独立
