@@ -20,6 +20,7 @@ public interface DomainEventBus {
     @Deprecated
     @SuppressWarnings("deprecation")
     default void publish(com.orion.core.event.EventProcessingMode oldMode, DomainEventData<?> events) {
-        publish(EventProcessingMode.valueOf(oldMode.name()), events);
+        EventProcessingMode mode = oldMode == null ? EventProcessingMode.AUTO : EventProcessingMode.valueOf(oldMode.name());
+        publish(mode, events);
     }
 }

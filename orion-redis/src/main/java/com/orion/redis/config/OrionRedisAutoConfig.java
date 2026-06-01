@@ -56,7 +56,7 @@ public class OrionRedisAutoConfig {
     }
 
     @Bean
-    @ConditionalOnMissingBean(DistributedLock.class)
+    @ConditionalOnMissingBean({DistributedLock.class, com.orion.lock.DistributedLock.class})
     @ConditionalOnClass(RedissonClient.class)
     @ConditionalOnBean(RedissonClient.class)
     public DistributedLock redisDistributedLock(RedissonClient redisson) {
