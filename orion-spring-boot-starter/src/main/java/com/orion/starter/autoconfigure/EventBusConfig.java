@@ -25,6 +25,11 @@ import java.util.EnumMap;
 @EnableConfigurationProperties(AsyncEventBusProperties.class)
 public class EventBusConfig {
 
+    /**
+     * P1-4 扩展入口：仅支持替换顶层 {@link com.orion.event.bus.EventBus}。
+     * <p>替换单独的 channel bean（DomainEventBus / IntegrationEventBus）
+     * 需要反转 shim extends 链（new extends old），属 P2 架构变更。</p>
+     */
     @Bean
     @Primary
     @ConditionalOnMissingBean(com.orion.event.bus.EventBus.class)
@@ -52,10 +57,20 @@ public class EventBusConfig {
         return new NoOpIntegrationEventBus();
     }
 
+    /**
+     * P1-4 扩展入口：注入新 channel 类型构造顶层组合；
+     * 默认 shim 满足 old&nbsp;extends&nbsp;new，下转型安全。
+     * 用户仅替换单独 channel bean 时此处转失败——属 P2 边界。
+     */
     @Bean
     @Primary
     @ConditionalOnMissingBean(com.orion.event.bus.EventBus.class)
-    public EventBus eventBus(DomainEventBus domainEventBus, IntegrationEventBus integrationEventBus) {
-        return new SimpleEventBusManager(domainEventBus, integrationEventBus);
+    public EventBus eventBus(
+            com.orion.event.bus.DomainEventBus newDomainBus,
+            com.orion.event.bus.IntegrationEventBus newIntegrationBus) {
+        // 默认 shim 实现同时满足新旧两套类型，下转型安全
+        DomainEventBus domainBus = (DomainEventBus) newDomainBus;
+        IntegrationEventBus integrationBus = (IntegrationEventBus) newIntegrationBus;
+        return new SimpleEventBusManager(domainBus, integrationBus);
     }
 }

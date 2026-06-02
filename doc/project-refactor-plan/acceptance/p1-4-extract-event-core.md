@@ -78,7 +78,7 @@
 | `mvn clean install -DskipTests`（全量 reactor）| 18 modules compile + enforcer | — | ✅ BUILD SUCCESS |
 | `enforce-event-core-deps`（BannedDependencies）| 依赖白名单 | — | ✅ passed |
 | `orion-integration-test`（全量）| Testcontainers MySQL 8.4 / Redis 7.2 + H2 + ArchUnit | 51 | ✅（1 skipped = outbox 边界 @Disabled）|
-| `EventTypeShimCompatTest` | shim 层级守卫（单测）| 4 | ✅ |
+| `EventTypeShimCompatTest` | shim 层级守卫（单测）| 5 | ✅ |
 | `CoreModulesBoundaryTest` | ArchUnit（event-core + lock-core）| 2 +1skip | ✅ |
 | `InMemoryEventBusTest` / `Fake*EventBusTest` | H2 单测 | 13 | ✅ |
 
