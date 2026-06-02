@@ -42,6 +42,7 @@
 | P1-2 抽出 orion-api（纯业务契约）+ 新建 orion-spring（registrar） | ✅ 已验收（review 已 followup ×2） | [p1-2-orion-api-spring.md](./p1-2-orion-api-spring.md) | `3f2332e` + `31c7989` + `7bae333` |
 | P1-3 抽出 orion-lock-core + 平迁 orion-outbox-core 到根级 | ⚠️ 部分验收（review 已 followup ×5） | [p1-3-extract-core-modules.md](./p1-3-extract-core-modules.md) | `9cc0891` + `9c3e26c` + `85cc8e9` + `12522e9` + `acfde7a` + `7a38c17` |
 | P1-4 抽出 orion-event-core + event 契约/数据接口上移 orion-api | ✅ 已验收（review 已 followup ×2）（event-core 抽取部分；infra 拆解顺延） | [p1-4-extract-event-core.md](./p1-4-extract-event-core.md) | `1ed4abc` + `831c383` + `edaef48` |
+| P1-4 followup: orion-outbox-core 摘除 orion-core | ✅ 已验收 | [p1-4-outbox-core-decouple.md](./p1-4-outbox-core-decouple.md) | `17b3fc1` |
 
 ## 跨任务通用遗留
 
@@ -79,7 +80,4 @@
    - 一直出现在 `git status` 噪声中。
    - **触发清理**：可与上述任一任务一并补 `.gitignore`，本身工作量 <5 分钟。
 
-6. **`WorkerIdGenerator` 接口在 orion-core 与 orion-outbox-core 重复**（P1-3 遗留，P1-4 暴露）
-   - `com.orion.core.outbox.WorkerIdGenerator`（+ `DefaultWorkerIdGenerator`）与 `com.orion.outbox.core.port.WorkerIdGenerator`（+ port `DefaultWorkerIdGenerator`）是**无继承关系的重复接口**；当前 outbox 全链共 11 处（`CompensationExecutor` / `JpaEventCompensator` / `OutboxJpaAutoConfig` / `CompensationStartupRecovery` / infra `EventPublisherListener` / starter `DomainEventAutoConfig` / `OutboxSchedulerDiscoveryIT` / `OutboxLeaseRecoveryIT` / `OutboxStartupAutoConfigIT` 等）统一引用 core 旧路径。
-   - 与当前任务的关系：P1-4 发现——`orion-outbox-core` 摘 orion-core 被它阻塞（`CompensationExecutor` 切 port 会级联 11 文件），与 event 解耦正交，故 P1-4 未动。
-   - **触发清理**：把 11 处 `WorkerIdGenerator` 用法统一迁到 `com.orion.outbox.core.port.WorkerIdGenerator`（最早可在「orion-outbox-core 摘 orion-core」专项任务，或 P1-9 收口）。届时 outbox-core 即可摘 orion-core 并解禁 `CoreModulesBoundaryTest#outboxCoreOnlyAllowedDeps`。
+6. ✅ **`WorkerIdGenerator` 接口在 orion-core 与 orion-outbox-core 重复**（P1-3 遗留，P1-4 暴露） — 已由 P1-4 followup 解决：全链统一迁至 `com.orion.outbox.core.port.WorkerIdGenerator`，core shim `extends port.WorkerIdGenerator`，outbox-core 摘 orion-core，enforcer 白名单 + ArchUnit 边界测试通过。

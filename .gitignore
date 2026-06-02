@@ -35,4 +35,10 @@ build/
 .vscode/
 
 ### Mac OS ###
-.DS_Store.claude/
+.DS_Store
+
+### Claude Code ###
+.claude/
+
+### Graphify ###
+graphify-out/
