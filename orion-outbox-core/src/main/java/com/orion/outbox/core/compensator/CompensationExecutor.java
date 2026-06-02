@@ -1,9 +1,9 @@
 package com.orion.outbox.core.compensator;
 
 import com.orion.api.event.EventProcessingMode;
-import com.orion.core.event.bus.EventBus;
-import com.orion.core.event.data.DomainEventData;
-import com.orion.core.event.data.IntegrationEventData;
+import com.orion.event.bus.EventBus;
+import com.orion.api.event.data.DomainEventData;
+import com.orion.api.event.data.IntegrationEventData;
 import com.orion.core.outbox.WorkerIdGenerator;
 import com.orion.outbox.core.service.OutboxEventMapper;
 import com.orion.outbox.core.service.OutboxEventService;

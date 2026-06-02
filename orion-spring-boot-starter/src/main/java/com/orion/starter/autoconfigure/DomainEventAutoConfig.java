@@ -2,7 +2,7 @@ package com.orion.starter.autoconfigure;
 
 import com.orion.core.event.integration.IntegrationEventConverter;
 import com.orion.core.event.bus.DomainEventBus;
-import com.orion.core.event.bus.EventBus;
+import com.orion.event.bus.EventBus;
 import com.orion.core.event.bus.IntegrationEventBus;
 import com.orion.core.event.DomainEventCollector;
 import com.orion.core.outbox.OutboxEventFactory;
@@ -58,7 +58,7 @@ public class DomainEventAutoConfig {
     }
 
     @Bean
-    @ConditionalOnMissingBean
+    @ConditionalOnMissingBean(com.orion.event.bus.EventBus.class)
     public SimpleEventBusManager simpleEventBusManager(DomainEventBus domainEventBus, IntegrationEventBus integrationEventBus) {
         return new  SimpleEventBusManager(domainEventBus, integrationEventBus);
     }

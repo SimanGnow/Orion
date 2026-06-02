@@ -27,7 +27,7 @@ public class EventBusConfig {
 
     @Bean
     @Primary
-    @ConditionalOnMissingBean(EventBus.class)
+    @ConditionalOnMissingBean(com.orion.event.bus.EventBus.class)
     public DomainEventBus domainEventBus(EventHandlerInvoker eventHandlerInvoker,
                                          AsyncEventProcessingStrategy asyncStrategy) {
         EnumMap<EventProcessingMode, EventProcessingStrategy> strategies =
@@ -46,7 +46,7 @@ public class EventBusConfig {
     }
 
     @Bean
-    @ConditionalOnMissingBean(IntegrationEventBus.class)
+    @ConditionalOnMissingBean(com.orion.event.bus.IntegrationEventBus.class)
     public IntegrationEventBus noOpIntegrationEventBus() {
         log.info("Creating NoOp distributed event bus as fallback");
         return new NoOpIntegrationEventBus();
@@ -54,7 +54,7 @@ public class EventBusConfig {
 
     @Bean
     @Primary
-    @ConditionalOnMissingBean
+    @ConditionalOnMissingBean(com.orion.event.bus.EventBus.class)
     public EventBus eventBus(DomainEventBus domainEventBus, IntegrationEventBus integrationEventBus) {
         return new SimpleEventBusManager(domainEventBus, integrationEventBus);
     }

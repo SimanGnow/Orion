@@ -3,10 +3,13 @@ package com.orion.it.arch;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import com.orion.infrastructure.event.domain.EventHandlerInvoker;
+
 import java.time.Instant;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * P1-4 shim 兼容回归守卫。
@@ -83,5 +86,28 @@ class EventTypeShimCompatTest {
         // 旧实例直接喂进新签名（core <: api）
         bus.publish(com.orion.api.event.EventProcessingMode.SYNC, coreData);
         assertThat(captured.get()).isSameAs(coreData);
+    }
+
+    @Test
+    @DisplayName("约束：纯 api.DomainEvent（不继承 core 抽象类）经默认 EventHandlerInvoker 抛 CCE")
+    void pureApiDomainEventNotSupportedByDefaultInvoker() {
+        // 一个纯 api.event.DomainEvent 实现，不继承 orion-core 抽象类
+        com.orion.api.event.DomainEvent pureApiEvent = new com.orion.api.event.DomainEvent() {
+            @Override public String getId() { return "evt-x"; }
+            @Override public Instant getRaisedAt() { return Instant.EPOCH; }
+            @Override public String getArId() { return "ar-x"; }
+            @Override public Long getVersion() { return 0L; }
+        };
+        com.orion.api.event.data.DomainEventData<com.orion.api.event.DomainEvent> data =
+                new com.orion.api.event.data.DomainEventData<>() {
+                    @Override public String getEventId() { return "evt-x"; }
+                    @Override public com.orion.api.event.DomainEvent getPayload() { return pureApiEvent; }
+                    @Override public Instant getTimestamp() { return Instant.EPOCH; }
+                    @Override public String getArId() { return "ar-x"; }
+                };
+
+        // 默认派发链下转型回 core.DomainEvent → 纯 api 实现触发 CCE（见 api.event.DomainEvent 文档约束）
+        EventHandlerInvoker invoker = new EventHandlerInvoker();
+        assertThatThrownBy(() -> invoker.handle(data)).isInstanceOf(ClassCastException.class);
     }
 }

@@ -99,9 +99,9 @@ public class OutboxJpaAutoConfig {
      */
     @Bean
     @ConditionalOnMissingBean(EventCompensator.class)
-    @ConditionalOnBean(EventBus.class)
+    @ConditionalOnBean(com.orion.event.bus.EventBus.class)
     public JpaEventCompensator jpaEventCompensator(
-            EventBus eventBus,
+            com.orion.event.bus.EventBus eventBus,
             OutboxFindNextRetry findNextRetry,
             OutboxEventService eventService,
             OutboxEventMapper eventMapper,

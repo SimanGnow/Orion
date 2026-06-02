@@ -76,11 +76,13 @@ review followup #5 commit：`7a38c17` fix(core): P1-3 review followup #5 — loc
 2. **`orion-outbox-core` 仍依赖 `orion-core`**
    - `OutboxEventFactory`/`CompensationExecutor` 引用了 `orion-core` 中的 `EventData`/`EventBus` 类型。
    - **触发清理**：与上述 #1 同步——P1-4 event/data 解耦后，`orion-outbox-core` 可以只依赖 `orion-event-core` + `orion-api`。
+   - 🔄 **P1-4 更新**（见 [`p1-4-extract-event-core.md`](./p1-4-extract-event-core.md)）：`EventBus`→`orion-event-core`、`EventData`/`*EventData`→`orion-api` 已完成，**event/data blocker 已清除**。outbox-core 现仅剩 `CompensationExecutor` 一处 `com.orion.core.outbox.WorkerIdGenerator` 引用；摘除 orion-core 改由「WorkerIdGenerator 统一迁 port」专项负责（README §跨任务通用遗留 #6）。
 
 2a. **新 port 包（`com.orion.outbox.core.port.*`）尚未激活**
    - JPA entity/starter/config 仍使用旧 `com.orion.core.outbox.*` 类型；新 port 类型虽然结构相同但无继承关系，下游注入面未切。
    - **触发清理**：P1-4 完成 `event/data` 解耦 + `orion-core/outbox` 建立 `extends` 继承链后，JPA/starter 切换到新 port。
    - 在此期间旧路径为 **canonical**，新 port 为 **published but not yet activated**。
+   - 🔄 **P1-4 更新**：event 数据/总线契约已上移 orion-api/orion-event-core；剩余未激活的是 `WorkerIdGenerator` / `OutboxEventFactory` / `OutboxEventEntity` 的 core-shim ↔ port **无继承重复**，随「WorkerIdGenerator 统一迁 port」专项一并切。
 
 3. **`orion-core/outbox/` 旧路径未删除**
    - 原位保留 `@Deprecated` 标记，等待所有下游模块（orion-infrastructure、orion-jpa 等）迁移到新路径。

@@ -64,7 +64,7 @@ public class OrionRedisAutoConfig {
     }
 
     @Bean
-    @ConditionalOnMissingBean(IntegrationEventBus.class)
+    @ConditionalOnMissingBean(com.orion.event.bus.IntegrationEventBus.class)
     public RedisEventBus redisEventBus(RedisStreamService redisStreamService,
                                        RedisStreamProperties properties) {
         return new RedisEventBus(redisStreamService, properties);

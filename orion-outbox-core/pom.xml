@@ -18,8 +18,15 @@
             <groupId>com.orion</groupId>
             <artifactId>orion-api</artifactId>
         </dependency>
-        <!-- P1-3 设计偏差: 当前 outbox 端口引用了 orion-core 类型 (EventData, IntegrationEventData 等)；
-             完全解耦需等 P1-4 将 event/data/* 迁移到 orion-event-core 后再移除此依赖 -->
+        <!-- P1-4: 总线端口 EventBus 已迁到 orion-event-core，CompensationExecutor 直接依赖 -->
+        <dependency>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-event-core</artifactId>
+        </dependency>
+        <!-- P1-4 后仍依赖 orion-core：event 契约/数据接口已上移 orion-api（原 P1-4 计划的 event/data blocker 已清除）；
+             残留唯一引用是 CompensationExecutor 的 com.orion.core.outbox.WorkerIdGenerator——它与
+             com.orion.outbox.core.port.WorkerIdGenerator 是 P1-3 遗留的无继承重复接口。摘除 orion-core 须先把
+             WorkerIdGenerator 统一迁到 port（11 文件级联），见 acceptance/README.md §跨任务通用遗留 #6。 -->
         <dependency>
             <groupId>com.orion</groupId>
             <artifactId>orion-core</artifactId>

@@ -1,7 +1,7 @@
 package com.orion.infrastructure.event;
 
 import com.orion.api.event.EventProcessingMode;
-import com.orion.core.event.bus.EventBus;
+import com.orion.event.bus.EventBus;
 import com.orion.core.event.data.DomainEventData;
 import com.orion.core.event.data.IntegrationEventData;
 import com.orion.core.outbox.WorkerIdGenerator;
