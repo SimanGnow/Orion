@@ -98,8 +98,33 @@
 | P1-4 = 拆解 orion-infrastructure | 本分支只交付 event-core 抽取前置 | 解锁 orion-event-core 是 P1-3 遗留的真正阻塞；infra 拆解顺延 |
 | outbox-core 摘 orion-core（plan group D）| 顺延 | WorkerIdGenerator 接口重复（P1-3 遗留），11 文件级联，与 event 解耦正交 |
 
+## P1 / P2 review followup 修复对照
+
+commit：`831c383` fix(core): P1-4 review followup — 双类型条件修正 + 扩展入口 back-off + api.DomainEvent 派发边界
+
+### P2 自动配置条件语义修正 + 扩展入口 back-off
+**根因**：`@ConditionalOnMissingBean({Old.class, New.class})` 的数组语义是 AND（全部缺失才 match），而目标是 OR（任一存在就 back off）。正确做法：默认 bean 同时通过 shim 实现 New 类型，条件只检查 `New.class` 即可——旧 bean 同样满足 New 类型（shim extends New），新 bean 也满足。
+**修复**：
+- `EventBusConfig` / `DomainEventAutoConfig` / `OutboxJpaAutoConfig` / `OrionRedisAutoConfig` 的 `@ConditionalOnMissingBean` / `@ConditionalOnBean` 统一改为只检查新 `com.orion.event.bus.*` 类型
+- 内部注入点（`EventPublisherListener` 字段、`CompensationExecutor` import、`JpaEventCompensator` 构造、`OutboxJpaAutoConfig.jpaEventCompensator` 入参）转新类型
+- 新增 `EventBusExtensionPointTest`（ApplicationContextRunner）：用户提供新 `com.orion.event.bus.*` bean 时默认实现 back off
+
+### P2 api.DomainEvent 派发边界文档 + 负向约束测试
+**根因**：`event.bus.DomainEventBus#publish` 接受 `api.DomainEventData<?>`，但默认 `EventHandlerInvoker` 直接把 payload cast 回 `core.DomainEvent`——纯 api 实现编译通过但 runtime CCE。
+**修复**：
+- `api.event.DomainEvent` Javadoc 补 2.0 范围限制说明
+- `EventTypeShimCompatTest` 新增负向约束：纯 api event payload 经默认 invoker 抛 ClassCastException
+- 验收 doc 已知遗留新增该边界
+
+### P3 outbox-core pom / P1-3 doc 口径更正
+**根因**：outbox-core pom 注释仍写"完全解耦需等 P1-4 迁移 event/data"，但 P1-4 已清除该 blocker；P1-3 验收 doc #2/#2a 触发清理停留在旧判断。
+**修复**：
+- outbox-core pom 注释改为：event/data blocker 已清除，当前 blocker = WorkerIdGenerator 重复接口
+- P1-3 验收 doc #2/#2a 补 P1-4 更新段落，指向 WorkerIdGenerator port 专项
+- 补加 `orion-event-core` 依赖（CompensationExecutor 直接使用）
+
 ## Refs
 
-- 主 commit：`1ed4abc`
+- 主 commit：`1ed4abc` + followup `831c383`
 - 依赖任务：P1-2（orion-api）、P1-3（lock-core / outbox-core 平迁 + event-core 遗留）
 - 下游任务：P1-4 剩余（orion-infrastructure 拆解）、WorkerIdGenerator 统一迁 port、P1-9（删除 @Deprecated）
