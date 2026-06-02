@@ -43,7 +43,7 @@
 | P1-3 抽出 orion-lock-core + 平迁 orion-outbox-core 到根级 | ⚠️ 部分验收（review 已 followup ×5） | [p1-3-extract-core-modules.md](./p1-3-extract-core-modules.md) | `9cc0891` + `9c3e26c` + `85cc8e9` + `12522e9` + `acfde7a` + `7a38c17` |
 | P1-4 抽出 orion-event-core + event 契约/数据接口上移 orion-api | ✅ 已验收（review 已 followup ×2）（event-core 抽取部分） | [p1-4-extract-event-core.md](./p1-4-extract-event-core.md) | `1ed4abc` + `831c383` + `edaef48` |
 | P1-4 followup: orion-outbox-core 摘除 orion-core | ✅ 已验收 | [p1-4-outbox-core-decouple.md](./p1-4-outbox-core-decouple.md) | `17b3fc1` |
-| P1-4 拆解 orion-infrastructure：query-mongo / core event / spring TX 适配迁移 | ✅ 已验收 | [p1-4-infrastructure-split.md](./p1-4-infrastructure-split.md) | `8adb40c` |
+| P1-4 拆解 orion-infrastructure：query-mongo / core event / spring TX 适配迁移 | ✅ 已验收（review 已 followup） | [p1-4-infrastructure-split.md](./p1-4-infrastructure-split.md) | `8adb40c` + `a8dd10e` |
 
 ## 跨任务通用遗留
 

@@ -49,11 +49,11 @@
 
 | 文件 | 变更 |
 | --- | --- |
-| `orion-spring/pom.xml` | 补全依赖：`orion-core` / `orion-event-core` / `orion-outbox-core` / `orion-outbox-jpa` / `spring-context` / `spring-tx` / `jakarta-validation` |
+| `orion-spring/pom.xml` | 补全依赖：`orion-core` / `orion-event-core` / `orion-outbox-core` / `spring-context` / `spring-tx` / `jakarta-validation` / `jakarta-annotation`；不依赖 Boot / JPA / Redis 具体实现 |
 | `orion-spring/.../event/EventPublisherListener.java` | 从 infra 迁入，保留 `@TransactionalEventListener` + `@Transactional(REQUIRES_NEW)` |
 | `orion-spring/.../event/DefaultDomainEventCollector.java` | 从 infra 迁入，保留 Spring TX 同步逻辑 |
-| `orion-spring/.../event/process/DomainEventBatchProcessor.java` | 从 infra 迁入，保留 Outbox JPA 持久化 + Spring `ApplicationEventPublisher` |
-| `orion-spring/.../event/process/AsyncEventBusProperties.java` | 从 infra event/bus 迁入（配置对象归 Spring 层） |
+| `orion-outbox-jpa/.../event/process/DomainEventBatchProcessor.java` | 从 infra 迁入，保留 Outbox JPA 持久化 + Spring `ApplicationEventPublisher`，实现 `DomainEventBatchPublisher` 端口 |
+| `orion-spring-boot-starter/.../properties/AsyncEventBusProperties.java` | 从 infra event/bus 迁入（Boot 配置对象归 starter 层） |
 | `orion-spring/.../event/domain/DomainEventTransactionCommittedEvent.java` | 从 infra 迁入 |
 | `orion-spring/.../event/domain/DomainProjectionRegistrar.java` | 从 infra 迁入 |
 | `orion-spring/.../event/integration/{IntegrationEventTransactionCommittedEvent,IntegrationEventHandlerInvoker,TopicRegistry}.java` | 从 infra 迁入 |
@@ -83,24 +83,25 @@
 | --- | --- | --- |
 | `orion-query-mongo` 独立，不引入 JPA / Redis / Mediator 依赖 | ✅ | `enforce-query-mongo-deps` + 全量 reactor 编译 |
 | `orion-core` 纯事件处理类不直接 import Spring TX / Spring Data / JPA | ✅ | `mvn clean install -DskipTests` + 源码迁移检查 |
-| Spring 事务监听适配迁入 `orion-spring` | ✅ | `EventPublisherListener` / `DomainEventBatchProcessor` 等迁入 `orion-spring` |
+| Spring 事务监听适配迁入 `orion-spring` 且不耦合 Boot/JPA 具体实现 | ✅ | `EventPublisherListener` 迁入 `orion-spring`；JPA 版 `DomainEventBatchProcessor` 下沉 `orion-outbox-jpa`；`InfrastructureSplitBoundaryTest#springAdapterNoConcreteInfraDeps` |
 | `orion-infrastructure` 除 `event/bus/*` 外其他子包清空 | ✅ | `find orion-infrastructure/src/main/java -type f` 仅剩 3 个 bus 文件 |
 | Starter AutoConfig 业务路径保持可用 | ✅ | 全量 reactor compile 成功 |
-| P0-9 / 全量 IT 套件通过 | ✅ | `orion-integration-test` 52 tests, 0 failures |
+| P0-9 / 全量 IT 套件通过 | ✅ | `orion-integration-test` 56 tests, 0 failures |
 
 ## 测试结果
 
 | 测试/检查 | 类型 | 数量 | 状态 |
 | --- | --- | --- | --- |
 | `mvn clean install -DskipTests`（全量 reactor）| 19 modules compile + enforcer | — | ✅ BUILD SUCCESS |
-| `orion-integration-test`（全量）| Testcontainers MySQL 8.4 / Redis 7.2 + H2 + ArchUnit | 52 | ✅（0 skipped） |
+| `orion-integration-test`（全量）| Testcontainers MySQL 8.4 / Redis 7.2 + H2 + ArchUnit | 56 | ✅（0 skipped） |
+| `orion-query-mongo` | JUnit + Spring Data Mongo Query object 单测 | 5 | ✅ |
 | `orion-infrastructure` 单测编译 | H2 / JUnit | — | ✅ |
 
 ## 已知遗留
 
 1. **`orion-infrastructure/event/bus/*` 仍在原模块** — `InMemoryEventBus` / `NoOpIntegrationEventBus` / `SimpleEventBusManager` 按计划留给 P1-6（拆 `orion-event-bus-inmemory`）接管。
 2. **旧路径源码不再保留 shim** — 本轮选择直接迁移包路径，并同步仓库内所有引用；业务侧若仍 import `com.orion.infrastructure.event.*` 非 bus 类，需要按新路径迁移。触发清理：P1-9 发布迁移指南 / 删除旧路径说明。
-3. **`DomainEventBatchProcessor` 仍依赖 `orion-outbox-jpa` repository** — 因事务内持久化 Outbox 当前仍为 JPA 具体实现，先留在 `orion-spring`。触发清理：P1-7 starter 拆分时由 `starter-jpa` 装配该 Bean。
+3. ✅ **`DomainEventBatchProcessor` 仍依赖 `orion-outbox-jpa` repository** — 已由 review followup 解决：JPA 版 processor 下沉 `orion-outbox-jpa`，`orion-spring` 仅依赖 `DomainEventBatchPublisher` 端口。P1-7 starter 拆分时可继续把该 Bean 挪入 `starter-jpa` 装配层。
 
 ## 设计偏差记录
 
@@ -110,8 +111,33 @@
 | `DomainEventBatchProcessor` 算法部分入 `orion-core` | 仍入 `orion-spring` | 该类直接依赖 `OutboxEventRepository` + `ApplicationEventPublisher` + `@Transactional`，不是纯算法；拆算法需要新增端口，超出本轮最小拆解 |
 | `AsyncEventProcessingStrategy` 作为纯逻辑迁 core | 是，但去掉 Spring 生命周期接口 | 避免把 Spring 依赖拖入 `orion-core`；由 Spring AutoConfig 创建时传入配置并交给容器管理 |
 
+## P1 / P2 review followup 修复对照
+
+commit：`a8dd10e` fix(core): P1-4 review followup — query-mongo auto-config + spring 边界解耦 + ArchUnit 守卫
+
+### P2 MongoQueryExecutor Bean 注册入口缺失
+**根因**：迁出 `orion-query-mongo` 后移除了旧实现的 `@Component + @Resource MongoTemplate`，但未提供新的自动配置入口；业务侧直接注入 `MongoQueryExecutor` 会断。
+**修复**：在 `orion-query-mongo` 新增 `OrionQueryMongoAutoConfiguration` + `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`，当上下文存在 `MongoTemplate` 时注册 `MongoQueryExecutor`。
+
+### P2 orion-spring 重新耦合 JPA / Boot
+**根因**：首轮把 `DomainEventBatchProcessor` 放到 `orion-spring`，导致 `orion-spring` 直接依赖 `orion-outbox-jpa`；同时 `AsyncEventBusProperties` 带 Boot `@ConfigurationProperties` 也在 `orion-spring`。
+**修复**：新增 `DomainEventBatchPublisher` 端口，`DefaultDomainEventCollector` 仅依赖端口；`DomainEventBatchProcessor` 下沉到 `orion-outbox-jpa`；`AsyncEventBusProperties` 移入 `orion-spring-boot-starter`。`orion-spring` 保持 Spring Framework adapter，不依赖 Boot / JPA / Redis 具体实现。
+
+### P2 P1-4 新边界缺少 ArchUnit 守卫
+**根因**：原 `CoreModulesBoundaryTest` 只覆盖 lock/event/outbox 三个 *-core 模块，query-mongo / orion-spring / 收缩后的 orion-infrastructure 违规不会被 CI 抓住。
+**修复**：新增 `InfrastructureSplitBoundaryTest`，覆盖 `queryMongoOnlyAllowedDeps` / `springAdapterNoConcreteInfraDeps` / `infrastructureOnlyEventBusResidual` / `infrastructureOnlyEventBusResidualClasses` 四项规则。
+
+### P3 orion-query-mongo 缺少单测
+**根因**：首轮只靠 enforcer + compile 验证，没有覆盖 `MongoQueryBuilder` 行为。
+**修复**：新增 `MongoQueryBuilderTest` 5 个用例，覆盖 `_id` 映射、空值跳过、projection include/exclude、raw Document 合并、orGroup + sort。
+
+### P3 旧实现路径文档残留
+**根因**：`DomainEventCollector` Javadoc 仍指向 `com.orion.infrastructure.event.DefaultDomainEventCollector`。
+**修复**：改为 `com.orion.spring.event.DefaultDomainEventCollector`。
+
 ## Refs
 
 - 主 commit：`8adb40c`
+- review followup commit：`a8dd10e`
 - 前置任务：P1-4 event-core 抽取、P1-4 outbox-core 摘 orion-core
 - 下游任务：P1-6 拆 `orion-event-bus-inmemory` / P1-7 starter 拆分 / P1-9 删除旧路径与迁移指南
