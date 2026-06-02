@@ -123,8 +123,23 @@ commit：`831c383` fix(core): P1-4 review followup — 双类型条件修正 + �
 - P1-3 验收 doc #2/#2a 补 P1-4 更新段落，指向 WorkerIdGenerator port 专项
 - 补加 `orion-event-core` 依赖（CompensationExecutor 直接使用）
 
+### review followup #2
+
+commit：`edaef48` fix(core): P1-4 review followup #2 — channel 级扩展入口边界 + EventBusConfig 注入新类型
+
+#### P2 channel 级扩展入口未闭合
+**根因**：`eventBus()` 注入旧 `core.IntegrationEventBus` → 用户只提供新 `event.bus.IntegrationEventBus` 时 NoOp back off 但顶层组合找不到旧类型参数 → context 启动失败；`domainEventBus()` 检查顶层 `EventBus` 而非 `DomainEventBus` → 用户只提供新 `DomainEventBus` 不触发 back off。
+**修复**：
+- `EventBusConfig.eventBus()` 注入新 `com.orion.event.bus.DomainEventBus` + `IntegrationEventBus`，构造 `SimpleEventBusManager` 时下转型回旧类型（默认 shim 满足 old extends new，安全）
+- `EventBusConfig` Javadoc 明确 P1-4 只支持替换顶层 `com.orion.event.bus.EventBus`，channel 级替换需 P2 反转 extends 链
+- `EventBusExtensionPointTest` 扩充为 5 条守卫：顶层替换 ✅ / 仅 DomainEventBus 不 back off（P2）/ 仅 IntegrationEventBus context 失败（P2）/ 仅顶层 EventBus NoOp fallback
+
+#### P3 验收文档测试数量过期
+**根因**：`EventTypeShimCompatTest` 已新增第 5 个负向约束测试，验收 doc 仍写 4。
+**修复**：更正为 5。
+
 ## Refs
 
-- 主 commit：`1ed4abc` + followup `831c383`
+- 主 commit：`1ed4abc` + followup `831c383` + followup #2 `edaef48`
 - 依赖任务：P1-2（orion-api）、P1-3（lock-core / outbox-core 平迁 + event-core 遗留）
 - 下游任务：P1-4 剩余（orion-infrastructure 拆解）、WorkerIdGenerator 统一迁 port、P1-9（删除 @Deprecated）
