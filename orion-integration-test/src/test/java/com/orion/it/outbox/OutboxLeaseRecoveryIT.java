@@ -1,7 +1,7 @@
 package com.orion.it.outbox;
 
 import com.orion.core.outbox.OutboxEventEntity.EventState;
-import com.orion.core.outbox.WorkerIdGenerator;
+import com.orion.outbox.core.port.WorkerIdGenerator;
 import com.orion.it.fixture.MySqlContainerFixture;
 import com.orion.outbox.core.compensator.EventCompensator;
 import com.orion.outbox.core.service.OutboxEventService;

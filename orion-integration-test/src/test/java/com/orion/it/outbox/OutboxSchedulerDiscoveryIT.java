@@ -4,7 +4,7 @@ import com.orion.core.event.bus.DomainEventBus;
 import com.orion.core.event.bus.EventBus;
 import com.orion.core.event.bus.IntegrationEventBus;
 import com.orion.core.outbox.OutboxEventEntity.EventState;
-import com.orion.core.outbox.WorkerIdGenerator;
+import com.orion.outbox.core.port.WorkerIdGenerator;
 import com.orion.it.fixture.MySqlContainerFixture;
 import com.orion.outbox.core.service.OutboxEventService;
 import com.orion.outbox.jpa.compensator.JpaEventCompensator;

@@ -4,7 +4,7 @@ import com.orion.api.event.EventProcessingMode;
 import com.orion.event.bus.EventBus;
 import com.orion.core.event.data.DomainEventData;
 import com.orion.core.event.data.IntegrationEventData;
-import com.orion.core.outbox.WorkerIdGenerator;
+import com.orion.outbox.core.port.WorkerIdGenerator;
 import com.orion.infrastructure.event.domain.DomainEventTransactionCommittedEvent;
 import com.orion.infrastructure.event.integration.IntegrationEventTransactionCommittedEvent;
 import com.orion.outbox.core.service.OutboxEventService;

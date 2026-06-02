@@ -23,19 +23,49 @@
             <groupId>com.orion</groupId>
             <artifactId>orion-event-core</artifactId>
         </dependency>
-        <!-- P1-4 后仍依赖 orion-core：event 契约/数据接口已上移 orion-api（原 P1-4 计划的 event/data blocker 已清除）；
-             残留唯一引用是 CompensationExecutor 的 com.orion.core.outbox.WorkerIdGenerator——它与
-             com.orion.outbox.core.port.WorkerIdGenerator 是 P1-3 遗留的无继承重复接口。摘除 orion-core 须先把
-             WorkerIdGenerator 统一迁到 port（11 文件级联），见 acceptance/README.md §跨任务通用遗留 #6。 -->
-        <dependency>
-            <groupId>com.orion</groupId>
-            <artifactId>orion-core</artifactId>
-        </dependency>
+        <!-- orion-core 依赖已摘除（P1-4 followup）——WorkerIdGenerator 全链迁至 port 包，不再有 com.orion.core.* 引用 -->
         <!-- Lombok -->
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
             <scope>provided</scope>
         </dependency>
+        <!-- SLF4J API（原由 orion-core 传递，摘 orion-core 后须显式声明） -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+        </dependency>
     </dependencies>
+    <build>
+        <plugins>
+            <!-- P1-4 followup: enforcer allow-list — orion-api + orion-event-core + slf4j + lombok -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>enforce-outbox-core-deps</id>
+                        <goals><goal>enforce</goal></goals>
+                        <phase>verify</phase>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <searchTransitive>false</searchTransitive>
+                                    <excludes>
+                                        <exclude>*:*:*:*:*</exclude>
+                                    </excludes>
+                                    <includes>
+                                        <include>com.orion:orion-api</include>
+                                        <include>com.orion:orion-event-core</include>
+                                        <include>org.slf4j:slf4j-api</include>
+                                        <include>org.projectlombok:lombok</include>
+                                    </includes>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
 </project>

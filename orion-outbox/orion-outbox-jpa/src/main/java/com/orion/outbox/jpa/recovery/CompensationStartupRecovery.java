@@ -1,6 +1,6 @@
 package com.orion.outbox.jpa.recovery;
 
-import com.orion.core.outbox.WorkerIdGenerator;
+import com.orion.outbox.core.port.WorkerIdGenerator;
 import com.orion.outbox.core.compensator.EventCompensator;
 import com.orion.outbox.core.service.OutboxEventService;
 import com.orion.outbox.jpa.entity.WorkerRegistryRecord;

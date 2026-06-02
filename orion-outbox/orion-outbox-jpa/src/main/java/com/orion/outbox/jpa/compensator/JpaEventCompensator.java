@@ -1,7 +1,7 @@
 package com.orion.outbox.jpa.compensator;
 
 import com.orion.event.bus.EventBus;
-import com.orion.core.outbox.WorkerIdGenerator;
+import com.orion.outbox.core.port.WorkerIdGenerator;
 import com.orion.outbox.core.compensator.CompensationExecutor;
 import com.orion.outbox.core.service.OutboxEventMapper;
 import com.orion.outbox.core.service.OutboxEventService;

@@ -13,17 +13,6 @@ package com.orion.core.outbox;
  * {@code doc/project-refactor-plan/04-data-layer.md §2.2}。
  */
 @Deprecated
-public interface WorkerIdGenerator {
+public interface WorkerIdGenerator extends com.orion.outbox.core.port.WorkerIdGenerator {
 
-    /**
-     * 返回当前 JVM 的 worker_id。
-     * 同一实例多次调用必须返回相同值。
-     */
-    String currentWorkerId();
-
-    /**
-     * 返回当前 JVM 的 hostname（worker_id 的前缀部分）。
-     * 用于 worker_registry 按 hostname 检索本机历史实例。
-     */
-    String currentHostname();
 }

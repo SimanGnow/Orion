@@ -6,7 +6,7 @@ import com.orion.event.bus.EventBus;
 import com.orion.core.event.bus.IntegrationEventBus;
 import com.orion.core.event.DomainEventCollector;
 import com.orion.core.outbox.OutboxEventFactory;
-import com.orion.core.outbox.WorkerIdGenerator;
+import com.orion.outbox.core.port.WorkerIdGenerator;
 import com.orion.infrastructure.event.DefaultDomainEventCollector;
 import com.orion.infrastructure.event.EventPublisherListener;
 import com.orion.infrastructure.event.bus.SimpleEventBusManager;
