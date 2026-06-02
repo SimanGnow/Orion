@@ -7,14 +7,14 @@ import com.orion.core.event.bus.IntegrationEventBus;
 import com.orion.core.event.DomainEventCollector;
 import com.orion.core.outbox.OutboxEventFactory;
 import com.orion.outbox.core.port.WorkerIdGenerator;
-import com.orion.infrastructure.event.DefaultDomainEventCollector;
-import com.orion.infrastructure.event.EventPublisherListener;
+import com.orion.spring.event.DefaultDomainEventCollector;
+import com.orion.spring.event.EventPublisherListener;
 import com.orion.infrastructure.event.bus.SimpleEventBusManager;
-import com.orion.infrastructure.event.domain.DomainProjectionRegistrar;
-import com.orion.infrastructure.event.domain.EventHandlerInvoker;
-import com.orion.infrastructure.event.integration.IntegrationEventConversionManager;
-import com.orion.infrastructure.event.integration.TopicRegistry;
-import com.orion.infrastructure.event.process.DomainEventBatchProcessor;
+import com.orion.spring.event.domain.DomainProjectionRegistrar;
+import com.orion.core.event.domain.EventHandlerInvoker;
+import com.orion.core.event.integration.IntegrationEventConversionManager;
+import com.orion.spring.event.integration.TopicRegistry;
+import com.orion.spring.event.process.DomainEventBatchProcessor;
 import com.orion.outbox.core.service.OutboxEventService;
 import com.orion.outbox.jpa.repository.OutboxEventRepository;
 import com.orion.starter.properties.TopicRegistryProperties;
@@ -66,7 +66,9 @@ public class DomainEventAutoConfig {
     @Bean
     @ConditionalOnMissingBean
     public IntegrationEventConversionManager integrationEventConversionManager(Collection<IntegrationEventConverter<?, ?>> converters) {
-        return new IntegrationEventConversionManager(converters);
+        IntegrationEventConversionManager manager = new IntegrationEventConversionManager(converters);
+        manager.init();
+        return manager;
     }
 
     @Bean

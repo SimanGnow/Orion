@@ -9,37 +9,27 @@
 
     <artifactId>orion-infrastructure</artifactId>
     <packaging>jar</packaging>
-    <description>DDD infrastructure implementations</description>
+    <description>DDD infrastructure — @Deprecated 过渡壳，仅余 event/bus/* 待 P1-6 接管</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
 
     <dependencies>
-        <!-- 依赖 core 模块 -->
+        <!-- 依赖 core 模块（bus 实现引用 core 抽象） -->
         <dependency>
             <groupId>com.orion</groupId>
             <artifactId>orion-core</artifactId>
-            <version>1.0-SNAPSHOT</version>
         </dependency>
+        <!-- Spring context（InMemoryEventBus 及 bus 配置需要） -->
         <dependency>
-            <groupId>com.orion</groupId>
-            <artifactId>orion-outbox-core</artifactId>
-            <version>1.0-SNAPSHOT</version>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-context</artifactId>
         </dependency>
+        <!-- Spring TX（bus 内 @Transactional 或 TX 同步依赖） -->
         <dependency>
-            <groupId>com.orion</groupId>
-            <artifactId>orion-outbox-jpa</artifactId>
-            <version>1.0-SNAPSHOT</version>
-        </dependency>
-
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-data-mongodb</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>jakarta.validation</groupId>
-            <artifactId>jakarta.validation-api</artifactId>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-tx</artifactId>
         </dependency>
 
         <!-- Lombok -->
@@ -59,7 +49,6 @@
 
     <build>
         <plugins>
-            <!-- 移除 QueryDSL APT 配置,已迁移到 orion-jpa -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>

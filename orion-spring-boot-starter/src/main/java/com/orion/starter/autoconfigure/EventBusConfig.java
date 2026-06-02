@@ -5,10 +5,13 @@ import com.orion.core.event.EventProcessingStrategy;
 import com.orion.core.event.bus.DomainEventBus;
 import com.orion.core.event.bus.EventBus;
 import com.orion.core.event.bus.IntegrationEventBus;
-import com.orion.infrastructure.event.bus.*;
-import com.orion.infrastructure.event.domain.EventHandlerInvoker;
-import com.orion.infrastructure.event.process.AsyncEventProcessingStrategy;
-import com.orion.infrastructure.event.process.DirectEventProcessingStrategy;
+import com.orion.core.event.domain.EventHandlerInvoker;
+import com.orion.core.event.process.AsyncEventProcessingStrategy;
+import com.orion.core.event.process.DirectEventProcessingStrategy;
+import com.orion.infrastructure.event.bus.InMemoryEventBus;
+import com.orion.infrastructure.event.bus.NoOpIntegrationEventBus;
+import com.orion.infrastructure.event.bus.SimpleEventBusManager;
+import com.orion.spring.event.process.AsyncEventBusProperties;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -46,8 +49,13 @@ public class EventBusConfig {
 
     @Bean
     @ConditionalOnMissingBean
-    public AsyncEventProcessingStrategy asyncEventProcessingStrategy(AsyncEventBusProperties asyncEventBusProperties) {
-        return new AsyncEventProcessingStrategy(asyncEventBusProperties);
+    public AsyncEventProcessingStrategy asyncEventProcessingStrategy(AsyncEventBusProperties props) {
+        return new AsyncEventProcessingStrategy(
+                props.getShardCount(),
+                props.getQueueCapacity(),
+                props.getThreadNamePrefix(),
+                props.getShutdownAwait()
+        );
     }
 
     @Bean
@@ -60,7 +68,6 @@ public class EventBusConfig {
     /**
      * P1-4 扩展入口：注入新 channel 类型构造顶层组合；
      * 默认 shim 满足 old&nbsp;extends&nbsp;new，下转型安全。
-     * 用户仅替换单独 channel bean 时此处转失败——属 P2 边界。
      */
     @Bean
     @Primary
@@ -68,7 +75,6 @@ public class EventBusConfig {
     public EventBus eventBus(
             com.orion.event.bus.DomainEventBus newDomainBus,
             com.orion.event.bus.IntegrationEventBus newIntegrationBus) {
-        // 默认 shim 实现同时满足新旧两套类型，下转型安全
         DomainEventBus domainBus = (DomainEventBus) newDomainBus;
         IntegrationEventBus integrationBus = (IntegrationEventBus) newIntegrationBus;
         return new SimpleEventBusManager(domainBus, integrationBus);

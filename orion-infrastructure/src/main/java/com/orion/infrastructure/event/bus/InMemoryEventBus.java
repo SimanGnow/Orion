@@ -4,7 +4,7 @@ import com.orion.api.event.EventProcessingMode;
 import com.orion.core.event.EventProcessingStrategy;
 import com.orion.core.event.bus.DomainEventBus;
 import com.orion.api.event.data.DomainEventData;
-import com.orion.infrastructure.event.domain.EventHandlerInvoker;
+import com.orion.core.event.domain.EventHandlerInvoker;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.EnumMap;

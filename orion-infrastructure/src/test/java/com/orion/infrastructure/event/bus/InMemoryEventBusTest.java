@@ -5,9 +5,9 @@ import com.orion.core.event.DomainEventHandler;
 import com.orion.api.event.EventProcessingMode;
 import com.orion.core.event.EventProcessingStrategy;
 import com.orion.core.event.data.DomainEventData;
-import com.orion.infrastructure.event.domain.EventHandlerInvoker;
-import com.orion.infrastructure.event.process.AsyncEventProcessingStrategy;
-import com.orion.infrastructure.event.process.DirectEventProcessingStrategy;
+import com.orion.core.event.domain.EventHandlerInvoker;
+import com.orion.core.event.process.AsyncEventProcessingStrategy;
+import com.orion.core.event.process.DirectEventProcessingStrategy;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -27,7 +27,7 @@ class InMemoryEventBusTest {
     @AfterEach
     void tearDown() {
         if (asyncStrategy != null) {
-            asyncStrategy.destroy();
+            asyncStrategy.close();
             asyncStrategy = null;
         }
     }
@@ -55,10 +55,12 @@ class InMemoryEventBusTest {
         EventHandlerInvoker invoker = new EventHandlerInvoker();
         invoker.registerHandler(handler);
 
-        AsyncEventBusProperties props = new AsyncEventBusProperties();
-        props.setShardCount(2);
-        props.setThreadNamePrefix("p0-8-test-async-");
-        asyncStrategy = new AsyncEventProcessingStrategy(props);
+        asyncStrategy = new AsyncEventProcessingStrategy(
+                2,
+                0,
+                "p0-8-test-async-",
+                Duration.ofSeconds(10)
+        );
 
         EnumMap<EventProcessingMode, EventProcessingStrategy> strategies = new EnumMap<>(EventProcessingMode.class);
         strategies.put(EventProcessingMode.SYNC, DirectEventProcessingStrategy.INSTANCE);

@@ -8,7 +8,7 @@ import com.orion.core.event.integration.IntegrationEventTopicProvider;
 import com.orion.core.event.integration.IntegrationEventTypeResolver;
 import com.orion.core.event.integration.IntegrationHandler;
 import com.orion.core.event.integration.ReceivedEventRepository;
-import com.orion.infrastructure.event.integration.IntegrationEventHandlerInvoker;
+import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
 import com.orion.it.fixture.RedisContainerFixture;
 import com.orion.redis.bus.RedisStreamPendingRecoveryScheduler;
 import com.orion.redis.config.OrionRedisAutoConfig;

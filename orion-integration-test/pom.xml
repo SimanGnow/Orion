@@ -84,7 +84,12 @@
             <artifactId>orion-redis</artifactId>
             <scope>test</scope>
         </dependency>
-        <!-- P0-7 P2 followup: fidelity IT 需要 IntegrationEventHandlerInvoker -->
+        <!-- P1-4: fidelity IT 需要 Spring 适配层的 IntegrationEventHandlerInvoker -->
+        <dependency>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-spring</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>com.orion</groupId>
             <artifactId>orion-infrastructure</artifactId>

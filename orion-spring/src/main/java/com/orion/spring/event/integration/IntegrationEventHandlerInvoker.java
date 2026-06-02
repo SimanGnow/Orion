@@ -1,0 +1,93 @@
+package com.orion.spring.event.integration;
+
+import com.orion.core.event.integration.IntegrationEvent;
+import com.orion.core.event.integration.IntegrationHandler;
+import com.orion.core.event.data.IntegrationEventData;
+import com.orion.core.event.integration.IntegrationEventConsumer;
+import com.orion.core.event.integration.ReceivedEventRepository;
+import com.orion.core.kit.ClassKit;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.OrderUtils;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+/**
+ * 集成事件处理器调用器
+ */
+@Slf4j
+@RequiredArgsConstructor
+public class IntegrationEventHandlerInvoker implements IntegrationEventConsumer {
+
+    private final Map<Class<?>, List<IntegrationHandler<?>>> handlerRepository = new ConcurrentHashMap<>();
+
+    private final ReceivedEventRepository receivedEventRepository;
+
+    /**
+     * 注册集成事件处理器
+     */
+    public void registerHandler(IntegrationHandler<?> handler) {
+        Class<?> eventType = ClassKit.resolveGenericTypeClass(handler, 0, IntegrationHandler.class);
+        if (eventType == null) {
+            log.warn("集成事件处理器[{}]事件类型为空", handler.getClass().getSimpleName());
+            return;
+        }
+
+        List<IntegrationHandler<?>> handlers = handlerRepository.computeIfAbsent(eventType, k -> new CopyOnWriteArrayList<>());
+        handlers.add(handler);
+        log.debug("注册集成事件处理器 handler: {} eventType: {}", handler.getClass().getSimpleName(), eventType.getSimpleName());
+    }
+
+    /**
+     * 消费集成事件（实现 IntegrationEventConsumer 接口）
+     *
+     * @param eventData 集成事件数据
+     */
+    @Override
+    @SuppressWarnings("unchecked")
+    @Transactional(rollbackFor = Exception.class)
+    public void consume(IntegrationEventData<?> eventData) {
+        if (eventData == null || eventData.getPayload() == null) {
+            log.warn("Invalid integration event data: {}", eventData);
+            return;
+        }
+
+        // 幂等性检查：通过 ReceivedEventRepository 保存事件记录
+        try {
+            receivedEventRepository.save(eventData);
+        } catch (DuplicateKeyException e) {
+            log.error("写入集成事件消费记录，唯一索引冲突 eventId: {} type: {}", eventData.getEventId(), eventData.getPayload(), e);
+            return;
+        }
+
+        // 查找并执行事件处理器
+        Class<?> eventType = eventData.getPayload().getClass();
+        List<IntegrationHandler<?>> handlers = handlerRepository.get(eventType);
+
+        if (handlers == null || handlers.isEmpty()) {
+            return;
+        }
+
+        handlers.stream()
+                .sorted(Comparator.comparingInt(h -> getOrder(h.getClass())))
+                .forEach(handler -> {
+                    try {
+                        ((IntegrationHandler<IntegrationEvent>) handler).handle(eventData.getPayload());
+                    } catch (Exception e) {
+                        log.error("集成事件处理异常 Handler: {} EventId: {}", handler.getClass().getSimpleName(), eventData.getEventId(), e);
+                        throw e;
+                    }
+                });
+    }
+
+    private int getOrder(Class<?> handlerClass) {
+        return OrderUtils.getOrder(handlerClass, Ordered.LOWEST_PRECEDENCE);
+    }
+}

@@ -12,6 +12,7 @@
         <module>orion-api</module>
         <module>orion-event-core</module>
         <module>orion-outbox-core</module>
+        <module>orion-query-mongo</module>
         <module>orion-lock-core</module>
         <module>orion-core</module>
         <module>orion-infrastructure</module>

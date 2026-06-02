@@ -3,7 +3,7 @@ package com.orion.it.arch;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import com.orion.infrastructure.event.domain.EventHandlerInvoker;
+import com.orion.core.event.domain.EventHandlerInvoker;
 
 import java.time.Instant;
 import java.util.concurrent.atomic.AtomicReference;

@@ -9,23 +9,56 @@
 
     <artifactId>orion-spring</artifactId>
     <packaging>jar</packaging>
-    <description>Orion Spring integration — handler bean definition registrar (minimal, P1-2)</description>
+    <description>Orion Spring integration — handler registrar + TX event adaptation (P1-4 拆解交付)</description>
 
     <dependencies>
-        <!-- orion-api: 扫描新/旧 @CommandHandler 注解 -->
+        <!-- orion-api: 纯业务契约 -->
         <dependency>
             <groupId>com.orion</groupId>
             <artifactId>orion-api</artifactId>
         </dependency>
-        <!-- orion-core: 旧 @Deprecated 别名兼容 -->
+        <!-- orion-core: mediator / event 抽象 + 刚迁入的纯事件逻辑 -->
         <dependency>
             <groupId>com.orion</groupId>
             <artifactId>orion-core</artifactId>
         </dependency>
-        <!-- Spring context (ClassPathScanningCandidateComponentProvider) -->
+        <!-- orion-event-core: 总线端口 -->
+        <dependency>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-event-core</artifactId>
+        </dependency>
+        <!-- orion-outbox-core: OutboxEventService 端口 -->
+        <dependency>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-outbox-core</artifactId>
+        </dependency>
+        <!-- orion-outbox-jpa: OutboxEventRepository（DomainEventBatchProcessor 使用） -->
+        <dependency>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-outbox-jpa</artifactId>
+        </dependency>
+
+        <!-- Spring Framework -->
         <dependency>
             <groupId>org.springframework</groupId>
             <artifactId>spring-context</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-tx</artifactId>
+        </dependency>
+
+        <!-- Jakarta -->
+        <dependency>
+            <groupId>jakarta.validation</groupId>
+            <artifactId>jakarta.validation-api</artifactId>
+        </dependency>
+
+        <!-- Lombok -->
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <scope>provided</scope>
         </dependency>
     </dependencies>
 </project>
