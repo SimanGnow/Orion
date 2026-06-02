@@ -1,10 +1,11 @@
-package com.orion.spring.event.process;
+package com.orion.outbox.jpa.event.process;
 
 import com.orion.core.event.DomainEvent;
 import com.orion.core.event.integration.IntegrationEvent;
 import com.orion.core.outbox.OutboxEventFactory;
 import com.orion.core.event.data.GenericDomainEventData;
 import com.orion.core.event.data.GenericIntegrationEventData;
+import com.orion.core.event.domain.DomainEventBatchPublisher;
 import com.orion.core.event.domain.DomainEventEnvelope;
 import com.orion.spring.event.domain.DomainEventTransactionCommittedEvent;
 import com.orion.core.event.integration.IntegrationEventConversionManager;
@@ -37,7 +38,7 @@ import java.util.List;
  * </ul>
  */
 @Slf4j
-public class DomainEventBatchProcessor {
+public class DomainEventBatchProcessor implements DomainEventBatchPublisher {
 
     private final OutboxEventRepository outboxRepository;
     private final OutboxEventFactory outboxEventFactory;

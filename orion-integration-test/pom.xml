@@ -107,6 +107,11 @@
             <artifactId>orion-core</artifactId>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-query-mongo</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>

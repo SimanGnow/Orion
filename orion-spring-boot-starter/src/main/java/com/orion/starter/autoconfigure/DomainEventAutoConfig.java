@@ -11,10 +11,11 @@ import com.orion.spring.event.DefaultDomainEventCollector;
 import com.orion.spring.event.EventPublisherListener;
 import com.orion.infrastructure.event.bus.SimpleEventBusManager;
 import com.orion.spring.event.domain.DomainProjectionRegistrar;
+import com.orion.core.event.domain.DomainEventBatchPublisher;
 import com.orion.core.event.domain.EventHandlerInvoker;
 import com.orion.core.event.integration.IntegrationEventConversionManager;
 import com.orion.spring.event.integration.TopicRegistry;
-import com.orion.spring.event.process.DomainEventBatchProcessor;
+import com.orion.outbox.jpa.event.process.DomainEventBatchProcessor;
 import com.orion.outbox.core.service.OutboxEventService;
 import com.orion.outbox.jpa.repository.OutboxEventRepository;
 import com.orion.starter.properties.TopicRegistryProperties;
@@ -85,8 +86,8 @@ public class DomainEventAutoConfig {
 
     @Bean
     @ConditionalOnMissingBean
-    public DomainEventCollector domainEventCollector(DomainEventBatchProcessor batchProcessor) {
-        return new DefaultDomainEventCollector(batchProcessor);
+    public DomainEventCollector domainEventCollector(DomainEventBatchPublisher batchPublisher) {
+        return new DefaultDomainEventCollector(batchPublisher);
     }
 
     @Bean

@@ -86,6 +86,52 @@ public final class ArchitectureRules {
             "lombok.."
     };
 
+    /** orion-query-mongo 仅允许 Mongo 查询相关依赖（P1-4 硬性规则）。 */
+    public static final String[] QUERY_MONGO_ALLOWED_PACKAGES = {
+            "com.orion.query.mongo..",
+            "com.orion.api..",
+            "java..",
+            "org.bson..",
+            "org.springframework.boot.autoconfigure..",
+            "org.springframework.context..",
+            "org.springframework.data.domain..",
+            "org.springframework.data.mongodb..",
+            "lombok.."
+    };
+
+    /** orion-spring 仅允许 Spring Framework 适配层依赖，禁止 Boot / JPA / Redis 具体实现。 */
+    public static final String[] SPRING_ADAPTER_ALLOWED_PACKAGES = {
+            "com.orion.spring..",
+            "com.orion.api..",
+            "com.orion.core..",
+            "com.orion.event..",
+            "com.orion.outbox.core..",
+            "java..",
+            "jakarta.annotation..",
+            "jakarta.validation..",
+            "org.slf4j..",
+            "lombok..",
+            "org.springframework.aop..",
+            "org.springframework.beans..",
+            "org.springframework.context..",
+            "org.springframework.core..",
+            "org.springframework.transaction..",
+            "org.springframework.util..",
+            "org.springframework.validation..",
+            "org.apache.commons.lang3.."
+    };
+
+    /** orion-infrastructure P1-4 收缩后仅允许残留 event/bus 实现依赖。 */
+    public static final String[] INFRASTRUCTURE_RESIDUAL_ALLOWED_PACKAGES = {
+            "com.orion.infrastructure.event.bus..",
+            "com.orion.api..",
+            "com.orion.core..",
+            "com.orion.event..",
+            "java..",
+            "org.slf4j..",
+            "lombok.."
+    };
+
     /** orion-core 中属于"应迁移到 *-core / *-jpa / *-query 子模块"的外部基础设施包（基线冻结） */
     public static final String[] CORE_BASELINE_BANNED_PACKAGES = {
             "org.springframework.data..",
@@ -155,5 +201,23 @@ public final class ArchitectureRules {
     public static ArchRule outboxCoreOnlyAllowedDeps() {
         return onlyAllowedDeps(OUTBOX_CORE_ALLOWED_PACKAGES,
                 "orion-outbox-core must only depend on orion-api + orion-event-core + slf4j");
+    }
+
+    /** orion-query-mongo: 仅 Mongo 查询工具相关依赖，禁止 JPA / Redis / Mediator。 */
+    public static ArchRule queryMongoOnlyAllowedDeps() {
+        return onlyAllowedDeps(QUERY_MONGO_ALLOWED_PACKAGES,
+                "orion-query-mongo must only depend on Mongo query APIs and Spring Mongo integration");
+    }
+
+    /** orion-spring: Spring Framework 适配层，不依赖 Boot / JPA / Redis 具体实现。 */
+    public static ArchRule springAdapterNoConcreteInfraDeps() {
+        return onlyAllowedDeps(SPRING_ADAPTER_ALLOWED_PACKAGES,
+                "orion-spring must not depend on Boot, JPA, Redis, or concrete infrastructure modules");
+    }
+
+    /** orion-infrastructure: P1-4 后仅剩 event/bus 残留。 */
+    public static ArchRule infrastructureOnlyEventBusResidual() {
+        return onlyAllowedDeps(INFRASTRUCTURE_RESIDUAL_ALLOWED_PACKAGES,
+                "orion-infrastructure must only contain residual event bus implementation dependencies");
     }
 }

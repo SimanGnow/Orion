@@ -3,8 +3,8 @@ package com.orion.spring.event;
 import com.orion.core.domain.AggregateRoot;
 import com.orion.core.event.DomainEvent;
 import com.orion.core.event.DomainEventCollector;
+import com.orion.core.event.domain.DomainEventBatchPublisher;
 import com.orion.core.event.domain.DomainEventEnvelope;
-import com.orion.spring.event.process.DomainEventBatchProcessor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -17,7 +17,7 @@ import java.util.List;
  * 领域事件收集器的默认实现
  *
  * <p>统一的事件收集入口，负责管理事务同步和事件批处理。
- * 通过 {@link DomainEventBatchProcessor} 处理事件的持久化和发布。</p>
+ * 通过 {@link DomainEventBatchPublisher} 处理事件的持久化和发布。</p>
  *
  * <p>工作流程：</p>
  * <ul>
@@ -33,7 +33,7 @@ import java.util.List;
 @Slf4j
 public class DefaultDomainEventCollector implements DomainEventCollector {
 
-    private final DomainEventBatchProcessor batchProcessor;
+    private final DomainEventBatchPublisher batchProcessor;
     private static final String KEY = DefaultDomainEventCollector.class.getName();
 
     /**
@@ -43,7 +43,7 @@ public class DefaultDomainEventCollector implements DomainEventCollector {
         private final List<DomainEventEnvelope> envelopes = new ArrayList<>();
     }
 
-    public DefaultDomainEventCollector(DomainEventBatchProcessor batchProcessor) {
+    public DefaultDomainEventCollector(DomainEventBatchPublisher batchProcessor) {
         this.batchProcessor = batchProcessor;
     }
 

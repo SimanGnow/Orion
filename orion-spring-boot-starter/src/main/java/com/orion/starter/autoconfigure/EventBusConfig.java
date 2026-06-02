@@ -11,7 +11,7 @@ import com.orion.core.event.process.DirectEventProcessingStrategy;
 import com.orion.infrastructure.event.bus.InMemoryEventBus;
 import com.orion.infrastructure.event.bus.NoOpIntegrationEventBus;
 import com.orion.infrastructure.event.bus.SimpleEventBusManager;
-import com.orion.spring.event.process.AsyncEventBusProperties;
+import com.orion.starter.properties.AsyncEventBusProperties;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;

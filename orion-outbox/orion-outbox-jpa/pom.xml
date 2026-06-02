@@ -31,6 +31,13 @@
             <version>1.0-SNAPSHOT</version>
         </dependency>
 
+        <!-- Spring 事件适配（DomainEventBatchProcessor 发布 Spring TX event） -->
+        <dependency>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-spring</artifactId>
+            <version>1.0-SNAPSHOT</version>
+        </dependency>
+
         <!-- Spring Data JPA -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

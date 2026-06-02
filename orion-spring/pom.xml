@@ -32,12 +32,6 @@
             <groupId>com.orion</groupId>
             <artifactId>orion-outbox-core</artifactId>
         </dependency>
-        <!-- orion-outbox-jpa: OutboxEventRepository（DomainEventBatchProcessor 使用） -->
-        <dependency>
-            <groupId>com.orion</groupId>
-            <artifactId>orion-outbox-jpa</artifactId>
-        </dependency>
-
         <!-- Spring Framework -->
         <dependency>
             <groupId>org.springframework</groupId>
@@ -52,6 +46,10 @@
         <dependency>
             <groupId>jakarta.validation</groupId>
             <artifactId>jakarta.validation-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>jakarta.annotation</groupId>
+            <artifactId>jakarta.annotation-api</artifactId>
         </dependency>
 
         <!-- Lombok -->

@@ -3,7 +3,7 @@ package com.orion.core.event;
 /**
  * 领域事件收集器接口
  *
- * <p>默认实现：{@code com.orion.infrastructure.event.DefaultDomainEventCollector}</p>
+ * <p>默认实现：{@code com.orion.spring.event.DefaultDomainEventCollector}</p>
  *
  * @see com.orion.core.domain.AggregateRoot
  * @see com.orion.core.event.DomainEvent

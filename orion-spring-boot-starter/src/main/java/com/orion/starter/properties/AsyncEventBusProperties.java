@@ -1,4 +1,4 @@
-package com.orion.spring.event.process;
+package com.orion.starter.properties;
 
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
