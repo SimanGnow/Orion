@@ -44,6 +44,7 @@
 | P1-4 抽出 orion-event-core + event 契约/数据接口上移 orion-api | ✅ 已验收（review 已 followup ×2）（event-core 抽取部分） | [p1-4-extract-event-core.md](./p1-4-extract-event-core.md) | `1ed4abc` + `831c383` + `edaef48` |
 | P1-4 followup: orion-outbox-core 摘除 orion-core | ✅ 已验收 | [p1-4-outbox-core-decouple.md](./p1-4-outbox-core-decouple.md) | `17b3fc1` |
 | P1-4 拆解 orion-infrastructure：query-mongo / core event / spring TX 适配迁移 | ✅ 已验收（review 已 followup ×2） | [p1-4-infrastructure-split.md](./p1-4-infrastructure-split.md) | `8adb40c` + `a8dd10e` + `ed6924e` |
+| P1-5 抽出 orion-query-jpa（QueryDSL 查询工具） | ✅ 已验收 | [p1-5-extract-query-jpa.md](./p1-5-extract-query-jpa.md) | `9c4deb9` |
 
 ## 跨任务通用遗留
 
