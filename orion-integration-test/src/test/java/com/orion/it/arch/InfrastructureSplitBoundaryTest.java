@@ -24,6 +24,13 @@ class InfrastructureSplitBoundaryTest {
     }
 
     @Test
+    @DisplayName("orion-query-jpa: 仅 QueryDSL/JPA 查询工具依赖（P1-5）")
+    void queryJpaOnlyAllowedDeps() {
+        ArchitectureRules.queryJpaOnlyAllowedDeps()
+                .check(IMPORTER.importPackages("com.orion.query.jpa"));
+    }
+
+    @Test
     @DisplayName("orion-spring: 禁止依赖 Boot / JPA / Redis 具体实现")
     void springAdapterNoConcreteInfraDeps() {
         ArchitectureRules.springAdapterNoConcreteInfraDeps()

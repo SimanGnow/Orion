@@ -4,15 +4,15 @@
 > 权威来源是 ArchUnit 自动生成的 `arch-violations-store/` 下的 freeze 记录。
 > 手工编辑本 README 不会影响 CI 结果；但 freeze 记录文件**禁止手工编辑**。
 
-## 当前 Baseline 违规摘要（P1-1 初版快照）
+## 当前 Baseline 违规摘要（P1-5 后）
 
 orion-core 模块存在以下外部基础设施依赖，已由 `ModuleBoundaryTest` 的 `FreezingArchRule` 冻结为 baseline：
 
-| # | 违规包 | 来源 | 清理任务 | 预计消除 |
+| # | 违规包 | 来源 | 清理任务 | 状态 |
 | --- | --- | --- | --- | --- |
-| 1 | `org.springframework.data.*` | `spring-data-commons` | P1-5 抽出 `orion-query-jpa` + `orion-persistence-jpa` | P1-5 |
-| 2 | `jakarta.persistence.*` | `jakarta.persistence-api` | P1-5 抽出 `orion-query-jpa` + `orion-persistence-jpa` | P1-5 |
-| 3 | `com.querydsl.*` | `querydsl-core` + `querydsl-jpa` | P1-5 抽出 `orion-query-jpa` | P1-5 |
+| 1 | `org.springframework.data.*` | `spring-data-commons` | 后续 `orion-persistence-jpa` | ⏳ 未消除 |
+| 2 | `jakarta.persistence.*` | `jakarta.persistence-api` | 后续 `orion-persistence-jpa` | ⏳ 未消除 |
+| 3 | ~~`com.querydsl.*`~~ | ~~`querydsl-core` + `querydsl-jpa`~~ | P1-5 抽出 `orion-query-jpa` | ✅ 已消除（P1-5 refreeze，store 由 93→6 行） |
 
 > **注**：`org.springframework.*` (`spring-context`) 当前**不**在 baseline 违规列表中——它将在 P1-2（移除 `@Service` 元注解）+ P1-3（抽出 `orion-event-core` / `orion-outbox-core` / `orion-lock-core`）阶段清理；随后 P1-9 收口时将 `spring-context` 加入 orion-core 硬性 banned 列表。
 

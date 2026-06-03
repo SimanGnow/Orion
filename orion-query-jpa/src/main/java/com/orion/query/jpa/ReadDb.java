@@ -1,4 +1,4 @@
-package com.orion.jpa.extension;
+package com.orion.query.jpa;
 
 import com.querydsl.core.types.Predicate;
 import com.querydsl.core.types.dsl.EntityPathBase;
@@ -6,15 +6,15 @@ import com.querydsl.core.types.dsl.PathBuilder;
 import com.querydsl.core.types.dsl.Wildcard;
 import com.querydsl.jpa.JPQLQuery;
 import com.querydsl.jpa.impl.JPAQueryFactory;
-import com.orion.core.application.query.QuerydslWrapper;
 import jakarta.annotation.Resource;
 import jakarta.persistence.EntityManager;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.support.Querydsl;
-import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
@@ -22,12 +22,23 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
 
-@Component
+/**
+ * @deprecated P1-5 起迁入 {@code orion-query-jpa}，且<b>不再自动注册为 Spring Bean</b>。
+ * 分页/列表查询请改用 Spring Data JPA 的 {@code QuerydslPredicateExecutor}，谓词构造继续使用
+ * {@link QuerydslWrapper}；若仍需本类，须自行将其注册为 Bean。
+ */
 @Deprecated
 public class ReadDb {
 
+    private static final Logger log = LoggerFactory.getLogger(ReadDb.class);
+
     @Resource
     private EntityManager entityManager;
+
+    public ReadDb() {
+        log.warn("ReadDb 已废弃：自 P1-5 起迁入 orion-query-jpa 且不再自动注册为 Spring Bean，"
+                + "请改用 Spring Data JPA QuerydslPredicateExecutor + QuerydslWrapper。");
+    }
 
     private JPAQueryFactory factory() {
         return QueryDslHelper.queryFactory();

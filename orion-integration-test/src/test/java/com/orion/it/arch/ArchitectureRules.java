@@ -99,6 +99,23 @@ public final class ArchitectureRules {
             "lombok.."
     };
 
+    /** orion-query-jpa 仅允许 QueryDSL/JPA 查询工具相关依赖（P1-5 硬性规则）。 */
+    public static final String[] QUERY_JPA_ALLOWED_PACKAGES = {
+            "com.orion.query.jpa..",
+            "com.orion.api..",
+            "java..",
+            "com.querydsl..",
+            "jakarta.annotation..",
+            "jakarta.persistence..",
+            "org.apache.commons.lang3..",
+            "org.slf4j..",
+            "org.springframework.beans..",
+            "org.springframework.context..",
+            "org.springframework.data.domain..",
+            "org.springframework.data.jpa..",
+            "org.springframework.transaction.."
+    };
+
     /** orion-spring 仅允许 Spring Framework 适配层依赖，禁止 Boot / JPA / Redis 具体实现。 */
     public static final String[] SPRING_ADAPTER_ALLOWED_PACKAGES = {
             "com.orion.spring..",
@@ -207,6 +224,12 @@ public final class ArchitectureRules {
     public static ArchRule queryMongoOnlyAllowedDeps() {
         return onlyAllowedDeps(QUERY_MONGO_ALLOWED_PACKAGES,
                 "orion-query-mongo must only depend on Mongo query APIs and Spring Mongo integration");
+    }
+
+    /** orion-query-jpa: 仅 QueryDSL/JPA 查询工具相关依赖，禁止 Redis / Mediator / 业务实现模块。 */
+    public static ArchRule queryJpaOnlyAllowedDeps() {
+        return onlyAllowedDeps(QUERY_JPA_ALLOWED_PACKAGES,
+                "orion-query-jpa must only depend on QueryDSL/JPA query APIs and Spring Data JPA");
     }
 
     /** orion-spring: Spring Framework 适配层，不依赖 Boot / JPA / Redis 具体实现。 */

@@ -1,4 +1,4 @@
-package com.orion.core.application.query;
+package com.orion.query.jpa;
 
 import com.querydsl.core.BooleanBuilder;
 import com.querydsl.core.types.Predicate;
