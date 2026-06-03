@@ -108,7 +108,7 @@
 | 计划描述 | 实际实现 | 原因 |
 | --- | --- | --- |
 | `orion-infrastructure` 保留 `@Deprecated` 类型转发壳 | 未保留大多数旧路径 shim；仅保留 event/bus 实现 | 多数迁移类无无参构造、final/package-private/record/enum/interface 混杂，强行 shim 会产生大量脆弱代码；仓库内引用已全部同步到新路径 |
-| `DomainEventBatchProcessor` 算法部分入 `orion-core` | 仍入 `orion-spring` | 该类直接依赖 `OutboxEventRepository` + `ApplicationEventPublisher` + `@Transactional`，不是纯算法；拆算法需要新增端口，超出本轮最小拆解 |
+| `DomainEventBatchProcessor` 算法部分入 `orion-core` | 落 `orion-outbox-jpa`；`orion-spring` 仅依赖 `DomainEventBatchPublisher` 端口 | 该类直接依赖 `OutboxEventRepository` + `ApplicationEventPublisher` + `@Transactional`，不是纯算法；首轮误置 `orion-spring`，review followup（`a8dd10e`）抽 `DomainEventBatchPublisher` 端口后下沉 `orion-outbox-jpa` |
 | `AsyncEventProcessingStrategy` 作为纯逻辑迁 core | 是，但去掉 Spring 生命周期接口 | 避免把 Spring 依赖拖入 `orion-core`；由 Spring AutoConfig 创建时传入配置并交给容器管理 |
 
 ## P1 / P2 review followup 修复对照
@@ -135,9 +135,21 @@ commit：`a8dd10e` fix(core): P1-4 review followup — query-mongo auto-config +
 **根因**：`DomainEventCollector` Javadoc 仍指向 `com.orion.infrastructure.event.DefaultDomainEventCollector`。
 **修复**：改为 `com.orion.spring.event.DefaultDomainEventCollector`。
 
+## P1 / P2 review followup 修复对照 #2
+
+commit：`ed6924e` fix(core): P1-4 review followup #2 — query-mongo auto-config 注册顺序修复 + ApplicationContextRunner 覆盖
+
+### P2 OrionQueryMongoAutoConfiguration 注册顺序缺失，executor 可能静默漏注册
+**根因**：首轮 followup 新增的 `OrionQueryMongoAutoConfiguration` 用裸 `@AutoConfiguration`（无顺序声明）+ `@ConditionalOnBean(MongoTemplate.class)`。`@ConditionalOnBean` 只看**已处理过**的 bean 定义；当本配置先于 Boot `MongoDataAutoConfiguration` 评估时，`MongoTemplate` 尚未注册，`MongoQueryExecutor` 被静默跳过——业务侧注入即断，且不抛错难察觉。
+**修复**：改为 `@AutoConfiguration(after = MongoDataAutoConfiguration.class)`，强制在 Boot Mongo 自动配置之后评估。新增 `OrionQueryMongoAutoConfigurationTest`（`ApplicationContextRunner`）三例：真 Boot `MongoAutoConfiguration` + `MongoDataAutoConfiguration` 链路下 executor 注册（**去掉 `after` 即红，已实测验证**）、无 `MongoTemplate` 退让、已存在自定义 executor 时 `@ConditionalOnMissingBean` 退让。测试依赖加 `spring-boot-starter-test`（test scope）并入 `enforce-query-mongo-deps` 白名单。
+
+### P3 设计偏差记录口径过期
+**根因**：本文档「设计偏差记录」表仍写 `DomainEventBatchProcessor`「仍入 `orion-spring`」，与首轮 followup 已将其下沉 `orion-outbox-jpa`（见「已知遗留」§3、「实现摘要」§4）相矛盾。
+**修复**：更正该行「实际实现」为「落 `orion-outbox-jpa`；`orion-spring` 仅依赖 `DomainEventBatchPublisher` 端口」，并在「原因」补「首轮误置 → followup 抽端口下沉」的演进说明。
+
 ## Refs
 
 - 主 commit：`8adb40c`
-- review followup commit：`a8dd10e`
+- review followup commit：`a8dd10e`（#1）、`ed6924e`（#2，本轮：query-mongo auto-config 注册顺序 + ApplicationContextRunner 覆盖）
 - 前置任务：P1-4 event-core 抽取、P1-4 outbox-core 摘 orion-core
 - 下游任务：P1-6 拆 `orion-event-bus-inmemory` / P1-7 starter 拆分 / P1-9 删除旧路径与迁移指南
