@@ -6,7 +6,6 @@ import com.querydsl.core.types.dsl.PathBuilder;
 import com.querydsl.core.types.dsl.Wildcard;
 import com.querydsl.jpa.JPQLQuery;
 import com.querydsl.jpa.impl.JPAQueryFactory;
-import jakarta.annotation.Resource;
 import jakarta.persistence.EntityManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,24 +23,27 @@ import java.util.function.Function;
 
 /**
  * @deprecated P1-5 起迁入 {@code orion-query-jpa}，且<b>不再自动注册为 Spring Bean</b>。
- * 分页/列表查询请改用 Spring Data JPA 的 {@code QuerydslPredicateExecutor}，谓词构造继续使用
- * {@link QuerydslWrapper}；若仍需本类，须自行将其注册为 Bean。
+ * 若仍需本类，将其注册为 Bean 即可（构造注入 {@link EntityManager}，自建独立 {@link JPAQueryFactory}，
+ * 不依赖任何静态上下文，注册即用）；推荐改用 Spring Data JPA 的 {@code QuerydslPredicateExecutor}
+ * + {@link QuerydslWrapper}。
  */
 @Deprecated
 public class ReadDb {
 
     private static final Logger log = LoggerFactory.getLogger(ReadDb.class);
 
-    @Resource
-    private EntityManager entityManager;
+    private final EntityManager entityManager;
+    private final JPAQueryFactory factory;
 
-    public ReadDb() {
-        log.warn("ReadDb 已废弃：自 P1-5 起迁入 orion-query-jpa 且不再自动注册为 Spring Bean，"
-                + "请改用 Spring Data JPA QuerydslPredicateExecutor + QuerydslWrapper。");
+    public ReadDb(EntityManager entityManager) {
+        log.warn("ReadDb 已废弃：自 P1-5 迁入 orion-query-jpa；如仍需使用请注册为 Bean（构造注入 EntityManager），"
+                + "或改用 Spring Data JPA QuerydslPredicateExecutor + QuerydslWrapper。");
+        this.entityManager = entityManager;
+        this.factory = new JPAQueryFactory(entityManager);
     }
 
     private JPAQueryFactory factory() {
-        return QueryDslHelper.queryFactory();
+        return factory;
     }
 
     private <T> Querydsl querydsl(EntityPathBase<T> root) {
