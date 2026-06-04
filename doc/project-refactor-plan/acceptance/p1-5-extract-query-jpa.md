@@ -1,6 +1,6 @@
 # P1-5 抽出 `orion-query-jpa`（QueryDSL 查询工具）
 
-> 分支：`refactor/p1-5-extract-query-jpa` · 状态：✅ 已验收
+> 分支：`refactor/p1-5-extract-query-jpa` · 状态：✅ 已验收（review 已 followup）
 > 计划章节：[`../09-execution-plan.md`](../09-execution-plan.md) §P1-5
 > 架构规约：[`../02-architecture.md`](../02-architecture.md) §1（`orion-query-jpa`）
 > 问题来源：[`../06-issue-mapping.md`](../06-issue-mapping.md) 5.1（查询工具污染 core）
@@ -76,16 +76,32 @@
 
 | 计划描述 | 实际实现 | 原因 |
 | --- | --- | --- |
-| 处理 `ReadDb`/`QueryDslHelper` 废弃路径（`@Deprecated`、默认不再 `@Component`、迁移日志） | 硬迁至 `com.orion.query.jpa`，去 `@Component`，留 `@Deprecated` + slf4j WARN；orion-jpa 旧文件删除（无 shim） | 全仓库零消费方，沿用 P1-4 无 shim 先例；外部 import 须改为 `com.orion.query.jpa.*` |
+| 处理 `ReadDb`/`QueryDslHelper` 废弃路径（`@Deprecated`、默认不再 `@Component`、迁移日志） | 实现落 `com.orion.query.jpa`；`com.orion.jpa.extension` 保留 `@Deprecated` 转发壳（`extends` 新类、去 `@Component`、加 WARN），`orion-jpa` 依赖 `orion-query-jpa` | 首轮误删旧路径（"无 shim"）破坏外部 import 兼容，review followup 已恢复转发壳，与计划 §P1-5（line 363）对齐——详见下「review followup 修复对照」 |
 | 新模块依赖 `orion-api` + QueryDSL JPA | 另加 `spring-boot-starter-data-jpa`（`ReadDb` 需 spring-data-jpa `Querydsl` 支持 + `EntityManager`）+ `commons-lang3`（`QuerydslWrapper` 用 `StringUtils`） | 与兄弟模块 `orion-query-mongo`（依赖 `spring-boot-starter-data-mongodb`）一致 |
 | 迁移 QueryDSL 辅助类（含 APT/Q 类生成） | 未引入 APT | orion-jpa 原 APT 早已注释禁用；三类均用泛型 `EntityPathBase`/`PathBuilder`，无需 Q 类 |
 
 ## 迁移说明（下游）
 
-- all-in-one `orion-spring-boot-starter` 迁后不再经 `orion-core` 透出 `QuerydslWrapper`；P1-7（starter 拆分）将由 `starter-jpa` 引入 `orion-query-jpa`。外部 all-in-one 用户在 P1-7 前如需 `QuerydslWrapper`，须显式添加 `orion-query-jpa` 依赖。
+- 旧 import `com.orion.jpa.extension.{ReadDb,QueryDslHelper}` 由 `@Deprecated` 转发壳保留，仍可编译并打印迁移 WARN；`QuerydslWrapper` 迁至 `com.orion.query.jpa`（旧 core 路径**不留 shim**——否则会把 QueryDSL 拖回 `orion-core`，违背本任务目标）。
+- review followup 恢复转发壳后 `orion-jpa → orion-query-jpa`，依赖 `orion-jpa` 的工程（含 all-in-one `orion-spring-boot-starter`）经此链重新透出查询工具；`QuerydslWrapper` 可经过渡获得。P1-7 starter 拆分后由 `starter-jpa` 显式引入 `orion-query-jpa`。
+
+## P1 / P2 review followup 修复对照
+
+commit：`3e1b23f` fix(query): P1-5 review followup — orion-jpa 废弃路径转发壳 + ReadDb 构造注入
+
+### P1 orion-jpa 旧废弃路径被直接删除（与计划 §P1-5 line 363 不一致）
+**根因**：首轮硬删 `com.orion.jpa.extension.ReadDb` / `QueryDslHelper`（"无 shim"），令外部仍 `import com.orion.jpa.extension.*` 的工程**编译失败**，"迁移日志"也永不触发——计划要求保留废弃路径（`@Deprecated`、不再 `@Component`、提供迁移日志）。
+**修复**：在 `com.orion.jpa.extension` 恢复 `@Deprecated` 转发壳——`ReadDb` / `QueryDslHelper` `extends` 新 `com.orion.query.jpa.*`，去 `@Component`（不再自动注册），加 slf4j WARN 迁移提示；`orion-jpa` 增依赖 `orion-query-jpa`。旧 import 重新可编译，类加载即提示迁移。
+
+### P2 ReadDb「自行注册为 Bean」路径不完整（首查 NPE）
+**根因**：`ReadDb.factory()` 仍调静态 `QueryDslHelper.queryFactory()`，而后者的 `applicationContext` 仅在 `QueryDslHelper` 自身注册为 Bean 时才设置；用户只注册 `ReadDb` 会在首次查询 NPE。
+**修复**：`com.orion.query.jpa.ReadDb` 改为**构造注入 `EntityManager`** 并自建独立 `JPAQueryFactory`，彻底摆脱静态上下文——注册为 Bean 即由 Spring 注入 `EntityManager`，注册即用。新增 `ReadDbJpaTest`（H2 + Hibernate 真跑 count/list/page，3 例，验证无 NPE）；`orion-query-jpa` 增 `h2` test 依赖 + `enforce-query-jpa-deps` 白名单。
+
+**followup 验证（JDK21）**：全 20 模块 install 成功；`orion-query-jpa` 11 tests（`QuerydslWrapperTest` 8 + `ReadDbJpaTest` 3）绿；`ModuleBoundaryTest` + `InfrastructureSplitBoundaryTest` 6 绿；P0-9 全量 IT 57 tests 0 failures。
 
 ## Refs
 
 - 主 commit：`9c4deb9`
+- review followup commit：`3e1b23f`（[P1] 转发壳 + [P2] ReadDb 构造注入）
 - 前置任务：P1-2（orion-api）
 - 下游任务：P1-7 starter 拆分引入 `orion-query-jpa`；后续 `orion-persistence-jpa` 清 baseline 第 1/2 项
