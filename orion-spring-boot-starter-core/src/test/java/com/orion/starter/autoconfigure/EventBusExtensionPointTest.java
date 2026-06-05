@@ -1,7 +1,7 @@
 package com.orion.starter.autoconfigure;
 
-import com.orion.infrastructure.event.bus.NoOpIntegrationEventBus;
-import com.orion.infrastructure.event.bus.SimpleEventBusManager;
+import com.orion.eventbus.inmemory.NoOpIntegrationEventBus;
+import com.orion.eventbus.inmemory.SimpleEventBusManager;
 import com.orion.core.event.domain.EventHandlerInvoker;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

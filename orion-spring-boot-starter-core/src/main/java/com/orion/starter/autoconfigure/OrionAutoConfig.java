@@ -18,9 +18,8 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
 @Import(OrionHandlerBeanDefinitionRegistrar.class)
 @ImportAutoConfiguration({
         MediatorAutoConfig.class,
-        DomainEventAutoConfig.class,
-        EventHandlerConfig.class,
-        EventBusConfig.class
+        EventBusConfig.class,
+        CoreEventConfig.class
 })
 public class OrionAutoConfig {
 

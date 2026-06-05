@@ -1,0 +1,107 @@
+package com.orion.starter.autoconfigure;
+
+import com.orion.core.event.DomainEventHandler;
+import com.orion.core.event.domain.EventHandlerInvoker;
+import com.orion.core.event.integration.IntegrationEventConversionManager;
+import com.orion.core.event.integration.IntegrationEventConverter;
+import com.orion.core.event.integration.IntegrationHandler;
+import com.orion.spring.event.domain.DomainProjectionRegistrar;
+import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
+import com.orion.spring.event.integration.TopicRegistry;
+import com.orion.starter.properties.TopicRegistryProperties;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.SmartInitializingSingleton;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Bean;
+
+import java.util.Collection;
+import java.util.List;
+
+/**
+ * P1-7: starter-core 的核心事件装配——<b>不含任何 JPA/Outbox/Redis 绑定 bean</b>，
+ * 业务方仅引入 starter-core 即可在无 MySQL/Redis 下启动（inmemory 派发）。
+ * <p>合并自原 {@code EventHandlerConfig}（domain 部分）+ {@code DomainEventAutoConfig}（core 部分）。
+ * 集成事件消费侧（{@code integrationEventHandlerInvoker} 等需 {@code ReceivedEventRepository}）迁至 starter-jpa。</p>
+ */
+@Slf4j
+@EnableConfigurationProperties(TopicRegistryProperties.class)
+public class CoreEventConfig {
+
+    @Bean
+    @ConditionalOnMissingBean
+    @ConditionalOnProperty(prefix = "orion.event.bus", name = "enabled", havingValue = "true", matchIfMissing = true)
+    public EventHandlerInvoker eventHandlerInvoker() {
+        log.info("Configuring event handling component");
+        return new EventHandlerInvoker();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public TopicRegistry topicRegistry(TopicRegistryProperties properties,
+                                       ApplicationContext applicationContext) {
+        return new TopicRegistry(properties.getScanPackages(), properties.getTopics(), applicationContext);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public IntegrationEventConversionManager integrationEventConversionManager(
+            Collection<IntegrationEventConverter<?, ?>> converters) {
+        IntegrationEventConversionManager manager = new IntegrationEventConversionManager(converters);
+        manager.init();
+        return manager;
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public DomainProjectionRegistrar domainProjectionRegistrar(EventHandlerInvoker eventHandlerInvoker,
+                                                               ApplicationContext applicationContext) {
+        DomainProjectionRegistrar registrar = new DomainProjectionRegistrar(eventHandlerInvoker);
+        registrar.setApplicationContext(applicationContext);
+        return registrar;
+    }
+
+    /**
+     * 注册 domain handler 总是执行；集成 handler 仅当上下文存在 {@link IntegrationEventHandlerInvoker}
+     * （由 starter-jpa 在有 {@code ReceivedEventRepository} 时提供）时才注册——core-only 场景跳过。
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public EventHandlerRegistrar eventHandlerRegistrar(
+            List<DomainEventHandler<?>> eventHandlers,
+            EventHandlerInvoker eventHandlerInvoker,
+            List<IntegrationHandler<?>> integrationHandlers,
+            ObjectProvider<IntegrationEventHandlerInvoker> integrationEventHandlerInvoker) {
+        return new EventHandlerRegistrar(eventHandlers, eventHandlerInvoker, integrationHandlers,
+                integrationEventHandlerInvoker.getIfAvailable());
+    }
+
+    @Slf4j
+    public static class EventHandlerRegistrar implements SmartInitializingSingleton {
+        private final List<DomainEventHandler<?>> eventHandlers;
+        private final EventHandlerInvoker eventHandlerInvoker;
+        private final List<IntegrationHandler<?>> integrationHandlers;
+        private final IntegrationEventHandlerInvoker integrationEventHandlerInvoker;
+
+        public EventHandlerRegistrar(List<DomainEventHandler<?>> eventHandlers,
+                                     EventHandlerInvoker eventHandlerInvoker,
+                                     List<IntegrationHandler<?>> integrationHandlers,
+                                     IntegrationEventHandlerInvoker integrationEventHandlerInvoker) {
+            this.eventHandlers = eventHandlers;
+            this.eventHandlerInvoker = eventHandlerInvoker;
+            this.integrationHandlers = integrationHandlers;
+            this.integrationEventHandlerInvoker = integrationEventHandlerInvoker;
+        }
+
+        @Override
+        public void afterSingletonsInstantiated() {
+            eventHandlers.forEach(eventHandlerInvoker::registerHandler);
+            if (integrationEventHandlerInvoker != null) {
+                integrationHandlers.forEach(integrationEventHandlerInvoker::registerHandler);
+            }
+        }
+    }
+}
