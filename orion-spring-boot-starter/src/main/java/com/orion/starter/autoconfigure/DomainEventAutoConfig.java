@@ -9,7 +9,7 @@ import com.orion.core.outbox.OutboxEventFactory;
 import com.orion.outbox.core.port.WorkerIdGenerator;
 import com.orion.spring.event.DefaultDomainEventCollector;
 import com.orion.spring.event.EventPublisherListener;
-import com.orion.infrastructure.event.bus.SimpleEventBusManager;
+import com.orion.eventbus.inmemory.SimpleEventBusManager;
 import com.orion.spring.event.domain.DomainProjectionRegistrar;
 import com.orion.core.event.domain.DomainEventBatchPublisher;
 import com.orion.core.event.domain.EventHandlerInvoker;

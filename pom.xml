@@ -16,6 +16,7 @@
         <module>orion-query-jpa</module>
         <module>orion-lock-core</module>
         <module>orion-core</module>
+        <module>orion-event-bus-inmemory</module>
         <module>orion-infrastructure</module>
         <module>orion-outbox</module>
         <module>orion-jpa</module>

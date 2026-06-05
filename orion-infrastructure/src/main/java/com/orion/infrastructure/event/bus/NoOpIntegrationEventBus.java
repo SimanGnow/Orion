@@ -1,21 +1,9 @@
 package com.orion.infrastructure.event.bus;
 
-import com.orion.core.event.bus.IntegrationEventBus;
-import com.orion.api.event.data.IntegrationEventData;
-import lombok.extern.slf4j.Slf4j;
-
-import java.util.Collection;
-import java.util.concurrent.CompletableFuture;
-
 /**
- * 空操作的分布式事件总线实现
- * 当没有配置Redis时使用
+ * @deprecated 已迁至 {@link com.orion.eventbus.inmemory.NoOpIntegrationEventBus}（P1-6）。本类为兼容旧
+ * import 的 {@code @Deprecated} 转发壳，请更新 import 到 {@code com.orion.eventbus.inmemory}。
  */
-@Slf4j
-public class NoOpIntegrationEventBus implements IntegrationEventBus {
-    @Override
-    public CompletableFuture<String> publish(IntegrationEventData<?> event) {
-        log.debug("NoOp integration event bus: ignoring event {}", event.getEventId());
-        return CompletableFuture.completedFuture(event.getEventId());
-    }
+@Deprecated
+public class NoOpIntegrationEventBus extends com.orion.eventbus.inmemory.NoOpIntegrationEventBus {
 }

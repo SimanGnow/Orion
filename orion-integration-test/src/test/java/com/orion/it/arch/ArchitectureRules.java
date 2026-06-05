@@ -116,6 +116,21 @@ public final class ArchitectureRules {
             "org.springframework.transaction.."
     };
 
+    /**
+     * orion-event-bus-inmemory 仅允许内存事件总线相关依赖（P1-6 硬性规则）。
+     * <p>Pragmatic：EventProcessingStrategy / EventHandlerInvoker 等抽象暂在 orion-core（com.orion.core.event..）；
+     * P1-9 收口搬至 orion-event-core 后收窄。</p>
+     */
+    public static final String[] EVENT_BUS_INMEMORY_ALLOWED_PACKAGES = {
+            "com.orion.eventbus.inmemory..",
+            "com.orion.api..",
+            "com.orion.event..",
+            "com.orion.core.event..",
+            "java..",
+            "org.slf4j..",
+            "lombok.."
+    };
+
     /** orion-spring 仅允许 Spring Framework 适配层依赖，禁止 Boot / JPA / Redis 具体实现。 */
     public static final String[] SPRING_ADAPTER_ALLOWED_PACKAGES = {
             "com.orion.spring..",
@@ -141,6 +156,7 @@ public final class ArchitectureRules {
     /** orion-infrastructure P1-4 收缩后仅允许残留 event/bus 实现依赖。 */
     public static final String[] INFRASTRUCTURE_RESIDUAL_ALLOWED_PACKAGES = {
             "com.orion.infrastructure.event.bus..",
+            "com.orion.eventbus.inmemory..",
             "com.orion.api..",
             "com.orion.core..",
             "com.orion.event..",
@@ -230,6 +246,12 @@ public final class ArchitectureRules {
     public static ArchRule queryJpaOnlyAllowedDeps() {
         return onlyAllowedDeps(QUERY_JPA_ALLOWED_PACKAGES,
                 "orion-query-jpa must only depend on QueryDSL/JPA query APIs and Spring Data JPA");
+    }
+
+    /** orion-event-bus-inmemory: 仅内存事件总线依赖，禁止 Redis / Redisson / JPA。 */
+    public static ArchRule eventBusInmemoryOnlyAllowedDeps() {
+        return onlyAllowedDeps(EVENT_BUS_INMEMORY_ALLOWED_PACKAGES,
+                "orion-event-bus-inmemory must only depend on event-core abstractions and JDK");
     }
 
     /** orion-spring: Spring Framework 适配层，不依赖 Boot / JPA / Redis 具体实现。 */

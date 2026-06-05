@@ -1,4 +1,4 @@
-package com.orion.infrastructure.event.bus;
+package com.orion.eventbus.inmemory;
 
 import com.orion.core.event.DomainEvent;
 import com.orion.core.event.DomainEventHandler;

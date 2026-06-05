@@ -31,6 +31,13 @@ class InfrastructureSplitBoundaryTest {
     }
 
     @Test
+    @DisplayName("orion-event-bus-inmemory: 仅内存事件总线依赖（P1-6）")
+    void eventBusInmemoryOnlyAllowedDeps() {
+        ArchitectureRules.eventBusInmemoryOnlyAllowedDeps()
+                .check(IMPORTER.importPackages("com.orion.eventbus.inmemory"));
+    }
+
+    @Test
     @DisplayName("orion-spring: 禁止依赖 Boot / JPA / Redis 具体实现")
     void springAdapterNoConcreteInfraDeps() {
         ArchitectureRules.springAdapterNoConcreteInfraDeps()

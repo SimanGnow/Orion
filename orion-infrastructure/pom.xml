@@ -21,6 +21,11 @@
             <groupId>com.orion</groupId>
             <artifactId>orion-core</artifactId>
         </dependency>
+        <!-- P1-6: event/bus/* 转发壳 extends 新实现 -->
+        <dependency>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-event-bus-inmemory</artifactId>
+        </dependency>
         <!-- Spring context（InMemoryEventBus 及 bus 配置需要） -->
         <dependency>
             <groupId>org.springframework</groupId>
