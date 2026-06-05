@@ -1,3 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
@@ -9,43 +10,17 @@
 
     <artifactId>orion-redis</artifactId>
     <packaging>jar</packaging>
-
-    <properties>
-        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    </properties>
+    <description>Orion Redis — @Deprecated 聚合壳（P1-6 已拆为 orion-event-bus-redis + orion-lock-redis），下一大版本删除</description>
 
     <dependencies>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-test</artifactId>
-            <version>3.3.6</version>
-            <scope>test</scope>
-        </dependency>
-
-        <!-- 依赖核心模块 -->
+        <!-- P1-6：聚合两个新模块，旧 com.orion.redis.* 仅余 @Deprecated 转发壳 -->
         <dependency>
             <groupId>com.orion</groupId>
-            <artifactId>orion-core</artifactId>
-            <version>1.0-SNAPSHOT</version>
+            <artifactId>orion-event-bus-redis</artifactId>
         </dependency>
-
-        <!-- Spring Data Redis -->
         <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-data-redis</artifactId>
-        </dependency>
-
-        <!-- Redisson -->
-        <dependency>
-            <groupId>org.redisson</groupId>
-            <artifactId>redisson-spring-boot-starter</artifactId>
-        </dependency>
-
-        <!-- Lombok -->
-        <dependency>
-            <groupId>org.projectlombok</groupId>
-            <artifactId>lombok</artifactId>
-            <scope>provided</scope>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-lock-redis</artifactId>
         </dependency>
     </dependencies>
 </project>
