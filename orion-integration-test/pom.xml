@@ -132,6 +132,13 @@
             <artifactId>orion-event-bus-redis</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- P1-8：拆分后的示例启动模块，供 ExampleBootstrapIT 以真容器启动 ExampleApp（传递带出 api/application/domain + starters）。 -->
+        <dependency>
+            <groupId>com.orion</groupId>
+            <artifactId>example-bootstrap</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>

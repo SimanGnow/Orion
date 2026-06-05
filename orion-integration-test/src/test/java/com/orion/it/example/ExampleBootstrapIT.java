@@ -1,0 +1,97 @@
+package com.orion.it.example;
+
+import com.orion.example.ExampleApp;
+import com.orion.example.domain.Order;
+import com.orion.example.domain.OrderId;
+import com.orion.example.domain.OrderRepository;
+import com.orion.example.domain.OrderStatus;
+import com.orion.it.fixture.MySqlContainerFixture;
+import com.orion.it.fixture.RedisContainerFixture;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.mysql.MySQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * P1-8：拆分后整链路冒烟——以真 MySQL + Redis 启动真实 {@link ExampleApp}（@SpringBootApplication），
+ * 经 MockMvc 打 {@code OrderController}，验证 example-api → example-application → example-domain →
+ * starter-jpa 持久化 跨四个 Maven 子模块重组后仍能装配并端到端工作。
+ *
+ * <p>本 IT 是 09-execution-plan.md §P1-8 验收项「bootstrap 成功启动 + OrderController smoke test」的守卫。
+ * 生产 {@code application.yaml} 为 {@code ddl-auto=validate}，此处以 {@code create-drop} 覆盖以自建 orders 表；
+ * 数据源 / Redis 由 {@code @DynamicPropertySource} 直接注入容器坐标（覆盖 yaml 的 ${ORION_*_PASSWORD} 占位）。
+ */
+@SpringBootTest(classes = ExampleApp.class, webEnvironment = SpringBootTest.WebEnvironment.MOCK)
+@AutoConfigureMockMvc
+@Testcontainers
+@TestPropertySource(properties = {
+        "spring.jpa.hibernate.ddl-auto=create-drop",
+        "spring.jpa.defer-datasource-initialization=true",
+        // orion-integration-test 的 classpath 含 orion-query-mongo（仅供其它 IT），示例本身不用 Mongo；
+        // 排除 Mongo autoconfig，避免 @SpringBootApplication 全量装配时连不上本地 27017 的背景噪声。
+        "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.mongo.MongoAutoConfiguration,"
+                + "org.springframework.boot.autoconfigure.data.mongo.MongoDataAutoConfiguration"
+})
+class ExampleBootstrapIT {
+
+    @Container
+    static final MySQLContainer MYSQL = MySqlContainerFixture.newContainer();
+
+    /**
+     * redis:7.2-alpine 默认无认证；但示例 yaml 配置了 redis 密码，且 starter-redis 的 Redisson 启动即连接并发 AUTH。
+     * 故让容器 {@code requirepass} 与下方注入的密码一致，模拟生产「带密码 Redis」，避免「AUTH without password configured」。
+     */
+    @Container
+    static final GenericContainer<?> REDIS = RedisContainerFixture.newContainer()
+            .withCommand("redis-server", "--requirepass", "testpass");
+
+    @DynamicPropertySource
+    static void props(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", MYSQL::getJdbcUrl);
+        registry.add("spring.datasource.username", MYSQL::getUsername);
+        registry.add("spring.datasource.password", MYSQL::getPassword);
+        registry.add("spring.data.redis.host", REDIS::getHost);
+        registry.add("spring.data.redis.port", () -> REDIS.getMappedPort(RedisContainerFixture.REDIS_PORT));
+        registry.add("spring.data.redis.password", () -> "testpass");
+    }
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private OrderRepository orderRepository;
+
+    @Test
+    void createThenPayOrder_acrossSplitModules() throws Exception {
+        // 创建：api → mediator → OrderCreateCmdHandler → Order.create + repository.save（落库）
+        String orderId = mockMvc.perform(post("/api/orders")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"customerId":"c-1","customerName":"Alice","totalAmount":99.50,"remark":"p1-8 smoke"}
+                                """))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(orderId).as("创建订单应返回非空 orderId").isNotBlank();
+
+        // 支付：OrderPayCmdHandler 需 findById 重新加载 → 200 即证明订单已持久化且可检索
+        mockMvc.perform(post("/api/orders/{orderId}/pay", orderId))
+                .andExpect(status().isOk());
+
+        // 直接断言持久化状态推进到 PAID
+        Order persisted = orderRepository.findById(new OrderId(orderId)).orElseThrow();
+        assertThat(persisted.getStatus()).isEqualTo(OrderStatus.PAID);
+    }
+}
