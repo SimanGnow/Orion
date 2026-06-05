@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.orion</groupId>
+        <artifactId>Orion</artifactId>
+        <version>1.0-SNAPSHOT</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>example-application</artifactId>
+    <packaging>jar</packaging>
+    <description>Orion 示例 · 应用层（Command/DomainEvent handler）。P1-8；依赖 example-domain +
+        starter-core（演示按需引入：Mediator + 内存事件总线，jakarta.validation 经 orion-spring 传递）。</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.orion</groupId>
+            <artifactId>example-domain</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-spring-boot-starter-core</artifactId>
+        </dependency>
+        <!-- 命令处理器注入 OrderRepository（extends DomainRepository → Spring Data Repository）；
+             spring-data-commons 经 orion-core provided 不传递，编译期需直接声明（运行期 starter-jpa 提供）。 -->
+        <dependency>
+            <groupId>org.springframework.data</groupId>
+            <artifactId>spring-data-commons</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <scope>provided</scope>
+        </dependency>
+    </dependencies>
+</project>

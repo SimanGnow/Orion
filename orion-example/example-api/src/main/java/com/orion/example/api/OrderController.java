@@ -37,7 +37,7 @@ public class OrderController {
      * @return 成功响应
      */
     @PostMapping("/{orderId}/pay")
-    public ResponseEntity<Void> payOrder(@PathVariable String orderId) {
+    public ResponseEntity<Void> payOrder(@PathVariable("orderId") String orderId) {
         OrderPayCmdHandler.OrderPayCmd cmd = new OrderPayCmdHandler.OrderPayCmd(orderId);
         mediator.send(cmd);
         return ResponseEntity.ok().build();
@@ -50,7 +50,7 @@ public class OrderController {
      * @return 成功响应
      */
     @PostMapping("/{orderId}/complete")
-    public ResponseEntity<Void> completeOrder(@PathVariable String orderId) {
+    public ResponseEntity<Void> completeOrder(@PathVariable("orderId") String orderId) {
         OrderCompleteCmdHandler.OrderCompleteCmd cmd = new OrderCompleteCmdHandler.OrderCompleteCmd(orderId);
         mediator.send(cmd);
         return ResponseEntity.ok().build();

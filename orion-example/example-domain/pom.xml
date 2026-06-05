@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.orion</groupId>
+        <artifactId>Orion</artifactId>
+        <version>1.0-SNAPSHOT</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>example-domain</artifactId>
+    <packaging>jar</packaging>
+    <description>Orion 示例 · 领域层（Order 聚合 / OrderId / 领域事件）。P1-8；务实依赖 orion-core
+        （AggregateRoot/EntityId/DomainRepository/IdGenerateService/Ids），api 纯化留 P1-9。
+        Order 为 JPA @Entity，jakarta.persistence-api 直接声明（orion-core 中为 provided 不传递）。</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-core</artifactId>
+        </dependency>
+        <!-- Order=@Entity / OrderId=@Embeddable；orion-core 的 jakarta.persistence-api 为 provided 不传递，
+             故此处直接声明（provided：编译期可见，运行期由 bootstrap 的 starter-jpa/Hibernate 提供）。 -->
+        <dependency>
+            <groupId>jakarta.persistence</groupId>
+            <artifactId>jakarta.persistence-api</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <!-- OrderRepository extends DomainRepository（orion-core），后者 extends Spring Data Repository；
+             orion-core 的 spring-data-commons 为 provided 不传递，编译期需直接声明（运行期由 starter-jpa 提供）。 -->
+        <dependency>
+            <groupId>org.springframework.data</groupId>
+            <artifactId>spring-data-commons</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <scope>provided</scope>
+        </dependency>
+    </dependencies>
+</project>
