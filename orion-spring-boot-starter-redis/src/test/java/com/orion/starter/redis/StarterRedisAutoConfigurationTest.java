@@ -24,7 +24,8 @@ import static org.mockito.Mockito.mock;
 class StarterRedisAutoConfigurationTest {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(OrionEventBusRedisAutoConfig.class))
+            .withConfiguration(AutoConfigurations.of(OrionEventBusRedisAutoConfig.class,
+                    com.orion.eventbus.redis.config.RedisStreamConsumerAutoConfig.class))
             .withBean(RedisConnectionFactory.class, () -> mock(RedisConnectionFactory.class));
 
     @Test

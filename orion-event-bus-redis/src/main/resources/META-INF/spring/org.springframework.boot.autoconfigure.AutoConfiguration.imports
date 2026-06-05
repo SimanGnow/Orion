@@ -1,1 +1,2 @@
 com.orion.eventbus.redis.config.OrionEventBusRedisAutoConfig
+com.orion.eventbus.redis.config.RedisStreamConsumerAutoConfig

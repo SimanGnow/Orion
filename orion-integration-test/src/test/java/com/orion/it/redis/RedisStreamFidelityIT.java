@@ -77,9 +77,7 @@ class RedisStreamFidelityIT {
     @SpringBootConfiguration
     @ImportAutoConfiguration({
             RedisAutoConfiguration.class,
-            OrionEventBusRedisAutoConfig.class
-    })
-    @org.springframework.context.annotation.Import({
+            OrionEventBusRedisAutoConfig.class,
             com.orion.eventbus.redis.config.RedisStreamConsumerAutoConfig.class
     })
     static class TestApp {

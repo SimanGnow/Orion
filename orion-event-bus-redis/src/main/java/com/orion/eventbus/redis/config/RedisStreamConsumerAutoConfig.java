@@ -7,9 +7,9 @@ import com.orion.eventbus.redis.RedisStreamService;
 import com.orion.eventbus.redis.config.properties.RedisStreamProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.core.task.SimpleAsyncTaskExecutor;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.connection.stream.ObjectRecord;
@@ -36,14 +36,14 @@ import static org.springframework.data.redis.connection.stream.StreamOffset.crea
  * </ul>
  */
 @Slf4j
-@Configuration
+@AutoConfiguration(after = OrionEventBusRedisAutoConfig.class)
 @RequiredArgsConstructor
 public class RedisStreamConsumerAutoConfig {
 
     private final RedisStreamProperties properties;
 
     @Bean
-    @ConditionalOnBean(RedisStreamListener.class)
+    @ConditionalOnBean(IntegrationEventConsumer.class)
     public StreamMessageListenerContainer<String, ObjectRecord<String, String>> listenerContainer(
             RedisConnectionFactory factory,
             IntegrationEventTopicProvider topicProvider,
