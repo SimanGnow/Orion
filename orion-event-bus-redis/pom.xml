@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.orion</groupId>
+        <artifactId>Orion</artifactId>
+        <version>1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>orion-event-bus-redis</artifactId>
+    <packaging>jar</packaging>
+    <description>Orion EventBus Redis — Redis Stream 集成事件总线（P1-6 从 orion-redis 拆出）</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-event-core</artifactId>
+        </dependency>
+        <!-- Pragmatic（P1-6）：integration 抽象（Consumer/TopicProvider/TypeResolver/Deserializer）+ GsonKit
+             暂在 orion-core；P1-9 收口后搬至 orion-event-core / 抽 EventJsonCodec 再收窄。 -->
+        <dependency>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-api</artifactId>
+        </dependency>
+        <!-- Redis Stream（仅总线侧；不引 Redisson，保证「仅引 bus 无 Redisson bean」） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <scope>provided</scope>
+        </dependency>
+    </dependencies>
+</project>

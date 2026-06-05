@@ -1,0 +1,98 @@
+package com.orion.eventbus.redis.config;
+
+import com.orion.core.event.integration.IntegrationEventConsumer;
+import com.orion.core.event.integration.IntegrationEventTopicProvider;
+import com.orion.core.event.integration.IntegrationEventTypeResolver;
+import com.orion.eventbus.redis.DeadLetterPublisher;
+import com.orion.eventbus.redis.RedisEventBus;
+import com.orion.eventbus.redis.RedisStreamListener;
+import com.orion.eventbus.redis.RedisStreamPendingRecoveryScheduler;
+import com.orion.eventbus.redis.RedisStreamService;
+import com.orion.eventbus.redis.config.properties.RedisStreamProperties;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.data.redis.connection.RedisConnectionFactory;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.serializer.StringRedisSerializer;
+import org.springframework.scheduling.annotation.EnableScheduling;
+
+/**
+ * Redis Stream 集成事件总线自动配置（P1-6 从 {@code OrionRedisAutoConfig} 摘出到独立总线模块）。
+ * <p>仅承载 Redis Stream（发布 / 消费 / PEL 恢复 / DLQ）；不涉及 Redisson 锁，保证
+ * 「仅引入 orion-event-bus-redis 不会注入 Redisson Bean」。
+ */
+@AutoConfiguration
+@EnableConfigurationProperties(RedisStreamProperties.class)
+@EnableScheduling
+@Import(RedisStreamConsumerAutoConfig.class)
+public class OrionEventBusRedisAutoConfig {
+
+    @Bean
+    @ConditionalOnMissingBean
+    public StringRedisTemplate stringRedisTemplate(RedisConnectionFactory redisConnectionFactory) {
+        StringRedisTemplate myStringRedisTemplate = new StringRedisTemplate();
+        myStringRedisTemplate.setDefaultSerializer(new StringRedisSerializer());
+        myStringRedisTemplate.setConnectionFactory(redisConnectionFactory);
+        return myStringRedisTemplate;
+    }
+
+    @Bean
+    @ConditionalOnBean(IntegrationEventConsumer.class)
+    public RedisStreamListener redisStreamListener(IntegrationEventConsumer eventConsumer,
+                                                   StringRedisTemplate redisTemplate,
+                                                   RedisStreamProperties properties,
+                                                   ObjectProvider<IntegrationEventTypeResolver> typeResolverProvider) {
+        return new RedisStreamListener(eventConsumer, redisTemplate, properties,
+                typeResolverProvider.getIfAvailable());
+    }
+
+    @Bean
+    public RedisStreamService redisStreamService(StringRedisTemplate stringRedisTemplate) {
+        return new RedisStreamService(stringRedisTemplate);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(com.orion.event.bus.IntegrationEventBus.class)
+    public RedisEventBus redisEventBus(RedisStreamService redisStreamService,
+                                       RedisStreamProperties properties) {
+        return new RedisEventBus(redisStreamService, properties);
+    }
+
+    /**
+     * P0-7: DLQ 发布器
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public DeadLetterPublisher deadLetterPublisher(StringRedisTemplate redisTemplate,
+                                                   RedisStreamProperties properties) {
+        return new DeadLetterPublisher(redisTemplate, properties);
+    }
+
+    /**
+     * P0-7: PEL 恢复调度器。
+     * <p>受 {@code orion.redis.stream.recovery.enabled} 控制（默认开启）；
+     * 关闭时业务方需自行管理 PEL（提供退路）。
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    @ConditionalOnBean({IntegrationEventTopicProvider.class, IntegrationEventConsumer.class})
+    @ConditionalOnProperty(prefix = "orion.redis.stream.recovery", name = "enabled",
+            havingValue = "true", matchIfMissing = true)
+    public RedisStreamPendingRecoveryScheduler redisStreamPendingRecoveryScheduler(
+            StringRedisTemplate redisTemplate,
+            IntegrationEventTopicProvider topicProvider,
+            IntegrationEventConsumer eventConsumer,
+            RedisStreamProperties properties,
+            DeadLetterPublisher deadLetterPublisher,
+            ObjectProvider<IntegrationEventTypeResolver> typeResolverProvider) {
+        return new RedisStreamPendingRecoveryScheduler(
+                redisTemplate, topicProvider, eventConsumer, properties, deadLetterPublisher,
+                typeResolverProvider.getIfAvailable());
+    }
+}

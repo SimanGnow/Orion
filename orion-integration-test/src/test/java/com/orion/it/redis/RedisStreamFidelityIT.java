@@ -10,8 +10,8 @@ import com.orion.core.event.integration.IntegrationHandler;
 import com.orion.core.event.integration.ReceivedEventRepository;
 import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
 import com.orion.it.fixture.RedisContainerFixture;
-import com.orion.redis.bus.RedisStreamPendingRecoveryScheduler;
-import com.orion.redis.config.OrionRedisAutoConfig;
+import com.orion.eventbus.redis.RedisStreamPendingRecoveryScheduler;
+import com.orion.eventbus.redis.config.OrionEventBusRedisAutoConfig;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -77,10 +77,10 @@ class RedisStreamFidelityIT {
     @SpringBootConfiguration
     @ImportAutoConfiguration({
             RedisAutoConfiguration.class,
-            OrionRedisAutoConfig.class
+            OrionEventBusRedisAutoConfig.class
     })
     @org.springframework.context.annotation.Import({
-            com.orion.redis.config.RedisStreamConsumerAutoConfig.class
+            com.orion.eventbus.redis.config.RedisStreamConsumerAutoConfig.class
     })
     static class TestApp {
 

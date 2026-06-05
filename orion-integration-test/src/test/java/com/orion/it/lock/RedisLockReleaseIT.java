@@ -3,7 +3,7 @@ package com.orion.it.lock;
 import com.orion.core.exception.OrionLockException;
 import com.orion.lock.LockAdapter;
 import com.orion.it.fixture.RedisContainerFixture;
-import com.orion.redis.lock.RedisDistributedLock;
+import com.orion.lock.redis.RedisDistributedLock;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;

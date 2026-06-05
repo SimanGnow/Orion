@@ -144,6 +144,25 @@ public final class ArchitectureRules {
             "lombok.."
     };
 
+    /** orion-event-bus-redis 仅允许 Redis Stream 总线相关依赖（P1-6 硬性规则），禁止 Redisson / lock。 */
+    public static final String[] EVENT_BUS_REDIS_ALLOWED_PACKAGES = {
+            "com.orion.eventbus.redis..",
+            "com.orion.api..",
+            "com.orion.event..",
+            "com.orion.core.event..",
+            "com.orion.core.kit..",
+            "java..",
+            "org.slf4j..",
+            "lombok..",
+            "org.springframework.data..",
+            "org.springframework.scheduling..",
+            "org.springframework.boot..",
+            "org.springframework.context..",
+            "org.springframework.beans..",
+            "org.springframework.core..",
+            "org.springframework.lang.."
+    };
+
     /** orion-spring 仅允许 Spring Framework 适配层依赖，禁止 Boot / JPA / Redis 具体实现。 */
     public static final String[] SPRING_ADAPTER_ALLOWED_PACKAGES = {
             "com.orion.spring..",
@@ -271,6 +290,12 @@ public final class ArchitectureRules {
     public static ArchRule lockRedisOnlyAllowedDeps() {
         return onlyAllowedDeps(LOCK_REDIS_ALLOWED_PACKAGES,
                 "orion-lock-redis must only depend on lock-core + Redisson, not event bus");
+    }
+
+    /** orion-event-bus-redis: 仅 Redis Stream 总线依赖，禁止 Redisson / lock（与锁模块解耦）。 */
+    public static ArchRule eventBusRedisOnlyAllowedDeps() {
+        return onlyAllowedDeps(EVENT_BUS_REDIS_ALLOWED_PACKAGES,
+                "orion-event-bus-redis must only depend on event-core + Spring Data Redis, not Redisson/lock");
     }
 
     /** orion-spring: Spring Framework 适配层，不依赖 Boot / JPA / Redis 具体实现。 */

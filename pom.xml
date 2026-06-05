@@ -20,6 +20,7 @@
         <module>orion-infrastructure</module>
         <module>orion-outbox</module>
         <module>orion-jpa</module>
+        <module>orion-event-bus-redis</module>
         <module>orion-lock-redis</module>
         <module>orion-redis</module>
         <module>orion-spring</module>

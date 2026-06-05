@@ -127,6 +127,11 @@
             <artifactId>orion-lock-redis</artifactId>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-event-bus-redis</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
