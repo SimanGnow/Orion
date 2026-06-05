@@ -1,3 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
@@ -9,94 +10,29 @@
 
     <artifactId>orion-spring-boot-starter</artifactId>
     <packaging>jar</packaging>
-
-    <properties>
-        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    </properties>
+    <description>Orion Starter All — 聚合 starter-core + starter-jpa + starter-redis（P1-7；与 1.x 全家桶等价）。
+        autoconfig 由各子 starter 自带，本壳不再持有 src/main/java 与 AutoConfiguration.imports，避免重复导入。</description>
 
     <dependencies>
-        <!-- P1-2: orion-spring handler 扫描注册器 -->
+        <!-- P1-7: 聚合三个按需 starter；autoconfig 经各自 AutoConfiguration.imports 自激活 -->
         <dependency>
             <groupId>com.orion</groupId>
-            <artifactId>orion-spring</artifactId>
-            <version>1.0-SNAPSHOT</version>
-        </dependency>
-        <!-- 依赖框架模块 -->
-        <dependency>
-            <groupId>com.orion</groupId>
-            <artifactId>orion-core</artifactId>
-            <version>1.0-SNAPSHOT</version>
+            <artifactId>orion-spring-boot-starter-core</artifactId>
         </dependency>
         <dependency>
             <groupId>com.orion</groupId>
-            <artifactId>orion-infrastructure</artifactId>
-            <version>1.0-SNAPSHOT</version>
+            <artifactId>orion-spring-boot-starter-jpa</artifactId>
         </dependency>
         <dependency>
             <groupId>com.orion</groupId>
-            <artifactId>orion-event-bus-inmemory</artifactId>
-            <version>1.0-SNAPSHOT</version>
-        </dependency>
-        <dependency>
-            <groupId>com.orion</groupId>
-            <artifactId>orion-redis</artifactId>
-            <version>1.0-SNAPSHOT</version>
-        </dependency>
-        <dependency>
-            <groupId>com.orion</groupId>
-            <artifactId>orion-jpa</artifactId>
-            <version>1.0-SNAPSHOT</version>
-        </dependency>
-        <dependency>
-            <groupId>com.orion</groupId>
-            <artifactId>orion-outbox-core</artifactId>
-            <version>1.0-SNAPSHOT</version>
-        </dependency>
-        <dependency>
-            <groupId>com.orion</groupId>
-            <artifactId>orion-outbox-jpa</artifactId>
-            <version>1.0-SNAPSHOT</version>
+            <artifactId>orion-spring-boot-starter-redis</artifactId>
         </dependency>
 
-        <!-- Spring Boot -->
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter</artifactId>
-            <optional>true</optional>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-configuration-processor</artifactId>
-            <optional>true</optional>
-        </dependency>
+        <!-- 维持 1.x 行为：web 为 optional（不向业务方传递，由其自行选用） -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
             <optional>true</optional>
         </dependency>
-
-        <!-- Lombok -->
-        <dependency>
-            <groupId>org.projectlombok</groupId>
-            <artifactId>lombok</artifactId>
-            <scope>provided</scope>
-        </dependency>
-
-        <!-- Test -->
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-test</artifactId>
-            <scope>test</scope>
-        </dependency>
     </dependencies>
-
-    <build>
-        <plugins>
-            <!-- 继承父 POM 的 pluginManagement（启用 Lombok/QueryDSL APT） -->
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-compiler-plugin</artifactId>
-            </plugin>
-        </plugins>
-    </build>
 </project>
