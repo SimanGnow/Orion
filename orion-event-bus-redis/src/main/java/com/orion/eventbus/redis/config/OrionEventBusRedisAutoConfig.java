@@ -11,6 +11,7 @@ import com.orion.eventbus.redis.RedisStreamService;
 import com.orion.eventbus.redis.config.properties.RedisStreamProperties;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.AutoConfigureBefore;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -28,6 +29,12 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * 「仅引入 orion-event-bus-redis 不会注入 Redisson Bean」。
  */
 @AutoConfiguration
+// P1-7 review followup [P1]：显式声明在 starter-core 的 OrionAutoConfig 之前装配，使本模块的
+// RedisEventBus（@ConditionalOnMissingBean(IntegrationEventBus)）先于 core 的 NoOpIntegrationEventBus
+// fallback 注册。否则二者无明确 ordering，仅靠 autoconfig 排序的字母序巧合成立；core fallback 一旦抢先，
+// RedisEventBus 会退让，业务方仅引 starter-redis 却拿到 NoOp（静默不发 Redis）。用 name 形式避免对
+// starter-core 的反向编译依赖；starter-core 缺席时该约束自动忽略。
+@AutoConfigureBefore(name = "com.orion.starter.autoconfigure.OrionAutoConfig")
 @EnableScheduling
 public class OrionEventBusRedisAutoConfig {
 
