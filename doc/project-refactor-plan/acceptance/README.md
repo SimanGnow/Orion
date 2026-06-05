@@ -47,6 +47,7 @@
 | P1-5 抽出 orion-query-jpa（QueryDSL 查询工具） | ✅ 已验收（review 已 followup） | [p1-5-extract-query-jpa.md](./p1-5-extract-query-jpa.md) | `9c4deb9` + `3e1b23f` |
 | P1-6 拆分 orion-redis → event-bus-redis + lock-redis + event-bus-inmemory | ✅ 已验收（review 已 followup） | [p1-6-split-redis.md](./p1-6-split-redis.md) | `ae74883` + `1b5d1e1` + `83ef659` + `4217bc9` + `4adee11` + `5d12032` |
 | P1-7 拆分 Starter：starter-core / starter-jpa / starter-redis + starter-all 兼容壳 | ✅ 已验收（review 已 followup ×1） | [p1-7-split-starter.md](./p1-7-split-starter.md) | `29f301a` + `85d3e5a` + `50ee786` + `920146d` + `f66ec81` + `47072a5` |
+| P1-8 拆分 orion-example → domain / application / api / bootstrap | ✅ 已验收 | [p1-8-split-example.md](./p1-8-split-example.md) | `4cf3adc` + `2231cf7` + `ee34424` |
 
 ## 跨任务通用遗留
 
@@ -66,9 +67,7 @@
    - 部署侧自行启用 Flyway 即可拾取该脚本，生效 PREPARED→PROCESSING 自动迁移。
    - **触发清理**：P0-5 索引补齐任务（V2_0_0_030）或 P0-4 worker_registry 表迁移（V2_0_0_020）任一引入新迁移时同步引入依赖。
 
-3. **`orion-example/pom.xml` 未提交的 2 行清理**（移除 `mysql.version` 局部覆盖）
-   - 与 P0 系列任务无关，自始至终保留 dirty 状态。
-   - **触发清理**：业务侧或 P1-8（example 拆分）时一并处理。
+3. ✅ **`orion-example/pom.xml` `mysql.version` 局部覆盖** — 已由 P1-8 消化：example 拆分时旧 pom 整体重写为 `pom` 聚合壳，移除 `mysql.version`/`spring-boot.version`/lombok 等局部版本覆盖，版本统一由 orion-bom 管理。
 
 4. **Mockito self-attaching agent 警告**（JDK 21 + Mockito 5.x 已知 deprecation 信息）
    - 出现在 `JpaOutboxEventServiceTest` / `OutboxAssertionsTest` 等测试日志末尾，不影响通过判定。
@@ -80,6 +79,6 @@
 
 6. ✅ **`WorkerIdGenerator` 接口在 orion-core 与 orion-outbox-core 重复**（P1-3 遗留，P1-4 暴露） — 已由 P1-4 followup 解决：全链统一迁至 `com.orion.outbox.core.port.WorkerIdGenerator`，core shim `extends port.WorkerIdGenerator`，outbox-core 摘 orion-core，enforcer 白名单 + ArchUnit 边界测试通过。
 
-7. **P1-6 新 redis/inmemory 模块临时依赖 `orion-core`（Pragmatic 取舍）** — `orion-event-bus-redis` / `orion-lock-redis` / `orion-event-bus-inmemory` 本轮按职责拆分、行为不变，但所用抽象仍在 orion-core，故暂依赖之。
+7. **P1-6 / P1-8 新模块临时依赖 `orion-core`（Pragmatic 取舍）** — `orion-event-bus-redis` / `orion-lock-redis` / `orion-event-bus-inmemory`（P1-6）+ `example-domain`（P1-8）本轮按职责拆分、行为不变，但所用抽象仍在 orion-core，故暂依赖之。`example-domain` 另需 `jakarta.persistence-api` / `spring-data-commons`（provided）——`Order`=@Entity、`OrderRepository` extends Spring Data `Repository`，相关 API 在 orion-core 中为 provided 不传递。
    - **触发清理（P1-9 收口前另开 Clean 任务）**：`OrionLockException` → `orion-lock-core`；integration `Consumer` / `TopicProvider` / `TypeResolver` / `Deserializer` / `ReceivedIntegrationEventData` 一组 → `orion-event-core`；`EventProcessingStrategy`（接口）→ `orion-event-core`；`EventHandlerInvoker` + 具体 direct/async strategy 单独判断（更像默认实现而非 port，未必进 core）；`GsonKit` **不**直接搬入 event-core，抽 `EventJsonCodec` 抽象或让 redis 模块自持序列化实现。
    - 搬迁后收窄三新模块 ArchUnit allow-list（去掉 `com.orion.core..` / `com.orion.core.event..`）。
