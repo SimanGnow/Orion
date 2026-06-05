@@ -14,9 +14,10 @@ import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.serializer.StringRedisSerializer;
@@ -28,10 +29,23 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * 「仅引入 orion-event-bus-redis 不会注入 Redisson Bean」。
  */
 @AutoConfiguration
-@EnableConfigurationProperties(RedisStreamProperties.class)
 @EnableScheduling
 @Import(RedisStreamConsumerAutoConfig.class)
 public class OrionEventBusRedisAutoConfig {
+
+    /**
+     * P1-6 review followup：显式注册 {@code RedisStreamProperties} 并标记 {@code @Primary}。
+     * <p>这样 orion-redis 兼容壳可额外注册旧类型 {@code com.orion.redis.config.properties.RedisStreamProperties}
+     * bean（其 {@code extends} 本类型）而<b>不会</b>让按新类型注入产生歧义——新类型注入命中本 primary bean，
+     * 旧类型注入命中兼容壳的旧 bean。</p>
+     */
+    @Bean
+    @Primary
+    @ConditionalOnMissingBean
+    @ConfigurationProperties(prefix = "orion.redis.stream")
+    public RedisStreamProperties redisStreamProperties() {
+        return new RedisStreamProperties();
+    }
 
     @Bean
     @ConditionalOnMissingBean
