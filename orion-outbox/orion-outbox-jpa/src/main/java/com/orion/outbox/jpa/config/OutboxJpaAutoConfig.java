@@ -44,7 +44,12 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * </ul>
  */
 @Slf4j
-@AutoConfiguration
+// P1-8：jpaEventCompensator 的 @ConditionalOnBean(EventBus) 必须在 EventBus 注册之后求值。EventBus 由
+// starter-core 的 OrionAutoConfig 提供，而 autoconfig 按 FQN 排序时 com.orion.outbox.. < com.orion.starter..
+// 会让本类先跑 → 条件漏判 → jpaEventCompensator 退让 → compensationStartupRecovery 因缺 EventCompensator 启动失败。
+// 用 afterName 显式排在其后，避免对 starter-core 的反向编译依赖；starter-core 缺席时该约束自动忽略
+// （既有 outbox IT 在 TestApplication 自带 EventBus，不受影响）。
+@AutoConfiguration(afterName = "com.orion.starter.autoconfigure.OrionAutoConfig")
 @ConditionalOnClass({EventBus.class, JpaEventCompensator.class})
 @ConditionalOnProperty(prefix = "orion.outbox", name = "enabled", havingValue = "true", matchIfMissing = true)
 @EnableConfigurationProperties(OutboxSchedulerProperties.class)
