@@ -250,10 +250,18 @@ public final class ArchitectureRules {
                 .as(description);
     }
 
-    /** orion-lock-core: 仅 orion-api + slf4j + lombok（P1-3 硬性规则）。 */
+    /**
+     * orion-lock-core: 仅 orion-api + slf4j + lombok（P1-3 硬性规则）。
+     * <p>P1-6：{@code orion-lock-redis} 落在子包 {@code com.orion.lock.redis}，须排除（由
+     * {@link #lockRedisOnlyAllowedDeps()} 独立守卫），否则 lock-core 规则会误扫 redis 实现的 Redisson 依赖。</p>
+     */
     public static ArchRule lockCoreOnlyAllowedDeps() {
-        return onlyAllowedDeps(LOCK_CORE_ALLOWED_PACKAGES,
-                "orion-lock-core must only depend on orion-api + slf4j");
+        return classes()
+                .that().resideInAPackage("com.orion.lock..")
+                .and().resideOutsideOfPackage("com.orion.lock.redis..")
+                .should().onlyDependOnClassesThat()
+                .resideInAnyPackage(LOCK_CORE_ALLOWED_PACKAGES)
+                .as("orion-lock-core must only depend on orion-api + slf4j");
     }
 
     /** orion-event-core: 仅 orion-api + slf4j + lombok（P1-4 硬性规则）。 */
