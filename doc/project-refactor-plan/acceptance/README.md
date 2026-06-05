@@ -45,6 +45,7 @@
 | P1-4 followup: orion-outbox-core 摘除 orion-core | ✅ 已验收 | [p1-4-outbox-core-decouple.md](./p1-4-outbox-core-decouple.md) | `17b3fc1` |
 | P1-4 拆解 orion-infrastructure：query-mongo / core event / spring TX 适配迁移 | ✅ 已验收（review 已 followup ×2） | [p1-4-infrastructure-split.md](./p1-4-infrastructure-split.md) | `8adb40c` + `a8dd10e` + `ed6924e` |
 | P1-5 抽出 orion-query-jpa（QueryDSL 查询工具） | ✅ 已验收（review 已 followup） | [p1-5-extract-query-jpa.md](./p1-5-extract-query-jpa.md) | `9c4deb9` + `3e1b23f` |
+| P1-6 拆分 orion-redis → event-bus-redis + lock-redis + event-bus-inmemory | ✅ 已验收 | [p1-6-split-redis.md](./p1-6-split-redis.md) | `ae74883` + `1b5d1e1` + `83ef659` + `4217bc9` + `4adee11` |
 
 ## 跨任务通用遗留
 
@@ -55,15 +56,9 @@
    - 修复：`spring.autoconfigure.exclude=OutboxJpaAutoConfig` + 属性名修正为 `orion.jpa.domain-repository`。
    - 16/16 测试全部通过。
 
-1a. **`orion-redis` `OrionRedisAutoConfigTest` 6 个测试预存在失败**（依赖本地 Redis on `localhost:6379`）
-   - 用 `ApplicationContextRunner` + `RedissonAutoConfigurationV2`，无本地 Redis 时上下文起不来（2 failures + 4 errors）
-   - 与 P0-7 无关（P0-7 在 `orion-integration-test` 用 Testcontainers 真 Redis 验证）
-   - **触发清理**：P1-6（拆 orion-redis）或单独治理 PR，将 ApplicationContextRunner 迁移到 Testcontainers
+1a. ✅ **`orion-redis` `OrionRedisAutoConfigTest` 6 个测试预存在失败** — 已由 P1-6 消除：orion-redis 退化为 `@Deprecated` 聚合壳，autoconfig 拆至 `orion-event-bus-redis` / `orion-lock-redis`，该测试删除；总线/锁链路覆盖转移到 `RedisStreamFidelityIT` / `RedisLockReleaseIT`（Testcontainers 真 Redis）。
 
-1b. **`orion-redis` `RedisEventBusTest#testPublish_shouldPublishEventSuccessfully` 触发 Gson 接口反序列化 bug**
-   - 该测试 `GsonKit.fromJson(json, IntegrationEventData.class)` 抛 `JsonIOException: Interfaces can't be instantiated`
-   - P0-7 已通过新增 `ReceivedIntegrationEventData` 修复生产 listener / scheduler 路径，但该测试断言模式独立，需单改测试用此具体类反序列化
-   - **触发清理**：单独修该测试
+1b. ✅ **`orion-redis` `RedisEventBusTest` Gson 接口反序列化 bug** — 已由 P1-6 消除：`RedisEventBus` 迁至 `orion-event-bus-redis`，该单测删除；序列化/反序列化生产路径由 `RedisStreamFidelityIT` 真容器端到端验证（typed payload 经 `IntegrationEventDeserializer` + `TypeResolver`）。
 
 2. **Flyway 依赖尚未引入**
    - P0-3 SQL 文件 (`V2_0_0_010__outbox_processing_state.sql`) 路径就位，`OutboxMigrationIT` 已通过 `ScriptUtils` 验证脚本可执行 + 效果正确。
@@ -83,3 +78,7 @@
    - **触发清理**：可与上述任一任务一并补 `.gitignore`，本身工作量 <5 分钟。
 
 6. ✅ **`WorkerIdGenerator` 接口在 orion-core 与 orion-outbox-core 重复**（P1-3 遗留，P1-4 暴露） — 已由 P1-4 followup 解决：全链统一迁至 `com.orion.outbox.core.port.WorkerIdGenerator`，core shim `extends port.WorkerIdGenerator`，outbox-core 摘 orion-core，enforcer 白名单 + ArchUnit 边界测试通过。
+
+7. **P1-6 新 redis/inmemory 模块临时依赖 `orion-core`（Pragmatic 取舍）** — `orion-event-bus-redis` / `orion-lock-redis` / `orion-event-bus-inmemory` 本轮按职责拆分、行为不变，但所用抽象仍在 orion-core，故暂依赖之。
+   - **触发清理（P1-9 收口前另开 Clean 任务）**：`OrionLockException` → `orion-lock-core`；integration `Consumer` / `TopicProvider` / `TypeResolver` / `Deserializer` / `ReceivedIntegrationEventData` 一组 → `orion-event-core`；`EventProcessingStrategy`（接口）→ `orion-event-core`；`EventHandlerInvoker` + 具体 direct/async strategy 单独判断（更像默认实现而非 port，未必进 core）；`GsonKit` **不**直接搬入 event-core，抽 `EventJsonCodec` 抽象或让 redis 模块自持序列化实现。
+   - 搬迁后收窄三新模块 ArchUnit allow-list（去掉 `com.orion.core..` / `com.orion.core.event..`）。
