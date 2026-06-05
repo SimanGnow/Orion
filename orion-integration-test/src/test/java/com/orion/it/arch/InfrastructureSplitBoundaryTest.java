@@ -38,6 +38,13 @@ class InfrastructureSplitBoundaryTest {
     }
 
     @Test
+    @DisplayName("orion-lock-redis: 仅 Redisson 锁依赖，禁止 event/eventbus（P1-6）")
+    void lockRedisOnlyAllowedDeps() {
+        ArchitectureRules.lockRedisOnlyAllowedDeps()
+                .check(IMPORTER.importPackages("com.orion.lock.redis"));
+    }
+
+    @Test
     @DisplayName("orion-spring: 禁止依赖 Boot / JPA / Redis 具体实现")
     void springAdapterNoConcreteInfraDeps() {
         ArchitectureRules.springAdapterNoConcreteInfraDeps()

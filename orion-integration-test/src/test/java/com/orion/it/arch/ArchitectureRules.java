@@ -131,6 +131,19 @@ public final class ArchitectureRules {
             "lombok.."
     };
 
+    /** orion-lock-redis 仅允许 Redisson 锁相关依赖（P1-6 硬性规则），禁止 event / eventbus。 */
+    public static final String[] LOCK_REDIS_ALLOWED_PACKAGES = {
+            "com.orion.lock..",
+            "com.orion.core.lock..",
+            "com.orion.core.exception..",
+            "org.redisson..",
+            "org.springframework.boot.autoconfigure..",
+            "org.springframework.context..",
+            "java..",
+            "org.slf4j..",
+            "lombok.."
+    };
+
     /** orion-spring 仅允许 Spring Framework 适配层依赖，禁止 Boot / JPA / Redis 具体实现。 */
     public static final String[] SPRING_ADAPTER_ALLOWED_PACKAGES = {
             "com.orion.spring..",
@@ -252,6 +265,12 @@ public final class ArchitectureRules {
     public static ArchRule eventBusInmemoryOnlyAllowedDeps() {
         return onlyAllowedDeps(EVENT_BUS_INMEMORY_ALLOWED_PACKAGES,
                 "orion-event-bus-inmemory must only depend on event-core abstractions and JDK");
+    }
+
+    /** orion-lock-redis: 仅 Redisson 锁实现依赖，禁止 event/eventbus（与总线模块解耦）。 */
+    public static ArchRule lockRedisOnlyAllowedDeps() {
+        return onlyAllowedDeps(LOCK_REDIS_ALLOWED_PACKAGES,
+                "orion-lock-redis must only depend on lock-core + Redisson, not event bus");
     }
 
     /** orion-spring: Spring Framework 适配层，不依赖 Boot / JPA / Redis 具体实现。 */

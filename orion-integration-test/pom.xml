@@ -122,6 +122,11 @@
             <artifactId>orion-event-bus-inmemory</artifactId>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-lock-redis</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
