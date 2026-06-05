@@ -1,0 +1,61 @@
+package com.orion.starter.jpa;
+
+import com.orion.core.event.DomainEventCollector;
+import com.orion.core.event.integration.IntegrationEventConversionManager;
+import com.orion.core.event.integration.ReceivedEventRepository;
+import com.orion.core.outbox.OutboxEventFactory;
+import com.orion.event.bus.EventBus;
+import com.orion.outbox.core.port.WorkerIdGenerator;
+import com.orion.outbox.core.service.OutboxEventService;
+import com.orion.outbox.jpa.event.process.DomainEventBatchProcessor;
+import com.orion.outbox.jpa.repository.OutboxEventRepository;
+import com.orion.spring.event.EventPublisherListener;
+import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+
+/**
+ * P1-7 starter-jpa：在 JPA/Outbox 实现 bean（mock 替身）存在时，装配 outbox 持久化事件链；
+ * {@code integrationEventHandlerInvoker} 仅当存在 {@code ReceivedEventRepository} 时装配。
+ * 真实 H2/MySQL 端到端由 P0-9 IT 覆盖；本处聚焦 autoconfig 装配与 @ConditionalOnBean 门控。
+ */
+@DisplayName("starter-jpa 自动配置（outbox 持久化事件链）")
+class StarterJpaAutoConfigurationTest {
+
+    /** starter-jpa autoconfig + JPA/Outbox 实现 bean 的 mock 替身（构造期不触库）。 */
+    private final ApplicationContextRunner runner = new ApplicationContextRunner()
+            .withConfiguration(AutoConfigurations.of(OrionJpaStarterAutoConfig.class))
+            .withBean(OutboxEventRepository.class, () -> mock(OutboxEventRepository.class))
+            .withBean(OutboxEventFactory.class, () -> mock(OutboxEventFactory.class))
+            .withBean(IntegrationEventConversionManager.class, () -> mock(IntegrationEventConversionManager.class))
+            .withBean(OutboxEventService.class, () -> mock(OutboxEventService.class))
+            .withBean(WorkerIdGenerator.class, () -> mock(WorkerIdGenerator.class))
+            .withBean(EventBus.class, () -> mock(EventBus.class));
+
+    @Test
+    @DisplayName("JPA bean 就绪时装配 outbox 链 + 集成 invoker")
+    void registersOutboxChainAndIntegrationInvoker() {
+        runner.withBean(ReceivedEventRepository.class, () -> mock(ReceivedEventRepository.class)).run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context).hasSingleBean(DomainEventBatchProcessor.class);
+            assertThat(context).hasSingleBean(DomainEventCollector.class);
+            assertThat(context).hasSingleBean(EventPublisherListener.class);
+            assertThat(context).hasSingleBean(IntegrationEventHandlerInvoker.class);
+        });
+    }
+
+    @Test
+    @DisplayName("无 ReceivedEventRepository 时集成 invoker 不装配")
+    void integrationInvokerBacksOffWithoutReceivedEventRepository() {
+        runner.run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context).doesNotHaveBean(IntegrationEventHandlerInvoker.class);
+            assertThat(context).hasSingleBean(DomainEventBatchProcessor.class);
+        });
+    }
+}
