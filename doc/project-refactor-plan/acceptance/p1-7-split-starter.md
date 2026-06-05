@@ -1,6 +1,6 @@
 # P1-7 Starter 拆分：starter-core / starter-jpa / starter-redis + starter-all 兼容壳
 
-> 分支：`refactor/p1-7-split-starter` · 状态：✅ 已验收
+> 分支：`refactor/p1-7-split-starter` · 状态：✅ 已验收（review 已 followup ×1）
 > 计划章节：[`../09-execution-plan.md`](../09-execution-plan.md) §P1-7
 > 架构规约：[`../02-architecture.md`](../02-architecture.md) §4 · 问题来源：[`../06-issue-mapping.md`](../06-issue-mapping.md) 4.2
 > 前置：P1-6（`orion-redis` → event-bus-redis + lock-redis + event-bus-inmemory）
@@ -74,8 +74,25 @@
 2. **`orion-example/pom.xml` 未提交的 2 行清理**（`mysql.version` 局部覆盖）— 与本任务无关，持续 dirty。**触发清理**：P1-8 example 拆分（README §3）。
 3. **`.graphify_*.json` / `graphify-out/` 噪声未入 `.gitignore`** — 持续出现在 `git status`（README §5）。
 
+## P1 / P2 review followup 修复对照
+
+followup commit：`47072a5` fix(eventbus): P1-7 review followup [P1] — RedisEventBus 显式排在 core NoOp fallback 之前
+
+### P1 仅引 starter-redis 可能装配到 NoOpIntegrationEventBus 而非 RedisEventBus
+
+**反馈**：starter-redis 依赖 starter-core，故业务方仅引 starter-redis 时 core 的 `OrionAutoConfig`→`EventBusConfig` 也在场。core 在缺 `IntegrationEventBus` 时注册 `NoOpIntegrationEventBus`（`@ConditionalOnMissingBean(IntegrationEventBus)`），redis 的 `RedisEventBus` 同条件；二者无明确 ordering，core fallback 先注册时 RedisEventBus 退让——业务方拿到 NoOp（静默不发 Redis），违反验收项「仅依赖 starter-redis → 使用 Redis」。原 `StarterRedisAutoConfigurationTest` 只加载 redis autoconfig、不含 core starter，覆盖不到该组合。
+
+**根因**：跨 autoconfig 的 `@ConditionalOnMissingBean` 竞争，结果取决于 autoconfig 处理顺序。修复前「RedisEventBus 胜出」**仅靠** autoconfig 排序的 FQN 字母序巧合（`com.orion.eventbus.redis…OrionEventBusRedisAutoConfig` < `com.orion.starter…OrionAutoConfig`，redis 恰先注册）——属潜在缺陷而非已发作，但重命名/换包即可静默翻转。
+
+**修复**：
+1. `OrionEventBusRedisAutoConfig` 加 `@AutoConfigureBefore(name = "com.orion.starter.autoconfigure.OrionAutoConfig")`，把隐式字母序改为显式拓扑约束（redis bus 先于 core fallback 装配）。`name` 形式避免 event-bus-redis 对 starter-core 的反向编译依赖；starter-core 缺席（裸用 event-bus-redis）时约束自动忽略，RedisEventBus 照常注册。
+2. 新增 `StarterRedisCoreCompositionTest`：加载真实组合 `OrionAutoConfig` + `OrionEventBusRedisAutoConfig` + `RedisStreamConsumerAutoConfig`，断言 `IntegrationEventBus` 装配为 `RedisEventBus`、无 `NoOpIntegrationEventBus`，钉死跨 starter 组合契约。
+
+**followup 验证（JDK 21）**：全量 reactor install 26 项 SUCCESS；`StarterRedisCoreCompositionTest` + `StarterRedisAutoConfigurationTest` 2 tests 绿；`orion-integration-test` 60 tests 0 failures（`RedisStreamFidelityIT` 真容器仍绿，确认 ordering 注解不破坏真总线装配）。
+
 ## Refs
 
 - Step commits：`29f301a`（core）/ `85d3e5a`（jpa）/ `50ee786`（redis）/ `920146d`（eventbus consumer autoconfig 升级）/ `f66ec81`（starter-all 壳）
+- review followup：`47072a5`（[P1] RedisEventBus 排序先于 core NoOp fallback + 组合回归测试）
 - 前置任务：P1-2 ~ P1-6
 - 下游：P1-8 拆分 `orion-example`；P1-9 Clean 收口（新模块摘 `orion-core`）
