@@ -45,7 +45,7 @@
 | P1-4 followup: orion-outbox-core 摘除 orion-core | ✅ 已验收 | [p1-4-outbox-core-decouple.md](./p1-4-outbox-core-decouple.md) | `17b3fc1` |
 | P1-4 拆解 orion-infrastructure：query-mongo / core event / spring TX 适配迁移 | ✅ 已验收（review 已 followup ×2） | [p1-4-infrastructure-split.md](./p1-4-infrastructure-split.md) | `8adb40c` + `a8dd10e` + `ed6924e` |
 | P1-5 抽出 orion-query-jpa（QueryDSL 查询工具） | ✅ 已验收（review 已 followup） | [p1-5-extract-query-jpa.md](./p1-5-extract-query-jpa.md) | `9c4deb9` + `3e1b23f` |
-| P1-6 拆分 orion-redis → event-bus-redis + lock-redis + event-bus-inmemory | ✅ 已验收 | [p1-6-split-redis.md](./p1-6-split-redis.md) | `ae74883` + `1b5d1e1` + `83ef659` + `4217bc9` + `4adee11` |
+| P1-6 拆分 orion-redis → event-bus-redis + lock-redis + event-bus-inmemory | ✅ 已验收（review 已 followup） | [p1-6-split-redis.md](./p1-6-split-redis.md) | `ae74883` + `1b5d1e1` + `83ef659` + `4217bc9` + `4adee11` + `5d12032` |
 
 ## 跨任务通用遗留
 

@@ -1,6 +1,6 @@
 # P1-6 拆分 orion-redis → event-bus-redis + lock-redis + event-bus-inmemory
 
-> 分支：`refactor/p1-6-split-redis` · 状态：✅ 已验收
+> 分支：`refactor/p1-6-split-redis` · 状态：✅ 已验收（review 已 followup）
 > 计划章节：[`../09-execution-plan.md`](../09-execution-plan.md) §P1-6
 > 架构规约：[`../02-architecture.md`](../02-architecture.md) §1
 > 镜像：P1-4/P1-5 的 `@Deprecated extends` shim + ArchUnit allow-list 套路
@@ -43,7 +43,7 @@ pom 仅依赖 `orion-event-bus-redis` + `orion-lock-redis`；`com.orion.redis.*`
 | 仅引 `orion-event-bus-redis`（不引 lock）→ 无 Redisson Bean | ✅ | bus pom 无 redisson 依赖；`eventBusRedisOnlyAllowedDeps` 守卫 ∌ `org.redisson`；Redisson 仅 lock 模块引入 |
 | 仅引 `orion-lock-redis`（不引 bus）→ 无 Redis Stream container | ✅ | lock pom 无 `spring-boot-starter-data-redis`；`OrionLockRedisAutoConfig` 仅注册锁 bean，无 `StreamMessageListenerContainer` |
 | 仅引 `orion-event-bus-inmemory` → 无需 Redis / Redisson | ✅ | inmemory pom 仅 `orion-core` + spring-context(provided)，无 redis/redisson |
-| 旧 `orion-redis` 依赖路径仍能编译运行 + 启动 deprecation warning | ✅ | 全 24 模块 install 成功；`com.orion.redis.*` `@Deprecated` 壳；`OrionRedisAutoConfig` 壳 `@Import` 新 autoconfig + 启动 WARN；P0-9 经 starter→orion-redis 链路全绿 |
+| 旧 `orion-redis` 依赖路径仍能编译运行 + 启动 deprecation warning | ✅ | 全 24 模块 install 成功；`com.orion.redis.*` `@Deprecated` 壳；`OrionRedisAutoConfig` 壳 `@Import` 新 autoconfig + 启动 WARN；P0-9 经 starter→orion-redis 链路全绿。**review followup [P1]**：旧类型 `RedisStreamProperties` 补兼容 bean（见下「review followup 修复对照」） |
 | P0-9 测试套件全部通过 | ✅ | `orion-integration-test verify` **60 tests, 0 failures**（含迁移后 RedisStreamRecoveryIT 8 / RedisStreamFidelityIT 2 / RedisLockReleaseIT 5） |
 
 ## 测试结果
@@ -64,7 +64,18 @@ pom 仅依赖 `orion-event-bus-redis` + `orion-lock-redis`；`com.orion.redis.*`
 | `com.orion.lock.redis` 包 | 同（计划指定） | 但落在 lock-core 命名空间子包，需 `lockCoreOnlyAllowedDeps` 排除该子包（fix `4adee11`） |
 | orion-redis 旧测试 | 删除 | SUT 迁出，覆盖转移到新模块 + Testcontainers IT；连带清除既有失败测试（README §1a/§1b） |
 
+## P1 / P2 review followup 修复对照
+
+commit：`5d12032` fix(eventbus): P1-6 review followup [P1] — orion-redis 旧类型 RedisStreamProperties 兼容 bean
+
+### P1 旧类型 `RedisStreamProperties` 作为 Spring bean 不可注入
+**根因**：Step 4 把旧 `com.orion.redis.config.properties.RedisStreamProperties` 做成仅 `extends` 新类型的别名（**无 bean 注册**）；新 `OrionEventBusRedisAutoConfig` 只经 `@EnableConfigurationProperties` 注册**新类型** bean。存量业务方仍 `@Autowired com.orion.redis.config.properties.RedisStreamProperties` 时启动报「no bean of that type」，与「旧依赖路径可运行」承诺不符。
+**修复**：`OrionEventBusRedisAutoConfig` 改为显式 `@Bean @Primary @ConfigurationProperties("orion.redis.stream")` 注册新类型；`OrionRedisAutoConfig` 聚合壳新增 `legacyRedisStreamProperties` bean——旧类型实例，从新 primary bean `BeanUtils.copyProperties`（同一份配置）。旧类型注入命中兼容 bean；新类型注入有两候选（新 + 旧 is-a 新）但经 `@Primary` 解析、无 `NoUniqueBeanDefinitionException`。新增 `RedisStreamPropertiesCompatTest`（`ApplicationContextRunner`）覆盖两路注入。
+
+**followup 验证（JDK21）**：全 24 模块 install；`RedisStreamPropertiesCompatTest` 绿；P0-9 全量 60 tests 0 failures（`RedisStreamFidelityIT` 仍绿，确认 `@Primary` 不影响真总线装配）。
+
 ## Refs
 - Step commits：`ae74883`（inmemory）/ `1b5d1e1`（lock-redis）/ `83ef659`（event-bus-redis）/ `4217bc9`（shell）/ `4adee11`（arch fix）
+- review followup：`5d12032`（[P1] 旧类型 RedisStreamProperties 兼容 bean）
 - 前置任务：P1-3（*-core）+ P0-7 + P0-8
 - 下游：P1-7 starter 拆分（`starter-redis` 依赖两新模块，不再依赖 orion-redis）；P1-9 Clean 收口搬迁抽象
