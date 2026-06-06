@@ -322,10 +322,20 @@ public final class ArchitectureRules {
     // 注：新模块 allow-list 暂时保留 com.orion.core..，由 P1-9 Step 3 清理 leftover #7
     // 后在 Step 4A 收窄。example-domain 因 DomainRepository / AggregateRoot 设计层依赖
     // orion-core + Spring Data / JPA，属 P2+ 框架重构，本任务不强删。
+    //
+    // P1-9 Step 1 review followup：starter / example/api/application allow-list 精确化——
+    // 防同族 starter 串层 import（starter-core 不许 import starter-jpa）、防 example 上层
+    // 直接 import core 内部实现细节（如 core domain / outbox 持久化类）。
 
-    /** starter-core: Mediator + 内存事件总线 + handler 扫描；不可触持久化层。 */
+    /**
+     * starter-core: Mediator + 内存事件总线 + handler 扫描；不可触持久化层。
+     *
+     * <p>仅放行 starter-core 自身两个子包；禁止 import starter-jpa / starter-redis 内部类
+     * （即便它们同处 com.orion.starter.*）。</p>
+     */
     public static final String[] STARTER_CORE_ALLOWED_PACKAGES = {
-            "com.orion.starter..",
+            "com.orion.starter.autoconfigure..",
+            "com.orion.starter.properties..",
             "com.orion.api..",
             "com.orion.core..",
             "com.orion.event..",
@@ -347,9 +357,16 @@ public final class ArchitectureRules {
             "org.apache.commons.lang3.."
     };
 
-    /** starter-jpa: 叠加 Outbox/JPA 持久化；禁触 Redis 总线 / Redisson。 */
+    /**
+     * starter-jpa: 叠加 Outbox/JPA 持久化；禁触 Redis 总线 / Redisson。
+     *
+     * <p>放行自身 com.orion.starter.jpa..；显式放行 com.orion.starter.autoconfigure..
+     * （继承 starter-core 的 OrionAutoConfig 等）；禁 com.orion.starter.redis..（即便后续 starter-redis 加 src）。</p>
+     */
     public static final String[] STARTER_JPA_ALLOWED_PACKAGES = {
-            "com.orion.starter..",
+            "com.orion.starter.jpa..",
+            "com.orion.starter.autoconfigure..",
+            "com.orion.starter.properties..",
             "com.orion.api..",
             "com.orion.core..",
             "com.orion.event..",
@@ -364,7 +381,13 @@ public final class ArchitectureRules {
             "org.springframework.core.."
     };
 
-    /** example-domain: 仅 orion-core（DDD 抽象）+ jakarta.persistence + lombok。 */
+    /**
+     * example-domain: 仅 orion-core（DDD 抽象）+ jakarta.persistence + lombok。
+     *
+     * <p>设计层耦合：{@code Order extends AggregateRoot}（@MappedSuperclass +
+     * @EmbeddedId + @Version）、{@code OrderRepository extends DomainRepository}
+     * （extends Spring Data Repository）；摘除属 P2+ 框架重构，allow-list 保留 com.orion.core..。</p>
+     */
     public static final String[] EXAMPLE_DOMAIN_ALLOWED_PACKAGES = {
             "com.orion.example.domain..",
             "com.orion.api..",
@@ -376,12 +399,19 @@ public final class ArchitectureRules {
             "lombok.."
     };
 
-    /** example-application: 仅 example-domain + Mediator/handler 抽象 + jakarta.validation；禁 spring-web / jpa / redis 实现。 */
+    /**
+     * example-application: 仅 example-domain + Mediator/handler 抽象 + jakarta.validation；
+     * 禁 spring-web / jpa / redis 实现。
+     *
+     * <p>精确收窄：core 部分只放 application / event 两个子包——禁 import core domain /
+     * outbox 持久化等内部实现细节。</p>
+     */
     public static final String[] EXAMPLE_APPLICATION_ALLOWED_PACKAGES = {
             "com.orion.example.application..",
             "com.orion.example.domain..",
             "com.orion.api..",
-            "com.orion.core..",
+            "com.orion.core.application..",
+            "com.orion.core.event..",
             "com.orion.event..",
             "java..",
             "jakarta.validation..",
@@ -391,13 +421,17 @@ public final class ArchitectureRules {
             "org.springframework.validation.."
     };
 
-    /** example-api: 仅 application + Spring Web；禁 jpa/redis 实现。 */
+    /**
+     * example-api: 仅 application + Spring Web；禁 jpa / redis 实现。
+     *
+     * <p>精确收窄：core 部分只放 mediator 子包——api 层只需 IMediator 派发命令，不应触 core domain。</p>
+     */
     public static final String[] EXAMPLE_API_ALLOWED_PACKAGES = {
             "com.orion.example.api..",
             "com.orion.example.application..",
             "com.orion.example.domain..",
             "com.orion.api..",
-            "com.orion.core..",
+            "com.orion.core.application.mediator..",
             "java..",
             "jakarta.annotation..",
             "jakarta.validation..",

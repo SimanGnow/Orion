@@ -1,24 +1,27 @@
 package com.orion.it.arch;
 
+import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 /**
  * P1-9 Step 1: starter 模块边界守卫（现状版）。
  *
  * <p>守卫意图：starter-core / starter-jpa 各自的依赖闭包符合「按需引入」承诺——
- * starter-core 不许触持久化层，starter-jpa 不许触 Redis 总线 / Redisson。</p>
+ * starter-core 不许触持久化层，starter-jpa 不许触 Redis 总线 / Redisson。
+ * allow-list 精确到子包（{@code com.orion.starter.autoconfigure..} / {@code .properties..} /
+ * {@code .jpa..}），防同族 starter 串层 import（例如 starter-core 不许 import starter-jpa）。</p>
  *
  * <p>starter-redis 无 main src（autoconfig 委托 orion-event-bus-redis + orion-lock-redis 模块 imports），
- * 其边界由 event-bus-redis / lock-redis 各自的 BoundaryTest（{@link ModuleBoundaryTest} 及
- * P1-6 引入的规则）+ enforcer 守卫，本类不重复覆盖。</p>
+ * 其依赖边界由 event-bus-redis / lock-redis 各自的 BoundaryTest（{@link ModuleBoundaryTest} 及
+ * P1-6 引入的规则）+ enforcer 守卫。本类<b>额外断言</b>「starter-redis 仍无 main classes」——
+ * 一旦后续往 starter-redis 加 src 但没补对应 ArchRule，本断言即红，作为「该补规则」的提醒哨。</p>
  *
- * <p>orion-spring-boot-starter（聚合壳）同理：无 main src，仅 pom 聚合三 starter。</p>
- *
- * <p>allow-list 当前未收窄到「无 orion-core」状态——P1-9 Step 3 清理 leftover #7
- * （搬纯接口入 *-core）后由 Step 4A 收窄。</p>
+ * <p>orion-spring-boot-starter（聚合壳）同理无 main src。</p>
  */
 @DisplayName("starter 模块边界守卫 (P1-9 Step 1)")
 class StarterModulesBoundaryTest {
@@ -40,4 +43,19 @@ class StarterModulesBoundaryTest {
         ArchitectureRules.starterJpaOnlyAllowedDeps()
                 .check(IMPORTER.importPackages("com.orion.starter.jpa"));
     }
+
+    /**
+     * starter-redis 当前无 main classes（autoconfig 委托上游模块的 imports）。本断言钉死该现状：
+     * 一旦后续加了 src 但没在本测试补对应 ArchRule，立即红——避免新增代码"逃过"边界守卫。
+     */
+    @Test
+    @DisplayName("starter-redis: 仍无 main classes（添加 src 时必须同步补 ArchRule）")
+    void starterRedisHasNoMainClassesYet() {
+        JavaClasses classes = IMPORTER.importPackages("com.orion.starter.redis");
+        assertThat(classes)
+                .as("starter-redis 不应有 main src 类。若新增了 main 代码，请在 ArchitectureRules + "
+                        + "StarterModulesBoundaryTest 中补 allow-list 规则后再来移除本断言。")
+                .isEmpty();
+    }
 }
+
