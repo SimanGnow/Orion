@@ -1,3 +1,4 @@
 #
-#Sun May 31 03:06:12 CST 2026
+#Sat Jun 06 18:24:05 CST 2026
 orion-core\ must\ not\ gain\ new\ dependencies\ on\ Spring\ Data,\ JPA,\ or\ QueryDSL=5b388675-d1cc-42d6-81dd-159a3eb6fe1c
+slices\ matching\ 'com.orion.(*)..'\ should\ be\ free\ of\ cycles=512495d3-3e61-4b9c-9baa-2dd4fbc2e5b4

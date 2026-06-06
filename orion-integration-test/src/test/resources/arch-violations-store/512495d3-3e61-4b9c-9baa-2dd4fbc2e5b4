@@ -1,0 +1,147 @@
+Cycle detected: Slice core -> \
+                Slice lock -> \
+                Slice core\
+  1. Dependencies of Slice core\
+    - Class <com.orion.core.lock.LockAdapter> extends class <com.orion.lock.LockAdapter> in (LockAdapter.java:0)\
+    - Constructor <com.orion.core.lock.LockAdapter.<init>(java.lang.Object, com.orion.lock.DistributedLock)> has parameter of type <com.orion.lock.DistributedLock> in (LockAdapter.java:0)\
+    - Constructor <com.orion.core.mediator.behavior.CommandLockBehavior.<init>(com.orion.lock.DistributedLock)> has parameter of type <com.orion.lock.DistributedLock> in (CommandLockBehavior.java:0)\
+    - Field <com.orion.core.mediator.behavior.CommandLockBehavior.distributedLock> has type <com.orion.lock.DistributedLock> in (CommandLockBehavior.java:0)\
+    - Interface <com.orion.core.lock.DistributedLock> extends interface <com.orion.lock.DistributedLock> in (DistributedLock.java:0)\
+    - Method <com.orion.core.lock.DistributedLock.acquire(java.lang.String)> has return type <com.orion.lock.LockAdapter> in (DistributedLock.java:0)\
+    - Method <com.orion.core.lock.DistributedLock.acquire(java.lang.String, boolean)> has return type <com.orion.lock.LockAdapter> in (DistributedLock.java:0)\
+    - Method <com.orion.core.lock.DistributedLock.acquire(java.lang.String, long, java.util.concurrent.TimeUnit)> has return type <com.orion.lock.LockAdapter> in (DistributedLock.java:0)\
+    - Method <com.orion.core.lock.DistributedLock.acquire(java.lang.String, long, java.util.concurrent.TimeUnit, boolean)> has return type <com.orion.lock.LockAdapter> in (DistributedLock.java:0)\
+    - Method <com.orion.core.lock.DistributedLock.tryAcquire(java.lang.String, long, java.util.concurrent.TimeUnit)> has return type <com.orion.lock.LockAdapter> in (DistributedLock.java:0)\
+    - Method <com.orion.core.lock.DistributedLock.tryAcquire(java.lang.String, long, java.util.concurrent.TimeUnit, boolean)> has return type <com.orion.lock.LockAdapter> in (DistributedLock.java:0)\
+    - Method <com.orion.core.lock.DistributedLock.tryAcquire(java.lang.String, long, long, java.util.concurrent.TimeUnit)> has return type <com.orion.lock.LockAdapter> in (DistributedLock.java:0)\
+    - Method <com.orion.core.lock.DistributedLock.tryAcquire(java.lang.String, long, long, java.util.concurrent.TimeUnit, boolean)> has return type <com.orion.lock.LockAdapter> in (DistributedLock.java:0)\
+    - Constructor <com.orion.core.lock.LockAdapter.<init>(java.lang.Object, com.orion.lock.DistributedLock)> calls constructor <com.orion.lock.LockAdapter.<init>(java.lang.Object, com.orion.lock.DistributedLock)> in (LockAdapter.java:14)\
+    - Method <com.orion.core.lock.DistributedLock.acquire(java.lang.String, long, java.util.concurrent.TimeUnit)> calls method <com.orion.lock.DistributedLock.acquire(java.lang.String, long, java.util.concurrent.TimeUnit)> in (DistributedLock.java:19)\
+    - Method <com.orion.core.lock.DistributedLock.acquire(java.lang.String, boolean)> calls method <com.orion.lock.DistributedLock.acquire(java.lang.String, boolean)> in (DistributedLock.java:24)\
+    - Method <com.orion.core.lock.DistributedLock.acquire(java.lang.String)> calls method <com.orion.lock.DistributedLock.acquire(java.lang.String)> in (DistributedLock.java:29)\
+    - Method <com.orion.core.mediator.behavior.CommandLockBehavior.handle(com.orion.api.command.Request, com.orion.core.application.mediator.PipelineBehavior$Next)> calls method <com.orion.lock.DistributedLock.tryAcquire(java.lang.String, long, java.util.concurrent.TimeUnit)> in (CommandLockBehavior.java:29)\
+    - Method <com.orion.core.mediator.behavior.CommandLockBehavior.handle(com.orion.api.command.Request, com.orion.core.application.mediator.PipelineBehavior$Next)> calls method <com.orion.lock.LockAdapter.close()> in (CommandLockBehavior.java:29)\
+    - Method <com.orion.core.mediator.behavior.CommandLockBehavior.handle(com.orion.api.command.Request, com.orion.core.application.mediator.PipelineBehavior$Next)> calls method <com.orion.lock.LockAdapter.close()> in (CommandLockBehavior.java:34)\
+    (3 further dependencies have been omitted...)\
+  2. Dependencies of Slice lock\
+    - Class <com.orion.lock.redis.RedisDistributedLock> implements interface <com.orion.core.lock.DistributedLock> in (RedisDistributedLock.java:0)\
+    - Method <com.orion.lock.redis.RedisDistributedLock.acquire(java.lang.String, long, java.util.concurrent.TimeUnit, boolean)> has return type <com.orion.core.lock.LockAdapter> in (RedisDistributedLock.java:0)\
+    - Method <com.orion.lock.redis.RedisDistributedLock.getLock(java.lang.String, boolean)> has return type <com.orion.core.lock.LockAdapter> in (RedisDistributedLock.java:0)\
+    - Method <com.orion.lock.redis.RedisDistributedLock.tryAcquire(java.lang.String, long, long, java.util.concurrent.TimeUnit, boolean)> has return type <com.orion.core.lock.LockAdapter> in (RedisDistributedLock.java:0)\
+    - Method <com.orion.lock.redis.config.OrionLockRedisAutoConfig.redisDistributedLock(org.redisson.api.RedissonClient)> has annotation member of type <com.orion.core.lock.DistributedLock> in (OrionLockRedisAutoConfig.java:0)\
+    - Method <com.orion.lock.redis.config.OrionLockRedisAutoConfig.redisDistributedLock(org.redisson.api.RedissonClient)> has return type <com.orion.core.lock.DistributedLock> in (OrionLockRedisAutoConfig.java:0)\
+    - Method <com.orion.lock.redis.RedisDistributedLock.getLock(java.lang.String, boolean)> calls constructor <com.orion.core.lock.LockAdapter.<init>(java.lang.Object, com.orion.lock.DistributedLock)> in (RedisDistributedLock.java:42)\
+    - Method <com.orion.lock.redis.RedisDistributedLock.acquire(java.lang.String, long, java.util.concurrent.TimeUnit, boolean)> calls method <com.orion.core.lock.LockAdapter.getLock()> in (RedisDistributedLock.java:48)\
+    - Method <com.orion.lock.redis.RedisDistributedLock.tryAcquire(java.lang.String, long, long, java.util.concurrent.TimeUnit, boolean)> calls method <com.orion.core.lock.LockAdapter.getLock()> in (RedisDistributedLock.java:56)\
+    - Method <com.orion.lock.redis.RedisDistributedLock.release(java.lang.Object)> calls constructor <com.orion.core.exception.OrionLockException.<init>(java.lang.String)> in (RedisDistributedLock.java:69)\
+    - Method <com.orion.lock.redis.RedisDistributedLock.release(java.lang.Object)> calls constructor <com.orion.core.exception.OrionLockException.<init>(java.lang.String)> in (RedisDistributedLock.java:80)
+Cycle detected: Slice core -> \
+                Slice outbox -> \
+                Slice core\
+  1. Dependencies of Slice core\
+    - Field <com.orion.core.outbox.DefaultWorkerIdGenerator.delegate> has type <com.orion.outbox.core.port.DefaultWorkerIdGenerator> in (DefaultWorkerIdGenerator.java:0)\
+    - Interface <com.orion.core.outbox.WorkerIdGenerator> extends interface <com.orion.outbox.core.port.WorkerIdGenerator> in (WorkerIdGenerator.java:0)\
+    - Constructor <com.orion.core.outbox.DefaultWorkerIdGenerator.<init>()> calls constructor <com.orion.outbox.core.port.DefaultWorkerIdGenerator.<init>()> in (DefaultWorkerIdGenerator.java:14)\
+    - Method <com.orion.core.outbox.DefaultWorkerIdGenerator.currentWorkerId()> calls method <com.orion.outbox.core.port.DefaultWorkerIdGenerator.currentWorkerId()> in (DefaultWorkerIdGenerator.java:19)\
+    - Method <com.orion.core.outbox.DefaultWorkerIdGenerator.currentHostname()> calls method <com.orion.outbox.core.port.DefaultWorkerIdGenerator.currentHostname()> in (DefaultWorkerIdGenerator.java:24)\
+  2. Dependencies of Slice outbox\
+    - Class <com.orion.outbox.jpa.entity.OutboxEvent> implements interface <com.orion.core.outbox.OutboxEventEntity> in (OutboxEvent.java:0)\
+    - Class <com.orion.outbox.jpa.event.process.DomainEventBatchProcessor> implements interface <com.orion.core.event.domain.DomainEventBatchPublisher> in (DomainEventBatchProcessor.java:0)\
+    - Class <com.orion.outbox.jpa.factory.JpaOutboxEventFactory> implements interface <com.orion.core.outbox.OutboxEventFactory> in (JpaOutboxEventFactory.java:0)\
+    - Class <com.orion.outbox.jpa.service.JpaOutboxEventMapper$1> has generic interface <com.orion.core.event.data.DomainEventData<com.orion.core.event.DomainEvent>> with type argument depending on <com.orion.core.event.DomainEvent> in (JpaOutboxEventMapper.java:0)\
+    - Class <com.orion.outbox.jpa.service.JpaOutboxEventMapper$1> implements interface <com.orion.core.event.data.DomainEventData> in (JpaOutboxEventMapper.java:0)\
+    - Class <com.orion.outbox.jpa.service.JpaOutboxEventMapper$2> has generic interface <com.orion.core.event.data.IntegrationEventData<com.orion.core.event.integration.IntegrationEvent>> with type argument depending on <com.orion.core.event.integration.IntegrationEvent> in (JpaOutboxEventMapper.java:0)\
+    - Class <com.orion.outbox.jpa.service.JpaOutboxEventMapper$2> implements interface <com.orion.core.event.data.IntegrationEventData> in (JpaOutboxEventMapper.java:0)\
+    - Constructor <com.orion.outbox.jpa.entity.OutboxEvent.<init>(com.orion.core.event.data.EventData)> has generic parameter type <com.orion.core.event.data.EventData<?>> with type argument depending on <com.orion.core.event.data.EventData> in (OutboxEvent.java:0)\
+    - Constructor <com.orion.outbox.jpa.entity.OutboxEvent.<init>(com.orion.core.event.data.EventData)> has parameter of type <com.orion.core.event.data.EventData> in (OutboxEvent.java:0)\
+    - Constructor <com.orion.outbox.jpa.event.process.DomainEventBatchProcessor$EventProcessingResult.<init>(java.util.List, java.util.List, java.util.List)> has generic parameter type <java.util.List<com.orion.core.event.data.GenericDomainEventData<?>>> with type argument depending on <com.orion.core.event.data.GenericDomainEventData> in (DomainEventBatchProcessor.java:0)\
+    - Constructor <com.orion.outbox.jpa.event.process.DomainEventBatchProcessor$EventProcessingResult.<init>(java.util.List, java.util.List, java.util.List)> has generic parameter type <java.util.List<com.orion.core.event.data.GenericIntegrationEventData<?>>> with type argument depending on <com.orion.core.event.data.GenericIntegrationEventData> in (DomainEventBatchProcessor.java:0)\
+    - Constructor <com.orion.outbox.jpa.event.process.DomainEventBatchProcessor.<init>(com.orion.outbox.jpa.repository.OutboxEventRepository, com.orion.core.outbox.OutboxEventFactory, com.orion.core.event.integration.IntegrationEventConversionManager, org.springframework.context.ApplicationEventPublisher)> has parameter of type <com.orion.core.event.integration.IntegrationEventConversionManager> in (DomainEventBatchProcessor.java:0)\
+    - Constructor <com.orion.outbox.jpa.event.process.DomainEventBatchProcessor.<init>(com.orion.outbox.jpa.repository.OutboxEventRepository, com.orion.core.outbox.OutboxEventFactory, com.orion.core.event.integration.IntegrationEventConversionManager, org.springframework.context.ApplicationEventPublisher)> has parameter of type <com.orion.core.outbox.OutboxEventFactory> in (DomainEventBatchProcessor.java:0)\
+    - Constructor <com.orion.outbox.jpa.service.JpaOutboxEventMapper$1.<init>(com.orion.outbox.jpa.service.JpaOutboxEventMapper, com.orion.outbox.jpa.entity.OutboxEvent, com.orion.core.event.DomainEvent)> has parameter of type <com.orion.core.event.DomainEvent> in (JpaOutboxEventMapper.java:0)\
+    - Constructor <com.orion.outbox.jpa.service.JpaOutboxEventMapper$2.<init>(com.orion.outbox.jpa.service.JpaOutboxEventMapper, com.orion.outbox.jpa.entity.OutboxEvent, com.orion.core.event.integration.IntegrationEvent, java.lang.Class)> has parameter of type <com.orion.core.event.integration.IntegrationEvent> in (JpaOutboxEventMapper.java:0)\
+    - Field <com.orion.outbox.jpa.entity.OutboxEvent.eventType> has type <com.orion.core.outbox.OutboxEventEntity$EventType> in (OutboxEvent.java:0)\
+    - Field <com.orion.outbox.jpa.entity.OutboxEvent.state> has type <com.orion.core.outbox.OutboxEventEntity$EventState> in (OutboxEvent.java:0)\
+    - Field <com.orion.outbox.jpa.event.process.DomainEventBatchProcessor$EventProcessingResult.domainEvents> has generic type <java.util.List<com.orion.core.event.data.GenericDomainEventData<?>>> with type argument depending on <com.orion.core.event.data.GenericDomainEventData> in (DomainEventBatchProcessor.java:0)\
+    - Field <com.orion.outbox.jpa.event.process.DomainEventBatchProcessor$EventProcessingResult.integrationEvents> has generic type <java.util.List<com.orion.core.event.data.GenericIntegrationEventData<?>>> with type argument depending on <com.orion.core.event.data.GenericIntegrationEventData> in (DomainEventBatchProcessor.java:0)\
+    - Field <com.orion.outbox.jpa.event.process.DomainEventBatchProcessor.integrationEventConversionManager> has type <com.orion.core.event.integration.IntegrationEventConversionManager> in (DomainEventBatchProcessor.java:0)\
+    (57 further dependencies have been omitted...)
+Cycle detected: Slice core -> \
+                Slice outbox -> \
+                Slice lock -> \
+                Slice core\
+  1. Dependencies of Slice core\
+    - Field <com.orion.core.outbox.DefaultWorkerIdGenerator.delegate> has type <com.orion.outbox.core.port.DefaultWorkerIdGenerator> in (DefaultWorkerIdGenerator.java:0)\
+    - Interface <com.orion.core.outbox.WorkerIdGenerator> extends interface <com.orion.outbox.core.port.WorkerIdGenerator> in (WorkerIdGenerator.java:0)\
+    - Constructor <com.orion.core.outbox.DefaultWorkerIdGenerator.<init>()> calls constructor <com.orion.outbox.core.port.DefaultWorkerIdGenerator.<init>()> in (DefaultWorkerIdGenerator.java:14)\
+    - Method <com.orion.core.outbox.DefaultWorkerIdGenerator.currentWorkerId()> calls method <com.orion.outbox.core.port.DefaultWorkerIdGenerator.currentWorkerId()> in (DefaultWorkerIdGenerator.java:19)\
+    - Method <com.orion.core.outbox.DefaultWorkerIdGenerator.currentHostname()> calls method <com.orion.outbox.core.port.DefaultWorkerIdGenerator.currentHostname()> in (DefaultWorkerIdGenerator.java:24)\
+  2. Dependencies of Slice outbox\
+    - Constructor <com.orion.outbox.jpa.scheduler.CompensationScheduler.<init>(com.orion.outbox.core.compensator.EventCompensator, com.orion.lock.DistributedLock, com.orion.outbox.jpa.scheduler.OutboxSchedulerProperties)> has parameter of type <com.orion.lock.DistributedLock> in (CompensationScheduler.java:0)\
+    - Field <com.orion.outbox.jpa.scheduler.CompensationScheduler.distributedLock> has type <com.orion.lock.DistributedLock> in (CompensationScheduler.java:0)\
+    - Method <com.orion.outbox.jpa.config.OutboxJpaAutoConfig.compensationScheduler(com.orion.outbox.core.compensator.EventCompensator, com.orion.lock.DistributedLock, com.orion.outbox.jpa.scheduler.OutboxSchedulerProperties)> has annotation member of type <com.orion.lock.DistributedLock> in (OutboxJpaAutoConfig.java:0)\
+    - Method <com.orion.outbox.jpa.config.OutboxJpaAutoConfig.compensationScheduler(com.orion.outbox.core.compensator.EventCompensator, com.orion.lock.DistributedLock, com.orion.outbox.jpa.scheduler.OutboxSchedulerProperties)> has parameter of type <com.orion.lock.DistributedLock> in (OutboxJpaAutoConfig.java:0)\
+    - Method <com.orion.outbox.jpa.scheduler.CompensationScheduler.compensate()> calls method <com.orion.lock.DistributedLock.tryAcquire(java.lang.String, long, long, java.util.concurrent.TimeUnit)> in (CompensationScheduler.java:46)\
+    - Method <com.orion.outbox.jpa.scheduler.CompensationScheduler.compensate()> calls method <com.orion.lock.DistributedLock.release(com.orion.lock.LockAdapter)> in (CompensationScheduler.java:70)\
+  3. Dependencies of Slice lock\
+    - Class <com.orion.lock.redis.RedisDistributedLock> implements interface <com.orion.core.lock.DistributedLock> in (RedisDistributedLock.java:0)\
+    - Method <com.orion.lock.redis.RedisDistributedLock.acquire(java.lang.String, long, java.util.concurrent.TimeUnit, boolean)> has return type <com.orion.core.lock.LockAdapter> in (RedisDistributedLock.java:0)\
+    - Method <com.orion.lock.redis.RedisDistributedLock.getLock(java.lang.String, boolean)> has return type <com.orion.core.lock.LockAdapter> in (RedisDistributedLock.java:0)\
+    - Method <com.orion.lock.redis.RedisDistributedLock.tryAcquire(java.lang.String, long, long, java.util.concurrent.TimeUnit, boolean)> has return type <com.orion.core.lock.LockAdapter> in (RedisDistributedLock.java:0)\
+    - Method <com.orion.lock.redis.config.OrionLockRedisAutoConfig.redisDistributedLock(org.redisson.api.RedissonClient)> has annotation member of type <com.orion.core.lock.DistributedLock> in (OrionLockRedisAutoConfig.java:0)\
+    - Method <com.orion.lock.redis.config.OrionLockRedisAutoConfig.redisDistributedLock(org.redisson.api.RedissonClient)> has return type <com.orion.core.lock.DistributedLock> in (OrionLockRedisAutoConfig.java:0)\
+    - Method <com.orion.lock.redis.RedisDistributedLock.getLock(java.lang.String, boolean)> calls constructor <com.orion.core.lock.LockAdapter.<init>(java.lang.Object, com.orion.lock.DistributedLock)> in (RedisDistributedLock.java:42)\
+    - Method <com.orion.lock.redis.RedisDistributedLock.acquire(java.lang.String, long, java.util.concurrent.TimeUnit, boolean)> calls method <com.orion.core.lock.LockAdapter.getLock()> in (RedisDistributedLock.java:48)\
+    - Method <com.orion.lock.redis.RedisDistributedLock.tryAcquire(java.lang.String, long, long, java.util.concurrent.TimeUnit, boolean)> calls method <com.orion.core.lock.LockAdapter.getLock()> in (RedisDistributedLock.java:56)\
+    - Method <com.orion.lock.redis.RedisDistributedLock.release(java.lang.Object)> calls constructor <com.orion.core.exception.OrionLockException.<init>(java.lang.String)> in (RedisDistributedLock.java:69)\
+    - Method <com.orion.lock.redis.RedisDistributedLock.release(java.lang.Object)> calls constructor <com.orion.core.exception.OrionLockException.<init>(java.lang.String)> in (RedisDistributedLock.java:80)
+Cycle detected: Slice core -> \
+                Slice outbox -> \
+                Slice spring -> \
+                Slice core\
+  1. Dependencies of Slice core\
+    - Field <com.orion.core.outbox.DefaultWorkerIdGenerator.delegate> has type <com.orion.outbox.core.port.DefaultWorkerIdGenerator> in (DefaultWorkerIdGenerator.java:0)\
+    - Interface <com.orion.core.outbox.WorkerIdGenerator> extends interface <com.orion.outbox.core.port.WorkerIdGenerator> in (WorkerIdGenerator.java:0)\
+    - Constructor <com.orion.core.outbox.DefaultWorkerIdGenerator.<init>()> calls constructor <com.orion.outbox.core.port.DefaultWorkerIdGenerator.<init>()> in (DefaultWorkerIdGenerator.java:14)\
+    - Method <com.orion.core.outbox.DefaultWorkerIdGenerator.currentWorkerId()> calls method <com.orion.outbox.core.port.DefaultWorkerIdGenerator.currentWorkerId()> in (DefaultWorkerIdGenerator.java:19)\
+    - Method <com.orion.core.outbox.DefaultWorkerIdGenerator.currentHostname()> calls method <com.orion.outbox.core.port.DefaultWorkerIdGenerator.currentHostname()> in (DefaultWorkerIdGenerator.java:24)\
+  2. Dependencies of Slice outbox\
+    - Method <com.orion.outbox.jpa.event.process.DomainEventBatchProcessor.publishInTransaction(java.util.List, java.util.List)> calls constructor <com.orion.spring.event.domain.DomainEventTransactionCommittedEvent.<init>(java.lang.Object, java.util.List)> in (DomainEventBatchProcessor.java:104)\
+    - Method <com.orion.outbox.jpa.event.process.DomainEventBatchProcessor.publishInTransaction(java.util.List, java.util.List)> calls constructor <com.orion.spring.event.integration.IntegrationEventTransactionCommittedEvent.<init>(java.lang.Object, java.util.List)> in (DomainEventBatchProcessor.java:110)\
+  3. Dependencies of Slice spring\
+    - Class <com.orion.spring.event.DefaultDomainEventCollector> implements interface <com.orion.core.event.DomainEventCollector> in (DefaultDomainEventCollector.java:0)\
+    - Class <com.orion.spring.event.domain.DomainProjectionRegistrar$1> has generic interface <com.orion.core.event.DomainEventHandler<com.orion.core.event.DomainEvent>> with type argument depending on <com.orion.core.event.DomainEvent> in (DomainProjectionRegistrar.java:0)\
+    - Class <com.orion.spring.event.domain.DomainProjectionRegistrar$1> implements interface <com.orion.core.event.DomainEventHandler> in (DomainProjectionRegistrar.java:0)\
+    - Class <com.orion.spring.event.integration.IntegrationEventHandlerInvoker> implements interface <com.orion.core.event.integration.IntegrationEventConsumer> in (IntegrationEventHandlerInvoker.java:0)\
+    - Class <com.orion.spring.event.integration.TopicRegistry> implements interface <com.orion.core.event.integration.IntegrationEventTopicProvider> in (TopicRegistry.java:0)\
+    - Class <com.orion.spring.event.integration.TopicRegistry> implements interface <com.orion.core.event.integration.IntegrationEventTypeResolver> in (TopicRegistry.java:0)\
+    - Class <com.orion.spring.mediator.behavior.ValidationBehavior> implements interface <com.orion.core.application.mediator.PipelineBehavior> in (ValidationBehavior.java:0)\
+    - Constructor <com.orion.spring.event.DefaultDomainEventCollector.<init>(com.orion.core.event.domain.DomainEventBatchPublisher)> has parameter of type <com.orion.core.event.domain.DomainEventBatchPublisher> in (DefaultDomainEventCollector.java:0)\
+    - Constructor <com.orion.spring.event.domain.DomainEventTransactionCommittedEvent.<init>(java.lang.Object, java.util.List)> has generic parameter type <java.util.List<com.orion.core.event.data.GenericDomainEventData<?>>> with type argument depending on <com.orion.core.event.data.GenericDomainEventData> in (DomainEventTransactionCommittedEvent.java:0)\
+    - Constructor <com.orion.spring.event.domain.DomainProjectionRegistrar.<init>(com.orion.core.event.domain.EventHandlerInvoker)> has parameter of type <com.orion.core.event.domain.EventHandlerInvoker> in (DomainProjectionRegistrar.java:0)\
+    - Constructor <com.orion.spring.event.integration.IntegrationEventHandlerInvoker.<init>(com.orion.core.event.integration.ReceivedEventRepository)> has parameter of type <com.orion.core.event.integration.ReceivedEventRepository> in (IntegrationEventHandlerInvoker.java:0)\
+    - Constructor <com.orion.spring.event.integration.IntegrationEventTransactionCommittedEvent.<init>(java.lang.Object, java.util.List)> has generic parameter type <java.util.List<com.orion.core.event.data.GenericIntegrationEventData<?>>> with type argument depending on <com.orion.core.event.data.GenericIntegrationEventData> in (IntegrationEventTransactionCommittedEvent.java:0)\
+    - Field <com.orion.spring.event.DefaultDomainEventCollector$Bucket.envelopes> has generic type <java.util.List<com.orion.core.event.domain.DomainEventEnvelope>> with type argument depending on <com.orion.core.event.domain.DomainEventEnvelope> in (DefaultDomainEventCollector.java:0)\
+    - Field <com.orion.spring.event.DefaultDomainEventCollector.batchProcessor> has type <com.orion.core.event.domain.DomainEventBatchPublisher> in (DefaultDomainEventCollector.java:0)\
+    - Field <com.orion.spring.event.domain.DomainEventTransactionCommittedEvent.events> has generic type <java.util.List<com.orion.core.event.data.GenericDomainEventData<?>>> with type argument depending on <com.orion.core.event.data.GenericDomainEventData> in (DomainEventTransactionCommittedEvent.java:0)\
+    - Field <com.orion.spring.event.domain.DomainProjectionRegistrar.eventHandlerInvoker> has type <com.orion.core.event.domain.EventHandlerInvoker> in (DomainProjectionRegistrar.java:0)\
+    - Field <com.orion.spring.event.integration.IntegrationEventHandlerInvoker.handlerRepository> has generic type <java.util.Map<java.lang.Class<?>, java.util.List<com.orion.core.event.integration.IntegrationHandler<?>>>> with type argument depending on <com.orion.core.event.integration.IntegrationHandler> in (IntegrationEventHandlerInvoker.java:0)\
+    - Field <com.orion.spring.event.integration.IntegrationEventHandlerInvoker.receivedEventRepository> has type <com.orion.core.event.integration.ReceivedEventRepository> in (IntegrationEventHandlerInvoker.java:0)\
+    - Field <com.orion.spring.event.integration.IntegrationEventTransactionCommittedEvent.events> has generic type <java.util.List<com.orion.core.event.data.GenericIntegrationEventData<?>>> with type argument depending on <com.orion.core.event.data.GenericIntegrationEventData> in (IntegrationEventTransactionCommittedEvent.java:0)\
+    - Field <com.orion.spring.event.integration.TopicRegistry.topicToClass> has generic type <java.util.Map<java.lang.String, java.lang.Class<? extends com.orion.core.event.integration.IntegrationEvent>>> with type argument depending on <com.orion.core.event.integration.IntegrationEvent> in (TopicRegistry.java:0)\
+    (48 further dependencies have been omitted...)
+Cycle detected: Slice outbox -> \
+                Slice spring -> \
+                Slice outbox\
+  1. Dependencies of Slice outbox\
+    - Method <com.orion.outbox.jpa.event.process.DomainEventBatchProcessor.publishInTransaction(java.util.List, java.util.List)> calls constructor <com.orion.spring.event.domain.DomainEventTransactionCommittedEvent.<init>(java.lang.Object, java.util.List)> in (DomainEventBatchProcessor.java:104)\
+    - Method <com.orion.outbox.jpa.event.process.DomainEventBatchProcessor.publishInTransaction(java.util.List, java.util.List)> calls constructor <com.orion.spring.event.integration.IntegrationEventTransactionCommittedEvent.<init>(java.lang.Object, java.util.List)> in (DomainEventBatchProcessor.java:110)\
+  2. Dependencies of Slice spring\
+    - Constructor <com.orion.spring.event.EventPublisherListener.<init>(com.orion.event.bus.EventBus, com.orion.outbox.core.service.OutboxEventService, com.orion.outbox.core.port.WorkerIdGenerator)> has parameter of type <com.orion.outbox.core.port.WorkerIdGenerator> in (EventPublisherListener.java:0)\
+    - Constructor <com.orion.spring.event.EventPublisherListener.<init>(com.orion.event.bus.EventBus, com.orion.outbox.core.service.OutboxEventService, com.orion.outbox.core.port.WorkerIdGenerator)> has parameter of type <com.orion.outbox.core.service.OutboxEventService> in (EventPublisherListener.java:0)\
+    - Field <com.orion.spring.event.EventPublisherListener.outboxEventService> has type <com.orion.outbox.core.service.OutboxEventService> in (EventPublisherListener.java:0)\
+    - Field <com.orion.spring.event.EventPublisherListener.workerIdGenerator> has type <com.orion.outbox.core.port.WorkerIdGenerator> in (EventPublisherListener.java:0)\
+    - Method <com.orion.spring.event.EventPublisherListener.processEvents(java.util.List, java.util.function.Consumer)> calls method <com.orion.outbox.core.port.WorkerIdGenerator.currentWorkerId()> in (EventPublisherListener.java:48)\
+    - Method <com.orion.spring.event.EventPublisherListener.processEvents(java.util.List, java.util.function.Consumer)> calls method <com.orion.outbox.core.service.OutboxEventService.claim(java.lang.String, java.lang.String)> in (EventPublisherListener.java:51)\
+    - Method <com.orion.spring.event.EventPublisherListener.processEvents(java.util.List, java.util.function.Consumer)> calls method <com.orion.outbox.core.service.OutboxEventService.markSucceed(java.lang.String, java.lang.String)> in (EventPublisherListener.java:58)\
+    - Method <com.orion.spring.event.EventPublisherListener.processEvents(java.util.List, java.util.function.Consumer)> calls method <com.orion.outbox.core.service.OutboxEventService.markFailed(java.lang.String, java.lang.String, java.lang.String)> in (EventPublisherListener.java:65)
