@@ -118,24 +118,32 @@ public final class ArchitectureRules {
 
     /**
      * orion-event-bus-inmemory 仅允许内存事件总线相关依赖（P1-6 硬性规则）。
-     * <p>Pragmatic：EventProcessingStrategy / EventHandlerInvoker 等抽象暂在 orion-core（com.orion.core.event..）；
-     * P1-9 收口搬至 orion-event-core 后收窄。</p>
+     *
+     * <p>P1-9 Step 4A 收窄：EventProcessingStrategy 已迁 event-core（使用 {@code com.orion.event.core..}）。
+     * 仍需 orion-core 的两类：{@code .event.bus..}（@Deprecated 转发壳，业务方旧 import 兼容路径）
+     * 与 {@code .event.domain..}（EventHandlerInvoker 等具体默认实现，保留在 core 非 port）。
+     * EventHandlerInvoker 类型问题留 P2+ 框架重构。</p>
      */
     public static final String[] EVENT_BUS_INMEMORY_ALLOWED_PACKAGES = {
             "com.orion.eventbus.inmemory..",
             "com.orion.api..",
             "com.orion.event..",
-            "com.orion.core.event..",
+            "com.orion.core.event.bus..",
+            "com.orion.core.event.domain..",
             "java..",
             "org.slf4j..",
             "lombok.."
     };
 
-    /** orion-lock-redis 仅允许 Redisson 锁相关依赖（P1-6 硬性规则），禁止 event / eventbus。 */
+    /**
+     * orion-lock-redis 仅允许 Redisson 锁实现依赖（P1-6 硬性规则），禁止 event / eventbus。
+     *
+     * <p>P1-9 Step 4A 收窄：OrionLockException 已迁 lock-core.exception；业务代码 import 已切到
+     * {@code com.orion.lock.*}（顶层接口）。orion-core 依赖已从 pom 移除——allow-list 同步删除
+     * {@code com.orion.core..} 全段。</p>
+     */
     public static final String[] LOCK_REDIS_ALLOWED_PACKAGES = {
             "com.orion.lock..",
-            "com.orion.core.lock..",
-            "com.orion.core.exception..",
             "org.redisson..",
             "org.springframework.boot.autoconfigure..",
             "org.springframework.context..",
@@ -144,12 +152,21 @@ public final class ArchitectureRules {
             "lombok.."
     };
 
-    /** orion-event-bus-redis 仅允许 Redis Stream 总线相关依赖（P1-6 硬性规则），禁止 Redisson / lock。 */
+    /**
+     * orion-event-bus-redis 仅允许 Redis Stream 总线相关依赖（P1-6 硬性规则），禁止 Redisson / lock。
+     *
+     * <p>P1-9 Step 4A 收窄：integration 抽象（Consumer/TopicProvider/TypeResolver）已迁 event-core
+     * （使用 {@code com.orion.event.core.integration..}）。orion-core 依赖暂保留——三个单点：
+     * {@code .event.bus..}（IntegrationEventBus 转发壳）、{@code .event.integration..}（Deserializer +
+     * ReceivedIntegrationEventData，Gson 耦合留 P2+ EventJsonCodec 抽出）、{@code .kit..}（GsonKit，
+     * 同上 P2+）。</p>
+     */
     public static final String[] EVENT_BUS_REDIS_ALLOWED_PACKAGES = {
             "com.orion.eventbus.redis..",
             "com.orion.api..",
             "com.orion.event..",
-            "com.orion.core.event..",
+            "com.orion.core.event.bus..",
+            "com.orion.core.event.integration..",
             "com.orion.core.kit..",
             "java..",
             "org.slf4j..",

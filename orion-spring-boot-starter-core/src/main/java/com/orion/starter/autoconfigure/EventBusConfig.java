@@ -1,13 +1,13 @@
 package com.orion.starter.autoconfigure;
 
 import com.orion.api.event.EventProcessingMode;
-import com.orion.core.event.EventProcessingStrategy;
 import com.orion.core.event.bus.DomainEventBus;
 import com.orion.core.event.bus.EventBus;
 import com.orion.core.event.bus.IntegrationEventBus;
 import com.orion.core.event.domain.EventHandlerInvoker;
 import com.orion.core.event.process.AsyncEventProcessingStrategy;
 import com.orion.core.event.process.DirectEventProcessingStrategy;
+import com.orion.event.core.EventProcessingStrategy;
 import com.orion.eventbus.inmemory.InMemoryEventBus;
 import com.orion.eventbus.inmemory.NoOpIntegrationEventBus;
 import com.orion.eventbus.inmemory.SimpleEventBusManager;

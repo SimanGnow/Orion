@@ -1,7 +1,7 @@
 package com.orion.eventbus.inmemory;
 
 import com.orion.api.event.EventProcessingMode;
-import com.orion.core.event.EventProcessingStrategy;
+import com.orion.event.core.EventProcessingStrategy;
 import com.orion.core.event.bus.DomainEventBus;
 import com.orion.api.event.data.DomainEventData;
 import com.orion.core.event.domain.EventHandlerInvoker;

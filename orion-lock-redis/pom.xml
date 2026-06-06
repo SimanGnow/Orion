@@ -17,11 +17,8 @@
             <groupId>com.orion</groupId>
             <artifactId>orion-lock-core</artifactId>
         </dependency>
-        <!-- Pragmatic（P1-6）：OrionLockException / core.lock 转发壳暂在 orion-core；P1-9 收口后收窄。 -->
-        <dependency>
-            <groupId>com.orion</groupId>
-            <artifactId>orion-core</artifactId>
-        </dependency>
+        <!-- P1-9 Step 4：orion-core 依赖已移除（OrionLockException 已迁 lock-core.exception，
+             业务代码切换至 com.orion.lock.* 顶层接口）。 -->
         <!-- Redisson（仅锁侧；不引 spring-boot-starter-data-redis，保证「仅引 lock 不起 stream container」） -->
         <dependency>
             <groupId>org.redisson</groupId>

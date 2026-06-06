@@ -1,41 +1,4 @@
 Cycle detected: Slice core -> \
-                Slice lock -> \
-                Slice core\
-  1. Dependencies of Slice core\
-    - Class <com.orion.core.exception.OrionLockException> extends class <com.orion.lock.core.exception.OrionLockException> in (OrionLockException.java:0)\
-    - Class <com.orion.core.lock.LockAdapter> extends class <com.orion.lock.LockAdapter> in (LockAdapter.java:0)\
-    - Constructor <com.orion.core.lock.LockAdapter.<init>(java.lang.Object, com.orion.lock.DistributedLock)> has parameter of type <com.orion.lock.DistributedLock> in (LockAdapter.java:0)\
-    - Constructor <com.orion.core.mediator.behavior.CommandLockBehavior.<init>(com.orion.lock.DistributedLock)> has parameter of type <com.orion.lock.DistributedLock> in (CommandLockBehavior.java:0)\
-    - Field <com.orion.core.mediator.behavior.CommandLockBehavior.distributedLock> has type <com.orion.lock.DistributedLock> in (CommandLockBehavior.java:0)\
-    - Interface <com.orion.core.lock.DistributedLock> extends interface <com.orion.lock.DistributedLock> in (DistributedLock.java:0)\
-    - Method <com.orion.core.lock.DistributedLock.acquire(java.lang.String)> has return type <com.orion.lock.LockAdapter> in (DistributedLock.java:0)\
-    - Method <com.orion.core.lock.DistributedLock.acquire(java.lang.String, boolean)> has return type <com.orion.lock.LockAdapter> in (DistributedLock.java:0)\
-    - Method <com.orion.core.lock.DistributedLock.acquire(java.lang.String, long, java.util.concurrent.TimeUnit)> has return type <com.orion.lock.LockAdapter> in (DistributedLock.java:0)\
-    - Method <com.orion.core.lock.DistributedLock.acquire(java.lang.String, long, java.util.concurrent.TimeUnit, boolean)> has return type <com.orion.lock.LockAdapter> in (DistributedLock.java:0)\
-    - Method <com.orion.core.lock.DistributedLock.tryAcquire(java.lang.String, long, java.util.concurrent.TimeUnit)> has return type <com.orion.lock.LockAdapter> in (DistributedLock.java:0)\
-    - Method <com.orion.core.lock.DistributedLock.tryAcquire(java.lang.String, long, java.util.concurrent.TimeUnit, boolean)> has return type <com.orion.lock.LockAdapter> in (DistributedLock.java:0)\
-    - Method <com.orion.core.lock.DistributedLock.tryAcquire(java.lang.String, long, long, java.util.concurrent.TimeUnit)> has return type <com.orion.lock.LockAdapter> in (DistributedLock.java:0)\
-    - Method <com.orion.core.lock.DistributedLock.tryAcquire(java.lang.String, long, long, java.util.concurrent.TimeUnit, boolean)> has return type <com.orion.lock.LockAdapter> in (DistributedLock.java:0)\
-    - Constructor <com.orion.core.exception.OrionLockException.<init>(java.lang.String)> calls constructor <com.orion.lock.core.exception.OrionLockException.<init>(java.lang.String)> in (OrionLockException.java:12)\
-    - Constructor <com.orion.core.lock.LockAdapter.<init>(java.lang.Object, com.orion.lock.DistributedLock)> calls constructor <com.orion.lock.LockAdapter.<init>(java.lang.Object, com.orion.lock.DistributedLock)> in (LockAdapter.java:14)\
-    - Method <com.orion.core.lock.DistributedLock.acquire(java.lang.String, long, java.util.concurrent.TimeUnit)> calls method <com.orion.lock.DistributedLock.acquire(java.lang.String, long, java.util.concurrent.TimeUnit)> in (DistributedLock.java:19)\
-    - Method <com.orion.core.lock.DistributedLock.acquire(java.lang.String, boolean)> calls method <com.orion.lock.DistributedLock.acquire(java.lang.String, boolean)> in (DistributedLock.java:24)\
-    - Method <com.orion.core.lock.DistributedLock.acquire(java.lang.String)> calls method <com.orion.lock.DistributedLock.acquire(java.lang.String)> in (DistributedLock.java:29)\
-    - Method <com.orion.core.mediator.behavior.CommandLockBehavior.handle(com.orion.api.command.Request, com.orion.core.application.mediator.PipelineBehavior$Next)> calls method <com.orion.lock.DistributedLock.tryAcquire(java.lang.String, long, java.util.concurrent.TimeUnit)> in (CommandLockBehavior.java:29)\
-    (5 further dependencies have been omitted...)\
-  2. Dependencies of Slice lock\
-    - Class <com.orion.lock.redis.RedisDistributedLock> implements interface <com.orion.core.lock.DistributedLock> in (RedisDistributedLock.java:0)\
-    - Method <com.orion.lock.redis.RedisDistributedLock.acquire(java.lang.String, long, java.util.concurrent.TimeUnit, boolean)> has return type <com.orion.core.lock.LockAdapter> in (RedisDistributedLock.java:0)\
-    - Method <com.orion.lock.redis.RedisDistributedLock.getLock(java.lang.String, boolean)> has return type <com.orion.core.lock.LockAdapter> in (RedisDistributedLock.java:0)\
-    - Method <com.orion.lock.redis.RedisDistributedLock.tryAcquire(java.lang.String, long, long, java.util.concurrent.TimeUnit, boolean)> has return type <com.orion.core.lock.LockAdapter> in (RedisDistributedLock.java:0)\
-    - Method <com.orion.lock.redis.config.OrionLockRedisAutoConfig.redisDistributedLock(org.redisson.api.RedissonClient)> has annotation member of type <com.orion.core.lock.DistributedLock> in (OrionLockRedisAutoConfig.java:0)\
-    - Method <com.orion.lock.redis.config.OrionLockRedisAutoConfig.redisDistributedLock(org.redisson.api.RedissonClient)> has return type <com.orion.core.lock.DistributedLock> in (OrionLockRedisAutoConfig.java:0)\
-    - Method <com.orion.lock.redis.RedisDistributedLock.getLock(java.lang.String, boolean)> calls constructor <com.orion.core.lock.LockAdapter.<init>(java.lang.Object, com.orion.lock.DistributedLock)> in (RedisDistributedLock.java:42)\
-    - Method <com.orion.lock.redis.RedisDistributedLock.acquire(java.lang.String, long, java.util.concurrent.TimeUnit, boolean)> calls method <com.orion.core.lock.LockAdapter.getLock()> in (RedisDistributedLock.java:48)\
-    - Method <com.orion.lock.redis.RedisDistributedLock.tryAcquire(java.lang.String, long, long, java.util.concurrent.TimeUnit, boolean)> calls method <com.orion.core.lock.LockAdapter.getLock()> in (RedisDistributedLock.java:56)\
-    - Method <com.orion.lock.redis.RedisDistributedLock.release(java.lang.Object)> calls constructor <com.orion.core.exception.OrionLockException.<init>(java.lang.String)> in (RedisDistributedLock.java:69)\
-    - Method <com.orion.lock.redis.RedisDistributedLock.release(java.lang.Object)> calls constructor <com.orion.core.exception.OrionLockException.<init>(java.lang.String)> in (RedisDistributedLock.java:80)
-Cycle detected: Slice core -> \
                 Slice outbox -> \
                 Slice core\
   1. Dependencies of Slice core\
@@ -66,35 +29,6 @@ Cycle detected: Slice core -> \
     - Field <com.orion.outbox.jpa.event.process.DomainEventBatchProcessor$EventProcessingResult.integrationEvents> has generic type <java.util.List<com.orion.core.event.data.GenericIntegrationEventData<?>>> with type argument depending on <com.orion.core.event.data.GenericIntegrationEventData> in (DomainEventBatchProcessor.java:0)\
     - Field <com.orion.outbox.jpa.event.process.DomainEventBatchProcessor.integrationEventConversionManager> has type <com.orion.core.event.integration.IntegrationEventConversionManager> in (DomainEventBatchProcessor.java:0)\
     (57 further dependencies have been omitted...)
-Cycle detected: Slice core -> \
-                Slice outbox -> \
-                Slice lock -> \
-                Slice core\
-  1. Dependencies of Slice core\
-    - Field <com.orion.core.outbox.DefaultWorkerIdGenerator.delegate> has type <com.orion.outbox.core.port.DefaultWorkerIdGenerator> in (DefaultWorkerIdGenerator.java:0)\
-    - Interface <com.orion.core.outbox.WorkerIdGenerator> extends interface <com.orion.outbox.core.port.WorkerIdGenerator> in (WorkerIdGenerator.java:0)\
-    - Constructor <com.orion.core.outbox.DefaultWorkerIdGenerator.<init>()> calls constructor <com.orion.outbox.core.port.DefaultWorkerIdGenerator.<init>()> in (DefaultWorkerIdGenerator.java:14)\
-    - Method <com.orion.core.outbox.DefaultWorkerIdGenerator.currentWorkerId()> calls method <com.orion.outbox.core.port.DefaultWorkerIdGenerator.currentWorkerId()> in (DefaultWorkerIdGenerator.java:19)\
-    - Method <com.orion.core.outbox.DefaultWorkerIdGenerator.currentHostname()> calls method <com.orion.outbox.core.port.DefaultWorkerIdGenerator.currentHostname()> in (DefaultWorkerIdGenerator.java:24)\
-  2. Dependencies of Slice outbox\
-    - Constructor <com.orion.outbox.jpa.scheduler.CompensationScheduler.<init>(com.orion.outbox.core.compensator.EventCompensator, com.orion.lock.DistributedLock, com.orion.outbox.jpa.scheduler.OutboxSchedulerProperties)> has parameter of type <com.orion.lock.DistributedLock> in (CompensationScheduler.java:0)\
-    - Field <com.orion.outbox.jpa.scheduler.CompensationScheduler.distributedLock> has type <com.orion.lock.DistributedLock> in (CompensationScheduler.java:0)\
-    - Method <com.orion.outbox.jpa.config.OutboxJpaAutoConfig.compensationScheduler(com.orion.outbox.core.compensator.EventCompensator, com.orion.lock.DistributedLock, com.orion.outbox.jpa.scheduler.OutboxSchedulerProperties)> has annotation member of type <com.orion.lock.DistributedLock> in (OutboxJpaAutoConfig.java:0)\
-    - Method <com.orion.outbox.jpa.config.OutboxJpaAutoConfig.compensationScheduler(com.orion.outbox.core.compensator.EventCompensator, com.orion.lock.DistributedLock, com.orion.outbox.jpa.scheduler.OutboxSchedulerProperties)> has parameter of type <com.orion.lock.DistributedLock> in (OutboxJpaAutoConfig.java:0)\
-    - Method <com.orion.outbox.jpa.scheduler.CompensationScheduler.compensate()> calls method <com.orion.lock.DistributedLock.tryAcquire(java.lang.String, long, long, java.util.concurrent.TimeUnit)> in (CompensationScheduler.java:46)\
-    - Method <com.orion.outbox.jpa.scheduler.CompensationScheduler.compensate()> calls method <com.orion.lock.DistributedLock.release(com.orion.lock.LockAdapter)> in (CompensationScheduler.java:70)\
-  3. Dependencies of Slice lock\
-    - Class <com.orion.lock.redis.RedisDistributedLock> implements interface <com.orion.core.lock.DistributedLock> in (RedisDistributedLock.java:0)\
-    - Method <com.orion.lock.redis.RedisDistributedLock.acquire(java.lang.String, long, java.util.concurrent.TimeUnit, boolean)> has return type <com.orion.core.lock.LockAdapter> in (RedisDistributedLock.java:0)\
-    - Method <com.orion.lock.redis.RedisDistributedLock.getLock(java.lang.String, boolean)> has return type <com.orion.core.lock.LockAdapter> in (RedisDistributedLock.java:0)\
-    - Method <com.orion.lock.redis.RedisDistributedLock.tryAcquire(java.lang.String, long, long, java.util.concurrent.TimeUnit, boolean)> has return type <com.orion.core.lock.LockAdapter> in (RedisDistributedLock.java:0)\
-    - Method <com.orion.lock.redis.config.OrionLockRedisAutoConfig.redisDistributedLock(org.redisson.api.RedissonClient)> has annotation member of type <com.orion.core.lock.DistributedLock> in (OrionLockRedisAutoConfig.java:0)\
-    - Method <com.orion.lock.redis.config.OrionLockRedisAutoConfig.redisDistributedLock(org.redisson.api.RedissonClient)> has return type <com.orion.core.lock.DistributedLock> in (OrionLockRedisAutoConfig.java:0)\
-    - Method <com.orion.lock.redis.RedisDistributedLock.getLock(java.lang.String, boolean)> calls constructor <com.orion.core.lock.LockAdapter.<init>(java.lang.Object, com.orion.lock.DistributedLock)> in (RedisDistributedLock.java:42)\
-    - Method <com.orion.lock.redis.RedisDistributedLock.acquire(java.lang.String, long, java.util.concurrent.TimeUnit, boolean)> calls method <com.orion.core.lock.LockAdapter.getLock()> in (RedisDistributedLock.java:48)\
-    - Method <com.orion.lock.redis.RedisDistributedLock.tryAcquire(java.lang.String, long, long, java.util.concurrent.TimeUnit, boolean)> calls method <com.orion.core.lock.LockAdapter.getLock()> in (RedisDistributedLock.java:56)\
-    - Method <com.orion.lock.redis.RedisDistributedLock.release(java.lang.Object)> calls constructor <com.orion.core.exception.OrionLockException.<init>(java.lang.String)> in (RedisDistributedLock.java:69)\
-    - Method <com.orion.lock.redis.RedisDistributedLock.release(java.lang.Object)> calls constructor <com.orion.core.exception.OrionLockException.<init>(java.lang.String)> in (RedisDistributedLock.java:80)
 Cycle detected: Slice core -> \
                 Slice outbox -> \
                 Slice spring -> \

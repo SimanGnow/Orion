@@ -1,7 +1,7 @@
 package com.orion.infrastructure.event.bus;
 
 import com.orion.api.event.EventProcessingMode;
-import com.orion.core.event.EventProcessingStrategy;
+import com.orion.event.core.EventProcessingStrategy;
 import com.orion.core.event.domain.EventHandlerInvoker;
 
 import java.util.EnumMap;

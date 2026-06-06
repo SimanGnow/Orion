@@ -1,6 +1,6 @@
 package com.orion.lock.redis.config;
 
-import com.orion.core.lock.DistributedLock;
+import com.orion.lock.DistributedLock;
 import com.orion.lock.redis.RedisDistributedLock;
 import org.redisson.api.RedissonClient;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -19,7 +19,11 @@ import org.springframework.context.annotation.Bean;
 public class OrionLockRedisAutoConfig {
 
     @Bean
-    @ConditionalOnMissingBean({DistributedLock.class, com.orion.lock.DistributedLock.class})
+    // P1-9 Step 4：单一类型已足够——com.orion.core.lock.DistributedLock 是
+    // com.orion.lock.DistributedLock 的 @Deprecated 子接口，任何 core.lock.DistributedLock 型
+    // bean 也满足 lock.DistributedLock 类型匹配。原 dual-check（含 com.orion.core.lock.DistributedLock）
+    // 已成冗余，去掉以摘除 orion-core 依赖。
+    @ConditionalOnMissingBean(DistributedLock.class)
     @ConditionalOnBean(RedissonClient.class)
     public DistributedLock redisDistributedLock(RedissonClient redisson) {
         return new RedisDistributedLock(redisson);

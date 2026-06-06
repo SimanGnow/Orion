@@ -1,8 +1,8 @@
 package com.orion.lock.redis;
 
-import com.orion.core.exception.OrionLockException;
-import com.orion.core.lock.DistributedLock;
-import com.orion.core.lock.LockAdapter;
+import com.orion.lock.core.exception.OrionLockException;
+import com.orion.lock.DistributedLock;
+import com.orion.lock.LockAdapter;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RLock;
