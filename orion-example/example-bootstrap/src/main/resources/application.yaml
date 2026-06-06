@@ -2,6 +2,12 @@ spring:
     application:
         name: orion
 
+    # P1-8 review followup [P1]：MySQL 等非嵌入式数据源默认不跑 schema.sql；强制 always 让示例首次启动自动建表
+    # （schema.sql 与 entity 元数据对齐，CREATE TABLE IF NOT EXISTS 幂等；生产侧可改 never 并由 DBA/迁移管控）。
+    sql:
+        init:
+            mode: always
+
     datasource:
         url: jdbc:mysql://localhost:3306/orion
         username: root

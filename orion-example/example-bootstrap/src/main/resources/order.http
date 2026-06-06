@@ -9,10 +9,10 @@ Content-Type: application/json
   }
 
 ###
-POST http://localhost:8080/api/orders/{{orderId}}}/pay
+POST http://localhost:8080/api/orders/{{orderId}}/pay
 
 ###
-POST http://localhost:8080/api/orders/{{orderId}}}/complete
+POST http://localhost:8080/api/orders/{{orderId}}/complete
 
 ###
 POST http://localhost:8080/api/orders/cancel

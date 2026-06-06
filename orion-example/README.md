@@ -34,8 +34,8 @@ export ORION_REDIS_PASSWORD=<your-redis-password>   # 本地无认证 Redis 可�
 mvn -pl orion-example/example-bootstrap spring-boot:run
 ```
 
-- 数据源默认 `jdbc:mysql://localhost:3306/orion`、用户名 `root`（见 `example-bootstrap/src/main/resources/application.yaml`）。
-- `spring.jpa.hibernate.ddl-auto=validate`：**不自动建表**，表结构由迁移脚本 / DBA 管理（生产安全默认）。本地首跑请先建库表。
+- 数据源默认 `jdbc:mysql://localhost:3306/orion`、用户名 `root`（见 `example-bootstrap/src/main/resources/application.yaml`）。请先 `CREATE DATABASE orion;`。
+- 表结构：示例随 `schema.sql` 自动初始化（5 张表：`orders` / `outbox_event` / `worker_registry` / `event_record` / `received_event`），由 `spring.sql.init.mode=always` 触发；`spring.jpa.hibernate.ddl-auto=validate` 验证 schema 与 entity 元数据一致。**生产场景**应改为 `spring.sql.init.mode=never`，由 DBA / Flyway 等迁移工具管控建表（schema.sql 仅供 dev/test 与示例参考）。
 - 接口示例见 `example-bootstrap/src/main/resources/order.http`。
 
 ## 接口

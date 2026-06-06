@@ -1,5 +1,7 @@
 package com.orion.it.example;
 
+import com.orion.event.bus.IntegrationEventBus;
+import com.orion.eventbus.redis.RedisEventBus;
 import com.orion.example.ExampleApp;
 import com.orion.example.domain.Order;
 import com.orion.example.domain.OrderId;
@@ -11,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -20,6 +23,8 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.mysql.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+
+import java.util.Arrays;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -31,19 +36,27 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * starter-jpa 持久化 跨四个 Maven 子模块重组后仍能装配并端到端工作。
  *
  * <p>本 IT 是 09-execution-plan.md §P1-8 验收项「bootstrap 成功启动 + OrderController smoke test」的守卫。
- * 生产 {@code application.yaml} 为 {@code ddl-auto=validate}，此处以 {@code create-drop} 覆盖以自建 orders 表；
+ * P1-8 review followup [P1]：
+ * <ul>
+ *   <li>不再用 {@code ddl-auto=create-drop} 覆盖——走真 {@code validate} 路径，使 schema.sql 漂移即 IT 红，
+ *       与生产保持一致；schema.sql 由 {@code spring.sql.init.mode=always} 在 Hibernate validate 前初始化。</li>
+ *   <li>显式排除 {@code OrionRedisAutoConfig}（orion-integration-test classpath 含 @Deprecated 聚合壳，
+ *       仅供其它旧 IT），并断言 IntegrationEventBus 是新模块的 {@link RedisEventBus}、上下文不存在
+ *       {@code com.orion.redis.*} bean，钉死「bootstrap 只靠 starter-redis + 新 redis 模块」。</li>
+ * </ul>
  * 数据源 / Redis 由 {@code @DynamicPropertySource} 直接注入容器坐标（覆盖 yaml 的 ${ORION_*_PASSWORD} 占位）。
  */
 @SpringBootTest(classes = ExampleApp.class, webEnvironment = SpringBootTest.WebEnvironment.MOCK)
 @AutoConfigureMockMvc
 @Testcontainers
 @TestPropertySource(properties = {
-        "spring.jpa.hibernate.ddl-auto=create-drop",
-        "spring.jpa.defer-datasource-initialization=true",
-        // orion-integration-test 的 classpath 含 orion-query-mongo（仅供其它 IT），示例本身不用 Mongo；
-        // 排除 Mongo autoconfig，避免 @SpringBootApplication 全量装配时连不上本地 27017 的背景噪声。
+        // orion-integration-test 的 classpath 含：
+        //   1) orion-query-mongo（供其它 IT），示例本身不用 Mongo
+        //   2) orion-redis（P1-6 @Deprecated 聚合壳，供 RedisLockReleaseIT 等其它 IT）
+        // 全量 @SpringBootApplication 装配时会拉它们入场——排除以保证本 IT 反映「真实 example 部署」边界。
         "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.mongo.MongoAutoConfiguration,"
-                + "org.springframework.boot.autoconfigure.data.mongo.MongoDataAutoConfiguration"
+                + "org.springframework.boot.autoconfigure.data.mongo.MongoDataAutoConfiguration,"
+                + "com.orion.redis.config.OrionRedisAutoConfig"
 })
 class ExampleBootstrapIT {
 
@@ -73,6 +86,32 @@ class ExampleBootstrapIT {
 
     @Autowired
     private OrderRepository orderRepository;
+
+    @Autowired
+    private IntegrationEventBus integrationEventBus;
+
+    @Autowired
+    private ApplicationContext applicationContext;
+
+    @Test
+    void integrationEventBusIsNewRedisModule_noLegacyOrionRedisBeans() {
+        // 钉死「bootstrap 使用 Redis」由新模块满足，而不是 NoOp / 旧聚合壳
+        assertThat(integrationEventBus)
+                .as("IntegrationEventBus 应由新 starter-redis 链路提供的 RedisEventBus 装配")
+                .isInstanceOf(RedisEventBus.class);
+
+        // 钉死「无旧 com.orion.redis.* 兼容壳参与关键 bean 装配」
+        String[] beanNames = applicationContext.getBeanDefinitionNames();
+        String[] legacyBeans = Arrays.stream(beanNames)
+                .filter(name -> {
+                    Class<?> type = applicationContext.getType(name);
+                    return type != null && type.getName().startsWith("com.orion.redis.");
+                })
+                .toArray(String[]::new);
+        assertThat(legacyBeans)
+                .as("ExampleBootstrap 上下文不应包含 com.orion.redis.* 旧聚合壳 bean")
+                .isEmpty();
+    }
 
     @Test
     void createThenPayOrder_acrossSplitModules() throws Exception {
