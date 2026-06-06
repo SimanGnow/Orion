@@ -332,12 +332,19 @@ public final class ArchitectureRules {
      *
      * <p>仅放行 starter-core 自身两个子包；禁止 import starter-jpa / starter-redis 内部类
      * （即便它们同处 com.orion.starter.*）。</p>
+     *
+     * <p>core 部分按当前真实 import 收窄：仅 {@code com.orion.core.application..}（Mediator/
+     * Pipeline/Behavior）+ {@code com.orion.core.event..}（EventBus 抽象 / Handler 注册 / 内存
+     * 派发策略）；<b>不</b>放整个 {@code com.orion.core..}——防止 starter-core 未来直接 import
+     * {@code core.domain.AggregateRoot / DomainRepository} 或 {@code core.outbox} 持久化类型，
+     * 与「无持久化层」承诺不一致。</p>
      */
     public static final String[] STARTER_CORE_ALLOWED_PACKAGES = {
             "com.orion.starter.autoconfigure..",
             "com.orion.starter.properties..",
             "com.orion.api..",
-            "com.orion.core..",
+            "com.orion.core.application..",
+            "com.orion.core.event..",
             "com.orion.event..",
             "com.orion.eventbus.inmemory..",
             "com.orion.spring..",
