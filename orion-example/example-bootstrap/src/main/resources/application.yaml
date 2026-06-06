@@ -15,7 +15,7 @@ spring:
         driver-class-name: com.mysql.cj.jdbc.Driver
     jpa:
         hibernate:
-            ddl-auto: validate   # 表结构由迁移/DBA 管理，勿用 update/create（示例 IT 另以 create-drop 覆盖）
+            ddl-auto: validate   # schema.sql 初始化后由 validate 校验元数据一致；表结构由迁移/DBA 管理，勿用 update/create
         show-sql: false
 
     data:
