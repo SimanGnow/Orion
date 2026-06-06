@@ -317,4 +317,121 @@ public final class ArchitectureRules {
         return onlyAllowedDeps(INFRASTRUCTURE_RESIDUAL_ALLOWED_PACKAGES,
                 "orion-infrastructure must only contain residual event bus implementation dependencies");
     }
+
+    // ============ P1-9 Step 1：starter / example / shell 现状守卫 ============
+    // 注：新模块 allow-list 暂时保留 com.orion.core..，由 P1-9 Step 3 清理 leftover #7
+    // 后在 Step 4A 收窄。example-domain 因 DomainRepository / AggregateRoot 设计层依赖
+    // orion-core + Spring Data / JPA，属 P2+ 框架重构，本任务不强删。
+
+    /** starter-core: Mediator + 内存事件总线 + handler 扫描；不可触持久化层。 */
+    public static final String[] STARTER_CORE_ALLOWED_PACKAGES = {
+            "com.orion.starter..",
+            "com.orion.api..",
+            "com.orion.core..",
+            "com.orion.event..",
+            "com.orion.eventbus.inmemory..",
+            "com.orion.spring..",
+            "java..",
+            "jakarta.annotation..",
+            "jakarta.validation..",
+            "org.slf4j..",
+            "lombok..",
+            "org.springframework.aop..",
+            "org.springframework.beans..",
+            "org.springframework.boot..",
+            "org.springframework.context..",
+            "org.springframework.core..",
+            "org.springframework.scheduling..",
+            "org.springframework.transaction..",
+            "org.springframework.util..",
+            "org.apache.commons.lang3.."
+    };
+
+    /** starter-jpa: 叠加 Outbox/JPA 持久化；禁触 Redis 总线 / Redisson。 */
+    public static final String[] STARTER_JPA_ALLOWED_PACKAGES = {
+            "com.orion.starter..",
+            "com.orion.api..",
+            "com.orion.core..",
+            "com.orion.event..",
+            "com.orion.outbox..",
+            "com.orion.spring..",
+            "java..",
+            "org.slf4j..",
+            "lombok..",
+            "org.springframework.beans..",
+            "org.springframework.boot..",
+            "org.springframework.context..",
+            "org.springframework.core.."
+    };
+
+    /** example-domain: 仅 orion-core（DDD 抽象）+ jakarta.persistence + lombok。 */
+    public static final String[] EXAMPLE_DOMAIN_ALLOWED_PACKAGES = {
+            "com.orion.example.domain..",
+            "com.orion.api..",
+            "com.orion.core..",
+            "com.orion.event..",
+            "java..",
+            "jakarta.persistence..",
+            "org.springframework.data..",
+            "lombok.."
+    };
+
+    /** example-application: 仅 example-domain + Mediator/handler 抽象 + jakarta.validation；禁 spring-web / jpa / redis 实现。 */
+    public static final String[] EXAMPLE_APPLICATION_ALLOWED_PACKAGES = {
+            "com.orion.example.application..",
+            "com.orion.example.domain..",
+            "com.orion.api..",
+            "com.orion.core..",
+            "com.orion.event..",
+            "java..",
+            "jakarta.validation..",
+            "lombok..",
+            "org.slf4j..",
+            "org.springframework.stereotype..",
+            "org.springframework.validation.."
+    };
+
+    /** example-api: 仅 application + Spring Web；禁 jpa/redis 实现。 */
+    public static final String[] EXAMPLE_API_ALLOWED_PACKAGES = {
+            "com.orion.example.api..",
+            "com.orion.example.application..",
+            "com.orion.example.domain..",
+            "com.orion.api..",
+            "com.orion.core..",
+            "java..",
+            "jakarta.annotation..",
+            "jakarta.validation..",
+            "org.springframework.http..",
+            "org.springframework.web.."
+    };
+
+    /** starter-core: 现状守卫（P1-9 Step 1） */
+    public static ArchRule starterCoreOnlyAllowedDeps() {
+        return onlyAllowedDeps(STARTER_CORE_ALLOWED_PACKAGES,
+                "starter-core must only depend on Mediator + inmemory bus + handler scan; no persistence layer");
+    }
+
+    /** starter-jpa: 现状守卫（P1-9 Step 1） */
+    public static ArchRule starterJpaOnlyAllowedDeps() {
+        return onlyAllowedDeps(STARTER_JPA_ALLOWED_PACKAGES,
+                "starter-jpa must only add Outbox/JPA persistence; no Redis bus / Redisson");
+    }
+
+    /** example-domain: 现状守卫（P1-9 Step 1，保留 orion-core 直到 P2+ 框架重构） */
+    public static ArchRule exampleDomainOnlyAllowedDeps() {
+        return onlyAllowedDeps(EXAMPLE_DOMAIN_ALLOWED_PACKAGES,
+                "example-domain must only depend on orion-core (AggregateRoot/DomainRepository) + jakarta.persistence");
+    }
+
+    /** example-application: 现状守卫（P1-9 Step 1） */
+    public static ArchRule exampleApplicationOnlyAllowedDeps() {
+        return onlyAllowedDeps(EXAMPLE_APPLICATION_ALLOWED_PACKAGES,
+                "example-application must not depend on spring-web / jpa / redis impl");
+    }
+
+    /** example-api: 现状守卫（P1-9 Step 1） */
+    public static ArchRule exampleApiOnlyAllowedDeps() {
+        return onlyAllowedDeps(EXAMPLE_API_ALLOWED_PACKAGES,
+                "example-api must not depend on jpa / redis impl");
+    }
 }
