@@ -35,7 +35,8 @@ public final class IntegrationEventDeserializer {
      * @param resolver topic→class 解析器；null 时仅填元数据，payload 为 null
      * @return 包含 eventId/timestamp/topic（+typed payload，如能解析）的 ReceivedIntegrationEventData
      */
-    public static ReceivedIntegrationEventData deserialize(String json, IntegrationEventTypeResolver resolver) {
+    public static ReceivedIntegrationEventData deserialize(String json,
+                                                           com.orion.event.core.integration.IntegrationEventTypeResolver resolver) {
         ReceivedIntegrationEventData data = new ReceivedIntegrationEventData();
         if (json == null || json.isBlank()) {
             return data;
@@ -72,7 +73,12 @@ public final class IntegrationEventDeserializer {
         data.setTopic(topic);
 
         if (topic != null && resolver != null && payloadObj != null) {
-            Class<? extends IntegrationEvent> eventClass = resolver.resolveType(topic);
+            // P1-9 Step 3：resolver 返回 Class<? extends api.IntegrationEvent>；运行期实例必然是
+            // core.IntegrationEvent 子类（TopicRegistry 扫描的就是 core 抽象类层级），下转型安全。
+            Class<? extends com.orion.api.event.IntegrationEvent> apiClass = resolver.resolveType(topic);
+            @SuppressWarnings("unchecked")
+            Class<? extends IntegrationEvent> eventClass =
+                    (Class<? extends IntegrationEvent>) apiClass;
             if (eventClass != null) {
                 try {
                     IntegrationEvent payload = GsonKit.fromJson(payloadObj.toString(), eventClass);

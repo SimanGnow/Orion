@@ -1,21 +1,13 @@
 package com.orion.core.event.integration;
 
-import com.orion.core.event.data.IntegrationEventData;
-
 /**
- * 集成事件消费者
- * 负责消费从消息队列（如 Redis Stream、Kafka）接收到的集成事件。
- *
- * @since 1.0
+ * @deprecated 已迁至 {@link com.orion.event.core.integration.IntegrationEventConsumer}（P1-9 Step 3）。
+ * 兼容旧 import 的转发壳——继承新接口（functional interface 行为透传）；新接口使用
+ * {@code com.orion.api.event.data.IntegrationEventData}（api 纯契约）替代旧
+ * {@code com.orion.core.event.data.IntegrationEventData}（自身已 @Deprecated）。
+ * 请更新 import 到 {@code com.orion.event.core.integration}。下一大版本删除。
  */
+@Deprecated
 @FunctionalInterface
-public interface IntegrationEventConsumer {
-
-    /**
-     * 消费集成事件
-     *
-     * @param eventData 集成事件数据，包含事件 ID、Topic、Payload 等信息
-     * @throws RuntimeException 如果事件处理失败，实现类应抛出异常以触发重试机制
-     */
-    void consume(IntegrationEventData<?> eventData) throws RuntimeException;
+public interface IntegrationEventConsumer extends com.orion.event.core.integration.IntegrationEventConsumer {
 }

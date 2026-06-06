@@ -1,10 +1,10 @@
 package com.orion.eventbus.redis;
 
-import com.orion.core.event.data.IntegrationEventData;
-import com.orion.core.event.integration.IntegrationEventConsumer;
+import com.orion.api.event.data.IntegrationEventData;
+import com.orion.event.core.integration.IntegrationEventConsumer;
 import com.orion.core.event.integration.IntegrationEventDeserializer;
-import com.orion.core.event.integration.IntegrationEventTopicProvider;
-import com.orion.core.event.integration.IntegrationEventTypeResolver;
+import com.orion.event.core.integration.IntegrationEventTopicProvider;
+import com.orion.event.core.integration.IntegrationEventTypeResolver;
 import com.orion.core.event.integration.ReceivedIntegrationEventData;
 import com.orion.core.kit.GsonKit;
 import com.orion.eventbus.redis.config.properties.RedisStreamProperties;

@@ -1,9 +1,9 @@
 package com.orion.spring.event.integration;
 
+import com.orion.api.event.data.IntegrationEventData;
 import com.orion.core.event.integration.IntegrationEvent;
 import com.orion.core.event.integration.IntegrationHandler;
-import com.orion.core.event.data.IntegrationEventData;
-import com.orion.core.event.integration.IntegrationEventConsumer;
+import com.orion.event.core.integration.IntegrationEventConsumer;
 import com.orion.core.event.integration.ReceivedEventRepository;
 import com.orion.core.kit.ClassKit;
 import lombok.RequiredArgsConstructor;
@@ -79,7 +79,11 @@ public class IntegrationEventHandlerInvoker implements IntegrationEventConsumer 
                 .sorted(Comparator.comparingInt(h -> getOrder(h.getClass())))
                 .forEach(handler -> {
                     try {
-                        ((IntegrationHandler<IntegrationEvent>) handler).handle(eventData.getPayload());
+                        // payload 类型为 api.IntegrationEvent；IntegrationHandler<E extends core.IntegrationEvent>
+                        // 仍绑定到 core，故需显式 downcast（运行期实例必然是 core.IntegrationEvent，因为
+                        // payload 来自 TopicRegistry/Deserializer 反序列化得到的 core.IntegrationEvent 子类实例）。
+                        // P2+: IntegrationHandler 类型变量提升到 api.IntegrationEvent 后可去掉本 cast。
+                        ((IntegrationHandler<IntegrationEvent>) handler).handle((IntegrationEvent) eventData.getPayload());
                     } catch (Exception e) {
                         log.error("集成事件处理异常 Handler: {} EventId: {}", handler.getClass().getSimpleName(), eventData.getEventId(), e);
                         throw e;

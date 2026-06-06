@@ -1,6 +1,6 @@
 package com.orion.jpa.repository;
 
-import com.orion.core.event.data.IntegrationEventData;
+import com.orion.api.event.data.IntegrationEventData;
 import com.orion.core.event.integration.ReceivedEventRepository;
 import com.orion.jpa.entity.ReceivedEvent;
 import lombok.RequiredArgsConstructor;

@@ -1,8 +1,8 @@
 package com.orion.eventbus.redis.config;
 
-import com.orion.core.event.integration.IntegrationEventConsumer;
-import com.orion.core.event.integration.IntegrationEventTopicProvider;
-import com.orion.core.event.integration.IntegrationEventTypeResolver;
+import com.orion.event.core.integration.IntegrationEventConsumer;
+import com.orion.event.core.integration.IntegrationEventTopicProvider;
+import com.orion.event.core.integration.IntegrationEventTypeResolver;
 import com.orion.eventbus.redis.DeadLetterPublisher;
 import com.orion.eventbus.redis.RedisEventBus;
 import com.orion.eventbus.redis.RedisStreamListener;

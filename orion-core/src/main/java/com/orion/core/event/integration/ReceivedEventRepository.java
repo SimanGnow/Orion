@@ -1,6 +1,6 @@
 package com.orion.core.event.integration;
 
-import com.orion.core.event.data.IntegrationEventData;
+import com.orion.api.event.data.IntegrationEventData;
 
 /**
  * 已接收事件仓储接口

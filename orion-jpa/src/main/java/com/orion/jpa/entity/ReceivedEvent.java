@@ -1,6 +1,6 @@
 package com.orion.jpa.entity;
 
-import com.orion.core.event.data.IntegrationEventData;
+import com.orion.api.event.data.IntegrationEventData;
 import com.orion.core.kit.GsonKit;
 import jakarta.persistence.*;
 import lombok.Getter;

@@ -1,11 +1,11 @@
 package com.orion.it.redis;
 
+import com.orion.api.event.data.IntegrationEventData;
 import com.orion.core.event.bus.IntegrationEventBus;
-import com.orion.core.event.data.IntegrationEventData;
 import com.orion.core.event.integration.IntegrationEvent;
-import com.orion.core.event.integration.IntegrationEventConsumer;
-import com.orion.core.event.integration.IntegrationEventTopicProvider;
-import com.orion.core.event.integration.IntegrationEventTypeResolver;
+import com.orion.event.core.integration.IntegrationEventConsumer;
+import com.orion.event.core.integration.IntegrationEventTopicProvider;
+import com.orion.event.core.integration.IntegrationEventTypeResolver;
 import com.orion.core.event.integration.IntegrationHandler;
 import com.orion.core.event.integration.ReceivedEventRepository;
 import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
