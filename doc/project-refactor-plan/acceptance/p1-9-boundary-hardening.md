@@ -104,6 +104,33 @@
 
 ## Refs
 
-- Step commits: `1648786`, `184ffe3`, `a15f8d4`, `26a4587`, `1c0b151`, `ddc46e5`, `a558986`, `c351db9`, `7a0fbb4`, `9ae5f7b`
+- Step commits: `1648786`, `184ffe3`, `a15f8d4`, `26a4587`, `1c0b151`, `ddc46e5`, `a558986`, `c351db9`, `7a0fbb4`
 - 前置任务：P1-1 ~ P1-8
 - 下游：P2（事件元数据 + Filter 链统一）→ P3（2.0-GA 收尾：删除 @Deprecated 壳 + orion-core 基线清理）
+
+## P1 / P2 review followup 修复对照
+
+**commit: `1c32cc5`** fix(arch): P1-9 Step 4C 补齐 — event-bus-inmemory/redis + lock-redis enforcer 规则
+
+### P2 review followup [P2]
+
+**根因**：验收文档宣称「enforcer bannedDependencies 覆盖所有 P1-3~P1-6 新模块」，但 3 个 P1-6 adapter 模块（event-bus-inmemory、event-bus-redis、lock-redis）缺少 enforcer 规则。`searchTransitive=false` 使 starter 级 enforcer 无法捕获 adapter 直连的违规依赖（如 lock-redis 后续加入 spring-boot-starter-data-redis 不会被拦截）。
+
+**修复**：为 3 个 adapter 模块各新增 `enforce-<module>-deps` 执行，allow-list 与当前 `pom.xml` 依赖一致。
+
+**followup 验证（JDK 21）**：`mvn verify -pl :orion-event-bus-inmemory,:orion-event-bus-redis,:orion-lock-redis -am` ✅ 通过
+
+**commit: `e408e00`** docs(acceptance): 更新 P1-9 验收索引 — 补齐 3 个 adapter module enforcer 规则
+
+### P1 review followup [P1]
+
+**根因**：`old extends new` shim 模式只保证 compile-time import 兼容，不保 runtime injection 兼容。`IntegrationEventHandlerInvoker` 和 `TopicRegistry` 仅实现新接口时，旧类型 `@Autowired` 会抛 `NoSuchBeanDefinitionException`。`TopicRegistry.registerTopicClass` 公开方法参数被收窄到 `core.IntegrationEvent`，反向于「抽象迁到 api 契约」方向。
+
+**修复**：
+1. `IntegrationEventHandlerInvoker` 额外 implements `core.event.integration.IntegrationEventConsumer`
+2. `TopicRegistry` 额外 implements `core.event.integration.IntegrationEventTopicProvider` + `IntegrationEventTypeResolver`；内部 `topicToClass` 泛型绑定用 `core.IntegrationEvent` 满足协变返回类型约束
+3. `TopicRegistry.registerTopicClass` 参数恢复为 `Class<? extends api.IntegrationEvent>`，内部 `isAssignableFrom` 判断是否可写入 topicToClass
+4. 新增 `ShimInterfaceCompatTest`（9 断言）验证 isinstanceof 新旧接口
+5. ArchUnit freeze store refreeze 更新 `core→outbox→spring` 三方 cycle
+
+**followup 验证（JDK 21）**：全模块 clean install ✅ + ArchUnit 14 项全绿 ✅
