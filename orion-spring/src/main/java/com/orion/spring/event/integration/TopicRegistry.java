@@ -29,6 +29,11 @@ import java.util.concurrent.ConcurrentHashMap;
  * {@link IntegrationEventTypeResolver}（topic → 具体类映射），
  * 供 Redis / Kafka 等消息队列模块在消费端做 typed 反序列化使用。
  *
+ * <p>P1-9 Step 4B：同时实现新旧接口以保证 Spring 运行期注入兼容。
+ * 旧 {@code core.event.integration.*} extends 新 {@code event.core.integration.*}，
+ * 方法签名一致；实现接口冗余但不可或缺——仅实现新接口时，旧类型 {@code @Autowired} 拿不到 bean。
+ * 下一大版本删除旧接口时同步移除本 implements 子句。</p>
+ *
  * <p>支持两种 Topic 发现方式：
  * <ul>
  *   <li>包扫描：扫描指定包路径下的 IntegrationEvent 子类（自动获得 topic→class 映射）</li>
@@ -41,13 +46,22 @@ import java.util.concurrent.ConcurrentHashMap;
 @Slf4j
 public class TopicRegistry implements IntegrationEventTopicProvider,
         IntegrationEventTypeResolver,
+        com.orion.core.event.integration.IntegrationEventTopicProvider,
+        com.orion.core.event.integration.IntegrationEventTypeResolver,
         ApplicationListener<ContextRefreshedEvent> {
 
     private final List<String> scanPackages;
     private final Set<String> manualTopics;
     private final ApplicationContext applicationContext;
     private final Set<String> TOPICS = new HashSet<>();
-    private final Map<String, Class<? extends IntegrationEvent>> topicToClass = new ConcurrentHashMap<>();
+    /**
+     * Topic→class 映射。泛型绑定用 {@code core.IntegrationEvent}（old extends new 的子类型），
+     * 以同时满足新旧两版 {@code IntegrationEventTypeResolver.resolveType()} 返回类型：
+     * 新版返回 {@code Class<? extends api.IntegrationEvent>}，旧版返回 {@code Class<? extends core.IntegrationEvent>}。
+     * 由于 {@code core.IntegrationEvent extends api.IntegrationEvent}，{@code Class<? extends core.IntegrationEvent>}
+     * 是 {@code Class<? extends api.IntegrationEvent>} 的合法协变。
+     */
+    private final Map<String, Class<? extends com.orion.core.event.integration.IntegrationEvent>> topicToClass = new ConcurrentHashMap<>();
 
     /**
      * 构造函数 - 接收配置参数
@@ -106,11 +120,18 @@ public class TopicRegistry implements IntegrationEventTopicProvider,
                 String className = candidate.getBeanClassName();
                 Class<?> clazz = ClassUtils.forName(className, applicationContext.getClassLoader());
 
-                if (IntegrationEvent.class.isAssignableFrom(clazz)) {
+                if (com.orion.core.event.integration.IntegrationEvent.class.isAssignableFrom(clazz)) {
                     String topic = extractTopicFromEventClass(clazz);
                     if (StringUtils.isNotBlank(topic)) {
                         TOPICS.add(topic);
-                        topicToClass.put(topic, (Class<? extends IntegrationEvent>) clazz);
+                        topicToClass.put(topic, (Class<? extends com.orion.core.event.integration.IntegrationEvent>) clazz);
+                    }
+                } else if (IntegrationEvent.class.isAssignableFrom(clazz)) {
+                    // P2+ 兜底：业务端 IntegrationEvent 仅实现 api 契约但不继承 core 抽象类时，
+                    // 仍可注册 topic（但无法存入 topicToClass——运行期实例确实满足 api 契约）
+                    String topic = extractTopicFromEventClass(clazz);
+                    if (StringUtils.isNotBlank(topic)) {
+                        TOPICS.add(topic);
                     }
                 }
             } catch (Exception e) {
@@ -124,14 +145,14 @@ public class TopicRegistry implements IntegrationEventTopicProvider,
     }
 
     @Override
-    public Class<? extends IntegrationEvent> resolveType(String topic) {
+    public Class<? extends com.orion.core.event.integration.IntegrationEvent> resolveType(String topic) {
         return topic == null ? null : topicToClass.get(topic);
     }
 
     /**
      * 手动注册 topic → class 映射（供运行期动态扩展使用）。
      */
-    public void registerTopicClass(String topic, Class<? extends IntegrationEvent> eventClass) {
+    public void registerTopicClass(String topic, Class<? extends com.orion.core.event.integration.IntegrationEvent> eventClass) {
         if (StringUtils.isBlank(topic) || eventClass == null) {
             return;
         }

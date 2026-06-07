@@ -3,9 +3,9 @@ package com.orion.spring.event.integration;
 import com.orion.api.event.data.IntegrationEventData;
 import com.orion.core.event.integration.IntegrationEvent;
 import com.orion.core.event.integration.IntegrationHandler;
-import com.orion.event.core.integration.IntegrationEventConsumer;
 import com.orion.core.event.integration.ReceivedEventRepository;
 import com.orion.core.kit.ClassKit;
+import com.orion.event.core.integration.IntegrationEventConsumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.Ordered;
@@ -21,10 +21,16 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * 集成事件处理器调用器
+ *
+ * <p>P1-9 Step 4B：同时实现新旧接口以保证 Spring 运行期注入兼容。
+ * 旧 {@code core.event.integration.IntegrationEventConsumer extends event.core.integration.IntegrationEventConsumer}，
+ * 两者方法签名一致；实现接口冗余但不可或缺——仅实现新接口时，旧类型 {@code @Autowired} 拿不到 bean。
+ * 下一大版本删除旧接口时同步移除本 implements 子句。</p>
  */
 @Slf4j
 @RequiredArgsConstructor
-public class IntegrationEventHandlerInvoker implements IntegrationEventConsumer {
+public class IntegrationEventHandlerInvoker implements IntegrationEventConsumer,
+        com.orion.core.event.integration.IntegrationEventConsumer {
 
     private final Map<Class<?>, List<IntegrationHandler<?>>> handlerRepository = new ConcurrentHashMap<>();
 

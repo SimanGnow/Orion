@@ -17,8 +17,9 @@
             <groupId>com.orion</groupId>
             <artifactId>orion-event-core</artifactId>
         </dependency>
-        <!-- Pragmatic（P1-6）：integration 抽象（Consumer/TopicProvider/TypeResolver/Deserializer）+ GsonKit
-             暂在 orion-core；P1-9 收口后搬至 orion-event-core / 抽 EventJsonCodec 再收窄。 -->
+        <!-- P2+ carve-out：integration 抽象（Consumer/TopicProvider/TypeResolver）已迁 event-core（P1-9 Step 3）。
+             Deserializer + ReceivedIntegrationEventData 留 orion-core.event.integration（Gson 耦合留 P2+ EventJsonCodec 抽出）。
+             GsonKit 留 orion-core.kit（同上 P2+）。 -->
         <dependency>
             <groupId>com.orion</groupId>
             <artifactId>orion-core</artifactId>

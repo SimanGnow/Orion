@@ -13,8 +13,9 @@
     <description>Orion EventBus InMemory — 内存事件总线实现（P1-6 从 orion-infrastructure 拆出）</description>
 
     <dependencies>
-        <!-- Pragmatic（P1-6）：EventProcessingStrategy / EventHandlerInvoker 等抽象暂在 orion-core；
-             P1-9 收口前搬至 orion-event-core 后再收窄。 -->
+        <!-- P2+ carve-out：EventHandlerInvoker 留 orion-core.event.domain（非 port 具体实现，P2+ 框架重构后迁出）。
+             P1-9 已迁移 EventProcessingStrategy 至 event-core，当前保留的 orion-core 依赖用于
+             .event.bus..（@Deprecated 转发壳）+ .event.domain..（EventHandlerInvoker）。 -->
         <dependency>
             <groupId>com.orion</groupId>
             <artifactId>orion-core</artifactId>
