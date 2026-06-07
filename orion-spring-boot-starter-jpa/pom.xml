@@ -35,4 +35,38 @@
             <scope>test</scope>
         </dependency>
     </dependencies>
+
+    <build>
+        <plugins>
+            <!-- P1-9: enforcer allow-list — starter-core + JPA/Outbox/Query 持久化链 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>enforce-starter-jpa-deps</id>
+                        <goals><goal>enforce</goal></goals>
+                        <phase>verify</phase>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <searchTransitive>false</searchTransitive>
+                                    <excludes>
+                                        <exclude>*:*:*:*:*</exclude>
+                                    </excludes>
+                                    <includes>
+                                        <include>com.orion:orion-spring-boot-starter-core</include>
+                                        <include>com.orion:orion-jpa</include>
+                                        <include>com.orion:orion-outbox-jpa</include>
+                                        <include>com.orion:orion-query-jpa</include>
+                                        <include>org.springframework.boot:spring-boot-starter-test</include>
+                                    </includes>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
 </project>

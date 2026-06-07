@@ -45,4 +45,40 @@
             <scope>test</scope>
         </dependency>
     </dependencies>
+
+    <build>
+        <plugins>
+            <!-- P1-9: enforcer allow-list — 最小依赖集（core event + mediator + inmemory 总线 + Spring Boot） -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>enforce-starter-core-deps</id>
+                        <goals><goal>enforce</goal></goals>
+                        <phase>verify</phase>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <searchTransitive>false</searchTransitive>
+                                    <excludes>
+                                        <exclude>*:*:*:*:*</exclude>
+                                    </excludes>
+                                    <includes>
+                                        <include>com.orion:orion-core</include>
+                                        <include>com.orion:orion-spring</include>
+                                        <include>com.orion:orion-event-bus-inmemory</include>
+                                        <include>org.springframework.boot:spring-boot-starter</include>
+                                        <include>org.springframework.boot:spring-boot-configuration-processor</include>
+                                        <include>org.projectlombok:lombok</include>
+                                        <include>org.springframework.boot:spring-boot-starter-test</include>
+                                    </includes>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
 </project>
