@@ -48,4 +48,39 @@
             <scope>test</scope>
         </dependency>
     </dependencies>
+
+    <build>
+        <plugins>
+            <!-- P1-9: enforcer allow-list — 仅 mem event bus 依赖；禁止 event/lock/redis 等跨界引入 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>enforce-event-bus-inmemory-deps</id>
+                        <goals><goal>enforce</goal></goals>
+                        <phase>verify</phase>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <searchTransitive>false</searchTransitive>
+                                    <excludes>
+                                        <exclude>*:*:*:*:*</exclude>
+                                    </excludes>
+                                    <includes>
+                                        <include>com.orion:orion-core</include>
+                                        <include>org.springframework:spring-context</include>
+                                        <include>org.projectlombok:lombok</include>
+                                        <include>org.junit.jupiter:junit-jupiter</include>
+                                        <include>org.assertj:assertj-core</include>
+                                        <include>org.awaitility:awaitility</include>
+                                    </includes>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
 </project>

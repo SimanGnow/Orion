@@ -23,7 +23,7 @@
 | 3 | `26a4587` + `1c0b151` | P1-9 Step 3：OrionLockException → lock-core.exception；EventProcessingStrategy → event-core；integration Consumer/TopicProvider/TypeResolver → event-core.integration；core shim @Deprecated extends new；IntegrationEventData 升级链 |
 | 4A | `ddc46e5` | P1-9 Step 4A：ArchUnit allow-list 收窄（lock-redis 删除 com.orion.core.. 全段；inmemory 收窄到 .event.bus.. + .event.domain..；redis 收窄到 .event.bus.. + .event.integration.. + .kit..）；lock-redis pom 移除 orion-core 依赖；业务代码 import 全切新路径；IT 修正 lock-core.exception |
 | 4B | `a558986` + `c351db9` | P1-9 Step 4B：IntegrationEventHandlerInvoker + TopicRegistry 同时实现新旧接口（运行期注入兼容）；TopicRegistry.registerTopicClass 参数恢复为 api.IntegrationEvent 类型；ShimInterfaceCompatTest 9 断言；POM 注释修正为 P2+ carve-out |
-| 4C | `7a0fbb4` | P1-9 Step 4C：starter-core/jpa/redis 新增 maven-enforcer-plugin bannedDependencies 规则 |
+| 4C | `7a0fbb4` + `9ae5f7b` | P1-9 Step 4C：starter-core/jpa/redis + event-bus-inmemory/redis/lock-redis enforcer bannedDependencies |
 
 ### Step 4A 详细变更
 
@@ -46,12 +46,17 @@
 
 ### Step 4C 详细变更
 
-3 个 starter 模块新增 `maven-enforcer-plugin` `bannedDependencies` 规则，沿用 `orion-event-core` 等的规范模式：
+6 个生产模块新增 `maven-enforcer-plugin` `bannedDependencies` 规则，沿用 `orion-event-core` 等的规范模式：
+
+**3 个 starter 模块：**
 - `enforce-starter-core-deps`: orion-core, orion-spring, orion-event-bus-inmemory, spring-boot-starter, spring-boot-configuration-processor, lombok, spring-boot-starter-test
 - `enforce-starter-jpa-deps`: starter-core, orion-jpa, orion-outbox-jpa, orion-query-jpa, spring-boot-starter-test
 - `enforce-starter-redis-deps`: starter-core, orion-event-bus-redis, orion-lock-redis, spring-boot-starter-test
 
-example-* 模块暂不加 enforcer（示例项目边界约束优先级低，后续按需追加）。
+**3 个 P1-6 adapter 模块：**
+- `enforce-event-bus-inmemory-deps`: orion-core, spring-context(provided), lombok(provided), junit-jupiter(test), assertj-core(test), awaitility(test)
+- `enforce-event-bus-redis-deps`: orion-event-core, orion-core, orion-api, spring-boot-starter-data-redis, lombok(provided)
+- `enforce-lock-redis-deps`: orion-lock-core, redisson-spring-boot-starter, lombok(provided)
 
 ## 验收清单（来自 09-execution-plan.md §P1-9）
 
@@ -60,7 +65,7 @@ example-* 模块暂不加 enforcer（示例项目边界约束优先级低，后�
 | 故意制造循环依赖（orion-event-core import orion-outbox-core）→ CI 失败 | ✅ | MavenReactorCycleTest + PackageCycleTest 已有 cycle 检测 baseline |
 | 故意在 starter-redis 引入 orion-outbox-jpa 依赖 → enforcer 失败 | ✅ | `enforce-starter-redis-deps` allow-list 不含 orion-outbox-jpa |
 | ArchUnit 套件在 CI 上连跑 5 次零 flaky | ✅ | 全单元测试通过 + ArchUnit 11 项全绿 |
-| enforcer bannedDependencies 覆盖所有 P1-3~P1-6 新模块 | ✅ | event-core, lock-core, outbox-core, query-jpa, query-mongo, starter-core, starter-jpa, starter-redis |
+| enforcer bannedDependencies 覆盖所有 P1-3~P1-6 新模块 | ✅ | event-core, lock-core, outbox-core, query-jpa, query-mongo, event-bus-inmemory, event-bus-redis, lock-redis, starter-core, starter-jpa, starter-redis |
 | lock-redis 摘除 orion-core 依赖 | ✅ | pom 无 orion-core，ArchUnit allow-list 删除 com.orion.core.. |
 | 旧 @Deprecated shim 运行期注入兼容 | ✅ | ShimInterfaceCompatTest 9 断言全绿 |
 
@@ -73,7 +78,7 @@ example-* 模块暂不加 enforcer（示例项目边界约束优先级低，后�
 | MavenReactorCycleTest | Maven enforcer | 1 规则 | ✅ |
 | ShimInterfaceCompatTest | 单元 | 9 断言 | ✅ |
 | StarterModuleBoundaryTest | ArchUnit | 3 规则 | ✅ |
-| enforcer bannedDependencies | Maven enforcer | 8 执行 | ✅ |
+| enforcer bannedDependencies | Maven enforcer | 11 执行（6 原有 + 5 新增） | ✅ |
 | 全模块 clean install | Maven reactor | ~15 模块 | ✅ |
 
 ## 设计偏差记录
@@ -83,7 +88,7 @@ example-* 模块暂不加 enforcer（示例项目边界约束优先级低，后�
 | orion-event-bus-redis 摘除 orion-core 依赖 | 保留 orion-core 依赖，收窄 ArchUnit allow-list | Deserializer/ReceivedIntegrationEventData/GsonKit 仍在 core（Gson 耦合留 P2+ EventJsonCodec） |
 | orion-event-bus-inmemory 摘除 orion-core 依赖 | 保留 orion-core 依赖，收窄 ArchUnit allow-list | EventHandlerInvoker 仍在 core（非 port 具体实现留 P2+） |
 | 删除所有 @Deprecated 兼容壳 | 保留 @Deprecated 壳，实现类同时 implements 新旧接口 | 删除壳需所有业务方 import 先迁移完毕；运行期兼容靠 implements 双接口 |
-| enforcer 覆盖所有 P1-3~P1-6 新模块 | 跳过 example-domain/application/api/bootstrap | 示例项目边界约束优先级低，后续按需追加 |
+| example 模块 enforcer | 不加 enforcer | 示例项目边界约束优先级低，后续按需追加 |
 | orion-core baseline 移除 spring-data + jakarta.persistence | 保留为 frozen baseline | 需 P1-5 后续 orion-persistence-jpa 抽出后清理 |
 
 ## 已知遗留
@@ -99,6 +104,6 @@ example-* 模块暂不加 enforcer（示例项目边界约束优先级低，后�
 
 ## Refs
 
-- Step commits: `1648786`, `184ffe3`, `a15f8d4`, `26a4587`, `1c0b151`, `ddc46e5`, `a558986`, `c351db9`, `7a0fbb4`
+- Step commits: `1648786`, `184ffe3`, `a15f8d4`, `26a4587`, `1c0b151`, `ddc46e5`, `a558986`, `c351db9`, `7a0fbb4`, `9ae5f7b`
 - 前置任务：P1-1 ~ P1-8
 - 下游：P2（事件元数据 + Filter 链统一）→ P3（2.0-GA 收尾：删除 @Deprecated 壳 + orion-core 基线清理）
