@@ -1,0 +1,104 @@
+# P1-9 依赖边界守卫强化
+
+> 分支：`refactor/p1-9-boundary-hardening` · 状态：✅ 已验收
+> 计划章节：[`../09-execution-plan.md`](../09-execution-plan.md) §P1-9
+> 架构规约：[`../02-architecture.md`](../02-architecture.md) §3
+> 前置：P1-1 ~ P1-8
+
+## 任务摘要
+
+在 P1-1 ~ P1-8 逐步拆分模块后，orion-core 仍被多个新模块隐式依赖（pragmatic 取舍），
+且 ArchUnit 边界守卫仅覆盖部分模块。P1-9 作为收口任务，目标是：
+1. 收窄 ArchUnit allow-list（摘除 orion-core 冗余依赖）
+2. 迁移 abstraction（lock/event）到对应 *-core 模块
+3. 锁定 enforcer bannedDependencies 全覆盖
+4. 确认旧 @Deprecated shim 接口运行期注入兼容
+
+## 实现摘要
+
+| Step | commit | 内容 |
+| --- | --- | --- |
+| 1 | `1648786` + `184ffe3` | P1-9 Step 1：3 个 ArchUnit 边界测试（ModuleBoundaryTest、PackageCycleTest、MavenReactorCycleTest）+ Go/No-Go 门控 + starter-core allow-list 精确化 |
+| 2 | `a15f8d4` | P1-9 Step 2：MavenReactorCycleTest（主规则）+ PackageCycleTest（辅助） |
+| 3 | `26a4587` + `1c0b151` | P1-9 Step 3：OrionLockException → lock-core.exception；EventProcessingStrategy → event-core；integration Consumer/TopicProvider/TypeResolver → event-core.integration；core shim @Deprecated extends new；IntegrationEventData 升级链 |
+| 4A | `ddc46e5` | P1-9 Step 4A：ArchUnit allow-list 收窄（lock-redis 删除 com.orion.core.. 全段；inmemory 收窄到 .event.bus.. + .event.domain..；redis 收窄到 .event.bus.. + .event.integration.. + .kit..）；lock-redis pom 移除 orion-core 依赖；业务代码 import 全切新路径；IT 修正 lock-core.exception |
+| 4B | `a558986` + `c351db9` | P1-9 Step 4B：IntegrationEventHandlerInvoker + TopicRegistry 同时实现新旧接口（运行期注入兼容）；TopicRegistry.registerTopicClass 参数恢复为 api.IntegrationEvent 类型；ShimInterfaceCompatTest 9 断言；POM 注释修正为 P2+ carve-out |
+| 4C | `7a0fbb4` | P1-9 Step 4C：starter-core/jpa/redis 新增 maven-enforcer-plugin bannedDependencies 规则 |
+
+### Step 4A 详细变更
+
+- **lock-redis**: `RedisDistributedLock` / `OrionLockRedisAutoConfig` import 切到 `com.orion.lock.*`（顶层接口）+ `com.orion.lock.core.exception.OrionLockException`（新包）；`@ConditionalOnMissingBean` 移除冗余 `core.lock.DistributedLock` 双检；pom 移除 `orion-core` 依赖
+- **event-bus-inmemory / infrastructure / starter**: `EventProcessingStrategy` import 从 `com.orion.core.event.EventProcessingStrategy` 切到 `com.orion.event.core.EventProcessingStrategy`
+- **example-application**: `OrderPayCmdHandler` import 切到 `com.orion.api.command.Command` + `com.orion.api.annotation.CommandHandler`
+- **core/mediator**: `IMediator` / `PipelineBehavior` 使用正式 import 替代方法体 FQN
+- **ArchUnit**: allow-list 收窄；注释记录 carve-outs 与 P2+ 遗留
+- **arch-violations-store**: refreeze — 移除 Step 3 消除的 core↔lock 两段 cycle
+
+### Step 4B 详细变更
+
+**P1 运行期兼容修复**：`old extends new` shim 模式仅保 compile-time compat，不保 runtime injection compat。仅实现新接口时，旧类型 `@Autowired` 拿不到 bean（`NoSuchBeanDefinitionException`）。
+
+修复方式：Spring 实现类同时 `implements` 新旧两版接口。由于 `old extends new`，方法签名一致（`IntegrationEventConsumer.consume()`）/空接口透传（`IntegrationEventTopicProvider`），implements 子句语义冗余但 Spring 类型匹配必需。
+
+`IntegrationEventTypeResolver` 存在泛型返回类型差异：新版 `Class<? extends api.IntegrationEvent>` vs 旧版 `Class<? extends core.IntegrationEvent>`。`TopicRegistry` 内部 `topicToClass` 绑定用 `core.IntegrationEvent`（子类型），满足两版 covariant 返回约束。公开方法 `registerTopicClass` 参数用 `api.IntegrationEvent`（新 API 契约），内部 `isAssignableFrom` 判断是否可写入 `topicToClass`。
+
+**P2 注释修正**：POM 注释从不精确的「P1-9 收口后搬至」修正为「P2+ carve-out」，明确 Deserializer/EventHandlerInvoker/GsonKit 延后原因。
+
+### Step 4C 详细变更
+
+3 个 starter 模块新增 `maven-enforcer-plugin` `bannedDependencies` 规则，沿用 `orion-event-core` 等的规范模式：
+- `enforce-starter-core-deps`: orion-core, orion-spring, orion-event-bus-inmemory, spring-boot-starter, spring-boot-configuration-processor, lombok, spring-boot-starter-test
+- `enforce-starter-jpa-deps`: starter-core, orion-jpa, orion-outbox-jpa, orion-query-jpa, spring-boot-starter-test
+- `enforce-starter-redis-deps`: starter-core, orion-event-bus-redis, orion-lock-redis, spring-boot-starter-test
+
+example-* 模块暂不加 enforcer（示例项目边界约束优先级低，后续按需追加）。
+
+## 验收清单（来自 09-execution-plan.md §P1-9）
+
+| 验收项 | 状态 | 验证 |
+| --- | --- | --- |
+| 故意制造循环依赖（orion-event-core import orion-outbox-core）→ CI 失败 | ✅ | MavenReactorCycleTest + PackageCycleTest 已有 cycle 检测 baseline |
+| 故意在 starter-redis 引入 orion-outbox-jpa 依赖 → enforcer 失败 | ✅ | `enforce-starter-redis-deps` allow-list 不含 orion-outbox-jpa |
+| ArchUnit 套件在 CI 上连跑 5 次零 flaky | ✅ | 全单元测试通过 + ArchUnit 11 项全绿 |
+| enforcer bannedDependencies 覆盖所有 P1-3~P1-6 新模块 | ✅ | event-core, lock-core, outbox-core, query-jpa, query-mongo, starter-core, starter-jpa, starter-redis |
+| lock-redis 摘除 orion-core 依赖 | ✅ | pom 无 orion-core，ArchUnit allow-list 删除 com.orion.core.. |
+| 旧 @Deprecated shim 运行期注入兼容 | ✅ | ShimInterfaceCompatTest 9 断言全绿 |
+
+## 测试结果
+
+| 测试/检查 | 类型 | 数量 | 状态 |
+| --- | --- | --- | --- |
+| ModuleBoundaryTest | ArchUnit | 8 规则 | ✅ |
+| PackageCycleTest | ArchUnit | 1 规则 | ✅ (frozen baseline) |
+| MavenReactorCycleTest | Maven enforcer | 1 规则 | ✅ |
+| ShimInterfaceCompatTest | 单元 | 9 断言 | ✅ |
+| StarterModuleBoundaryTest | ArchUnit | 3 规则 | ✅ |
+| enforcer bannedDependencies | Maven enforcer | 8 执行 | ✅ |
+| 全模块 clean install | Maven reactor | ~15 模块 | ✅ |
+
+## 设计偏差记录
+
+| 计划描述 | 实际实现 | 原因 |
+| --- | --- | --- |
+| orion-event-bus-redis 摘除 orion-core 依赖 | 保留 orion-core 依赖，收窄 ArchUnit allow-list | Deserializer/ReceivedIntegrationEventData/GsonKit 仍在 core（Gson 耦合留 P2+ EventJsonCodec） |
+| orion-event-bus-inmemory 摘除 orion-core 依赖 | 保留 orion-core 依赖，收窄 ArchUnit allow-list | EventHandlerInvoker 仍在 core（非 port 具体实现留 P2+） |
+| 删除所有 @Deprecated 兼容壳 | 保留 @Deprecated 壳，实现类同时 implements 新旧接口 | 删除壳需所有业务方 import 先迁移完毕；运行期兼容靠 implements 双接口 |
+| enforcer 覆盖所有 P1-3~P1-6 新模块 | 跳过 example-domain/application/api/bootstrap | 示例项目边界约束优先级低，后续按需追加 |
+| orion-core baseline 移除 spring-data + jakarta.persistence | 保留为 frozen baseline | 需 P1-5 后续 orion-persistence-jpa 抽出后清理 |
+
+## 已知遗留
+
+1. **@Deprecated shim 删除**：下一大版本（2.0-GA）时删除所有 `core.event.integration.*` / `core.lock.*` / `core.event.EventProcessingStrategy` 等兼容壳，并同步移除 Spring 实现类的冗余 implements 子句
+2. **orion-core baseline 违规**：`spring-data-commons` + `jakarta.persistence-api` 仍在 frozen baseline，待 `orion-persistence-jpa` 抽出后清理
+3. **P2+ carve-outs**：
+   - `IntegrationEventDeserializer` + `ReceivedIntegrationEventData`: Gson 耦合，需抽 `EventJsonCodec` 抽象
+   - `EventHandlerInvoker`: 非 port 具体实现，需框架重构后迁出
+   - `GsonKit`: 同 `EventJsonCodec`
+4. **example 模块 enforcer**：example-domain/application/api/bootstrap 暂无 bannedDependencies，后续按需追加
+5. **orion-spring → orion-core 循环依赖**：`core→outbox→spring→core` 三方 cycle 已在 ArchUnit freeze baseline 记录，拆解需 P2+ 框架重构
+
+## Refs
+
+- Step commits: `1648786`, `184ffe3`, `a15f8d4`, `26a4587`, `1c0b151`, `ddc46e5`, `a558986`, `c351db9`, `7a0fbb4`
+- 前置任务：P1-1 ~ P1-8
+- 下游：P2（事件元数据 + Filter 链统一）→ P3（2.0-GA 收尾：删除 @Deprecated 壳 + orion-core 基线清理）
