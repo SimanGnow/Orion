@@ -120,19 +120,15 @@ public class TopicRegistry implements IntegrationEventTopicProvider,
                 String className = candidate.getBeanClassName();
                 Class<?> clazz = ClassUtils.forName(className, applicationContext.getClassLoader());
 
-                if (com.orion.core.event.integration.IntegrationEvent.class.isAssignableFrom(clazz)) {
-                    String topic = extractTopicFromEventClass(clazz);
-                    if (StringUtils.isNotBlank(topic)) {
-                        TOPICS.add(topic);
+                String topic = extractTopicFromEventClass(clazz);
+                if (StringUtils.isNotBlank(topic)) {
+                    TOPICS.add(topic);
+                    if (com.orion.core.event.integration.IntegrationEvent.class.isAssignableFrom(clazz)) {
+                        // core.IntegrationEvent 子类可存入 topicToClass（满足新旧 resolveType 返回类型约束）
                         topicToClass.put(topic, (Class<? extends com.orion.core.event.integration.IntegrationEvent>) clazz);
                     }
-                } else if (IntegrationEvent.class.isAssignableFrom(clazz)) {
-                    // P2+ 兜底：业务端 IntegrationEvent 仅实现 api 契约但不继承 core 抽象类时，
-                    // 仍可注册 topic（但无法存入 topicToClass——运行期实例确实满足 api 契约）
-                    String topic = extractTopicFromEventClass(clazz);
-                    if (StringUtils.isNotBlank(topic)) {
-                        TOPICS.add(topic);
-                    }
+                    // P2+ 兜底：纯 api.IntegrationEvent 实现类（不继承 core 抽象类）仅注册 topic，
+                    // 无法写入 topicToClass（运行期实例确实满足 api 契约，但 resolveType 返回 null）
                 }
             } catch (Exception e) {
                 log.warn("注册 topic 异常: {}", candidate.getBeanClassName(), e);
@@ -151,13 +147,25 @@ public class TopicRegistry implements IntegrationEventTopicProvider,
 
     /**
      * 手动注册 topic → class 映射（供运行期动态扩展使用）。
+     *
+     * <p>参数类型为 {@code Class<? extends api.IntegrationEvent>}（新 API 契约），
+     * 而非 {@code Class<? extends core.IntegrationEvent>}——公开方法不应收窄到兼容壳类型。
+     * 内部判断：如果传入的 class 同时是 {@code core.IntegrationEvent} 子类，
+     * 则写入 topicToClass 映射（满足 typed dispatch）；否则仅注册 topic
+     * （与扫描逻辑的 fallback 一致）。</p>
+     *
+     * @param topic       topic 名称
+     * @param eventClass  集成事件类（api 契约类型）
      */
-    public void registerTopicClass(String topic, Class<? extends com.orion.core.event.integration.IntegrationEvent> eventClass) {
+    @SuppressWarnings("unchecked")
+    public void registerTopicClass(String topic, Class<? extends IntegrationEvent> eventClass) {
         if (StringUtils.isBlank(topic) || eventClass == null) {
             return;
         }
         TOPICS.add(topic);
-        topicToClass.put(topic, eventClass);
+        if (com.orion.core.event.integration.IntegrationEvent.class.isAssignableFrom(eventClass)) {
+            topicToClass.put(topic, (Class<? extends com.orion.core.event.integration.IntegrationEvent>) eventClass);
+        }
     }
 
     private String extractTopicFromEventClass(Class<?> eventClass) {
