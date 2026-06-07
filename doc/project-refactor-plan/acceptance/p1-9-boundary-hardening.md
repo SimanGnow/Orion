@@ -23,7 +23,7 @@
 | 3 | `26a4587` + `1c0b151` | P1-9 Step 3：OrionLockException → lock-core.exception；EventProcessingStrategy → event-core；integration Consumer/TopicProvider/TypeResolver → event-core.integration；core shim @Deprecated extends new；IntegrationEventData 升级链 |
 | 4A | `ddc46e5` | P1-9 Step 4A：ArchUnit allow-list 收窄（lock-redis 删除 com.orion.core.. 全段；inmemory 收窄到 .event.bus.. + .event.domain..；redis 收窄到 .event.bus.. + .event.integration.. + .kit..）；lock-redis pom 移除 orion-core 依赖；业务代码 import 全切新路径；IT 修正 lock-core.exception |
 | 4B | `a558986` + `c351db9` | P1-9 Step 4B：IntegrationEventHandlerInvoker + TopicRegistry 同时实现新旧接口（运行期注入兼容）；TopicRegistry.registerTopicClass 参数恢复为 api.IntegrationEvent 类型；ShimInterfaceCompatTest 9 断言；POM 注释修正为 P2+ carve-out |
-| 4C | `7a0fbb4` + `9ae5f7b` | P1-9 Step 4C：starter-core/jpa/redis + event-bus-inmemory/redis/lock-redis enforcer bannedDependencies |
+| 4C | `7a0fbb4` + `1c32cc5` | P1-9 Step 4C：starter-core/jpa/redis + event-bus-inmemory/redis/lock-redis enforcer bannedDependencies |
 
 ### Step 4A 详细变更
 
