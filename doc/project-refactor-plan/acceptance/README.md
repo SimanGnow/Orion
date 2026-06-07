@@ -48,7 +48,7 @@
 | P1-6 拆分 orion-redis → event-bus-redis + lock-redis + event-bus-inmemory | ✅ 已验收（review 已 followup） | [p1-6-split-redis.md](./p1-6-split-redis.md) | `ae74883` + `1b5d1e1` + `83ef659` + `4217bc9` + `4adee11` + `5d12032` |
 | P1-7 拆分 Starter：starter-core / starter-jpa / starter-redis + starter-all 兼容壳 | ✅ 已验收（review 已 followup ×1） | [p1-7-split-starter.md](./p1-7-split-starter.md) | `29f301a` + `85d3e5a` + `50ee786` + `920146d` + `f66ec81` + `47072a5` |
 | P1-8 拆分 orion-example → domain / application / api / bootstrap | ✅ 已验收（review 已 followup ×1） | [p1-8-split-example.md](./p1-8-split-example.md) | `4cf3adc` + `2231cf7` + `ee34424` + `9104a90` |
-| P1-9 依赖边界守卫强化 | ✅ 已验收 | [p1-9-boundary-hardening.md](./p1-9-boundary-hardening.md) | `1648786` + `184ffe3` + `a15f8d4` + `26a4587` + `1c0b151` + `ddc46e5` + `a558986` + `c351db9` + `7a0fbb4` |
+| P1-9 依赖边界守卫强化 | ✅ 已验收 | [p1-9-boundary-hardening.md](./p1-9-boundary-hardening.md) | `1648786` + `184ffe3` + `a15f8d4` + `26a4587` + `1c0b151` + `ddc46e5` + `a558986` + `c351db9` + `7a0fbb4` + `9ae5f7b` |
 
 ## 跨任务通用遗留
 
@@ -80,5 +80,5 @@
 
 6. ✅ **`WorkerIdGenerator` 接口在 orion-core 与 orion-outbox-core 重复**（P1-3 遗留，P1-4 暴露） — 已由 P1-4 followup 解决：全链统一迁至 `com.orion.outbox.core.port.WorkerIdGenerator`，core shim `extends port.WorkerIdGenerator`，outbox-core 摘 orion-core，enforcer 白名单 + ArchUnit 边界测试通过。
 
-7. ✅ **P1-6 / P1-8 新模块临时依赖 `orion-core`（Pragmatic 取舍）** — P1-9 已部分消化：`OrionLockException` → `orion-lock-core.exception`；integration `Consumer` / `TopicProvider` / `TypeResolver` → `orion-event-core.integration`；`EventProcessingStrategy` → `orion-event-core`；lock-redis 摘除 orion-core 依赖。剩余 P2+ carve-out：`Deserializer` + `ReceivedIntegrationEventData` + `GsonKit`（Gson 耦合留 EventJsonCodec 抽象）；`EventHandlerInvoker`（非 port 具体实现留框架重构后迁出）。P1-9 收窄了 inmemory/redis ArchUnit allow-list + 新增 starter-core/jpa/redis enforcer 规则。
+7. ✅ **P1-6 / P1-8 新模块临时依赖 `orion-core`（Pragmatic 取舍）** — P1-9 已部分消化：`OrionLockException` → `orion-lock-core.exception`；integration `Consumer` / `TopicProvider` / `TypeResolver` → `orion-event-core.integration`；`EventProcessingStrategy` → `orion-event-core`；lock-redis 摘除 orion-core 依赖。剩余 P2+ carve-out：`Deserializer` + `ReceivedIntegrationEventData` + `GsonKit`（Gson 耦合留 EventJsonCodec 抽象）；`EventHandlerInvoker`（非 port 具体实现留框架重构后迁出）。P1-9 收窄了 inmemory/redis ArchUnit allow-list + 新增全部 6 个新模块 enforcer 规则（3 starter + 3 adapter）。
    - **触发清理（P2+）**：EventJsonCodec 抽象 → event-bus-redis 自持序列化；EventHandlerInvoker 类型变量提升后迁出 core；@Deprecated 兼容壳下一大版本删除。
