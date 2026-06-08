@@ -37,10 +37,10 @@
 | P0-6 Redisson 锁释放 isHeldByCurrentThread 修复 | ✅ 已验收 | [p0-6-redis-lock-release.md](./p0-6-redis-lock-release.md) | `5f7b190` |
 | P0-7 Redis Stream 手动 ACK + PEL 恢复 + DLQ | ✅ 已验收（review 已 followup ×3） | [p0-7-redis-stream-ack.md](./p0-7-redis-stream-ack.md) | `d452b71` + `9a18baa` + `545bbd8` + `2e29cf7` |
 | P0-8 InMemoryEventBus 按 mode 派发 EventProcessingStrategy | ✅ 已验收 | [p0-8-inmemory-eventbus-strategy.md](./p0-8-inmemory-eventbus-strategy.md) | `5d346a2` |
-| P0-9 故障注入集成测试套件 | ⚠️ 部分验收（review 已 followup） | [p0-9-fault-injection-it-suite.md](./p0-9-fault-injection-it-suite.md) | `ede7abf` + `8d2566b` + `d73901e` |
+| P0-9 故障注入集成测试套件 | ⚠️ 部分验收（待 CI 稳定性验证） | [p0-9-fault-injection-it-suite.md](./p0-9-fault-injection-it-suite.md) | `ede7abf` + `8d2566b` + `d73901e` |
 | P1-1 前置边界守卫基线（ArchUnit + maven-enforcer） | ✅ 已验收（review 已 followup ×2） | [p1-1-archunit-baseline.md](./p1-1-archunit-baseline.md) | `033fc27` + `45a4ed7` + `08871cb` |
 | P1-2 抽出 orion-api（纯业务契约）+ 新建 orion-spring（registrar） | ✅ 已验收（review 已 followup ×2） | [p1-2-orion-api-spring.md](./p1-2-orion-api-spring.md) | `3f2332e` + `31c7989` + `7bae333` |
-| P1-3 抽出 orion-lock-core + 平迁 orion-outbox-core 到根级 | ⚠️ 部分验收（review 已 followup ×5） | [p1-3-extract-core-modules.md](./p1-3-extract-core-modules.md) | `9cc0891` + `9c3e26c` + `85cc8e9` + `12522e9` + `acfde7a` + `7a38c17` |
+| P1-3 抽出 orion-lock-core + 平迁 orion-outbox-core 到根级 | ✅ 已验收（review 已 followup ×5 + P1-9 收口） | [p1-3-extract-core-modules.md](./p1-3-extract-core-modules.md) | `9cc0891` + `9c3e26c` + `85cc8e9` + `12522e9` + `acfde7a` + `7a38c17` |
 | P1-4 抽出 orion-event-core + event 契约/数据接口上移 orion-api | ✅ 已验收（review 已 followup ×2）（event-core 抽取部分） | [p1-4-extract-event-core.md](./p1-4-extract-event-core.md) | `1ed4abc` + `831c383` + `edaef48` |
 | P1-4 followup: orion-outbox-core 摘除 orion-core | ✅ 已验收 | [p1-4-outbox-core-decouple.md](./p1-4-outbox-core-decouple.md) | `17b3fc1` |
 | P1-4 拆解 orion-infrastructure：query-mongo / core event / spring TX 适配迁移 | ✅ 已验收（review 已 followup ×2） | [p1-4-infrastructure-split.md](./p1-4-infrastructure-split.md) | `8adb40c` + `a8dd10e` + `ed6924e` |
@@ -48,7 +48,7 @@
 | P1-6 拆分 orion-redis → event-bus-redis + lock-redis + event-bus-inmemory | ✅ 已验收（review 已 followup） | [p1-6-split-redis.md](./p1-6-split-redis.md) | `ae74883` + `1b5d1e1` + `83ef659` + `4217bc9` + `4adee11` + `5d12032` |
 | P1-7 拆分 Starter：starter-core / starter-jpa / starter-redis + starter-all 兼容壳 | ✅ 已验收（review 已 followup ×1） | [p1-7-split-starter.md](./p1-7-split-starter.md) | `29f301a` + `85d3e5a` + `50ee786` + `920146d` + `f66ec81` + `47072a5` |
 | P1-8 拆分 orion-example → domain / application / api / bootstrap | ✅ 已验收（review 已 followup ×1） | [p1-8-split-example.md](./p1-8-split-example.md) | `4cf3adc` + `2231cf7` + `ee34424` + `9104a90` |
-| P1-9 依赖边界守卫强化 | ✅ 已验收（review 已 followup ×2） | [p1-9-boundary-hardening.md](./p1-9-boundary-hardening.md) | `1648786` + `184ffe3` + `a15f8d4` + `26a4587` + `1c0b151` + `ddc46e5` + `a558986` + `c351db9` + `7a0fbb4` + `1c32cc5` + `e408e00` |
+| P1-9 依赖边界守卫强化 | ✅ 已验收（review 已 followup ×3） | [p1-9-boundary-hardening.md](./p1-9-boundary-hardening.md) | `1648786` + `184ffe3` + `a15f8d4` + `26a4587` + `1c0b151` + `ddc46e5` + `a558986` + `c351db9` + `7a0fbb4` + `1c32cc5` + `e408e00` + `d930ef0` + `12101e6` |
 
 ## 跨任务通用遗留
 

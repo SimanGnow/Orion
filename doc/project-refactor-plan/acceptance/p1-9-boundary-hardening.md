@@ -64,7 +64,7 @@
 | --- | --- | --- |
 | 故意制造循环依赖（orion-event-core import orion-outbox-core）→ CI 失败 | ✅ | MavenReactorCycleTest + PackageCycleTest 已有 cycle 检测 baseline |
 | 故意在 starter-redis 引入 orion-outbox-jpa 依赖 → enforcer 失败 | ✅ | `enforce-starter-redis-deps` allow-list 不含 orion-outbox-jpa |
-| ArchUnit 套件在 CI 上连跑 5 次零 flaky | ✅ | 全单元测试通过 + ArchUnit 11 项全绿 |
+| ArchUnit 套件在 CI 上连跑 5 次零 flaky | ⚠️ **本地验证** | 本地 `mvn clean install -Dskip.testcontainers=true` + ArchUnit 14 项全绿；仓库无 CI workflow 文件，无法验证 CI 连跑稳定性 |
 | enforcer bannedDependencies 覆盖所有 P1-3~P1-6 新模块 | ✅ | event-core, lock-core, outbox-core, query-jpa, query-mongo, event-bus-inmemory, event-bus-redis, lock-redis, starter-core, starter-jpa, starter-redis |
 | lock-redis 摘除 orion-core 依赖 | ✅ | pom 无 orion-core，ArchUnit allow-list 删除 com.orion.core.. |
 | 旧 @Deprecated shim 运行期注入兼容 | ✅ | ShimInterfaceCompatTest 9 断言全绿 |
@@ -90,6 +90,7 @@
 | 删除所有 @Deprecated 兼容壳 | 保留 @Deprecated 壳，实现类同时 implements 新旧接口 | 删除壳需所有业务方 import 先迁移完毕；运行期兼容靠 implements 双接口 |
 | example 模块 enforcer | 不加 enforcer | 示例项目边界约束优先级低，后续按需追加 |
 | orion-core baseline 移除 spring-data + jakarta.persistence | 保留为 frozen baseline | 需 P1-5 后续 orion-persistence-jpa 抽出后清理 |
+| CI workflow 配置 | 未落地 | 仓库无 `.github/workflows` 或 `.circleci` 目录；CI 门控验收项降级为本地验证 |
 
 ## 已知遗留
 
@@ -105,6 +106,7 @@
 ## Refs
 
 - Step commits: `1648786`, `184ffe3`, `a15f8d4`, `26a4587`, `1c0b151`, `ddc46e5`, `a558986`, `c351db9`, `7a0fbb4`
+- Review followup + doc fix: `557f66d`, `1c32cc5`, `e408e00`, `d930ef0`, `12101e6`
 - 前置任务：P1-1 ~ P1-8
 - 下游：P2（事件元数据 + Filter 链统一）→ P3（2.0-GA 收尾：删除 @Deprecated 壳 + orion-core 基线清理）
 
