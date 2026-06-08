@@ -42,7 +42,7 @@ public class RedisStreamConsumerAutoConfig {
 
     private final RedisStreamProperties properties;
 
-    @Bean
+    @Bean(destroyMethod = "stop")
     @ConditionalOnBean(IntegrationEventConsumer.class)
     public StreamMessageListenerContainer<String, ObjectRecord<String, String>> listenerContainer(
             RedisConnectionFactory factory,
