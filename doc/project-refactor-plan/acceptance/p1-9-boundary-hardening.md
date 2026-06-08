@@ -106,7 +106,7 @@
 ## Refs
 
 - Step commits: `1648786`, `184ffe3`, `a15f8d4`, `26a4587`, `1c0b151`, `ddc46e5`, `a558986`, `c351db9`, `7a0fbb4`
-- Review followup + doc fix: `557f66d`, `1c32cc5`, `e408e00`, `d930ef0`, `12101e6`
+- Review followup + doc fix: `557f66d`, `1c32cc5`, `e408e00`, `d930ef0`, `12101e6`, `7a995e8`
 - 前置任务：P1-1 ~ P1-8
 - 下游：P2（事件元数据 + Filter 链统一）→ P3（2.0-GA 收尾：删除 @Deprecated 壳 + orion-core 基线清理）
 

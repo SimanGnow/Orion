@@ -48,7 +48,7 @@
 | P1-6 拆分 orion-redis → event-bus-redis + lock-redis + event-bus-inmemory | ✅ 已验收（review 已 followup） | [p1-6-split-redis.md](./p1-6-split-redis.md) | `ae74883` + `1b5d1e1` + `83ef659` + `4217bc9` + `4adee11` + `5d12032` |
 | P1-7 拆分 Starter：starter-core / starter-jpa / starter-redis + starter-all 兼容壳 | ✅ 已验收（review 已 followup ×1） | [p1-7-split-starter.md](./p1-7-split-starter.md) | `29f301a` + `85d3e5a` + `50ee786` + `920146d` + `f66ec81` + `47072a5` |
 | P1-8 拆分 orion-example → domain / application / api / bootstrap | ✅ 已验收（review 已 followup ×1） | [p1-8-split-example.md](./p1-8-split-example.md) | `4cf3adc` + `2231cf7` + `ee34424` + `9104a90` |
-| P1-9 依赖边界守卫强化 | ✅ 已验收（review 已 followup ×3） | [p1-9-boundary-hardening.md](./p1-9-boundary-hardening.md) | `1648786` + `184ffe3` + `a15f8d4` + `26a4587` + `1c0b151` + `ddc46e5` + `a558986` + `c351db9` + `7a0fbb4` + `1c32cc5` + `e408e00` + `d930ef0` + `12101e6` |
+| P1-9 依赖边界守卫强化 | ✅ 已验收（review 已 followup ×3） | [p1-9-boundary-hardening.md](./p1-9-boundary-hardening.md) | `1648786` + `184ffe3` + `a15f8d4` + `26a4587` + `1c0b151` + `ddc46e5` + `a558986` + `c351db9` + `7a0fbb4` + `1c32cc5` + `e408e00` + `d930ef0` + `12101e6` + `7a995e8` |
 
 ## 跨任务通用遗留
 

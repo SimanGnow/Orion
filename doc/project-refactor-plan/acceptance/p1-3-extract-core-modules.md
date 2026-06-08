@@ -55,7 +55,7 @@ review followup #5 commit：`7a38c17` fix(core): P1-3 review followup #5 — loc
 | --- | --- | --- |
 | 三个 *-core 之间无相互依赖（ArchUnit 自动校验） | ✅ | `orion-lock-core` 独立；`orion-outbox-core` 仅依赖 `orion-core`（P1-9 已收窄为 WorkerIdGenerator shim 兼容壳）；`orion-event-core` 已创建（P1-4） |
 | 父 pom `<modules>` 可见 `orion-outbox-core` / `orion-lock-core` | ✅ | 父 pom 已注册 |
-| P0-9 测试套件全部通过 | ✅ | P1-9 全模块 clean install + ArchUnit 14 项全绿 |
+| P0-9 测试套件全部通过 | ⚠️ 仍由 P0-9 独立记录 | P0-9 稳定性门禁仍以 P0-9 文档为准；P1-3 本次只收口结构验收 |
 | `orion-lock-core` 不依赖其他 *-core | ✅ | `dependency:tree` 仅 orion-api + slf4j + lombok |
 
 ## 测试结果
@@ -173,11 +173,11 @@ commit：`7a38c17` fix(core): P1-3 review followup #5 — lock 条件双类型 b
 
 ## P1-9 收口 followup
 
-P1-9 依赖边界守卫强化任务完成了 P1-3 验收清单中标记为 ⚠️ 的遗留项：
+P1-9 依赖边界守卫强化任务完成了 P1-3 验收清单中标记为 ⚠️ 的结构遗留项：
 
 1. **`orion-event-core` 已创建**（P1-4 完成）：event 契约/数据接口上移 `orion-api`，总线端口抽到 `orion-event-core`
 2. **`orion-outbox-core` 仍依赖 `orion-core`**：仅剩 `WorkerIdGenerator` shim 兼容壳（`core.outbox.WorkerIdGenerator extends port.WorkerIdGenerator`），P1-9 未删除——下一大版本清理
-3. **P0-9 测试回归**：P1-9 全模块 `clean install` + ArchUnit 14 项全绿
+3. **P0-9 稳定性**：P0-9 稳定性门禁仍由 P0-9 文档独立记录（P0-9 为 ⚠️ 部分验收，待 CI 稳定性验证）；P1-3 本次只收口结构验收
 4. **`@Deprecated` 旧 outbox 类型**：P1-4 已建立 `extends` 继承链，P1-9 进一步建立 integration `Consumer`/`TopicProvider`/`TypeResolver` 兼容壳；旧路径保留至下一大版本
 
 验收状态从 ⚠️ 部分验收升至 ✅ 已验收（review 已 followup ×2 + P1-9 收口）。
