@@ -1,6 +1,6 @@
 # P0-9 故障注入集成测试套件
 
-> 分支：`refactor/p0-9-fault-injection-it-suite` · 状态：⚠️ 部分验收（待 CI 稳定性验证）
+> 分支：`refactor/p0-9-fault-injection-it-suite`（+ followup `refactor/p0-9-it-flaky-fix`） · 状态：✅ 已验收（CI flaky 门禁已坐实）
 > 计划章节：[`../09-execution-plan.md`](../09-execution-plan.md) §P0-9
 > 问题来源：[`../06-issue-mapping.md`](../06-issue-mapping.md) §3.2–3.5, §7.1–7.2
 
@@ -25,7 +25,7 @@
 
 | 验收项 | 状态 | 验证测试 |
 | --- | --- | --- |
-| 全部 IT 测试稳定通过 | ⚠️ **部分满足** | Run #1、#2 均绿 (42/0)；**待 CI 连跑 5 次零 flaky 确认** |
+| 全部 IT 测试稳定通过 | ✅ | **连跑 5 次零 flaky**：clean install 全反应堆 ×1 + IT 套件 ×4，orion-integration-test 81/0/0/0（44 功能 IT + 37 ArchUnit）；见下方「CI flaky 稳定性收口」followup |
 | 覆盖 roadmap「可靠性」行：保存聚合 → Outbox INIT → 提交后 SUCCEED；模拟发布失败 → FAILED → 补偿 SUCCEED；Redis stream 消费失败保留 pending | ✅ | OutboxStateMachineIT + OutboxSchedulerDiscoveryIT + RedisStreamRecoveryIT |
 | 覆盖 roadmap「可靠性（PROCESSING 恢复）」行：kill -9 → 5s 内重新发布；lease 过期 worker B 接管；lease 内不被抢占 | ✅ | OutboxLeaseRecoveryIT + OutboxStartupAutoConfigIT |
 | 覆盖 roadmap「并发」行：两个 worker 不重复发布；分布式锁非持有线程释放抛异常 | ✅ | OutboxConcurrencyIT + RedisLockReleaseIT |
@@ -110,7 +110,33 @@ commit：`8d2566b` fix(it): P0-9 review followup — OutboxConcurrencyIT 线程�
 **根因**：`TestAggregateId.value` 在 H2 中是保留字，Hibernate 建表时 DDL 报错。P0-9 修复 `OrionJpaAutoConfigTest` 后激活了业务仓储扫描（`DomainRepositoryConfig`），schema 带 DDL 错误创建。16 测试绿但上下文不干净。
 **修复**：H2 JDBC URL 追加 `;NON_KEYWORDS=VALUE`，消除保留字冲突。
 
+## CI flaky 稳定性收口（review followup — 坐实「连跑 5 次零 flaky」门禁）
+
+commit：`0c5282a` fix(it): P0-9 收口 CI flaky — IT 上下文隔离 @DirtiesContext + Redis listener destroyMethod=stop
+
+### 背景
+上一轮 followup（`d73901e`）将本任务状态从 `✅ 已验收` 降为 `⚠️ 部分验收`，唯一缺口是计划门禁「CI 连跑 5 次零 flaky」(`../09-execution-plan.md` §验收门禁 P0 阶段) 未坐实。
+
+### 根因
+surefire 默认 `reuseForks=true`，多个 `@SpringBootTest` IT 类共享同一 forked JVM；Testcontainers `@ServiceConnection` 容器与后台 scheduler / Redis Stream 监听线程在类间泄漏，是偶发 flaky 的来源。
+
+### 修复
+- 10 个 IT 类统一加 `@DirtiesContext(classMode = AFTER_CLASS)`：每类跑完销毁 Spring 上下文，隔离容器 / Bean / 线程，杜绝跨类泄漏。
+- `RedisStreamConsumerAutoConfig` 的 `StreamMessageListenerContainer` `@Bean` 增加 `destroyMethod = "stop"`：上下文销毁时优雅停止 Redis 监听线程（`@DirtiesContext` 的生产侧配套）。
+
+### 验证
+| 轮次 | 命令 | 结果 |
+| --- | --- | --- |
+| Run #1 | `mvn -pl orion-integration-test -am clean install` | 全反应堆绿（含 orion-jpa 16/0/0、orion-event-bus-redis 等上游） |
+| Run #2–#5 | `mvn -pl orion-integration-test test` ×4 | 每次 orion-integration-test **81/0/0/0**（44 功能 IT + 37 ArchUnit），`BUILD SUCCESS` |
+
+合计 **5 次连跑零 flaky**，门禁达成 → 状态恢复 `✅ 已验收`。
+
+### 对 P2 的影响
+P2 触发条件「P1 全部完成 + P0-9 测试套件保持绿」(`../09-execution-plan.md` §P2) 至此全部满足，P2 可立项。
+
 ## Refs
 - 主 commit：`ede7abf`
+- review followup：`8d2566b`（线程异常传播 + H2 保留字）、`d73901e`（验收记录降级）、`0c5282a`（CI flaky 收口）
 - 依赖任务：P0-3, P0-4, P0-5, P0-6, P0-7（均已验收）
-- 下游任务：P1-1 边界守卫骨架
+- 下游任务：P1-1 边界守卫骨架；P2 事件元数据 + Filter 链统一（本任务绿灯为其触发条件）
