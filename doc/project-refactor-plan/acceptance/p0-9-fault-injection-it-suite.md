@@ -63,8 +63,8 @@
 | 模块 | 测试数 | 状态 |
 | --- | --- | --- |
 | orion-jpa (OrionJpaAutoConfigTest) | 16 | ✅ (P0-9 修复 pre-existing 失败) |
-| orion-redis (OrionRedisAutoConfigTest) | 7 | ⚠️ 6 fail (pre-existing，需本地 Redis) |
-| orion-redis (RedisEventBusTest) | 7 | ⚠️ 1 error (pre-existing Gson bug) |
+| orion-redis (OrionRedisAutoConfigTest) | 7 | ✅ 已由 P1-6 消除：`orion-redis` 退化为 deprecated 聚合壳，自动配置拆至 `orion-event-bus-redis` / `orion-lock-redis` |
+| orion-redis (RedisEventBusTest) | 7 | ✅ 已由 P1-6 消除：生产链路改由 `RedisStreamFidelityIT` / `RedisStreamRecoveryIT` 真容器覆盖 |
 
 ## P0-9 修复的 Pre-existing 问题
 
@@ -83,13 +83,13 @@
    - H2 批量补偿需独立 benchmark harness（非 CI 回归范围），AFTER_COMMIT 需要完整 CommandBus 管道（P1 阶段 starter 拆分后）
    - **触发清理**：P1-7 starter 拆分后建立性能基线 CI job
 
-2. **orion-redis 模块 `OrionRedisAutoConfigTest` 6 个 pre-existing 失败**
-   - `ApplicationContextRunner` 依赖本地 Redis on `localhost:6379`，应迁移到 Testcontainers（跨任务遗留 #1a）
-   - **触发清理**：单独开 PR 治理，不阻塞 P0 门禁
+2. ✅ **orion-redis 模块 `OrionRedisAutoConfigTest` 6 个 pre-existing 失败已收口**
+   - P1-6 将 `orion-redis` 退化为 `@Deprecated` 聚合壳，原自动配置拆至 `orion-event-bus-redis` / `orion-lock-redis`
+   - 原依赖本地 Redis 的 `OrionRedisAutoConfigTest` 已删除；总线 / 锁链路由 `RedisStreamFidelityIT` / `RedisLockReleaseIT` 使用 Testcontainers 真 Redis 覆盖
 
-3. **orion-redis 模块 `RedisEventBusTest#testPublish` Gson 接口反序列化 pre-existing error**
-   - 测试使用 `GsonKit.fromJson(json, IntegrationEventData.class)` 反序列化接口类型，需改用具体类（跨任务遗留 #1b）
-   - **触发清理**：与上项同 PR
+3. ✅ **orion-redis 模块 `RedisEventBusTest#testPublish` Gson 接口反序列化 pre-existing error 已收口**
+   - P1-6 将 Redis EventBus 实现迁至 `orion-event-bus-redis`，原单测删除
+   - typed payload 序列化 / 反序列化生产路径由 `RedisStreamFidelityIT` 真容器端到端验证
 
 ## P1 / P2 review followup 修复对照
 
