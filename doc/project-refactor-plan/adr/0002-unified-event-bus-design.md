@@ -1,0 +1,155 @@
+# ADR-0002 · 统一事件总线设计（Wow × eventuate 融合，路径 B+）
+
+> 状态：**草案（Proposed）** · 起草日期：2026-06-11 · 目标阶段：P3/P4（非 2.0 / P2 交付）
+> 前置 ADR：[ADR-0001](./0001-event-bus-topology.md)（P2 维持双总线 + AFTER_COMMIT，**本 ADR 不推翻、不提前**）
+> 预案来源：[`../10-event-model-comparison.md`](../10-event-model-comparison.md) §7.4（路径 B 预案，本 ADR 为其融合升级版）
+> 相关：[`../03-abstractions.md`](../03-abstractions.md) §1/§4 · [`../08-future-evolution.md`](../08-future-evolution.md) · [`../09-execution-plan-p2.md`](../09-execution-plan-p2.md) §8
+> 参考代码：Wow（`~/Developer/Java/Wow`）· eventuate-cdc（`~/Developer/Java/eventuate-cdc`）——关键机制已逐文件核实（§3）
+
+本 ADR 记录「统一事件模型 + 单一事件总线」的目标设计：**API 面取 Wow（单对象 + 元数据路由 + LocalFirst），可靠性面取 eventuate（Outbox 表为唯一真相源 + 发布可解耦），接缝是 Orion 自有的 per-channel Outbox 状态机**。状态为 Proposed——仅在 [`10-event-model-comparison.md`](../10-event-model-comparison.md) §7.3 任一触发信号成立、或 P2 完成后主动启动 P3-1 类型收敛时，方进入评审 → Accepted。
+
+---
+
+## 1. 背景（Context）
+
+### 1.1 痛点（代码证据）
+
+业务方为「跨聚合通信」被迫理解三个概念：领域事件、集成事件、转换器。扩散点：
+
+| 扩散点 | 代码位置 | 现状 |
+| --- | --- | --- |
+| 总线顶层硬分流 | `orion-event-core/.../bus/EventBus.java` | `domain()` / `integration()` 两通道 |
+| 一事件拆两产物 | `orion-outbox-jpa/.../DomainEventBatchProcessor.java`（`EventProcessingResult.fromEvents`） | 每个 DomainEvent 一条 outbox 行；converter 支持时再转出 IntegrationEvent **追加第二条** outbox 行 |
+| AFTER_COMMIT 双路由 | `orion-spring/.../EventPublisherListener.java` | 两个 `@TransactionalEventListener` 分别走 `integration().publish()` / `domain().publish(SYNC)` |
+| 转换器第三概念 | `orion-core/.../IntegrationEventConverter.java` + `IntegrationEventConversionManager` | 反射解析泛型注册 |
+
+### 1.2 两个关键实证（2026-06-11 复核）
+
+1. **痛在 API 面，不在使用面**：全仓 0 个 `IntegrationEvent` 子类、0 个 converter 实现，对照 12 个 `DomainEvent` 子类。**当前是合并阻力最低的窗口期**——一旦业务开始批量使用 converter 模式，迁移成本随用例数线性上涨。
+2. **Orion 事实上已是「全 Outbox」变体**：`EventPublisherListener.processEvents` 对 domain 事件**同样执行** claim → publish → markSucceed 状态机。存储层早已统一（同一张 `outbox_event` 表 + 同一状态机），分裂只存在于类型、总线接口、转换器三个 API 层。**要合并的是 API 面，不是存储面**——比 10 §7.4 预案预估的更乐观。
+
+---
+
+## 2. 设计（Decision-Draft）
+
+### 2.1 取舍矩阵
+
+| 能力 | 取自 | 落到 Orion | 明确不取 |
+| --- | --- | --- | --- |
+| 单一事件对象 + 注解声明跨进程意图 | Wow | `@Published(delivery, topic)`，默认 LOCAL 零配置 | Wow 全响应式（Orion 同步 SPI 红线，03 文档头） |
+| 元数据路由（header 而非类型分流） | Wow | `DeliveryRouter` 按 metadata 决定通道集合 | `NamedAggregate` 四元组（2.1+） |
+| LocalFirst 双投递 + 消费端去重 | Wow | header 标记 + 消费端过滤 + 幂等表兜底（§2.5） | EventStore 先行的 ES 前提（Orion 无 ES） |
+| Outbox 为唯一可靠性载体 | eventuate | **已有且更强**（INIT/PROCESSING/SUCCEED/FAILED + lease + worker 抢占 vs eventuate `published` 0/1） | `message` 表 0/1 标记（语义降级，不倒退） |
+| 发布器与业务进程可解耦 | eventuate | AFTER_COMMIT 快路径保留为默认；polling-only 为 2.1+ 可选模式（`OutboxPublisherPipeline` + `LeaderElection`） | 独立 CDC 进程 + binlog（运维代价大，2.2+ 触发式） |
+| 消费幂等表 `(consumer_id, event_id)` | eventuate | P2-7 已落定（09-p2 v6：代理主键 + 复合唯一索引） | —— |
+| 类型名解耦 + Schema 升级 | 两家 | P2-4/P2-5/P2-8 已规划（Registry / Upgrader / Codec） | —— |
+
+### 2.2 业务方视角（概念面 3 → 1）
+
+```java
+// 默认：进程内（零元数据，行为等价今日纯 DomainEvent）
+public class OrderPaidEvent implements DomainEvent { ... }
+
+// 跨进程：一次显式声明（绝不允许「不写元数据就悄悄走分布式」）
+@Published(delivery = LOCAL_FIRST, topic = "order")
+public class OrderShippedEvent implements DomainEvent { ... }
+```
+
+- `IntegrationEvent extends DomainEvent`（父子合并，03 §1 目标签名兑现）；converter 降级为可选 `ExternalContractFilter`（仅外部 schema ≠ 内部模型时插入）。
+- 元数据默认值红线照抄 10 §7.4.2：`delivery` 默认 **LOCAL**；`mode` 默认 `AUTO`；`partitionKey` 默认 `arId`。
+
+### 2.3 发布链路（单入口 + 元数据扇出）
+
+```text
+aggregate.raise(event)
+  → DomainEventCollector
+  → EventBus.publish(event)                          // 单入口；废除 domain()/integration() 分流
+  → MetadataResolver（@Published 注解 → headers：delivery/topic/schemaVersion）
+  → DeliveryRouter 展开通道集合：
+       LOCAL        → [local]
+       DISTRIBUTED  → [redis]
+       LOCAL_FIRST  → [local, redis]
+  → Outbox 写入：每通道一行（channel 列），业务事务内      // eventuate：表为真相源
+  → AFTER_COMMIT：逐通道 claim → 投递 → markSucceed      // Orion 现有状态机复用
+       local 通道 → EventDispatcherFilter（P2-3 事件链）
+       redis 通道 → EventBusImplementation.publish()
+  → CompensationScheduler 逐通道独立补偿                 // 部分成功可表达
+```
+
+### 2.4 接缝：per-channel Outbox 行（核心裁决点）
+
+10 §7.4.4 第三项「Outbox 多通道投递状态语义」二选一，本 ADR 选定**方案②（per-channel 子记录）**：
+
+```sql
+ALTER TABLE outbox_event ADD COLUMN channel VARCHAR(16) NOT NULL DEFAULT 'REDIS';
+-- LOCAL_FIRST 事件 = 两行：event_id 相同、channel 不同，各自走完整状态机
+-- 唯一约束：uk_outbox_event_channel(event_id, channel)
+```
+
+**选②否①（「本地派发不进 Outbox」）的理由**：§1.2 实证——现状 domain 事件**本来就走** claim/markSucceed 状态机享受补偿，方案①是语义降级；且 per-channel 行让 `LOCAL_FIRST` 下「本地成功、Redis 失败」精确表达为两行各自状态，`OutboxAdmin` / 对账 / 补偿调度天然按通道可见，不打散 P0-3/P0-4 收敛的状态机。
+
+**轻量谱系开关**：`orion.event.local.durable=true|false`（默认 `true`，沿袭现状语义）。关闭后 LOCAL 腿退化为 Wow 式纯内存派发（不写 outbox 行、无补偿），DISTRIBUTED 腿不受影响——把「Wow 轻量」与「eventuate 持久」做成同一框架内的配置谱系而非二选一。
+
+### 2.5 消费链路（双层去重）
+
+```text
+redis 通道消息到达
+  → 第一层（快路径，取自 Wow）：header.local_handled == true 且本进程已本地消费 → ACK 跳过
+       （Wow LocalFirstMessageBus.kt：send 时 withLocalFirst 标记，receive 端 filterThenAck { !isLocalHandled() }）
+  → 第二层（兜底，取自 eventuate / P2-7）：(consumer_id, event_id) insert-or-fail，冲突即跳过
+  → @OnEvent handler（与本地消费同一注册表，订阅端无双轨）
+```
+
+### 2.6 两家短板的互补关系
+
+| 短板 | 被谁补 |
+| --- | --- |
+| Wow：丢「误发 MQ」编译期防护 | 默认 LOCAL + 跨进程必须显式 `@Published` + ArchUnit/启动扫描校验对外事件字段契约稳定性（10 §7.4.3） |
+| Wow：LocalFirst 本地失败仅靠远端兜底，无本地持久重试 | per-channel Outbox 行：local 通道 FAILED → CompensationScheduler 本地重试 |
+| eventuate：本地消费也走 broker 往返，延迟高 | LOCAL/LOCAL_FIRST 通道进程内直接派发，保持「命令到 AFTER_COMMIT < 50ms」基线（05 §2） |
+| eventuate：独立 relay 进程 + leader election 运维代价 | 默认保留模式 A（AFTER_COMMIT 同进程 + scheduler 兜底）；polling-only 仅 2.1+ 可选 |
+| Orion：三概念、双套基础设施 | Wow 单对象 + 元数据路由；converter 降可选 Filter |
+
+---
+
+## 3. 参考实现核实记录（2026-06-11，逐文件）
+
+| 机制 | 文件 | 核实结论 |
+| --- | --- | --- |
+| Wow LocalFirst 路由 | `wow-core/.../messaging/LocalFirstMessageBus.kt` | `local_first` header + `MetadataSearcher.isLocal()`；send 本地+分布式**都发**（本地失败置 flag=false 让远端兜底）；receive 端 `filterThenAck { !isLocalHandled() }` 去重 |
+| Wow 总线形态 | `wow-core/.../event/DomainEventBus.kt` / `LocalFirstDomainEventBus.kt` | 单一 `DomainEventStream`，Local/Distributed/LocalFirst 仅形态差异，无类型分流 |
+| Wow 可靠性兜底 | `wow-core/.../modeling/command/CommandAggregate.kt:77` + `messaging/compensation/EventCompensator.kt` | EventStore 先行（`eventStore.append` → 再 send）+ Compensator 重发；**ES 前提不可照搬，header 去重机制可平移** |
+| eventuate 消息表 | `eventuate-local-java-cdc-connector-test-util/.../recreate_message_table.mysql.sql` | 单表 `message(id, destination, headers, payload, published, message_partition, creation_time)`，无 domain/integration 之分 |
+| eventuate polling | `eventuate-local-java-cdc-connector-polling/.../PollingDao.java:173-222` | `SELECT ... WHERE published = 0 ORDER BY id LIMIT` → 发 broker → `UPDATE SET published = 1` |
+| eventuate 多实例协调 | `eventuate-local-java-cdc-connector-common/.../BinlogEntryReaderLeadership.java` | LeaderSelector 单 leader 读；印证独立 relay 的运维代价（ADR-0001 否决 C 的理由仍成立） |
+
+---
+
+## 4. 分阶段落地（每步独立可交付、可回滚）
+
+| 阶段 | 内容 | 依赖 / 关系 |
+| --- | --- | --- |
+| **P2（不动）** | Filter 链 / event_type / Registry / Upgrader / Codec / 消费幂等——全部是本设计地基 | ADR-0001 冻结有效 |
+| **P3-1 类型收敛** | `IntegrationEvent extends DomainEvent` 父子合并；invoker 边界吃 `api.DomainEvent` 接口（10 §7.4.4 前置一）；topic 迁出构造函数 → `TopicResolver`；converter 标 `@Deprecated` 降可选 | **无破坏性、消概念面，0 存量用例窗口期内即使无触发信号也值得主动做**；P2-3 invoker 迁移是天然衔接位 |
+| **P3-2 元数据载体** | `@Published` 注解 + headers 载体；ArchUnit 对外事件契约校验 | 10 §7.4.2/7.4.3 默认值红线 |
+| **P3-3 单总线 + per-channel Outbox** | `EventBus.publish(E)` 单入口；`DeliveryRouter`；`channel` 列迁移；`DomainEventBatchProcessor` 不再按类型拆产物；旧 `domain()/integration()` 留 `@Deprecated` shim 一个大版本 | §2.4 裁决在此阶段正式 Accept（届时本 ADR 转 Accepted 或拆子 ADR） |
+| **P3-4 LocalFirst + 双层去重** | header 快路径 + `(consumer_id, event_id)` 兜底；`orion.event.local.durable` 开关 | P3-3 + P2-7 |
+| **2.1+（触发式）** | `OutboxPublisherPipeline` + `LeaderElection`（polling-only 模式）；Kafka adapter（验证 SPI 收敛收益） | 02 §1.1 预留模块表已占位 |
+
+全程回归基线：P0-9 故障注入套件 + P2-9 加固套件。
+
+---
+
+## 5. 触发条件与评审门禁
+
+- 维持 10 §7.3 四信号：第二个 broker / 大量「本地+对外」双发 / Schema 演进压力 / 转微服务。
+- **新增论据**：0 集成事件用例是窗口期；若 P2 完成后仍无业务信号，**P3-1（仅类型收敛）可独立先行**——它本身不动发布模型、不违反 ADR-0001 精神，且是后续所有步骤的公共前置。
+- 本 ADR 转 Accepted 前必须：① P2 全部任务 ✅；② P3-3 的 per-channel 状态语义经评审确认（含迁移脚本与回滚预案）；③ 性能基线复测（AFTER_COMMIT < 50ms 不退化）。
+
+## 6. Refs
+
+- 上游裁决：[ADR-0001](./0001-event-bus-topology.md)（P2 边界冻结）
+- 路径 B 预案：[`../10-event-model-comparison.md`](../10-event-model-comparison.md) §6/§7.4
+- 抽象规约：[`../03-abstractions.md`](../03-abstractions.md) §1（父子签名）/ §4（EventBus SPI）
+- 演进定位：[`../08-future-evolution.md`](../08-future-evolution.md) §1（模式 A/B/C）
+- P2 地基：[`../09-execution-plan-p2.md`](../09-execution-plan-p2.md)（Filter 链 / 元数据 / Registry / Upgrader / Codec / 消费幂等）

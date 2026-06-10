@@ -161,6 +161,8 @@ public interface IntegrationEvent extends DomainEvent { String topic(); }
 
 ### 7.4 P3/P4 演进草案 —— 统一业务事件模型（路径 B 预案）
 
+> **融合设计已落档**：本节预案的升级版（取 Wow API 面 + eventuate 可靠性面、per-channel Outbox 行接缝、LocalFirst 双层去重）见 [ADR-0002（Proposed）](./adr/0002-unified-event-bus-design.md)，含参考实现逐文件核实记录与 P3-1~P3-4 分步路径。本节保留原始权衡分析；两文冲突时以 ADR-0002 为准。
+
 > **立场**：路径 B（单一 `EventBus<E>` + 多投递适配器，业务方只定义**一个**事件对象，本地/分布式/topic/外部契约转换全由**元数据 + 路由策略**决定）是 Orion 的 **2.x 终态愿景**——但**不是 P2 的方向**。
 > **从属关系**：P2 已裁决 **A（维持双总线 + AFTER_COMMIT）**（见 [`09-execution-plan-p2.md`](./09-execution-plan-p2.md) §8 决策 #1 与 [ADR-0001](./adr/0001-event-bus-topology.md)）。P2 内只统一**同步 Filter 链**（命令/查询/事件**进程内分发**），**发布模型不变、`IntegrationEvent` 的 Outbox→Redis 路径不进链**。路径 B 的「单一总线合并 + 元数据扇出」整体列 **P3/P4 演进候选**，由 §7.3 触发信号驱动立项。
 > **本节性质**：P3/P4 立项预案，**不在 2.0 / P2 交付**。记录路径 B 真要落地时的设计要点与前置改造，供触发信号成立后评审；与 [`06-issue-mapping.md`](./06-issue-mapping.md) §3.2 的 P2 Filter 链统一相承接（P2 做同步链，本草案做发布模型合并）。
