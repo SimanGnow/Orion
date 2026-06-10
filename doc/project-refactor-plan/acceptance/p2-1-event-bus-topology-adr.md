@@ -11,7 +11,7 @@ P2 首个任务，**非编码**。把「裁决 A：维持双总线 + AFTER_COMMI
 
 ## 实现摘要
 
-主 commit：`{待填}` docs(adr): P2-1 双总线拓扑 ADR-0001 + Filter 覆盖边界冻结 + Flyway 终裁
+主 commit：`ad79f31` docs(adr): P2-1 双总线拓扑 ADR-0001 + Filter 覆盖边界冻结 + Flyway 终裁
 
 ### 1. ADR 主体（裁决 + 边界 + Flyway）
 | 文件 | 变更 |
@@ -48,7 +48,7 @@ P2 首个任务，**非编码**。把「裁决 A：维持双总线 + AFTER_COMMI
 
 ## 已知遗留
 
-1. **ADR-0001 主 commit hash 待回填** — 验收文档「实现摘要」commit 占位 `{待填}`，落 commit 后补。**触发清理**：本任务 commit 即修。
+无。本任务 commit `ad79f31` 已回填全部占位 hash。
 
 ## Refs
 
