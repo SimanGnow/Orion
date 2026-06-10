@@ -81,10 +81,34 @@ aggregate.raise(event)
 10 §7.4.4 第三项「Outbox 多通道投递状态语义」二选一，本 ADR 选定**方案②（per-channel 子记录）**：
 
 ```sql
-ALTER TABLE outbox_event ADD COLUMN channel VARCHAR(16) NOT NULL DEFAULT 'REDIS';
+-- 迁移顺序（P3-3，与现有 schema 的三处冲突逐一化解）：
+
+-- 1) 加列（先 NULL，避免大表锁）
+ALTER TABLE outbox_event ADD COLUMN channel VARCHAR(16) NULL;
+
+-- 2) 历史行按既有通道语义回填（不能一刀切 DEFAULT 'REDIS'：
+--    历史 DOMAIN 行实际走的是进程内派发，误归 REDIS 会让补偿调度
+--    把本地事件重投到 Redis）
+UPDATE outbox_event SET channel =
+  CASE WHEN event_kind = 'INTEGRATION' THEN 'REDIS' ELSE 'LOCAL' END
+WHERE channel IS NULL;
+-- 注：event_kind 为 P2-4（09-p2 v6 决策 #11）改名后的原 eventType 枚举列；
+--    若 P3-3 早于 P2-4 落地（不应发生，见 §4 依赖），此处用 event_type 旧名。
+
+-- 3) 收紧非空
+ALTER TABLE outbox_event MODIFY channel VARCHAR(16) NOT NULL;
+
+-- 4) 唯一约束升级：现有 idx_event_id(event_id) UNIQUE（OutboxEvent 实体
+--    @Index line 23）会拦住 LOCAL_FIRST 的同 event_id 两行，必须先降级
+ALTER TABLE outbox_event
+  DROP INDEX idx_event_id,
+  ADD UNIQUE KEY uk_outbox_event_channel (event_id, channel);
+-- event_id 仍为复合索引前导列，按 event_id 的点查/抢占查询无性能回退
+
 -- LOCAL_FIRST 事件 = 两行：event_id 相同、channel 不同，各自走完整状态机
--- 唯一约束：uk_outbox_event_channel(event_id, channel)
 ```
+
+**状态机 API 连带改造**（per-channel 行的必然涟漪）：现有 `OutboxEventService.claim(eventId, workerId)` / `markSucceed` / `markFailed` 以 `eventId` 为键（`EventPublisherListener.processEvents`）——同 `event_id` 两行后该键歧义。P3-3 须把通道纳入键：`claim(eventId, channel, workerId)`（或改按行 `id` 抢占）；`EventPublisherListener` 逐通道循环时天然持有 channel，调用点改造收敛在发布器与补偿调度内，不外溢到业务 API。
 
 **选②否①（「本地派发不进 Outbox」）的理由**：§1.2 实证——现状 domain 事件**本来就走** claim/markSucceed 状态机享受补偿，方案①是语义降级；且 per-channel 行让 `LOCAL_FIRST` 下「本地成功、Redis 失败」精确表达为两行各自状态，`OutboxAdmin` / 对账 / 补偿调度天然按通道可见，不打散 P0-3/P0-4 收敛的状态机。
 
@@ -132,7 +156,7 @@ redis 通道消息到达
 | **P2（不动）** | Filter 链 / event_type / Registry / Upgrader / Codec / 消费幂等——全部是本设计地基 | ADR-0001 冻结有效 |
 | **P3-1 类型收敛** | `IntegrationEvent extends DomainEvent` 父子合并；invoker 边界吃 `api.DomainEvent` 接口（10 §7.4.4 前置一）；topic 迁出构造函数 → `TopicResolver`；converter 标 `@Deprecated` 降可选 | **无破坏性、消概念面，0 存量用例窗口期内即使无触发信号也值得主动做**；P2-3 invoker 迁移是天然衔接位 |
 | **P3-2 元数据载体** | `@Published` 注解 + headers 载体；ArchUnit 对外事件契约校验 | 10 §7.4.2/7.4.3 默认值红线 |
-| **P3-3 单总线 + per-channel Outbox** | `EventBus.publish(E)` 单入口；`DeliveryRouter`；`channel` 列迁移；`DomainEventBatchProcessor` 不再按类型拆产物；旧 `domain()/integration()` 留 `@Deprecated` shim 一个大版本 | §2.4 裁决在此阶段正式 Accept（届时本 ADR 转 Accepted 或拆子 ADR） |
+| **P3-3 单总线 + per-channel Outbox** | `EventBus.publish(E)` 单入口；`DeliveryRouter`；`channel` 列迁移（按 §2.4 四步：加列 → 按 `event_kind` 回填 → 收紧非空 → `idx_event_id` 唯一索引降级为 `uk_outbox_event_channel`）；`OutboxEventService` 状态机 API 键扩展 `(eventId, channel)`；`DomainEventBatchProcessor` 不再按类型拆产物；旧 `domain()/integration()` 留 `@Deprecated` shim 一个大版本 | **依赖 P2-4**（`event_kind` 改名已完成，回填 CASE 才有判别列）；§2.4 裁决在此阶段正式 Accept（届时本 ADR 转 Accepted 或拆子 ADR） |
 | **P3-4 LocalFirst + 双层去重** | header 快路径 + `(consumer_id, event_id)` 兜底；`orion.event.local.durable` 开关 | P3-3 + P2-7 |
 | **2.1+（触发式）** | `OutboxPublisherPipeline` + `LeaderElection`（polling-only 模式）；Kafka adapter（验证 SPI 收敛收益） | 02 §1.1 预留模块表已占位 |
 
@@ -144,7 +168,7 @@ redis 通道消息到达
 
 - 维持 10 §7.3 四信号：第二个 broker / 大量「本地+对外」双发 / Schema 演进压力 / 转微服务。
 - **新增论据**：0 集成事件用例是窗口期；若 P2 完成后仍无业务信号，**P3-1（仅类型收敛）可独立先行**——它本身不动发布模型、不违反 ADR-0001 精神，且是后续所有步骤的公共前置。
-- 本 ADR 转 Accepted 前必须：① P2 全部任务 ✅；② P3-3 的 per-channel 状态语义经评审确认（含迁移脚本与回滚预案）；③ 性能基线复测（AFTER_COMMIT < 50ms 不退化）。
+- 本 ADR 转 Accepted 前必须：① P2 全部任务 ✅；② P3-3 的 per-channel 状态语义经评审确认（含迁移脚本与回滚预案——特别是 `idx_event_id` 唯一索引降级与历史行 channel 回填的 IT 验证：老库带 DOMAIN/INTEGRATION 混合数据迁移后通道归类正确、LOCAL_FIRST 双行可插入）；③ 性能基线复测（AFTER_COMMIT < 50ms 不退化，`uk_outbox_event_channel` 前导列点查无回退）。
 
 ## 6. Refs
 

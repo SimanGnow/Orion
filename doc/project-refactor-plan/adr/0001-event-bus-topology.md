@@ -35,7 +35,7 @@ P2（2.0-M2）要做四件事（见 [`09-execution-plan-p2.md`](../09-execution-
 
 **P2 不改发布模型**：
 
-- `DomainEvent` 与 `IntegrationEvent` 维持**父子类型关系**（[`03-abstractions.md`](../03-abstractions.md) §1 目标签名 `IntegrationEvent extends DomainEvent`），但**调度路径仍分离**：`DomainEventBus`（进程内）独立于 `IntegrationEvent` 的 Outbox→Redis 发布路径。
+- `DomainEvent` 与 `IntegrationEvent` **类型关系维持 P1-4 实际落地的 sibling**（`api.IntegrationEvent extends Event`，与 `api.DomainEvent` 并列；见 [`03-abstractions.md`](../03-abstractions.md) §1 P1-4 落地说明）——[`03-abstractions.md`](../03-abstractions.md) §1 的父子目标签名（`IntegrationEvent extends DomainEvent`）是 **P3-1 才兑现的演进目标**（[ADR-0002](./0002-unified-event-bus-design.md) §4），**P2 不做类型合并**；**调度路径仍分离**：`DomainEventBus`（进程内）独立于 `IntegrationEvent` 的 Outbox→Redis 发布路径。（2026-06-11 勘误：原文「维持父子类型关系」与代码现状 sibling 不符，会误导 P2-3/P2-4 实现范围，见文末勘误记录。）
 - 发布触发模型仍为 **AFTER_COMMIT 同进程发布**（[`08-future-evolution.md`](../08-future-evolution.md) §1.1 模式 A），`CompensationScheduler` 兜底重试。**不引入** Polling（模式 B）/ CDC（模式 C）的任何接口或配置 key。
 
 **理由：**
@@ -98,12 +98,12 @@ flowchart TD
 - **迁移 SQL 归属**：脚本仍由 `orion-jpa` / `orion-outbox-jpa` **各自提供**，放在各自 `resources/db/migration/` 下。实现模块测试需要 Flyway 时加 `test` scope。
 - **生产**：Flyway 托管迁移（启动自动迁移）。
 - **IT**：仍用 `ScriptUtils` 在无 Spring 上下文做迁移脚本验证（脚本含 MySQL 方言时只跑得通 ScriptUtils + 真 MySQL，不能用 H2 跑 Flyway）。
-- **baseline 策略**：`flyway.baseline-on-migrate=true`，`flyway.baseline-version=V2_0_0_040`（已应用的最后一个 pre-P2 版本）。覆盖三场景：
+- **baseline 策略**：`flyway.baseline-on-migrate=true`，`flyway.baseline-version=2.0.0.040`（对应脚本文件 `V2_0_0_040`——配置值用 Flyway 版本号格式、不带 `V` 前缀，2026-06-11 勘误，见文末）。覆盖三场景：
   1. **空库首次启动**：不 baseline，执行 `010`~`053` 全量迁移。
-  2. **P1 既有库（无 `flyway_schema_history`）升级**：baseline 到 `V2_0_0_040`，Flyway 只跑 `050+`，**不重跑 010~040**。
+  2. **P1 既有库（无 `flyway_schema_history`）升级**：baseline 到 `2.0.0.040`，Flyway 只跑 `050+`，**不重跑 010~040**。
   3. **P1 既有库（已有 `flyway_schema_history`）升级**：按正常迁移流程。
 
-> 终裁理由：`baseline-version` 若误设为「首个 P0 迁移版本」会导致重跑 010~040（R3 修订项 R3-①），故定死为 `V2_0_0_040`。
+> 终裁理由：`baseline-version` 若误设为「首个 P0 迁移版本」会导致重跑 010~040（R3 修订项 R3-①），故定死为 pre-P2 最后一个已有脚本 `V2_0_0_040`（配置值 `2.0.0.040`）。
 
 ---
 
@@ -132,7 +132,7 @@ flowchart TD
 | --- | --- |
 | **P2-2**（命令/查询 Filter 链） | 落地 `Filter`/`FilterChain`/`Exchange`/`@FilterType` 同步抽象；命令/查询**分类型注册**；有副作用 filter（Lock/CommandIdempotency）单一类型；旧 `PipelineBehavior` 降级为 `@Deprecated` 委托 shim。**不触碰发布模型。** |
 | **P2-3**（事件并入 Filter 链） | 新增 `EventExchange`，事件链**默认仅挂 `TracingFilter` + `EventDispatcherFilter`**；`EventProcessingStrategy` 退化为 `EventDispatcherFilter` 内部细节；**IntegrationEvent 的 Outbox→Redis 路径不进链**；`EventHandlerInvoker` 迁至 `orion-event-core`，旧位置留 shim。 |
-| **P2-4**（元数据一等化 + Flyway 引入） | 按 §2.3 引入 Flyway（starter-jpa 拉运行时依赖、jpa/outbox-jpa 各自提供 SQL、baseline-version=`V2_0_0_040`、三场景验收）。**发布模型不变。** |
+| **P2-4**（元数据一等化 + Flyway 引入） | 按 §2.3 引入 Flyway（starter-jpa 拉运行时依赖、jpa/outbox-jpa 各自提供 SQL、baseline-version=`2.0.0.040`、三场景验收）。**发布模型不变。** |
 
 **正向影响：**
 
@@ -151,7 +151,18 @@ flowchart TD
 
 ---
 
-## 5. Refs
+## 5. 勘误记录（Errata）
+
+> ADR 已 Accepted，勘误不改裁决本身，仅修正表述错误；原文已就地修正并标注，此处记录差异溯源。
+
+| # | 日期 | 位置 | 勘误内容 |
+| --- | --- | --- | --- |
+| E1 | 2026-06-11 | §2.3（4 处） | `flyway.baseline-version` 配置值 `V2_0_0_040` → **`2.0.0.040`**：带 `V` 前缀与下划线的写法是脚本文件名而非合法 Flyway 配置值，按文档落配置会启动失败。与 [`09-execution-plan-p2.md`](../09-execution-plan-p2.md) v6（R4-④）对齐。同样的旧值存在于 [`acceptance/README.md`](../acceptance/README.md) §遗留 #2 与 [`acceptance/p2-1-event-bus-topology-adr.md`](../acceptance/p2-1-event-bus-topology-adr.md) 验收项③，已同步修正。 |
+| E2 | 2026-06-11 | §2.1 第一条 | 原文「维持**父子类型关系**」与代码现状不符：`api.IntegrationEvent extends Event`，与 `api.DomainEvent` 为 **sibling**（P1-4 实际落地，见 [`03-abstractions.md`](../03-abstractions.md) §1 落地说明）。父子签名是 P3-1 才兑现的演进目标（[ADR-0002](./0002-unified-event-bus-design.md) §4）。**P2 裁决实质不变**（不改发布模型、调度分离），但 P2-3/P2-4 实现范围以 sibling 现状为准，不得顺手做类型合并。 |
+
+---
+
+## 6. Refs
 
 - 计划任务：[`../09-execution-plan-p2.md`](../09-execution-plan-p2.md) §P2-1 / §8 决策 #1·#5·#7·#10
 - 事件模型对比与三路径：[`../10-event-model-comparison.md`](../10-event-model-comparison.md) §6（A/B/C）· §7（推荐 + P3/P4 预案）

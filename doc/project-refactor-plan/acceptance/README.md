@@ -49,7 +49,7 @@
 | P1-7 拆分 Starter：starter-core / starter-jpa / starter-redis + starter-all 兼容壳 | ✅ 已验收（review 已 followup ×1） | [p1-7-split-starter.md](./p1-7-split-starter.md) | `29f301a` + `85d3e5a` + `50ee786` + `920146d` + `f66ec81` + `47072a5` |
 | P1-8 拆分 orion-example → domain / application / api / bootstrap | ✅ 已验收（review 已 followup ×1） | [p1-8-split-example.md](./p1-8-split-example.md) | `4cf3adc` + `2231cf7` + `ee34424` + `9104a90` |
 | P1-9 依赖边界守卫强化 | ✅ 已验收（review 已 followup ×3） | [p1-9-boundary-hardening.md](./p1-9-boundary-hardening.md) | `1648786` + `184ffe3` + `a15f8d4` + `26a4587` + `1c0b151` + `ddc46e5` + `a558986` + `c351db9` + `7a0fbb4` + `1c32cc5` + `e408e00` + `d930ef0` + `12101e6` + `7a995e8` |
-| P2-1 双总线裁决落档 + Filter 覆盖边界定义（ADR） | ✅ 已验收 | [p2-1-event-bus-topology-adr.md](./p2-1-event-bus-topology-adr.md) | `ad79f31` |
+| P2-1 双总线裁决落档 + Filter 覆盖边界定义（ADR） | ✅ 已验收（review 已 followup） | [p2-1-event-bus-topology-adr.md](./p2-1-event-bus-topology-adr.md) | `ad79f31` |
 
 ## 跨任务通用遗留
 
@@ -67,7 +67,7 @@
 2. **Flyway 依赖尚未引入**（**终裁已定，待 P2-4 引入**）
    - P0-3 SQL 文件 (`V2_0_0_010__outbox_processing_state.sql`) 路径就位，`OutboxMigrationIT` 已通过 `ScriptUtils` 验证脚本可执行 + 效果正确。
    - 部署侧自行启用 Flyway 即可拾取该脚本，生效 PREPARED→PROCESSING 自动迁移。
-   - **终裁**：P2-1 经 [ADR-0001](../adr/0001-event-bus-topology.md) §2.3 定为「正式引入」——运行时依赖由 `orion-spring-boot-starter-jpa` 拉入 `flyway-core`+`flyway-mysql`（版本归 `orion-bom`），SQL 由 `orion-jpa`/`orion-outbox-jpa` 各自提供，`baseline-on-migrate=true` + `baseline-version=V2_0_0_040`，生产 Flyway 托管 / IT 仍用 ScriptUtils。
+   - **终裁**：P2-1 经 [ADR-0001](../adr/0001-event-bus-topology.md) §2.3 定为「正式引入」——运行时依赖由 `orion-spring-boot-starter-jpa` 拉入 `flyway-core`+`flyway-mysql`（版本归 `orion-bom`），SQL 由 `orion-jpa`/`orion-outbox-jpa` 各自提供，`baseline-on-migrate=true` + `baseline-version=2.0.0.040`（配置值用 Flyway 版本号格式，非文件名 `V2_0_0_040`，见 ADR-0001 勘误 E1），生产 Flyway 托管 / IT 仍用 ScriptUtils。
    - **触发清理**：[P2-4](../09-execution-plan-p2.md) 正式引入 Flyway 依赖并以三场景验收（空库全量 / 既有无-history baseline / 既有有-history 正常迁移）。
 
 3. ✅ **`orion-example/pom.xml` `mysql.version` 局部覆盖** — 已由 P1-8 消化：example 拆分时旧 pom 整体重写为 `pom` 聚合壳，移除 `mysql.version`/`spring-boot.version`/lombok 等局部版本覆盖，版本统一由 orion-bom 管理。
