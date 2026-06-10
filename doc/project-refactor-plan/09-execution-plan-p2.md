@@ -4,7 +4,7 @@
 > 驱动文档：[`03-abstractions.md`](./03-abstractions.md) §2/§3/§5 · [`04-data-layer.md`](./04-data-layer.md) §1 · [`06-issue-mapping.md`](./06-issue-mapping.md) §3.2 · [`10-event-model-comparison.md`](./10-event-model-comparison.md) §7
 > 参考实现：[`01-references.md`](./01-references.md) §1（eventuate-tram）· §2（Wow）
 >
-> **状态：草案 v5（已纳入 review round 3）。** 本文是 09 的 P2 续篇。批准后：① 09 Chunk 3 收为「里程碑 + 链接」指向本文；② 补 [`../project-refactor-plan.md`](../project-refactor-plan.md) §1 导航行。
+> **状态：草案 v6（已纳入 review round 3 + 代码交叉验证 round 4）。** 本文是 09 的 P2 续篇。批准后：① 09 Chunk 3 收为「里程碑 + 链接」指向本文；② 补 [`../project-refactor-plan.md`](../project-refactor-plan.md) §1 导航行。
 >
 > **v4 修订**（相对 v3）：
 > - **[P1] Flyway 终裁 + 依赖修正**：`spring-flyway` 修正为 `org.flywaydb:flyway-core` + `flyway-mysql`；口径统一为「runtime 由 starter-jpa 拉入，SQL 由 jpa/outbox-jpa 各自提供，test scope 按需」；补充 `baseline-on-migrate=true` + `baseline-version` 策略与双场景验收。
@@ -17,6 +17,14 @@
 > - **[P1] Flyway baseline 策略修正**：`baseline-version` 不能设为「首个 P0 迁移版本」（会重跑 010~040），修正为 `V2_0_0_040`。§5 与 P2-4 验收已同步（三场景：空库全量 / 既有无-history baseline 到 040 后只跑 050+ / 既有有-history 正常迁移）。
 > - **[P2] P2-9 依赖正文确认**：P2-8 已在 v4 补入，此处确认文本一致。
 > - **[P3] §8 尾部对齐**：「10 条已定决策 + 5 条修订项」，不再有独立 follow-up 小节，两轮 review 调整已融入正文 + 记录为修订项溯源。
+>
+> **v6 修订**（相对 v5，来自 2026-06-11 计划 vs 代码交叉验证）：
+> - **[P1] P2-4 `event_type` 列冲突裁决**：`OutboxEvent` 实体现有 `eventType` 字段（`DOMAIN`/`INTEGRATION` 枚举，Hibernate 默认映射 **同名列 `event_type`**），与计划新增的业务事件类型列冲突，直接 `ADD COLUMN` 会失败。裁决：**现有枚举列改名 `event_kind`**（`V2_0_0_050` 先 `RENAME COLUMN` 再 `ADD COLUMN`），实体字段改 `eventKind`，`OutboxEventEntity.getEventType()` 留 `@Deprecated` default shim 委托 `getEventKind()`；新业务类型列沿用 `event_type` 命名，03/04 文档口径不变。详见 P2-4 范围与 §5 脚本表。
+> - **[P1] P2-7 幂等机制裁决**：现表 PK 是 `AUTO_INCREMENT id`（MySQL 直接 DROP PK 因 auto_increment 必须留在某个 key 中而失败），且现有 `idx_event_id` 单列唯一索引会阻塞多 consumer 各消费一次。裁决：**不改主键**——保留代理主键 `id`，新增 `consumer_id` 列 + 复合唯一索引 `uk_received_consumer_event(consumer_id, event_id)`，幂等走 insert-or-fail 唯一约束冲突。复合主键（严格对标 tram）被否：`@IdClass`/`@EmbeddedId` 改造扩散到实体/仓储/调用点，超 1-3 天粒度且 DDL 风险更高。
+> - **[P2] P2-7 范围补全**：① `ReceivedEvent` 实体**无 `consumer_id` 字段**，需新增；取值 = `RedisStreamProperties.consumerGroup`（默认 `${spring.application.name}`），由 `IntegrationEventHandlerInvoker` 构造注入；历史行回填 `'__default__'`。② 现实现 `IntegrationEventHandlerInvoker#consume` 已是 insert-catch-`DuplicateKeyException` 模式，本任务将捕获范围对齐 `DataIntegrityViolationException`（`DuplicateKeyException` 为其子类）并把唯一约束从单列升级为复合列。
+> - **[P2] P2-8 影响文件补 `orion-jpa`**：`ReceivedEvent` / `DomainEventRecord` / `GenericDomainEventData` 构造器直接调 `GsonKit`，codec 抽象需覆盖 orion-jpa 侧调用点（原影响文件清单漏列）。
+> - **[P3] §5 Flyway baseline 配置值修正**：`baseline-version` 配置值应为 **`2.0.0.040`**（Flyway 版本号格式），不是字面文件名 `V2_0_0_040`（带 `V` 前缀与下划线的写法不是合法配置值）。
+> - **[P3] §5 列定义口径统一**：`event_type` 列为 `VARCHAR(128) NULL`、`schema_version` 列为 `INT NOT NULL DEFAULT 1`（与 04 §1 对齐；v5 的「NULL/DEFAULT 1」简写易误读为两列均可 NULL）。
 
 ---
 
@@ -112,10 +120,11 @@ P2 = **2.0-M2**。**发布模型不变**（裁决 A：维持双总线 + AFTER_CO
 ### P2-4 `OutboxRecord` `event_type`/`schema_version` 一等字段 + `EventTypeRegistry`（最小闭环）+ Flyway 引入
 
 - **范围（明确边界——元数据落库 + registry 最小闭环 + Flyway 依赖引入）**：
-  - **In-scope**：`OutboxRecord.eventType()`/`schemaVersion()`（03 §3 接口已含）；JPA 实体映射 + 写入填充；Flyway `V2_0_0_050__outbox_event_type.sql`（outbox_event 加列）+ `V2_0_0_051__event_record_event_type.sql`（**event_record 在 `orion-jpa`**，04 §1）；`EventTypeRegistry` 的 `register(type,version,class)`/`resolve(type,version)` 接口 + 纯 Java 默认实现在 `orion-event-core`；Spring 扫描注册（`BeanPostProcessor`/`@Configuration`）在 `orion-spring-boot-starter-core`；`event_class`→`event_type` 双写 + 读优先回退；`orion.event.allowed-packages` 白名单；**正式引入 Flyway 依赖**（坐实 `acceptance/README.md` §遗留 #2）。
+  - **前置：`event_type` 列冲突让位（v6 裁决）**。`OutboxEvent` 实体现有 `eventType`（`DOMAIN`/`INTEGRATION` 枚举）映射列名即 `event_type`，与本任务新增的业务事件类型列同名冲突。`V2_0_0_050` **先** `RENAME COLUMN event_type TO event_kind`（MySQL 8 INPLACE），**再** ADD 新列；实体字段 `eventType` → `eventKind`（`@Column(name = "event_kind")`），`OutboxEventEntity.getEventType()` 留 `@Deprecated` default shim 委托新 `getEventKind()`，旧调用点编译可用（deprecation warning），下一大版本删除。
+  - **In-scope**：`OutboxRecord.eventType()`/`schemaVersion()`（03 §3 接口已含）；JPA 实体映射 + 写入填充；Flyway `V2_0_0_050__outbox_event_type.sql`（outbox_event：`event_type`→`event_kind` 改名 + 加新列）+ `V2_0_0_051__event_record_event_type.sql`（**event_record 在 `orion-jpa`**，04 §1；该表无同名冲突，直接加列）；`EventTypeRegistry` 的 `register(type,version,class)`/`resolve(type,version)` 接口 + 纯 Java 默认实现在 `orion-event-core`；Spring 扫描注册（`BeanPostProcessor`/`@Configuration`）在 `orion-spring-boot-starter-core`；`event_class`→`event_type` 双写 + 读优先回退；`orion.event.allowed-packages` 白名单；**正式引入 Flyway 依赖**（坐实 `acceptance/README.md` §遗留 #2）。
   - **Out-of-scope（明确留给后续）**：`findUpgrader` 升级链实现 → P2-5（P2-4 仅保留接口签名，可先返回空 Optional）；序列化 **codec 抽象** → P2-8（P2-4 复用现有序列化路径，不动 Gson 耦合）；`stream_id`/`sequence_no` → P2-6。
-- **影响文件**：`orion-outbox-core`（`OutboxRecord` 接口）；`orion-outbox/orion-outbox-jpa`（实体 + 双写 + `V2_0_0_050`）；`orion-jpa`（`entity/DomainEventRecord` 加列 + `V2_0_0_051`）；`orion-event-core`（`EventTypeRegistry` 接口 + 默认实现 + 注解）；`orion-spring-boot-starter-core`（`EventTypeRegistryAutoConfiguration` / `EventTypeRegistryBeanPostProcessor` Spring 扫描注册）。
-- **验收标准**：①新事件 `event_type`/`schema_version` 正确落库；②历史 `event_class` 数据按回退路径仍能反序列化（IT）；③`resolve(type,version)` 命中正确类；④非白名单包加载被拒；⑤`OutboxMigrationIT` / `OutboxIndexMigrationIT` 风格验证（ScriptUtils 真容器）；⑥Flyway 依赖引入后空库首次启动自动迁移通过；⑦P1 既有库（已通过 ScriptUtils 或手工应用 010~040，但无 `flyway_schema_history`）升级到 P2：`baseline-on-migrate=true`，`baseline-version=V2_0_0_040`（已应用的最后一个 pre-P2 版本），Flyway 只跑 050+；已有 `flyway_schema_history` 的库按正常迁移；空库不 baseline，执行 010~053 全量；⑧ArchUnit 验证 `orion-event-core` 不依赖 Spring。
+- **影响文件**：`orion-outbox-core`（`OutboxRecord` 接口）；`orion-core`（`OutboxEventEntity` 接口：`getEventKind()` 新签名 + `getEventType()` `@Deprecated` shim）；`orion-outbox/orion-outbox-jpa`（实体 `eventKind` 改名 + 新 `eventType`/`schemaVersion` 字段 + 双写 + `V2_0_0_050`）；`orion-jpa`（`entity/DomainEventRecord` 加列 + `V2_0_0_051`）；`orion-event-core`（`EventTypeRegistry` 接口 + 默认实现 + 注解）；`orion-spring-boot-starter-core`（`EventTypeRegistryAutoConfiguration` / `EventTypeRegistryBeanPostProcessor` Spring 扫描注册）。
+- **验收标准**：①新事件 `event_type`/`schema_version` 正确落库；②历史 `event_class` 数据按回退路径仍能反序列化（IT）；③`resolve(type,version)` 命中正确类；④非白名单包加载被拒；⑤`OutboxMigrationIT` / `OutboxIndexMigrationIT` 风格验证（ScriptUtils 真容器）——**含 `event_kind` 改名路径：老库带 `DOMAIN`/`INTEGRATION` 数据执行 050 后值无损、新老列并存正确**；⑥Flyway 依赖引入后空库首次启动自动迁移通过；⑦P1 既有库（已通过 ScriptUtils 或手工应用 010~040，但无 `flyway_schema_history`）升级到 P2：`baseline-on-migrate=true`，`baseline-version=2.0.0.040`（已应用的最后一个 pre-P2 版本），Flyway 只跑 050+；已有 `flyway_schema_history` 的库按正常迁移；空库不 baseline，执行 010~053 全量；⑧ArchUnit 验证 `orion-event-core` 不依赖 Spring；⑨`getEventType()` shim 行为等价（`getEventKind()` 同值）且标 `@Deprecated`。
 - **依赖**：无（与 P2-7 并行）；与 P2-6 共享 `outbox_event` 迁移窗口（脚本编号串行）。
 - **引用**：03 §3/§5；04 §1/§4；06 §6.3/§9.2；`acceptance/README.md` §遗留 #2；Wow `EventMetadata.kt`；tram `DomainEventNameMapping.java`。
 
@@ -138,19 +147,19 @@ P2 = **2.0-M2**。**发布模型不变**（裁决 A：维持双总线 + AFTER_CO
 - **依赖**：与 P2-4 共享 `outbox_event` 迁移（`V2_0_0_052` 紧随 `050`，串行 ALTER）。
 - **引用**：03 §3 变化点 1；04 §1/§4；Wow `DomainEvent.kt`（aggregateId/sequence）。
 
-### P2-7 `received_event` 消费幂等主键升级
+### P2-7 `received_event` 消费幂等升级（consumer_id + 复合唯一索引）
 
-- **范围**：`received_event`（**实体/仓储在 `orion-jpa`**：`entity/ReceivedEvent`、`repository/JpaReceivedEventRepository`）主键升级为 `(consumer_id, event_id)`；老表去重脚本 → 加主键；消费端 insert-or-fail 幂等（插入冲突即已消费，跳过）。对标 tram `received_messages`。**与 P2-2 `CommandIdempotencyFilter`（命令请求去重）正交——后者是命令侧请求去重，本任务是消费端事件幂等。**
-- **影响文件**：`orion-jpa`（`JpaReceivedEventRepository` 幂等实现 + `V2_0_0_053__received_event_pk.sql`，含去重 + MODIFY PK + undo）；端口 `ReceivedEventRepository` 在 `orion-core/event/integration`。
-- **验收标准**：①重复 `(consumer_id, event_id)` 第二次消费被幂等跳过（IT，真 MySQL）；②老表有重复时去重脚本保留一条不报错；③与 P0-7 Redis 手动 ACK 协同（重投不重复处理）。
+- **范围（v6 裁决：不改主键，复合唯一索引实现幂等）**：`received_event`（**实体/仓储在 `orion-jpa`**：`entity/ReceivedEvent`、`repository/JpaReceivedEventRepository`）幂等粒度从「全局 event_id 一次」升级为「每 consumer 一次」。**机制**：保留代理主键 `AUTO_INCREMENT id` 不动（MySQL 直接 DROP PK 因 auto_increment 必须留在 key 中而失败，复合主键还需 `@IdClass` 改造扩散，被否），新增 `consumer_id` 列 + 复合唯一索引 `uk_received_consumer_event(consumer_id, event_id)` 替换现有单列唯一索引 `idx_event_id`（单列唯一会阻塞多 consumer 各消费一次）。迁移脚本：加列（历史行回填 `'__default__'`）→ 按 `(consumer_id, event_id)` 去重保留最小 `id` → `DROP INDEX idx_event_id` + 建复合唯一索引。**consumer_id 取值**：`RedisStreamProperties.consumerGroup`（默认 `${spring.application.name}`），由 `IntegrationEventHandlerInvoker` 注入并写入 `ReceivedEvent`。**幂等语义**：现实现已是 insert-catch（`IntegrationEventHandlerInvoker#consume` 捕获 `DuplicateKeyException` 跳过），本任务把捕获对齐 `DataIntegrityViolationException` 并扩展实体/仓储签名携带 consumerId。语义上仍对标 tram `received_messages` 的 insert-or-fail，仅存储形态用「代理主键 + 唯一约束」代替复合主键。**与 P2-2 `CommandIdempotencyFilter`（命令请求去重）正交——后者是命令侧请求去重，本任务是消费端事件幂等。**
+- **影响文件**：`orion-jpa`（`entity/ReceivedEvent` 加 `consumerId` 字段 + 索引注解更新；`repository/ReceivedEventJpaRepository`/`JpaReceivedEventRepository` 签名扩展；`V2_0_0_053__received_event_consumer_idempotency.sql`，含回填 + 去重 + 换索引 + undo）；端口 `ReceivedEventRepository`（`orion-core/event/integration`）签名扩展（旧签名留 `@Deprecated` default 委托）；`orion-spring`（`IntegrationEventHandlerInvoker` 注入 consumerId + 捕获对齐 `DataIntegrityViolationException`）。
+- **验收标准**：①同一 `(consumer_id, event_id)` 第二次消费被幂等跳过（IT，真 MySQL）；②不同 `consumer_id` 消费同一 `event_id` 各自成功（多 consumer 场景不再被单列唯一索引阻塞）；③老表有重复 `event_id`（含历史 `'__default__'` 回填后重复）时去重脚本保留最小 `id` 一条、脚本不报错；④与 P0-7 Redis 手动 ACK 协同（重投不重复处理）；⑤旧 `ReceivedEventRepository` 单参签名编译可用（deprecation warning）。
 - **依赖**：无（独立表，与 P2-4 并行）。
 - **引用**：04 §1；01 §1；tram `SqlTableBasedDuplicateMessageDetector.java`。
 
 ### P2-8 `EventJsonCodec` 抽象（event-bus-redis 自持序列化）+ 生产反序列化接入 upgrader
 
 - **范围**：消化 P1-9 carve-out（§遗留 #7）——抽象 `EventJsonCodec`（事件 JSON 编解码端口）在 `orion-event-core`（**纯接口，不引入 Gson**）；`orion-event-bus-redis` 自持 Gson 实现（`GsonEventJsonCodec`）；`Deserializer`/`ReceivedIntegrationEventData` 随之归位；必要的 Spring 装配放 `orion-spring-boot-starter-core`。**生产反序列化接入 upgrader**：codec 的 `decode(byte[], eventType, version)` 在反序列化前调用 P2-5 的 `EventUpgraderFactory.upgrade()` 链（JSON 中间态升级）+ P2-4 的 `EventTypeRegistry.resolve()`（类型路由），迭代完成 P2-5 留的 fake codec 替换为真实 codec。
-- **影响文件**：`orion-event-core`（`EventJsonCodec` 接口 + 纯 Java DTO/registry 引用）；`orion-event-bus-redis`（`GsonEventJsonCodec` 实现 + codec 组装）；`orion-spring-boot-starter-core`（`EventJsonCodec` Spring 装配 / `@Bean` 注册）；`orion-core`（摘 Gson，shim 委托）；ArchUnit allow-list 收窄。
-- **验收标准**：①`orion-core` 不再依赖 Gson（ArchUnit/enforcer 验证）；②`RedisStreamFidelityIT` typed payload 端到端仍绿（含 upgrader 联测——v1 旧 JSON 经升级链变 v2 后 codec 成功解析）；③ArchUnit 验证 `orion-event-core` 不依赖 Spring。
+- **影响文件**：`orion-event-core`（`EventJsonCodec` 接口 + 纯 Java DTO/registry 引用）；`orion-event-bus-redis`（`GsonEventJsonCodec` 实现 + codec 组装）；`orion-spring-boot-starter-core`（`EventJsonCodec` Spring 装配 / `@Bean` 注册）；`orion-core`（摘 Gson，shim 委托）；**`orion-jpa`（v6 补：`ReceivedEvent` / `DomainEventRecord` / `GenericDomainEventData` 构造器直接调 `GsonKit`，需改走 codec 注入路径）**；ArchUnit allow-list 收窄。
+- **验收标准**：①`orion-core` 不再依赖 Gson（ArchUnit/enforcer 验证）；②`RedisStreamFidelityIT` typed payload 端到端仍绿（含 upgrader 联测——v1 旧 JSON 经升级链变 v2 后 codec 成功解析）；③ArchUnit 验证 `orion-event-core` 不依赖 Spring；④`orion-jpa` 实体侧序列化改走 codec 后，outbox/event_record/received_event 写入 JSON 与既有数据格式兼容（IT 回归）。
 - **依赖**：P2-4（registry）；P2-5（upgrader 链接入点）。
 - **引用**：`acceptance/README.md` §遗留 #7；`acceptance/p1-9-boundary-hardening.md`。
 
@@ -174,7 +183,7 @@ flowchart TD
     P24[P2-4 event_type/schema_version + Registry + Flyway 引入]
     P25[P2-5 EventUpgrader API + 纯 Java + fake codec 测试]
     P26[P2-6 stream_id/sequence_no 落库]
-    P27[P2-7 received_event 幂等主键]
+    P27[P2-7 received_event 消费幂等<br/>consumer_id + 复合唯一索引]
     P28[P2-8 EventJsonCodec 抽象 + 生产 codec 接入 upgrader]
     P29[P2-9 集成测试加固]
 
@@ -204,14 +213,14 @@ flowchart TD
 
 | 脚本（模块） | 内容 | 任务 |
 | --- | --- | --- |
-| `V2_0_0_050__outbox_event_type.sql`（orion-outbox-jpa） | `outbox_event` 加 `event_type`/`schema_version`（NULL/DEFAULT 1） | P2-4 |
-| `V2_0_0_051__event_record_event_type.sql`（orion-jpa） | `event_record` 加 `event_type`/`schema_version`（NULL/DEFAULT 1） | P2-4 |
+| `V2_0_0_050__outbox_event_type.sql`（orion-outbox-jpa） | **先** `RENAME COLUMN event_type TO event_kind`（现有 DOMAIN/INTEGRATION 枚举列让位，v6 裁决）→ **再** `outbox_event` 加 `event_type`（`VARCHAR(128) NULL`）/`schema_version`（`INT NOT NULL DEFAULT 1`） | P2-4 |
+| `V2_0_0_051__event_record_event_type.sql`（orion-jpa） | `event_record` 加 `event_type`（`VARCHAR(128) NULL`）/`schema_version`（`INT NOT NULL DEFAULT 1`）（无同名冲突，直接加列） | P2-4 |
 | `V2_0_0_052__outbox_stream_meta.sql`（orion-outbox-jpa） | `outbox_event` 加 `stream_id`/`sequence_no` → 回填 → `idx_outbox_stream` | P2-6 |
-| `V2_0_0_053__received_event_pk.sql`（orion-jpa） | `received_event` 去重 → `MODIFY PRIMARY KEY (consumer_id, event_id)` | P2-7 |
+| `V2_0_0_053__received_event_consumer_idempotency.sql`（orion-jpa） | `received_event` 加 `consumer_id`（回填 `'__default__'`）→ 去重 → `DROP INDEX idx_event_id` + `ADD UNIQUE KEY uk_received_consumer_event(consumer_id, event_id)`（**不动主键**，v6 裁决） | P2-7 |
 
 - **`event_class`→`event_type` 双写生命周期**（04 §4）：2.0 双写 + 读优先回退；2.1 移除 event_class 读取；2.2 删列。
 - 每脚本配 undo；MySQL `ALGORITHM=INPLACE, LOCK=NONE`，先 ADD NULL 列 → 回填 → 加索引。
-- **Flyway 引入方式**：运行时依赖由 `orion-spring-boot-starter-jpa` 拉入（`org.flywaydb:flyway-core` + MySQL 场景的 `org.flywaydb:flyway-mysql`，版本由 `orion-bom` 统管）；迁移 SQL 脚本仍由 `orion-jpa` / `orion-outbox-jpa` 各自提供（放在各自 `resources/db/migration/` 下）；实现模块测试需要 Flyway 时加 `test` scope。`flyway.baseline-on-migrate=true`，`flyway.baseline-version=V2_0_0_040`（已应用的最后一个 pre-P2 版本，确保既有库只跑 050+，不重跑 010~040）；空库不 baseline，执行 010~053 全量；已有 `flyway_schema_history` 的库按正常迁移。P2-4 验收标准显式覆盖三个场景：空库首次启动、P1 既有库（无 history）升级、P1 既有库（有 history）升级。
+- **Flyway 引入方式**：运行时依赖由 `orion-spring-boot-starter-jpa` 拉入（`org.flywaydb:flyway-core` + MySQL 场景的 `org.flywaydb:flyway-mysql`，版本由 `orion-bom` 统管）；迁移 SQL 脚本仍由 `orion-jpa` / `orion-outbox-jpa` 各自提供（放在各自 `resources/db/migration/` 下）；实现模块测试需要 Flyway 时加 `test` scope。`flyway.baseline-on-migrate=true`，`flyway.baseline-version=2.0.0.040`（对应脚本文件 `V2_0_0_040`，配置值用 Flyway 版本号格式、不带 `V` 前缀——v6 修正，确保既有库只跑 050+，不重跑 010~040）；空库不 baseline，执行 010~053 全量；已有 `flyway_schema_history` 的库按正常迁移。P2-4 验收标准显式覆盖三个场景：空库首次启动、P1 既有库（无 history）升级、P1 既有库（有 history）升级。
 
 ---
 
@@ -234,7 +243,7 @@ flowchart TD
 
 ---
 
-## 8. 决策记录（review round 3 已定）
+## 8. 决策记录（review round 3 + 代码交叉验证 round 4 已定）
 
 **已定决策（round 1 + round 2）：**
 
@@ -247,9 +256,14 @@ flowchart TD
 7. **Filter 适用域对齐**：事件链默认只挂 `TracingFilter` + `EventDispatcherFilter`；不复用 `ValidationFilter`。未来事件校验另起 `EventGuardFilter`。
 8. **P2-5/P2-8 序列化链分层**：P2-5 只做 upgrader API + registry 查找 + fake codec 测试（纯 Java，不改生产序列化路径）；P2-8 接管真实 Redis/Outbox codec 并接入 upgrader。`EventJsonCodec` 接口放 `orion-event-core`（纯接口，不引入 Gson）；Gson 实放 `orion-event-bus-redis`；Spring 装配放 `orion-spring-boot-starter-core`。
 9. **stream_id 派生来源**：优先从 DomainEventEnvelope / DomainEventData / payload 元数据取 aggregate 信息（`aggregateType:aggregateId`），拿不到一律 fallback `event_id`；历史回填用 `event_id`。不反向扩大数据模型。
-10. **Flyway 引入策略**：运行时依赖由 `orion-spring-boot-starter-jpa` 拉入（`flyway-core` + `flyway-mysql`，版本由 `orion-bom` 管理）；迁移 SQL 由 `orion-jpa` / `orion-outbox-jpa` 各自提供；`baseline-on-migrate=true` + `baseline-version=V2_0_0_040`（pre-P2 最后一个已有脚本），确保既有无-history 库只跑 050+；验证覆盖三场景（空库全量、既有无-history 库 baseline 升级、既有有-history 库正常迁移）。
+10. **Flyway 引入策略**：运行时依赖由 `orion-spring-boot-starter-jpa` 拉入（`flyway-core` + `flyway-mysql`，版本由 `orion-bom` 管理）；迁移 SQL 由 `orion-jpa` / `orion-outbox-jpa` 各自提供；`baseline-on-migrate=true` + `baseline-version=2.0.0.040`（pre-P2 最后一个已有脚本，配置值用版本号格式），确保既有无-history 库只跑 050+；验证覆盖三场景（空库全量、既有无-history 库 baseline 升级、既有有-history 库正常迁移）。
 
-**修订项（round 2 相对 round 1 的调整，已融入正文，此处仅记录差异溯源）：**
+**round 4 新增决策（2026-06-11 代码交叉验证）：**
+
+11. **`event_type` 列冲突 = 旧列改名 `event_kind`**。`OutboxEvent` 现有 `eventType`（DOMAIN/INTEGRATION 枚举）映射列与 P2-4 新列同名。裁决：`V2_0_0_050` 先 `RENAME COLUMN event_type TO event_kind` 再加新列；实体字段改 `eventKind`；`OutboxEventEntity.getEventType()` 留 `@Deprecated` shim 委托 `getEventKind()`。被否选项「新列改名 `event_name`」：需全量改写 03/04/09-p2 文档口径且偏离 tram/Wow 的 `event-type` 习惯命名。
+12. **`received_event` 幂等 = 代理主键 + 复合唯一索引**（修订原「复合主键」方案）。保留 `AUTO_INCREMENT id`，新增 `consumer_id` 列 + `uk_received_consumer_event(consumer_id, event_id)` 替换单列 `idx_event_id`；幂等靠 insert-or-fail 唯一约束冲突（捕获 `DataIntegrityViolationException`）。被否选项「复合主键严格对标 tram」：MySQL DROP PK 受 auto_increment 约束阻塞、JPA `@IdClass` 改造扩散，超 1-3 天任务粒度。`consumer_id` 取值 = `RedisStreamProperties.consumerGroup`（默认 `${spring.application.name}`），历史行回填 `'__default__'`。
+
+**修订项（round 2~4 相对前轮的调整，已融入正文，此处仅记录差异溯源）：**
 
 - R2-① Flyway 终裁：从「推荐/待终裁」提升为 P2-4 正式引入，补充 baseline 策略与双场景验收。
 - R2-② Flyway 依赖描述：`spring-flyway` 修正为 `org.flywaydb:flyway-core` + `flyway-mysql`，口径统一为「runtime 由 starter-jpa 拉入，SQL 由 jpa/outbox-jpa 各自提供」。
@@ -258,3 +272,7 @@ flowchart TD
 - R2-⑤ §8 尾部：原「6 条已定决策 + 3 条 follow-up」修正为实际口径——10 条已定决策 + 5 条修订项（无独立 follow-up 小节，两轮 review 产生的调整已融入正文 + 记录为修订项溯源）。
 - R3-① Flyway baseline 策略修正：`baseline-version` 不能设为「首个 P0 迁移版本」（会重跑 010~040），修正为 `V2_0_0_040`（pre-P2 最后一个已有脚本）。验收从两场景扩展为三场景（空库全量 / 既有无-history baseline / 既有有-history 正常迁移）。
 - R3-② P2-9 依赖正文补全 P2-8 + 修正 `consum幂等` 拼写为「消费幂等」。
+- R4-①（v6）P2-4 `event_type` 列冲突：交叉验证发现实体现有 `eventType` 枚举列同名冲突，原计划「直接 ADD COLUMN」会失败；裁决见 §8 决策 #11。
+- R4-②（v6）P2-7 机制修订：原「MODIFY PRIMARY KEY」非合法 MySQL 语法且受 auto_increment 约束阻塞，现表亦无 `consumer_id` 列；改为「代理主键 + 复合唯一索引」，裁决见 §8 决策 #12。
+- R4-③（v6）P2-8 影响文件补 `orion-jpa`（实体构造器直调 `GsonKit` 的三处调用点）。
+- R4-④（v6）`baseline-version` 配置值格式修正：`V2_0_0_040` → `2.0.0.040`。
