@@ -148,6 +148,8 @@ public interface IntegrationEvent extends DomainEvent { String topic(); }
 
 这正是合并双总线的天然时机。建议在 P2 立项时引入"双总线 vs 单总线"决策评审，备选项即本文 §6 的 A / B / C 三条。
 
+> **裁决已落定**：P2-1 经 [ADR-0001](./adr/0001-event-bus-topology.md) 裁决 **A（维持双总线 + AFTER_COMMIT）**，否决 B（列 P3/P4 演进候选）/ C（与 §模式 A 冲突，不纳入）。P2 仅统一**进程内分发**的同步 Filter 链，发布模型不变。
+
 ### 7.3 决策触发条件
 
 下列任一条件成立时，应启动 §6 路径切换评估：
@@ -156,6 +158,81 @@ public interface IntegrationEvent extends DomainEvent { String topic(); }
 - **业务侧大量使用"既本地消费又对外发布"**—— 此时双总线变成调用方负担，Wow 的 `LocalFirstMessageBus` 模式更合适
 - **新增"事件版本升级 / Schema 演进"需求**—— 两侧的 `EventTypeRegistry` / `EventUpgrader` 要同时实现，是合并的强动机
 - **Orion 全面拥抱微服务架构**—— 此时进程内派发优势消失，路径 C（全走 Outbox）值得评估
+
+### 7.4 P3/P4 演进草案 —— 统一业务事件模型（路径 B 预案）
+
+> **立场**：路径 B（单一 `EventBus<E>` + 多投递适配器，业务方只定义**一个**事件对象，本地/分布式/topic/外部契约转换全由**元数据 + 路由策略**决定）是 Orion 的 **2.x 终态愿景**——但**不是 P2 的方向**。
+> **从属关系**：P2 已裁决 **A（维持双总线 + AFTER_COMMIT）**（见 [`09-execution-plan-p2.md`](./09-execution-plan-p2.md) §8 决策 #1 与 [ADR-0001](./adr/0001-event-bus-topology.md)）。P2 内只统一**同步 Filter 链**（命令/查询/事件**进程内分发**），**发布模型不变、`IntegrationEvent` 的 Outbox→Redis 路径不进链**。路径 B 的「单一总线合并 + 元数据扇出」整体列 **P3/P4 演进候选**，由 §7.3 触发信号驱动立项。
+> **本节性质**：P3/P4 立项预案，**不在 2.0 / P2 交付**。记录路径 B 真要落地时的设计要点与前置改造，供触发信号成立后评审；与 [`06-issue-mapping.md`](./06-issue-mapping.md) §3.2 的 P2 Filter 链统一相承接（P2 做同步链，本草案做发布模型合并）。
+
+#### 7.4.1 核心命题与现状缺口
+
+「靠元数据区分」不是免费的——它把复杂度从**类型系统**搬到**运行时路由 + 元数据契约**。搬得好是净收益（消除两份对象、SPI 收敛）；搬不好就是丢了编译期防护又没补回等价保障。下表是路径 B 所需能力与当前代码的差距：
+
+| 能力 | 路径 B 需要 | 现状（代码） | 缺口 |
+| --- | --- | --- | --- |
+| 事件元数据载体 | 事件携带 routing/topic/mode 等 headers | `EventData` 仅 `eventId`/`payload`/`timestamp`（[`EventData.java`](../../orion-api/src/main/java/com/orion/api/event/data/EventData.java)） | 需新建 headers 抽象（[`03-abstractions.md`](./03-abstractions.md) §1 的 `Message<H,P>` 仍是草案，未进代码） |
+| topic 来源 | 由元数据/路由解析 | 硬编码在构造函数 `generateTopic()`（[`IntegrationEvent.java`](../../orion-core/src/main/java/com/orion/core/event/integration/IntegrationEvent.java)） | topic 推断需迁出构造函数 |
+| 派发模式 | 元数据驱动 | `mode` 是 `domain().publish(mode,…)` 的方法参数（复用 `EventProcessingMode`） | 收口为统一 headers 字段 |
+| 类型层级 | 单一事件类型 | `DomainEvent` ∥ `IntegrationEvent` 仍为 sibling（[`03-abstractions.md`](./03-abstractions.md) §1 第 37 行刻意留 P2 合并） | 父子/合并未落地 |
+| 实证占用 | —— | 全仓（除测试）**0 个** `IntegrationEvent` 子类、**0 个** `IntegrationEventConverter` 实现，对照 12 个 `DomainEvent` 子类 | 集成侧基础设施当前为零用例维护，合并阻力低 |
+
+#### 7.4.2 统一事件的元数据模型（默认值是关键）
+
+事件携带一组 routing metadata，两种形态并存：**定义期注解**（可读、可静态校验）+ **运行时 headers**（可覆盖）。关键是默认值让最常见的跨聚合场景零配置：
+
+| 元数据键 | 含义 | 默认值 | 解析时机 |
+| --- | --- | --- | --- |
+| `delivery` | `LOCAL` / `DISTRIBUTED` / `LOCAL_FIRST` | **`LOCAL`** | 定义期注解，运行时可覆盖 |
+| `topic` | 分布式投递主题 | 空（仅 `delivery≠LOCAL` 时解析） | `TopicResolver` Filter，替代今日构造函数内 `generateTopic()` |
+| `mode` | `SYNC` / `ASYNC` / `AUTO`（复用现有 `EventProcessingMode`） | `AUTO` | 派发 Filter |
+| `externalContract` | 外部契约转换器（可选） | 无 | 仅外部 schema ≠ 内部模型时插入 |
+| `schemaVersion` | Schema 版本（演进用） | 事件自带 | 事件定义 |
+| `partitionKey` | 排序 / 分片键（沿用 `arId`） | `arId` | 事件自带 |
+
+> **设计红线**：`delivery` 默认 `LOCAL`，但仅限**同进程跨聚合**。一个只做同进程跨聚合通信的业务定义一个事件类、**零元数据**，行为等价于今日的纯 `DomainEvent`（进程内 invoker 派发）——这是把「学习成本」真正降下来的关键。**反过来，凡跨服务/跨进程发布必须显式 `@Published(delivery = DISTRIBUTED | LOCAL_FIRST, topic = ...)`**，绝不允许「不写元数据就悄悄走分布式」。这条把 §7.4.3 想补回的「误发」防护落到默认值层面：默认只本地派发，对外发布永远是一次显式声明。
+
+#### 7.4.3 编译期防护的等价补偿
+
+路径 B 的已知代价（§6）：丢失「误发到 MQ」的编译期隔离。补偿策略是把防护从**类型**换到**声明期注解 + 静态校验**：
+
+- 定义处用显式注解声明意图，例如 `@Published(delivery = DISTRIBUTED, topic = "order")`；缺省即 `LOCAL`。
+- **近期（P3 起）用 ArchUnit + 运行期启动扫描**校验：标注对外发布的事件，其字段必须是契约稳定类型、不得引用内部聚合对象、必须声明 `schemaVersion` 等。**注解处理器（APT / `orion-compiler`）做编译期即时校验属 2.1+ 增强**（[`08-future-evolution.md`](./08-future-evolution.md) 与 [`09-execution-plan-p2.md`](./09-execution-plan-p2.md) §7 已把 APT 划在 2.1+），不在本草案前置范围，避免把 `orion-compiler` 提前拉进来。
+- 运行时靠 metadata 路由，定义期靠注解可读 + 可静态查——**不能只剩一个运行时 enum**，否则可读性与安全性双输。
+
+#### 7.4.4 三个强制前置改造（否则复杂度只是搬家）
+
+| 前置改造 | 现状（代码） | 目标 | 不做的后果 |
+| --- | --- | --- | --- |
+| invoker 边界面向接口 | 默认派发链把 payload 下转回 `core.event.DomainEvent` 抽象类（[`DomainEvent.java`](../../orion-api/src/main/java/com/orion/api/event/DomainEvent.java) javadoc 明确警告：纯 `api.event.DomainEvent` 实现会在默认总线抛 `ClassCastException`） | invoker 边界吃 `api.event.DomainEvent` 接口 | 「单一事件对象」在默认总线直接 CCE，方案根本跑不起来 |
+| 通道级幂等 | `ReceivedEventRepository` 仅集成侧（`orion-core/.../event/integration/`） | 按 `delivery` 通道定义幂等语义：本地 invoker 免、broker 消费必做 | `LOCAL_FIRST` 双投递时重复消费 |
+| Outbox 多通道投递的状态语义 | 一个领域事件可能写**两条** outbox 行（domain + 转换出的 integration，见 `DomainEventBatchProcessor.EventProcessingResult.fromEvents`，[`DomainEventBatchProcessor.java`](../../orion-outbox/orion-outbox-jpa/src/main/java/com/orion/outbox/jpa/event/process/DomainEventBatchProcessor.java)） | **不能简单合并成「一条记录扇出多通道」**——单条 `INIT/PROCESSING/SUCCEED/FAILED` 无法表达 `LOCAL_FIRST` 下「本地成功、Redis 失败」的部分成功。两个可选方案：①**本地派发不进 Outbox 状态机**，Outbox 只承载 durable 的分布式投递；②引入 **per-channel delivery 子记录**（每通道一行状态）。需独立 ADR 裁决。 | 直接合并会让部分成功无法表达、补偿调度误判、对账失真，打散 P0-3/P0-4 刚收敛的状态机（风险与改动量最大的一块） |
+
+#### 7.4.5 保留项与降级项
+
+- **保留：本地 / 分布式投递适配器**。`LocalDispatchAdapter` / `RedisStreamAdapter` / 未来 `KafkaAdapter` 挂在同一个 `EventBus<E>` 后面，即 Wow 的 `LocalFirst` 形态。这是 SPI 收敛的正收益——第二个 broker 来时只适配一次（§7.3 已将此列为合并的强触发信号）。
+- **降级：转换器（外部契约）→ 可选 Filter**。从「类型区分的必经之路」变为「外部 schema ≠ 内部模型时才插入的 pipeline 步骤」，绝大多数事件不需要它。
+
+#### 7.4.6 与 P2 的边界 + P3/P4 落地顺序
+
+**P2（裁决 A）已经提供、路径 B 可直接复用的地基**（不属本草案，但路径 B 依赖它）：
+
+- 命令/查询/**事件进程内分发**统一到同步 Filter 链（[`09-execution-plan-p2.md`](./09-execution-plan-p2.md) P2-2/P2-3）；`EventProcessingStrategy` 退化为事件链 `DispatcherFilter` 内部细节。
+- `OutboxRecord` 的 `event_type`/`schema_version` 一等字段、`EventTypeRegistry`、`EventUpgrader` 升级链、`EventJsonCodec`（P2-4/P2-5/P2-8）。
+- ⚠️ **P2 明确不动的**：发布模型仍是双总线 + AFTER_COMMIT；`IntegrationEvent` 的 Outbox→Redis 路径**不进** Filter 链；`DomainEventBatchProcessor` 仍按双总线产物。这三点正是本草案（P3/P4）才动的。
+
+**P3/P4（路径 B 本体）落地顺序：**
+
+| 步骤 | 内容 | 触发 / 依赖 |
+| --- | --- | --- |
+| **1. 元数据载体 + 单一事件类型** | 把 `EventData` 扩成带 headers；topic 推断迁入 `TopicResolver`；**先修 invoker 边界下转型**（§7.4.4 第一项）；复用 P2 的 `EventTypeRegistry`/`schema_version` | 与 [`03-abstractions.md`](./03-abstractions.md) §1 的「类型父子合并」（P2 留作目标签名）天然衔接，可作为路径 B 第一步独立评估 |
+| **2. 单一 `EventBus<E>` + 元数据路由扇出** | 顶层收敛为单一总线；`DispatcherFilter` 按 metadata 决策 `LOCAL`/`DISTRIBUTED`/`LOCAL_FIRST`；`DomainEventBatchProcessor` 不再按类型拆两条产物，改由路由元数据决定扇出（**扇出的 Outbox 状态语义按 §7.4.4 第三项二选一，需独立 ADR**） | §7.3 触发信号（第二个 broker / 大量本地+对外双发 / 微服务） |
+| **3. 投递适配器归一** | `LocalDispatchAdapter`/`RedisStreamAdapter`/未来 `KafkaAdapter` 统一挂单一总线后（Wow `LocalFirst` 形态） | 步骤 2 |
+
+#### 7.4.7 范围红线
+
+> **2.0 / P2 不动**：P2 维持裁决 A（[`09-execution-plan-p2.md`](./09-execution-plan-p2.md) §8 #1）。本草案整体是 **P3/P4 演进候选**，仅在 §7.3 任一触发信号（第二个 broker / 大量「本地+对外」双发 / Schema 演进压力 / 转向微服务）成立后才立项；立项时以独立 ADR 裁决，备选仍是 §6 的 A/B/C。
+> 成败取决于：**默认值设对（同进程跨聚合 `LOCAL` 零配置、跨服务必显式声明）、防护用注解 + ArchUnit/运行期扫描补回、invoker 边界先修好、Outbox 多通道状态语义先定**——这几件做到位，路径 B 是净收益；省掉任何一件，就只是把复杂度从类型挪到运行时。
 
 ---
 
@@ -173,5 +250,5 @@ public interface IntegrationEvent extends DomainEvent { String topic(); }
 ## 9. 一句话总结
 
 > Orion 当前的「双总线分离」**有真实价值**（强类型隔离 + 路径差异显式化），但代价是平行两套基础设施。
-> **2.0 维持现状**；待 P2 Filter 链统一时**顺势评审**是否合并到 Wow 风格的单一 `EventBus<E>`，
+> **2.0 / P2 维持现状**（P2 已裁决 A：双总线 + AFTER_COMMIT，见 [`09-execution-plan-p2.md`](./09-execution-plan-p2.md) §8 #1 与 [ADR-0001](./adr/0001-event-bus-topology.md)）；是否合并到 Wow 风格的单一 `EventBus<E>` 列 **P3/P4 演进候选**（预案见 §7.4），
 > 是否全面切换到 tram 风格的"全 Outbox"则由"是否走微服务" + "是否引入第二个 broker"两个外部信号触发。
