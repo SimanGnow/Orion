@@ -71,6 +71,8 @@ public interface Exchange<REQ> {
 > 现在的 `PipelineBehavior` 是命令专属、阻塞式；升级后 Filter 同时覆盖命令、查询、事件三类 `Exchange`，**API 仍是同步签名**，业务方不需要引入 Project Reactor。
 > 异步处理通过 Filter 内部线程池或 `CompletableFuture.supplyAsync` 实现；如需端到端响应式，统一从 2.1+ `orion-reactive-*` 模块订阅同步 SPI 包装后的版本。
 
+> **覆盖边界已冻结（[ADR-0001](./adr/0001-event-bus-topology.md)）**：Filter 链只覆盖**进程内分发**——命令/查询/`DomainEvent`。其中**事件链默认仅挂 `TracingFilter` + `EventDispatcherFilter`**（事件是既成事实，不复用 `ValidationFilter`；需事件校验时另起 `EventGuardFilter`）。**`IntegrationEvent` 的 Outbox→Redis 发布路径不进 Filter 链**（维持 AFTER_COMMIT，[`08-future-evolution.md`](./08-future-evolution.md) §1.1 模式 A）。有副作用的 filter（Lock/CommandIdempotency）经 `@FilterType` 声明单一类型，不跨类型复用。
+
 ---
 
 ## 3. 事件链路与元数据扩展（轻量版）
