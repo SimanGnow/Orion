@@ -1,8 +1,9 @@
 package com.orion.starter.autoconfigure;
 
+import com.orion.eventbus.inmemory.InMemoryEventBus;
 import com.orion.eventbus.inmemory.NoOpIntegrationEventBus;
 import com.orion.eventbus.inmemory.SimpleEventBusManager;
-import com.orion.core.event.domain.EventHandlerInvoker;
+import com.orion.event.core.domain.EventHandlerInvoker;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -14,25 +15,18 @@ import java.util.concurrent.CompletableFuture;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * P1-4 review followup：event-core 总线各级扩展入口边界守卫。
+ * P2-3：event-core 总线各级扩展入口边界守卫。
  *
- * <h3>P1-4 支持的扩展面</h3>
- * <p>仅支持替换<strong>顶层</strong> {@code com.orion.event.bus.EventBus}。
- * 替换单独的 channel bean（DomainEventBus / IntegrationEventBus）需要反转
- * shim extends 链（new extends old），属 P2 架构变更。</p>
- *
- * <h3>为什么 channel 级替换会失败</h3>
- * <p>旧 shim {@code extends} 新类型（old &lt;: new），所以新类型<strong>不</strong>是旧类型。
- * {@code eventBus()} 构造 {@link SimpleEventBusManager} 需要旧 channel 类型参数，
- * 用户只提供新 channel bean 时下转型 CCE → context 启动失败。</p>
+ * <p>P2-3 起默认 {@link SimpleEventBusManager} 改为组合 event-core 新端口，
+ * 因此业务方可替换顶层 EventBus，也可单独替换 DomainEventBus / IntegrationEventBus。</p>
  */
-@DisplayName("P1-4 review followup：event-core 总线扩展入口守卫")
+@DisplayName("P2-3：event-core 总线扩展入口守卫")
 class EventBusExtensionPointTest {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withBean(EventHandlerInvoker.class, EventHandlerInvoker::new);
 
-    // ── 顶层级：替换顶层 EventBus（P1-4 支持）──────────────────
+    // ── 顶层级：替换顶层 EventBus ──────────────────────────────
 
     @Test
     @DisplayName("无用户 bean：默认 SimpleEventBusManager / NoOpIntegrationEventBus 正常装配")
@@ -56,32 +50,36 @@ class EventBusExtensionPointTest {
         });
     }
 
-    // ── Channel 级：P1-4 不支持单独替换 channel（P2 边界）──────
+    // ── Channel 级：P2-3 支持单独替换 channel ───────────────────
 
     @Test
-    @DisplayName("P1-4 边界：只提供新 DomainEventBus → 默认不 back off（需 P2 反转 extends）")
-    void channelLevelDomainBusNotSupported() {
+    @DisplayName("只提供新 DomainEventBus → 默认 domain bus back off，顶层组合使用用户 channel")
+    void channelLevelDomainBusSupported() {
         runner.withUserConfiguration(UserNewDomainBusOnly.class, EventBusConfig.class).run(ctx -> {
             assertThat(ctx).hasNotFailed();
-            // 条件检查顶层 EventBus → 用户没提供 → 默认 bean 穿透
             assertThat(ctx).hasSingleBean(SimpleEventBusManager.class);
-            // 用户的新 DomainEventBus 也存在（但没被默认组合使用）
+            assertThat(ctx.getBeansOfType(InMemoryEventBus.class)).isEmpty();
             assertThat(ctx.getBeansOfType(com.orion.event.bus.DomainEventBus.class))
                     .containsKey("userDomainBus");
+            assertThat(ctx.getBean(SimpleEventBusManager.class).domain())
+                    .isSameAs(ctx.getBean("userDomainBus"));
         });
     }
 
     @Test
-    @DisplayName("P1-4 边界：只提供新 IntegrationEventBus → context 启动失败（需 P2 反转 extends）")
-    void channelLevelIntegrationBusContextFails() {
+    @DisplayName("只提供新 IntegrationEventBus → NoOp back off，顶层组合使用用户 channel")
+    void channelLevelIntegrationBusSupported() {
         runner.withUserConfiguration(UserNewIntegrationBusOnly.class, EventBusConfig.class).run(ctx -> {
-            // NoOp back off 成功，但 eventBus() 下转型新 IntegrationEventBus → 旧类型 CCE
-            assertThat(ctx).hasFailed();
+            assertThat(ctx).hasNotFailed();
+            assertThat(ctx.getBeanNamesForType(NoOpIntegrationEventBus.class)).isEmpty();
+            assertThat(ctx).hasSingleBean(SimpleEventBusManager.class);
+            assertThat(ctx.getBean(SimpleEventBusManager.class).integration())
+                    .isSameAs(ctx.getBean("userIntegrationBus"));
         });
     }
 
     @Test
-    @DisplayName("P1-4 边界：只提供新顶层 EventBus（不含 channel）→ 默认 channel bean 仍创建")
+    @DisplayName("只提供新顶层 EventBus（不含 channel）→ 默认 channel bean 仍创建")
     void topLevelBusOnlyDefaultsChannelsCreated() {
         runner.withUserConfiguration(UserTopLevelBusOnly.class, EventBusConfig.class).run(ctx -> {
             assertThat(ctx).hasNotFailed();

@@ -1,10 +1,10 @@
 package com.orion.starter.autoconfigure;
 
-import com.orion.core.event.DomainEventHandler;
-import com.orion.core.event.domain.EventHandlerInvoker;
 import com.orion.core.event.integration.IntegrationEventConversionManager;
 import com.orion.core.event.integration.IntegrationEventConverter;
 import com.orion.core.event.integration.IntegrationHandler;
+import com.orion.event.core.domain.DomainEventHandler;
+import com.orion.event.core.domain.EventHandlerInvoker;
 import com.orion.spring.event.domain.DomainProjectionRegistrar;
 import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
 import com.orion.spring.event.integration.TopicRegistry;
@@ -32,11 +32,11 @@ import java.util.List;
 public class CoreEventConfig {
 
     @Bean
-    @ConditionalOnMissingBean
+    @ConditionalOnMissingBean(com.orion.event.core.domain.EventHandlerInvoker.class)
     @ConditionalOnProperty(prefix = "orion.event.bus", name = "enabled", havingValue = "true", matchIfMissing = true)
-    public EventHandlerInvoker eventHandlerInvoker() {
+    public com.orion.core.event.domain.EventHandlerInvoker eventHandlerInvoker() {
         log.info("Configuring event handling component");
-        return new EventHandlerInvoker();
+        return new com.orion.core.event.domain.EventHandlerInvoker();
     }
 
     @Bean

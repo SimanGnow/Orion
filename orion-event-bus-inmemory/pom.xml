@@ -13,18 +13,17 @@
     <description>Orion EventBus InMemory — 内存事件总线实现（P1-6 从 orion-infrastructure 拆出）</description>
 
     <dependencies>
-        <!-- P2+ carve-out：EventHandlerInvoker 留 orion-core.event.domain（非 port 具体实现，P2+ 框架重构后迁出）。
-             P1-9 已迁移 EventProcessingStrategy 至 event-core，当前保留的 orion-core 依赖用于
-             .event.bus..（@Deprecated 转发壳）+ .event.domain..（EventHandlerInvoker）。 -->
         <dependency>
             <groupId>com.orion</groupId>
-            <artifactId>orion-core</artifactId>
+            <artifactId>orion-api</artifactId>
         </dependency>
-        <!-- EventHandlerInvoker→ClassKit 运行期需 spring-aop(AopUtils)；与 orion-core 一致用 provided（最终应用提供） -->
         <dependency>
-            <groupId>org.springframework</groupId>
-            <artifactId>spring-context</artifactId>
-            <scope>provided</scope>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-event-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
         </dependency>
         <dependency>
             <groupId>org.projectlombok</groupId>
@@ -51,7 +50,7 @@
 
     <build>
         <plugins>
-            <!-- P1-9: enforcer allow-list — 仅 mem event bus 依赖；禁止 event/lock/redis 等跨界引入 -->
+            <!-- P2-3: enforcer allow-list — inmemory 总线仅依赖 api + event-core，禁止回依赖 orion-core。 -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-enforcer-plugin</artifactId>
@@ -68,8 +67,9 @@
                                         <exclude>*:*:*:*:*</exclude>
                                     </excludes>
                                     <includes>
-                                        <include>com.orion:orion-core</include>
-                                        <include>org.springframework:spring-context</include>
+                                        <include>com.orion:orion-api</include>
+                                        <include>com.orion:orion-event-core</include>
+                                        <include>org.slf4j:slf4j-api</include>
                                         <include>org.projectlombok:lombok</include>
                                         <include>org.junit.jupiter:junit-jupiter</include>
                                         <include>org.assertj:assertj-core</include>

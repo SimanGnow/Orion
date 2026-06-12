@@ -1,9 +1,9 @@
 package com.orion.spring.event.domain;
 
-import com.orion.core.event.DomainEvent;
-import com.orion.core.event.DomainEventHandler;
+import com.orion.api.event.DomainEvent;
 import com.orion.core.event.annotation.ProjectionProcess;
-import com.orion.core.event.domain.EventHandlerInvoker;
+import com.orion.event.core.domain.DomainEventHandler;
+import com.orion.event.core.domain.EventHandlerInvoker;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.aop.support.AopUtils;
@@ -58,9 +58,6 @@ public class DomainProjectionRegistrar implements SmartInitializingSingleton, Ap
                 invokable.setAccessible(true);
 
                 // 以显式事件类型注册处理器，避免泛型推断问题
-                @SuppressWarnings("unchecked")
-                Class<? extends DomainEvent> eventType = (Class<? extends DomainEvent>) paramType;
-
                 DomainEventHandler<DomainEvent> adapter = new DomainEventHandler<>() {
                     @Override
                     public void handle(DomainEvent domainEvent) {
@@ -73,14 +70,13 @@ public class DomainProjectionRegistrar implements SmartInitializingSingleton, Ap
 
                     @Override
                     public String toString() {
-                        return "OnMethodHandler{" + userClass.getSimpleName() + "::" + invokable.getName() + "(" + eventType.getSimpleName() + ")}";
+                        return "OnMethodHandler{" + userClass.getSimpleName() + "::" + invokable.getName() + "(" + paramType.getSimpleName() + ")}";
                     }
                 };
 
-                eventHandlerInvoker.registerHandler(eventType, adapter);
-                log.info("注册投影方法: {}.{} 事件类型: {}", userClass.getSimpleName(), method.getName(), eventType.getSimpleName());
+                eventHandlerInvoker.registerHandler(paramType, adapter);
+                log.info("注册投影方法: {}.{} 事件类型: {}", userClass.getSimpleName(), method.getName(), paramType.getSimpleName());
             }
         }
     }
 }
-

@@ -1,13 +1,15 @@
 package com.orion.starter.autoconfigure;
 
 import com.orion.api.event.EventProcessingMode;
-import com.orion.core.event.bus.DomainEventBus;
-import com.orion.core.event.bus.EventBus;
-import com.orion.core.event.bus.IntegrationEventBus;
-import com.orion.core.event.domain.EventHandlerInvoker;
+import com.orion.api.filter.Exchange;
+import com.orion.api.filter.Filter;
 import com.orion.core.event.process.AsyncEventProcessingStrategy;
 import com.orion.core.event.process.DirectEventProcessingStrategy;
+import com.orion.event.bus.DomainEventBus;
+import com.orion.event.bus.EventBus;
+import com.orion.event.bus.IntegrationEventBus;
 import com.orion.event.core.EventProcessingStrategy;
+import com.orion.event.core.domain.EventHandlerInvoker;
 import com.orion.eventbus.inmemory.InMemoryEventBus;
 import com.orion.eventbus.inmemory.NoOpIntegrationEventBus;
 import com.orion.eventbus.inmemory.SimpleEventBusManager;
@@ -19,6 +21,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 
 import java.util.EnumMap;
+import java.util.List;
 
 /**
  * @author siman
@@ -28,23 +31,19 @@ import java.util.EnumMap;
 @EnableConfigurationProperties(AsyncEventBusProperties.class)
 public class EventBusConfig {
 
-    /**
-     * P1-4 扩展入口：仅支持替换顶层 {@link com.orion.event.bus.EventBus}。
-     * <p>替换单独的 channel bean（DomainEventBus / IntegrationEventBus）
-     * 需要反转 shim extends 链（new extends old），属 P2 架构变更。</p>
-     */
     @Bean
     @Primary
-    @ConditionalOnMissingBean(com.orion.event.bus.EventBus.class)
+    @ConditionalOnMissingBean(com.orion.event.bus.DomainEventBus.class)
     public DomainEventBus domainEventBus(EventHandlerInvoker eventHandlerInvoker,
-                                         AsyncEventProcessingStrategy asyncStrategy) {
+                                         AsyncEventProcessingStrategy asyncStrategy,
+                                         List<Filter<? extends Exchange<?>>> filters) {
         EnumMap<EventProcessingMode, EventProcessingStrategy> strategies =
                 new EnumMap<>(EventProcessingMode.class);
         strategies.put(EventProcessingMode.SYNC, DirectEventProcessingStrategy.INSTANCE);
         strategies.put(EventProcessingMode.ASYNC, asyncStrategy);
         strategies.put(EventProcessingMode.AUTO, DirectEventProcessingStrategy.INSTANCE);
 
-        return new InMemoryEventBus(eventHandlerInvoker, strategies);
+        return new InMemoryEventBus(eventHandlerInvoker, strategies, filters);
     }
 
     @Bean
@@ -65,18 +64,10 @@ public class EventBusConfig {
         return new NoOpIntegrationEventBus();
     }
 
-    /**
-     * P1-4 扩展入口：注入新 channel 类型构造顶层组合；
-     * 默认 shim 满足 old&nbsp;extends&nbsp;new，下转型安全。
-     */
     @Bean
     @Primary
     @ConditionalOnMissingBean(com.orion.event.bus.EventBus.class)
-    public EventBus eventBus(
-            com.orion.event.bus.DomainEventBus newDomainBus,
-            com.orion.event.bus.IntegrationEventBus newIntegrationBus) {
-        DomainEventBus domainBus = (DomainEventBus) newDomainBus;
-        IntegrationEventBus integrationBus = (IntegrationEventBus) newIntegrationBus;
+    public EventBus eventBus(DomainEventBus domainBus, IntegrationEventBus integrationBus) {
         return new SimpleEventBusManager(domainBus, integrationBus);
     }
 }

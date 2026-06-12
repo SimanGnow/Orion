@@ -3,13 +3,13 @@ package com.orion.it.arch;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import com.orion.core.event.domain.EventHandlerInvoker;
+import com.orion.event.core.domain.DomainEventHandler;
+import com.orion.event.core.domain.EventHandlerInvoker;
 
 import java.time.Instant;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * P1-4 shim 兼容回归守卫。
@@ -89,8 +89,8 @@ class EventTypeShimCompatTest {
     }
 
     @Test
-    @DisplayName("约束：纯 api.DomainEvent（不继承 core 抽象类）经默认 EventHandlerInvoker 抛 CCE")
-    void pureApiDomainEventNotSupportedByDefaultInvoker() {
+    @DisplayName("P2-3：纯 api.DomainEvent（不继承 core 抽象类）可经默认 EventHandlerInvoker 派发")
+    void pureApiDomainEventSupportedByDefaultInvoker() {
         // 一个纯 api.event.DomainEvent 实现，不继承 orion-core 抽象类
         com.orion.api.event.DomainEvent pureApiEvent = new com.orion.api.event.DomainEvent() {
             @Override public String getId() { return "evt-x"; }
@@ -106,8 +106,20 @@ class EventTypeShimCompatTest {
                     @Override public String getArId() { return "ar-x"; }
                 };
 
-        // 默认派发链下转型回 core.DomainEvent → 纯 api 实现触发 CCE（见 api.event.DomainEvent 文档约束）
         EventHandlerInvoker invoker = new EventHandlerInvoker();
-        assertThatThrownBy(() -> invoker.handle(data)).isInstanceOf(ClassCastException.class);
+        AtomicReference<com.orion.api.event.DomainEvent> handled = new AtomicReference<>();
+        DomainEventHandler<com.orion.api.event.DomainEvent> handler = handled::set;
+
+        invoker.registerHandler(pureApiEvent.getClass(), handler);
+        invoker.handle(data);
+
+        assertThat(handled.get()).isSameAs(pureApiEvent);
+    }
+
+    @Test
+    @DisplayName("EventHandlerInvoker：core 旧路径 shim <: event-core 新实现")
+    void eventHandlerInvokerShimHierarchyPreserved() {
+        assertThat(com.orion.event.core.domain.EventHandlerInvoker.class)
+                .isAssignableFrom(com.orion.core.event.domain.EventHandlerInvoker.class);
     }
 }

@@ -1,20 +1,26 @@
 package com.orion.eventbus.inmemory;
 
-import com.orion.core.event.DomainEvent;
-import com.orion.core.event.DomainEventHandler;
 import com.orion.api.event.EventProcessingMode;
+import com.orion.api.filter.Exchange;
+import com.orion.api.filter.ExchangeType;
+import com.orion.api.filter.Filter;
+import com.orion.api.filter.FilterChain;
+import com.orion.api.filter.FilterType;
 import com.orion.event.core.EventProcessingStrategy;
-import com.orion.core.event.data.DomainEventData;
-import com.orion.core.event.domain.EventHandlerInvoker;
-import com.orion.core.event.process.AsyncEventProcessingStrategy;
-import com.orion.core.event.process.DirectEventProcessingStrategy;
+import com.orion.event.core.domain.DomainEventHandler;
+import com.orion.event.core.domain.EventExchange;
+import com.orion.event.core.domain.EventHandlerInvoker;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -22,13 +28,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class InMemoryEventBusTest {
 
-    private AsyncEventProcessingStrategy asyncStrategy;
+    private ExecutorService executor;
 
     @AfterEach
     void tearDown() {
-        if (asyncStrategy != null) {
-            asyncStrategy.close();
-            asyncStrategy = null;
+        if (executor != null) {
+            executor.shutdownNow();
+            executor = null;
         }
     }
 
@@ -38,7 +44,7 @@ class InMemoryEventBusTest {
         EventHandlerInvoker invoker = new EventHandlerInvoker();
         invoker.registerHandler(handler);
 
-        InMemoryEventBus bus = new InMemoryEventBus(invoker, strategiesWithDirectAutoAnd(directStrategyForAsync()));
+        InMemoryEventBus bus = new InMemoryEventBus(invoker, strategiesWithDirectAutoAnd(directStrategy()));
 
         Thread caller = Thread.currentThread();
         bus.publish(EventProcessingMode.SYNC, eventData("evt-sync", new SampleEvent("a")));
@@ -55,17 +61,12 @@ class InMemoryEventBusTest {
         EventHandlerInvoker invoker = new EventHandlerInvoker();
         invoker.registerHandler(handler);
 
-        asyncStrategy = new AsyncEventProcessingStrategy(
-                2,
-                0,
-                "p0-8-test-async-",
-                Duration.ofSeconds(10)
-        );
+        executor = Executors.newSingleThreadExecutor(runnable -> new Thread(runnable, "p0-8-test-async-1"));
 
         EnumMap<EventProcessingMode, EventProcessingStrategy> strategies = new EnumMap<>(EventProcessingMode.class);
-        strategies.put(EventProcessingMode.SYNC, DirectEventProcessingStrategy.INSTANCE);
-        strategies.put(EventProcessingMode.ASYNC, asyncStrategy);
-        strategies.put(EventProcessingMode.AUTO, DirectEventProcessingStrategy.INSTANCE);
+        strategies.put(EventProcessingMode.SYNC, directStrategy());
+        strategies.put(EventProcessingMode.ASYNC, asyncStrategy(executor));
+        strategies.put(EventProcessingMode.AUTO, directStrategy());
         InMemoryEventBus bus = new InMemoryEventBus(invoker, strategies);
 
         Thread caller = Thread.currentThread();
@@ -93,8 +94,8 @@ class InMemoryEventBusTest {
 
         SpyStrategy autoSpy = new SpyStrategy();
         EnumMap<EventProcessingMode, EventProcessingStrategy> strategies = new EnumMap<>(EventProcessingMode.class);
-        strategies.put(EventProcessingMode.SYNC, DirectEventProcessingStrategy.INSTANCE);
-        strategies.put(EventProcessingMode.ASYNC, DirectEventProcessingStrategy.INSTANCE);
+        strategies.put(EventProcessingMode.SYNC, directStrategy());
+        strategies.put(EventProcessingMode.ASYNC, directStrategy());
         strategies.put(EventProcessingMode.AUTO, autoSpy);
         InMemoryEventBus bus = new InMemoryEventBus(invoker, strategies);
 
@@ -108,8 +109,8 @@ class InMemoryEventBusTest {
     void constructorRejectsMissingStrategyKey() {
         EventHandlerInvoker invoker = new EventHandlerInvoker();
         EnumMap<EventProcessingMode, EventProcessingStrategy> partial = new EnumMap<>(EventProcessingMode.class);
-        partial.put(EventProcessingMode.SYNC, DirectEventProcessingStrategy.INSTANCE);
-        partial.put(EventProcessingMode.AUTO, DirectEventProcessingStrategy.INSTANCE);
+        partial.put(EventProcessingMode.SYNC, directStrategy());
+        partial.put(EventProcessingMode.AUTO, directStrategy());
         // ASYNC 缺失
 
         assertThatThrownBy(() -> new InMemoryEventBus(invoker, partial))
@@ -129,28 +130,70 @@ class InMemoryEventBusTest {
     void constructorRejectsNullValueInStrategiesMap() {
         EventHandlerInvoker invoker = new EventHandlerInvoker();
         EnumMap<EventProcessingMode, EventProcessingStrategy> bad = new EnumMap<>(EventProcessingMode.class);
-        bad.put(EventProcessingMode.SYNC, DirectEventProcessingStrategy.INSTANCE);
-        bad.put(EventProcessingMode.ASYNC, DirectEventProcessingStrategy.INSTANCE);
+        bad.put(EventProcessingMode.SYNC, directStrategy());
+        bad.put(EventProcessingMode.ASYNC, directStrategy());
         bad.put(EventProcessingMode.AUTO, null);
 
         assertThatThrownBy(() -> new InMemoryEventBus(invoker, bad))
                 .isInstanceOf(IllegalStateException.class);
     }
 
+    @Test
+    void eventFiltersRunAroundDispatcher() {
+        List<String> trace = new ArrayList<>();
+        CapturingHandler handler = new CapturingHandler(trace);
+        EventHandlerInvoker invoker = new EventHandlerInvoker();
+        invoker.registerHandler(handler);
+
+        InMemoryEventBus bus = new InMemoryEventBus(
+                invoker,
+                strategiesWithDirectAutoAnd(directStrategy()),
+                List.of(new EventTraceFilter(trace), new CommandOnlyFilter())
+        );
+
+        bus.publish(EventProcessingMode.SYNC, eventData("evt-filter", new SampleEvent("d")));
+
+        assertThat(trace).containsExactly("filter-before", "handler:d", "filter-after");
+        assertThat(handler.invokedCount.get()).isEqualTo(1);
+    }
+
+    @Test
+    void eventFilterCanShortCircuitDispatcher() {
+        CapturingHandler handler = new CapturingHandler();
+        EventHandlerInvoker invoker = new EventHandlerInvoker();
+        invoker.registerHandler(handler);
+        List<String> trace = new ArrayList<>();
+
+        InMemoryEventBus bus = new InMemoryEventBus(
+                invoker,
+                strategiesWithDirectAutoAnd(directStrategy()),
+                List.of(new ShortCircuitEventFilter(trace))
+        );
+
+        bus.publish(EventProcessingMode.SYNC, eventData("evt-short", new SampleEvent("e")));
+
+        assertThat(trace).containsExactly("short-circuit");
+        assertThat(handler.invokedCount.get()).isZero();
+    }
+
     private EnumMap<EventProcessingMode, EventProcessingStrategy> strategiesWithDirectAutoAnd(EventProcessingStrategy async) {
         EnumMap<EventProcessingMode, EventProcessingStrategy> map = new EnumMap<>(EventProcessingMode.class);
-        map.put(EventProcessingMode.SYNC, DirectEventProcessingStrategy.INSTANCE);
+        map.put(EventProcessingMode.SYNC, directStrategy());
         map.put(EventProcessingMode.ASYNC, async);
-        map.put(EventProcessingMode.AUTO, DirectEventProcessingStrategy.INSTANCE);
+        map.put(EventProcessingMode.AUTO, directStrategy());
         return map;
     }
 
-    private EventProcessingStrategy directStrategyForAsync() {
-        return DirectEventProcessingStrategy.INSTANCE;
+    private EventProcessingStrategy directStrategy() {
+        return (events, processorChain) -> processorChain.accept(events);
     }
 
-    private static DomainEventData<SampleEvent> eventData(String id, SampleEvent payload) {
-        return new DomainEventData<>() {
+    private EventProcessingStrategy asyncStrategy(ExecutorService executorService) {
+        return (events, processorChain) -> executorService.submit(() -> processorChain.accept(events));
+    }
+
+    private static com.orion.api.event.data.DomainEventData<SampleEvent> eventData(String id, SampleEvent payload) {
+        return new com.orion.api.event.data.DomainEventData<>() {
             @Override
             public String getArId() {
                 return id;
@@ -173,8 +216,9 @@ class InMemoryEventBusTest {
         };
     }
 
-    static final class SampleEvent extends DomainEvent {
+    static final class SampleEvent implements com.orion.api.event.DomainEvent {
         private final String value;
+        private final Instant raisedAt = Instant.now();
 
         SampleEvent(String value) {
             this.value = value;
@@ -183,16 +227,48 @@ class InMemoryEventBusTest {
         public String getValue() {
             return value;
         }
+
+        @Override
+        public String getId() {
+            return "sample-" + value;
+        }
+
+        @Override
+        public Instant getRaisedAt() {
+            return raisedAt;
+        }
+
+        @Override
+        public String getArId() {
+            return "ar-" + value;
+        }
+
+        @Override
+        public Long getVersion() {
+            return 1L;
+        }
     }
 
     static final class CapturingHandler implements DomainEventHandler<SampleEvent> {
         final AtomicReference<Thread> handledOn = new AtomicReference<>();
         final java.util.concurrent.atomic.AtomicInteger invokedCount = new java.util.concurrent.atomic.AtomicInteger();
+        private final List<String> trace;
+
+        CapturingHandler() {
+            this(null);
+        }
+
+        CapturingHandler(List<String> trace) {
+            this.trace = trace;
+        }
 
         @Override
         public void handle(SampleEvent event) {
             handledOn.set(Thread.currentThread());
             invokedCount.incrementAndGet();
+            if (trace != null) {
+                trace.add("handler:" + event.getValue());
+            }
         }
     }
 
@@ -224,6 +300,51 @@ class InMemoryEventBusTest {
                            java.util.function.Consumer<java.util.List<? extends com.orion.api.event.data.EventData<?>>> processorChain) {
             invocationCount++;
             processorChain.accept(events);
+        }
+    }
+
+    @FilterType(ExchangeType.EVENT)
+    static final class EventTraceFilter implements Filter<EventExchange> {
+        private final List<String> trace;
+
+        EventTraceFilter(List<String> trace) {
+            this.trace = trace;
+        }
+
+        @Override
+        public void filter(EventExchange exchange, FilterChain<EventExchange> next) throws Exception {
+            trace.add("filter-before");
+            exchange.setAttribute("trace", trace);
+            next.next(exchange);
+            trace.add("filter-after");
+        }
+
+        @Override
+        public int order() {
+            return 100;
+        }
+    }
+
+    @FilterType(ExchangeType.EVENT)
+    static final class ShortCircuitEventFilter implements Filter<EventExchange> {
+        private final List<String> trace;
+
+        ShortCircuitEventFilter(List<String> trace) {
+            this.trace = trace;
+        }
+
+        @Override
+        public void filter(EventExchange exchange, FilterChain<EventExchange> next) {
+            trace.add("short-circuit");
+            exchange.setResult(null);
+        }
+    }
+
+    @FilterType(ExchangeType.COMMAND)
+    static final class CommandOnlyFilter implements Filter<Exchange<?>> {
+        @Override
+        public void filter(Exchange<?> exchange, FilterChain<Exchange<?>> next) {
+            throw new AssertionError("Command-only filter must not run for event exchanges");
         }
     }
 }

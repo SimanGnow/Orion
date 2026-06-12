@@ -1,7 +1,7 @@
 package com.orion.eventbus.inmemory;
 
-import com.orion.core.event.bus.IntegrationEventBus;
 import com.orion.api.event.data.IntegrationEventData;
+import com.orion.event.bus.IntegrationEventBus;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.concurrent.CompletableFuture;

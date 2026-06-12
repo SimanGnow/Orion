@@ -119,17 +119,13 @@ public final class ArchitectureRules {
     /**
      * orion-event-bus-inmemory 仅允许内存事件总线相关依赖（P1-6 硬性规则）。
      *
-     * <p>P1-9 Step 4A 收窄：EventProcessingStrategy 已迁 event-core（使用 {@code com.orion.event.core..}）。
-     * 仍需 orion-core 的两类：{@code .event.bus..}（@Deprecated 转发壳，业务方旧 import 兼容路径）
-     * 与 {@code .event.domain..}（EventHandlerInvoker 等具体默认实现，保留在 core 非 port）。
-     * EventHandlerInvoker 类型问题留 P2+ 框架重构。</p>
+     * <p>P2-3 收窄：EventHandlerInvoker 已迁 event-core，inmemory 生产代码不再依赖 orion-core；
+     * 旧路径兼容由 orion-core shim 自行承担。</p>
      */
     public static final String[] EVENT_BUS_INMEMORY_ALLOWED_PACKAGES = {
             "com.orion.eventbus.inmemory..",
             "com.orion.api..",
             "com.orion.event..",
-            "com.orion.core.event.bus..",
-            "com.orion.core.event.domain..",
             "java..",
             "org.slf4j..",
             "lombok.."

@@ -8,11 +8,10 @@ package com.orion.api.event;
  * （{@link com.orion.api.event.data.DomainEventData}）所需的契约面，使总线端口
  * 可定义在 {@code orion-event-core} 而不回依赖 {@code orion-core}。</p>
  *
- * <p><b>2.0 范围限制（P1-4）</b>：本接口当前**仅作为打破循环依赖的上界类型**。
- * 默认进程内派发链（{@code InMemoryEventBus} → {@code EventHandlerInvoker}）仍把 payload
- * 下转型回 {@code com.orion.core.event.DomainEvent} 抽象类以匹配 {@code DomainEventHandler} 的边界——
- * 因此**纯 {@code api.event.DomainEvent} 实现（不继承 orion-core 抽象类）虽可通过编译，
- * 但会在默认总线上抛 {@code ClassCastException}**。完整「纯 api 事件」扩展面留待后续/P2。</p>
+ * <p><b>P2-3</b>：默认进程内派发链（{@code InMemoryEventBus} → {@code EventHandlerInvoker}）
+ * 已切到 {@code orion-event-core} 的 {@code DomainEventHandler} 边界，支持纯
+ * {@code api.event.DomainEvent} 实现；{@code orion-core} 中的抽象类仍作为带 ID 生成和聚合根绑定能力的
+ * 兼容基类保留。</p>
  */
 public interface DomainEvent extends Event {
 
