@@ -1,9 +1,13 @@
 package com.orion.core.application.mediator.impl;
 
+import com.orion.api.command.Command;
+import com.orion.api.command.Query;
 import com.orion.api.command.Request;
+import com.orion.api.filter.Exchange;
+import com.orion.api.filter.Filter;
+import com.orion.api.filter.FilterChain;
 import com.orion.core.application.RequestHandler;
 import com.orion.core.application.mediator.IMediator;
-import com.orion.core.application.mediator.PipelineBehavior;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.List;
@@ -20,12 +24,14 @@ import java.util.concurrent.ConcurrentHashMap;
 public class Mediator implements IMediator {
 
     private final HandlerRegistry handlerRegistry;
-    private final List<PipelineBehavior<?, ?>> pipelineBehaviors;
+    private final PipelineBehaviorRegistry filterRegistry;
+    private final FilterChainBuilder filterChainBuilder;
 
     public Mediator(HandlerRegistry handlerRegistry, PipelineBehaviorRegistry behaviorRegistry) {
         this.handlerRegistry = handlerRegistry;
-        this.pipelineBehaviors = behaviorRegistry.getBehaviors();
-        log.debug("Mediator initialized with {} pipeline behavior(s)", pipelineBehaviors.size());
+        this.filterRegistry = behaviorRegistry;
+        this.filterChainBuilder = new FilterChainBuilder();
+        log.debug("Mediator initialized with {} filter(s)", filterRegistry.size());
     }
     
     private final Map<Class<?>, RequestHandler<?, ?>> handlerCache = new ConcurrentHashMap<>();
@@ -37,12 +43,8 @@ public class Mediator implements IMediator {
         
         try {
             RequestHandler<Request, T> handler = (RequestHandler<Request, T>) getHandler(request.getClass());
-            
-            if (pipelineBehaviors.isEmpty()) {
-                return handler.exec(request);
-            }
-            
-            return executeWithPipeline(request, handler);
+
+            return executeWithFilters(request, handler);
             
         } catch (Exception e) {
             log.error("Error processing request: {}", request.getClass().getSimpleName(), e);
@@ -51,16 +53,28 @@ public class Mediator implements IMediator {
     }
     
     @SuppressWarnings("unchecked")
-    private <T> T executeWithPipeline(Request request, RequestHandler<Request, T> handler) {
-        PipelineBehavior.Next<Request, T> next = handler::exec;
-        
-        for (int i = pipelineBehaviors.size() - 1; i >= 0; i--) {
-            PipelineBehavior<Request, Object> behavior = (PipelineBehavior<Request, Object>) pipelineBehaviors.get(i);
-            PipelineBehavior.Next<Request, T> currentNext = next;
-            next = req -> (T) behavior.handle(req, currentNext::invoke);
+    private <T> T executeWithFilters(Request request, RequestHandler<Request, T> handler) throws Exception {
+        Exchange<Request> exchange = createExchange(request);
+        List<Filter<Exchange<Request>>> filters = filterRegistry.getFilters(exchange.type());
+        FilterChain<Exchange<Request>> terminal = current -> current.setResult(handler.exec(current.request()));
+
+        if (filters.isEmpty()) {
+            terminal.next(exchange);
+        } else {
+            filterChainBuilder.build(filters, terminal).next(exchange);
         }
-        
-        return next.invoke(request);
+
+        return (T) exchange.result();
+    }
+
+    private Exchange<Request> createExchange(Request request) {
+        if (request instanceof Command<?>) {
+            return new CommandExchange(request);
+        }
+        if (request instanceof Query<?>) {
+            return new QueryExchange(request);
+        }
+        throw new IllegalArgumentException("Unsupported request type: " + request.getClass().getName());
     }
     
     private RequestHandler<?, ?> getHandler(Class<?> requestType) {

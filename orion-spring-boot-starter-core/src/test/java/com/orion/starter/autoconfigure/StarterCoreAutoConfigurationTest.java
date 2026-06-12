@@ -1,12 +1,23 @@
 package com.orion.starter.autoconfigure;
 
+import com.orion.api.annotation.QueryHandler;
+import com.orion.api.command.Request;
+import com.orion.api.command.Query;
+import com.orion.api.filter.Exchange;
+import com.orion.api.filter.ExchangeType;
+import com.orion.api.filter.Filter;
+import com.orion.api.filter.FilterChain;
+import com.orion.core.application.RequestHandler;
 import com.orion.core.application.mediator.IMediator;
+import com.orion.core.application.mediator.impl.PipelineBehaviorRegistry;
 import com.orion.core.event.domain.EventHandlerInvoker;
 import com.orion.event.bus.EventBus;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -34,5 +45,54 @@ class StarterCoreAutoConfigurationTest {
             assertThat(context).doesNotHaveBean("domainEventBatchProcessor");
             assertThat(context).doesNotHaveBean("integrationEventHandlerInvoker");
         });
+    }
+
+    @Test
+    @DisplayName("自动收集用户 Filter bean 到 Mediator 注册器")
+    void filterBeansRegistered() {
+        runner.withUserConfiguration(UserFilterConfig.class).run(context -> {
+            assertThat(context).hasNotFailed();
+            PipelineBehaviorRegistry registry = context.getBean(PipelineBehaviorRegistry.class);
+            assertThat(registry.size()).isEqualTo(1);
+            assertThat(registry.getFilters(ExchangeType.COMMAND)).hasSize(1);
+            assertThat(registry.getFilters(ExchangeType.QUERY)).hasSize(1);
+        });
+    }
+
+    @Test
+    @DisplayName("QueryHandler 可被扫描并通过 Mediator 派发")
+    void queryHandlersScannedAndDispatched() {
+        runner.withPropertyValues("orion.handler.scan-packages=com.orion.starter.autoconfigure")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context).hasSingleBean(StarterTestQueryHandler.class);
+                    String result = context.getBean(IMediator.class).send(new StarterTestQuery("orion"));
+                    assertThat(result).isEqualTo("hello orion");
+                });
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class UserFilterConfig {
+        @Bean
+        Filter<Exchange<Request>> testFilter() {
+            return new Filter<>() {
+                @Override
+                public void filter(Exchange<Request> exchange,
+                                   FilterChain<Exchange<Request>> next) throws Exception {
+                    next.next(exchange);
+                }
+            };
+        }
+    }
+}
+
+record StarterTestQuery(String name) implements Query<String> {
+}
+
+@QueryHandler
+class StarterTestQueryHandler implements RequestHandler<StarterTestQuery, String> {
+    @Override
+    public String exec(StarterTestQuery request) {
+        return "hello " + request.name();
     }
 }

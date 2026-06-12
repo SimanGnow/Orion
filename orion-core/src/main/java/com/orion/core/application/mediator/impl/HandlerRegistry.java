@@ -31,17 +31,18 @@ public class HandlerRegistry {
         for (RequestHandler handler : handlers.values()) {
             Class<?> handlerClass = handler.getClass();
             
-            if (isCommandHandler(handlerClass)) {
+            if (isCommandHandler(handlerClass) || isQueryHandler(handlerClass)) {
                 registerHandler(handler, handlerClass);
             } else {
-                log.warn("Handler {} is not annotated with @CommandHandler (old or new path)",
+                log.warn("Handler {} is not annotated with @CommandHandler/@QueryHandler (old or new path)",
                         handlerClass.getName());
             }
         }
 
-        log.info("Discovered {} handlers: {} commands",
+        log.info("Discovered {} handlers: {} commands, {} queries",
                 handlerMap.size(),
-                handlerMap.values().stream().filter(h -> isCommandHandler(h.getClass())).count());
+                handlerMap.values().stream().filter(h -> isCommandHandler(h.getClass())).count(),
+                handlerMap.values().stream().filter(h -> isQueryHandler(h.getClass())).count());
     }
     
     @SuppressWarnings("unchecked")
@@ -64,6 +65,11 @@ public class HandlerRegistry {
     private static boolean isCommandHandler(Class<?> clazz) {
         return clazz.isAnnotationPresent(com.orion.api.annotation.CommandHandler.class)
                 || clazz.isAnnotationPresent(com.orion.core.application.annotation.CommandHandler.class);
+    }
+
+    private static boolean isQueryHandler(Class<?> clazz) {
+        return clazz.isAnnotationPresent(com.orion.api.annotation.QueryHandler.class)
+                || clazz.isAnnotationPresent(com.orion.core.application.annotation.QueryHandler.class);
     }
 
     private Class<?> getRequestType(Class<?> handlerClass) {

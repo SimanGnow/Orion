@@ -63,7 +63,7 @@ Cycle detected: Slice core -> \
     - Field <com.orion.spring.event.integration.IntegrationEventHandlerInvoker.receivedEventRepository> has type <com.orion.core.event.integration.ReceivedEventRepository> in (IntegrationEventHandlerInvoker.java:0)\
     - Field <com.orion.spring.event.integration.IntegrationEventTransactionCommittedEvent.events> has generic type <java.util.List<com.orion.core.event.data.GenericIntegrationEventData<?>>> with type argument depending on <com.orion.core.event.data.GenericIntegrationEventData> in (IntegrationEventTransactionCommittedEvent.java:0)\
     - Field <com.orion.spring.event.integration.TopicRegistry.topicToClass> has generic type <java.util.Map<java.lang.String, java.lang.Class<? extends com.orion.core.event.integration.IntegrationEvent>>> with type argument depending on <com.orion.core.event.integration.IntegrationEvent> in (TopicRegistry.java:0)\
-    (37 further dependencies have been omitted...)
+    (39 further dependencies have been omitted...)
 Cycle detected: Slice outbox -> \
                 Slice spring -> \
                 Slice outbox\

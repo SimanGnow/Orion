@@ -1,6 +1,8 @@
 package com.orion.core.mediator.behavior;
 
 import com.orion.api.command.Request;
+import com.orion.api.filter.ExchangeType;
+import com.orion.api.filter.FilterType;
 import com.orion.core.application.mediator.CommandLock;
 import com.orion.core.application.mediator.LockConfig;
 import com.orion.core.application.mediator.PipelineBehavior;
@@ -15,6 +17,7 @@ import lombok.SneakyThrows;
  * P1-2: bound 从旧 {@code com.orion.core.application.Request} 切换到新 {@code com.orion.api.command.Request}。
  */
 @RequiredArgsConstructor
+@FilterType(ExchangeType.COMMAND)
 public class CommandLockBehavior implements PipelineBehavior<Request, Object> {
     private final DistributedLock distributedLock;
 
@@ -32,5 +35,10 @@ public class CommandLockBehavior implements PipelineBehavior<Request, Object> {
             }
             return next.invoke(request);
         }
+    }
+
+    @Override
+    public int order() {
+        return 200;
     }
 }

@@ -1,82 +1,110 @@
 package com.orion.core.application.mediator.impl;
 
+import com.orion.api.filter.Exchange;
+import com.orion.api.filter.ExchangeType;
+import com.orion.api.filter.Filter;
+import com.orion.api.filter.FilterType;
 import com.orion.core.application.mediator.PipelineBehavior;
 import lombok.extern.slf4j.Slf4j;
 
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Stream;
 
 /**
- * Pipeline Behavior 注册器
- *
- * @author simanOne
- * @since 2024/6/15
+ * Filter / legacy PipelineBehavior 注册器。
  */
 @Slf4j
 public class PipelineBehaviorRegistry {
 
-    /**
-     * 存储已注册的 Pipeline Behaviors
-     */
-    private final CopyOnWriteArrayList<PipelineBehavior<?, ?>> behaviors;
+    private final CopyOnWriteArrayList<Filter<? extends Exchange<?>>> filters;
+    private final EnumMap<ExchangeType, List<Filter<? extends Exchange<?>>>> filtersByType;
 
-    /**
-     * 构造函数
-     */
     public PipelineBehaviorRegistry() {
-        this.behaviors = new CopyOnWriteArrayList<>();
+        this.filters = new CopyOnWriteArrayList<>();
+        this.filtersByType = new EnumMap<>(ExchangeType.class);
         log.debug("PipelineBehaviorRegistry initialized");
     }
 
-    /**
-     * 添加一个 Pipeline Behavior
-     *
-     * <p>Behaviors 按添加顺序执行。
-     *
-     * @param behavior 要添加的行为
-     * @return 当前注册器实例，支持链式调用
-     */
-    public PipelineBehaviorRegistry addBehavior(PipelineBehavior<?, ?> behavior) {
-        if (behavior == null) {
-            throw new IllegalArgumentException("Pipeline behavior cannot be null");
+    public synchronized PipelineBehaviorRegistry addFilter(Filter<? extends Exchange<?>> filter) {
+        if (filter == null) {
+            throw new IllegalArgumentException("Filter cannot be null");
         }
 
-        behaviors.add(behavior);
-        log.debug("Registered pipeline behavior: {} (total: {})",
-                behavior.getClass().getSimpleName(),
-                behaviors.size());
+        filters.add(filter);
+        filtersByType.clear();
+        log.debug("Registered filter: {} (total: {})",
+                filter.getClass().getSimpleName(),
+                filters.size());
 
         return this;
     }
 
     /**
-     * 获取所有已注册的 Pipeline Behaviors
-     *
-     * <p>返回不可变列表，防止外部修改。
-     * 如需添加 Behavior，请使用 {@link #addBehavior(PipelineBehavior)}。
-     *
-     * @return 不可变的 Behavior 列表
+     * @deprecated P2-2 起迁移到 {@link #addFilter(Filter)}。
      */
+    @Deprecated
+    public PipelineBehaviorRegistry addBehavior(PipelineBehavior<?, ?> behavior) {
+        return addFilter(behavior);
+    }
+
+    @SuppressWarnings("unchecked")
+    public synchronized <T extends Exchange<?>> List<Filter<T>> getFilters(ExchangeType type) {
+        if (type == null) {
+            throw new IllegalArgumentException("ExchangeType cannot be null");
+        }
+        return (List<Filter<T>>) (List<?>) filtersByType.computeIfAbsent(type, this::resolveFilters);
+    }
+
+    private List<Filter<? extends Exchange<?>>> resolveFilters(ExchangeType type) {
+        return filters.stream()
+                .filter(filter -> supports(filter, type))
+                .sorted(Comparator.comparingInt(this::resolveOrder))
+                .toList();
+    }
+
+    private int resolveOrder(Filter<? extends Exchange<?>> filter) {
+        int order = filter.order();
+        if (order != 0) {
+            return order;
+        }
+        return FilterOrderResolver.getOrder(filter.getClass(), 0);
+    }
+
+    private boolean supports(Filter<? extends Exchange<?>> filter, ExchangeType type) {
+        FilterType annotation = filter.getClass().getAnnotation(FilterType.class);
+        if (annotation != null) {
+            return Stream.of(annotation.value()).anyMatch(type::equals);
+        }
+        if (filter instanceof PipelineBehavior<?, ?>) {
+            return type == ExchangeType.COMMAND;
+        }
+        return true;
+    }
+
+    /**
+     * @deprecated P2-2 起迁移到 {@link #getFilters(ExchangeType)}。
+     */
+    @Deprecated
     public List<PipelineBehavior<?, ?>> getBehaviors() {
+        List<PipelineBehavior<?, ?>> behaviors = new ArrayList<>();
+        for (Filter<? extends Exchange<?>> filter : filters) {
+            if (filter instanceof PipelineBehavior<?, ?> behavior) {
+                behaviors.add(behavior);
+            }
+        }
         return Collections.unmodifiableList(behaviors);
     }
 
-    /**
-     * 获取已注册的 Behavior 数量
-     *
-     * @return Behavior 数量
-     */
     public int size() {
-        return behaviors.size();
+        return filters.size();
     }
 
-    /**
-     * 判断是否有已注册的 Behavior
-     *
-     * @return 如果没有任何 Behavior 返回 true
-     */
     public boolean isEmpty() {
-        return behaviors.isEmpty();
+        return filters.isEmpty();
     }
 }

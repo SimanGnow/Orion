@@ -1,6 +1,8 @@
 package com.orion.spring.mediator.behavior;
 
 import com.orion.api.command.Request;
+import com.orion.api.filter.ExchangeType;
+import com.orion.api.filter.FilterType;
 import com.orion.core.application.mediator.PipelineBehavior;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
@@ -18,6 +20,7 @@ import java.util.stream.Collectors;
  */
 @Slf4j
 @RequiredArgsConstructor
+@FilterType({ExchangeType.COMMAND, ExchangeType.QUERY})
 public class ValidationBehavior implements PipelineBehavior<Request, Object> {
 
     private final Validator validator;
@@ -40,5 +43,10 @@ public class ValidationBehavior implements PipelineBehavior<Request, Object> {
             }
         }
         return next.invoke(request);
+    }
+
+    @Override
+    public int order() {
+        return 150;
     }
 }

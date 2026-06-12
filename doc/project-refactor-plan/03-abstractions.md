@@ -55,10 +55,16 @@ public interface FilterChain<T extends Exchange<?>> {
 }
 
 public interface Exchange<REQ> {
+    ExchangeType type();       // COMMAND / QUERY / EVENT
     REQ request();
     <V> V attribute(String key);
-    <V> void setAttribute(String key, V value);
+    void setAttribute(String key, Object value);
+    Object result();           // Dispatcher 写入 handler 返回值
+    void setResult(Object result);
 }
+
+@Target(TYPE) @Retention(RUNTIME)
+public @interface FilterType { ExchangeType[] value(); }
 
 // 内置 Filter（按 order 排序）
 //   100  TracingFilter      OpenTelemetry / MDC span 入口
@@ -67,6 +73,10 @@ public interface Exchange<REQ> {
 //   250  IdempotencyFilter  幂等校验
 //   300  DispatcherFilter   实际 handler 调用
 ```
+
+> **P2-2 落地口径**：本任务先把命令/查询链路打通，并将既有 `LoggingBehavior` / `ValidationBehavior` / `CommandLockBehavior`
+> 分别固定到 order 100/150/200。真正 OpenTelemetry/MDC `TracingFilter`、命令侧 `CommandIdempotencyFilter`
+> 与具名 `DispatcherFilter` 不在 P2-2 内硬塞：前者随事件链与观测规范完善，幂等需先定义命令幂等键契约，命令/查询派发当前由 `Mediator` 终结 lambda 表达。
 
 > 现在的 `PipelineBehavior` 是命令专属、阻塞式；升级后 Filter 同时覆盖命令、查询、事件三类 `Exchange`，**API 仍是同步签名**，业务方不需要引入 Project Reactor。
 > 异步处理通过 Filter 内部线程池或 `CompletableFuture.supplyAsync` 实现；如需端到端响应式，统一从 2.1+ `orion-reactive-*` 模块订阅同步 SPI 包装后的版本。

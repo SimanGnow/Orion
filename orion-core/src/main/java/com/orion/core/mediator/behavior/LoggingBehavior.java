@@ -1,6 +1,8 @@
 package com.orion.core.mediator.behavior;
 
 import com.orion.api.command.Request;
+import com.orion.api.filter.ExchangeType;
+import com.orion.api.filter.FilterType;
 import com.orion.core.application.mediator.PipelineBehavior;
 import lombok.extern.slf4j.Slf4j;
 
@@ -9,6 +11,7 @@ import lombok.extern.slf4j.Slf4j;
  * P1-2: bound 从旧 {@code com.orion.core.application.Request} 切换到新 {@code com.orion.api.command.Request}。
  */
 @Slf4j
+@FilterType({ExchangeType.COMMAND, ExchangeType.QUERY})
 public class LoggingBehavior implements PipelineBehavior<Request, Object> {
 
     @Override
@@ -24,5 +27,10 @@ public class LoggingBehavior implements PipelineBehavior<Request, Object> {
             log.error("Request {} failed after {} ms", requestName, System.currentTimeMillis() - start, ex);
             throw ex;
         }
+    }
+
+    @Override
+    public int order() {
+        return 100;
     }
 }

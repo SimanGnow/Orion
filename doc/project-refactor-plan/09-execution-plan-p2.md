@@ -4,7 +4,7 @@
 > 驱动文档：[`03-abstractions.md`](./03-abstractions.md) §2/§3/§5 · [`04-data-layer.md`](./04-data-layer.md) §1 · [`06-issue-mapping.md`](./06-issue-mapping.md) §3.2 · [`10-event-model-comparison.md`](./10-event-model-comparison.md) §7
 > 参考实现：[`01-references.md`](./01-references.md) §1（eventuate-tram）· §2（Wow）
 >
-> **状态：草案 v6（已纳入 review round 3 + 代码交叉验证 round 4）。** 本文是 09 的 P2 续篇。批准后：① 09 Chunk 3 收为「里程碑 + 链接」指向本文；② 补 [`../project-refactor-plan.md`](../project-refactor-plan.md) §1 导航行。
+> **状态：草案 v7（已纳入 P2-2 落地反馈）。** 本文是 09 的 P2 续篇。批准后：① 09 Chunk 3 收为「里程碑 + 链接」指向本文；② 补 [`../project-refactor-plan.md`](../project-refactor-plan.md) §1 导航行。
 >
 > **v4 修订**（相对 v3）：
 > - **[P1] Flyway 终裁 + 依赖修正**：`spring-flyway` 修正为 `org.flywaydb:flyway-core` + `flyway-mysql`；口径统一为「runtime 由 starter-jpa 拉入，SQL 由 jpa/outbox-jpa 各自提供，test scope 按需」；补充 `baseline-on-migrate=true` + `baseline-version` 策略与双场景验收。
@@ -25,6 +25,10 @@
 > - **[P2] P2-8 影响文件补 `orion-jpa`**：`ReceivedEvent` / `DomainEventRecord` / `GenericDomainEventData` 构造器直接调 `GsonKit`，codec 抽象需覆盖 orion-jpa 侧调用点（原影响文件清单漏列）。
 > - **[P3] §5 Flyway baseline 配置值修正**：`baseline-version` 配置值应为 **`2.0.0.040`**（Flyway 版本号格式），不是字面文件名 `V2_0_0_040`（带 `V` 前缀与下划线的写法不是合法配置值）。
 > - **[P3] §5 列定义口径统一**：`event_type` 列为 `VARCHAR(128) NULL`、`schema_version` 列为 `INT NOT NULL DEFAULT 1`（与 04 §1 对齐；v5 的「NULL/DEFAULT 1」简写易误读为两列均可 NULL）。
+>
+> **v7 修订**（相对 v6，来自 P2-2 落地 review）：
+> - **[P1] P2-2 内置 filter 落地口径收敛**：P2-2 先交付命令/查询同步 Filter 抽象、分类型注册、旧 `PipelineBehavior` 兼容 shim、现有三类 behavior 迁移与排序。`LoggingBehavior` 暂占 `TracingFilter` 的 order 100 槽位；真正 OpenTelemetry/MDC `TracingFilter` 随事件链接入后再独立落地。`CommandIdempotencyFilter` 因当前 `Command` 契约无 `commandId`，不在 P2-2 内硬造；后续需先定义命令幂等键契约。命令/查询 `DispatcherFilter` 以 `Mediator` 终结 lambda 保持实现，具名 `EventDispatcherFilter` 随 P2-3 事件链落地。
+> - **[P1] ArchUnit package-cycle baseline refreeze**：P2-2 为 registrar 增加旧/新 `QueryHandler` 双路径扫描，属于 P1 兼容壳同类窗口；按 sanctioned 流程 refreeze，旧 `core.application.annotation.QueryHandler` 删除时随兼容壳一起收窄基线。
 
 ---
 
@@ -102,6 +106,8 @@ P2 = **2.0-M2**。**发布模型不变**（裁决 A：维持双总线 + AFTER_CO
   | `LockFilter` | 200 | ✓ | ✗ | ✗ | 仅命令（聚合加锁） |
   | `CommandIdempotencyFilter` | 250 | ✓ | ✗ | ✗ | **命令请求去重（按 commandId）；与 P2-7 消费端 `received_event` 幂等是两个机制** |
   | `DispatcherFilter` | 300 | ✓ | ✓ | ✓ | **终结派发**：每类型派发目标不同（command→handler / query→queryHandler / event→invoker），非一个 filter 盲适三类 |
+
+  > **v7 落地口径**：P2-2 代码先把现有 `LoggingBehavior` / `ValidationBehavior` / `CommandLockBehavior` 纳入 Filter 链并分别固定 order 100/150/200；查询链只挂 Logging + Validation。`CommandIdempotencyFilter` 延后到命令幂等键契约确定后实现；命令/查询 Dispatcher 仍由 `Mediator` 终结 lambda 表达，P2-3 再引入具名 `EventDispatcherFilter`。
 
   注册模型：维护 `CommandExchange`/`QueryExchange`/`EventExchange` 三条独立链；filter 通过 `@FilterType` 声明加入哪条；有副作用的 filter（Lock/CommandIdempotency）声明单一类型。
 - **影响文件**：`orion-api`（`Filter`/`FilterChain`/`Exchange`/`@FilterType`；`@Order` 复用现有注解）；`orion-core`（`FilterChainBuilder`、内置 filter、`CommandExchange`/`QueryExchange`、`PipelineBehavior` → `@Deprecated` 委托 shim）；`orion-spring`（`ValidationBehavior` 迁移）；`orion-spring-boot-starter-core`（`MediatorAutoConfig` 注册排序）。
