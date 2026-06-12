@@ -86,7 +86,7 @@
 | 计划描述 | 实际实现 | 原因 |
 | --- | --- | --- |
 | orion-event-bus-redis 摘除 orion-core 依赖 | 保留 orion-core 依赖，收窄 ArchUnit allow-list | Deserializer/ReceivedIntegrationEventData/GsonKit 仍在 core（Gson 耦合留 P2+ EventJsonCodec） |
-| orion-event-bus-inmemory 摘除 orion-core 依赖 | 保留 orion-core 依赖，收窄 ArchUnit allow-list | EventHandlerInvoker 仍在 core（非 port 具体实现留 P2+） |
+| orion-event-bus-inmemory 摘除 orion-core 依赖 | P2-3 已收口：EventHandlerInvoker / DomainEventHandler 迁至 event-core，inmemory 摘除 orion-core 生产依赖 | P1-9 时保留为 P2+ carve-out，已由 P2-3 关闭 |
 | 删除所有 @Deprecated 兼容壳 | 保留 @Deprecated 壳，实现类同时 implements 新旧接口 | 删除壳需所有业务方 import 先迁移完毕；运行期兼容靠 implements 双接口 |
 | example 模块 enforcer | 不加 enforcer | 示例项目边界约束优先级低，后续按需追加 |
 | orion-core baseline 移除 spring-data + jakarta.persistence | 保留为 frozen baseline | 需 P1-5 后续 orion-persistence-jpa 抽出后清理 |
@@ -98,7 +98,7 @@
 2. **orion-core baseline 违规**：`spring-data-commons` + `jakarta.persistence-api` 仍在 frozen baseline，待 `orion-persistence-jpa` 抽出后清理
 3. **P2+ carve-outs**：
    - `IntegrationEventDeserializer` + `ReceivedIntegrationEventData`: Gson 耦合，需抽 `EventJsonCodec` 抽象
-   - `EventHandlerInvoker`: 非 port 具体实现，需框架重构后迁出
+   - ~~`EventHandlerInvoker`: 非 port 具体实现，需框架重构后迁出~~（P2-3 已迁至 `orion-event-core`，core 仅留 shim）
    - `GsonKit`: 同 `EventJsonCodec`
 4. **example 模块 enforcer**：example-domain/application/api/bootstrap 暂无 bannedDependencies，后续按需追加
 5. **orion-spring → orion-core 循环依赖**：`core→outbox→spring→core` 三方 cycle 已在 ArchUnit freeze baseline 记录，拆解需 P2+ 框架重构
