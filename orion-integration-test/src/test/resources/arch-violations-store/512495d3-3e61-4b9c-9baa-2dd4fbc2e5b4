@@ -28,7 +28,7 @@ Cycle detected: Slice core -> \
     - Field <com.orion.outbox.jpa.event.process.DomainEventBatchProcessor$EventProcessingResult.domainEvents> has generic type <java.util.List<com.orion.core.event.data.GenericDomainEventData<?>>> with type argument depending on <com.orion.core.event.data.GenericDomainEventData> in (DomainEventBatchProcessor.java:0)\
     - Field <com.orion.outbox.jpa.event.process.DomainEventBatchProcessor$EventProcessingResult.integrationEvents> has generic type <java.util.List<com.orion.core.event.data.GenericIntegrationEventData<?>>> with type argument depending on <com.orion.core.event.data.GenericIntegrationEventData> in (DomainEventBatchProcessor.java:0)\
     - Field <com.orion.outbox.jpa.event.process.DomainEventBatchProcessor.integrationEventConversionManager> has type <com.orion.core.event.integration.IntegrationEventConversionManager> in (DomainEventBatchProcessor.java:0)\
-    (57 further dependencies have been omitted...)
+    (58 further dependencies have been omitted...)
 Cycle detected: Slice core -> \
                 Slice outbox -> \
                 Slice spring -> \

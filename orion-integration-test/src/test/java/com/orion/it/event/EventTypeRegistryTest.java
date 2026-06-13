@@ -64,6 +64,16 @@ class EventTypeRegistryTest {
     }
 
     @Test
+    void resolveByClassNameRejectsSiblingPrefixPackage() {
+        // 前缀绕过防护：白名单 com.orion.it.event 不应放行兄弟包 com.orion.it.eventevil
+        DefaultEventTypeRegistry registry = new DefaultEventTypeRegistry(List.of("com.orion.it.event"));
+
+        assertThatThrownBy(() -> registry.resolve("com.orion.it.eventevil.Payload", 1))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("白名单");
+    }
+
+    @Test
     void resolveUnknownClassNameThrows() {
         DefaultEventTypeRegistry registry = new DefaultEventTypeRegistry();
 

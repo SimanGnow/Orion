@@ -87,7 +87,8 @@ public class DefaultEventTypeRegistry implements EventTypeRegistry {
             return true;
         }
         for (String prefix : allowedPackages) {
-            if (className.startsWith(prefix)) {
+            // 精确包前缀匹配：等于该类/正好处于该包或其子包之下，避免 com.acme.event 误放行 com.acme.eventevil
+            if (className.equals(prefix) || className.startsWith(prefix + ".")) {
                 return true;
             }
         }

@@ -29,34 +29,37 @@ public interface OutboxEventEntity {
     /**
      * 获取事件种类（DOMAIN / INTEGRATION）。
      *
-     * <p>P2-4：原 {@code getEventType()} 让位给业务事件类型字符串（{@link #getEventTypeName()}），
-     * 本枚举语义改名为 {@code eventKind}（列 {@code event_kind}）。</p>
-     */
-    EventType getEventKind();
-
-    /**
-     * 获取事件种类。
+     * <p>P2-4：业务事件类型字符串改用 {@link #getEventTypeName()}（列 {@code event_type}）；
+     * 本枚举语义为「种类」，列改名 {@code event_kind}，新代码推荐用别名 {@link #getEventKind()}。
+     * 本方法<b>保留为抽象兼容主入口</b>——旧自定义实现已实现它，零源码/二进制破坏。</p>
      *
-     * @deprecated P2-4 起改名为 {@link #getEventKind()}（让位业务事件类型列 {@code event_type}）；
-     * 兼容期保留，行为等价（委托 {@code getEventKind()}），下一大版本删除。
+     * @deprecated 语义迁移到 {@link #getEventKind()}；本方法保留为兼容锚点，下一大版本删除。
      */
     @Deprecated
-    default EventType getEventType() {
-        return getEventKind();
+    EventType getEventType();
+
+    /**
+     * 获取事件种类（DOMAIN / INTEGRATION）。默认委托 {@link #getEventType()}，旧实现无需改动即得本方法。
+     */
+    default EventType getEventKind() {
+        return getEventType();
     }
 
     /**
-     * 获取业务事件类型（如 {@code order.created}，列 {@code event_type}）。
-     *
-     * <p>P2-4：替代 className 做反序列化路由（配合 {@code EventTypeRegistry}）。
-     * 2.0 双写期取值默认为事件 FQCN（= {@link #getEventClass()}），读优先本字段、回退 {@code eventClass}。</p>
+     * 获取业务事件类型（如 {@code order.created}，列 {@code event_type}）：替代 className 做反序列化路由
+     * （配合 {@code EventTypeRegistry}）。默认回退 {@link #getEventClass()}（FQCN）——兼容旧实现，
+     * 亦对齐 2.0 双写期默认；读优先本字段、回退 {@code eventClass}。
      */
-    String getEventTypeName();
+    default String getEventTypeName() {
+        return getEventClass();
+    }
 
     /**
-     * 获取事件 schema 版本（列 {@code schema_version}），默认 1。
+     * 获取事件 schema 版本（列 {@code schema_version}）。默认 {@code 1}，兼容旧实现。
      */
-    int getSchemaVersion();
+    default int getSchemaVersion() {
+        return 1;
+    }
 
     /**
      * 获取事件状态

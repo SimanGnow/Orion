@@ -66,8 +66,8 @@ class EventTypeMetadataMigrationIT {
             assertThat(scalar(conn, "SELECT event_kind FROM outbox_event WHERE event_id='evt-integration'"))
                     .isEqualTo("INTEGRATION");
 
-            // 2. 新业务 event_type 列存在且为 VARCHAR(128)，历史行 NULL（读回退 event_class）
-            assertThat(columnType(conn, "outbox_event", "event_type")).containsIgnoringCase("varchar(128)");
+            // 2. 新业务 event_type 列存在且为 VARCHAR(255)，历史行 NULL（读回退 event_class）
+            assertThat(columnType(conn, "outbox_event", "event_type")).containsIgnoringCase("varchar(255)");
             assertThat(scalar(conn, "SELECT event_type FROM outbox_event WHERE event_id='evt-domain'")).isNull();
 
             // 3. schema_version 列存在，历史行取默认 1
@@ -84,7 +84,7 @@ class EventTypeMetadataMigrationIT {
 
             ScriptUtils.executeSqlScript(conn, new ClassPathResource(EVENT_RECORD_SCRIPT));
 
-            assertThat(columnType(conn, "event_record", "event_type")).containsIgnoringCase("varchar(128)");
+            assertThat(columnType(conn, "event_record", "event_type")).containsIgnoringCase("varchar(255)");
             assertThat(columnExists(conn, "event_record", "schema_version")).as("schema_version 列应存在").isTrue();
             // 历史行（脚本前插入）schema_version 取默认 1
             assertThat(scalar(conn, "SELECT schema_version FROM event_record WHERE event_id='rec-1'"))

@@ -58,7 +58,7 @@ public class OutboxEvent implements OutboxEventEntity {
      * 业务事件类型（列 event_type）：P2-4 替代 className 做反序列化路由（配合 EventTypeRegistry）。
      * 2.0 双写期默认 = eventClass（FQCN），读优先本字段、回退 eventClass。
      */
-    @Column(name = "event_type", length = 128)
+    @Column(name = "event_type", length = 255)
     private String eventTypeName;
 
     /** 事件 schema 版本（列 schema_version），默认 1。@ColumnDefault 让 ddl-auto 生成的列也带 DEFAULT 1（对齐 Flyway 脚本）。 */
@@ -130,6 +130,17 @@ public class OutboxEvent implements OutboxEventEntity {
     }
 
     // 实现OutboxEventEntity接口的便捷方法
+
+    /**
+     * 兼容主入口：返回事件种类（= {@link #getEventKind()}，列 event_kind）。
+     * 接口将 {@code getEventType()} 保留为抽象兼容锚点，本实体字段名为 {@code eventKind}，故显式覆盖。
+     */
+    @Override
+    @Deprecated
+    public OutboxEventEntity.EventType getEventType() {
+        return eventKind;
+    }
+
     @Override
     public void setErrorMessage(String errorMessage) {
         this.errorMessage = errorMessage;

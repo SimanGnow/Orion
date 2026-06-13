@@ -24,19 +24,23 @@ class OrionFlywayDefaultsEnvironmentPostProcessorTest {
 
         processor.postProcessEnvironment(env, new SpringApplication());
 
+        // 默认 opt-in：不自动启用 Flyway（避免空库首次启动跑增量脚本失败）
+        assertThat(env.getProperty("spring.flyway.enabled")).isEqualTo("false");
         assertThat(env.getProperty("spring.flyway.baseline-on-migrate")).isEqualTo("true");
         assertThat(env.getProperty("spring.flyway.baseline-version")).isEqualTo("2.0.0.040");
     }
 
     @Test
-    void userConfigOverridesDefaults() {
+    void userCanOptInAndOverrideDefaults() {
         StandardEnvironment env = new StandardEnvironment();
         env.getPropertySources().addFirst(new MapPropertySource("user",
-                Map.of("spring.flyway.baseline-version", "2.0.0.099")));
+                Map.of("spring.flyway.enabled", "true",
+                        "spring.flyway.baseline-version", "2.0.0.099")));
 
         processor.postProcessEnvironment(env, new SpringApplication());
 
-        // 业务方显式配置优先；未覆盖项仍取默认
+        // 业务方 opt-in + 自定义 baseline 优先；未覆盖项仍取默认
+        assertThat(env.getProperty("spring.flyway.enabled")).isEqualTo("true");
         assertThat(env.getProperty("spring.flyway.baseline-version")).isEqualTo("2.0.0.099");
         assertThat(env.getProperty("spring.flyway.baseline-on-migrate")).isEqualTo("true");
     }

@@ -137,7 +137,7 @@ public interface OutboxRecord {
 public enum OutboxState { INIT, PROCESSING, SUCCEED, FAILED }
 ```
 
-> **P2-4 实际落地**（[`acceptance/p2-4-event-type-registry-flyway.md`](./acceptance/p2-4-event-type-registry-flyway.md)）：上方 `OutboxRecord` / `OutboxEventStore` 为**目标 SPI，2.0-M2 尚未实现**（属本节变化点 2 的持久化端口重构，推迟 P2+）。P2-4 把 `event_type`/`schema_version` 元数据落在**现有持久化端口** `OutboxEventEntity`（`orion-outbox-core` 端口 + `orion-core` shim）与 `OutboxEvent` 实体：新增 `getEventTypeName()`（业务事件类型，列 `event_type`）+ `getSchemaVersion()`；原 `getEventType()`（DOMAIN/INTEGRATION 枚举）改名 `getEventKind()`，旧名留 `@Deprecated` 委托 shim。事件契约（`api.event.Event`）暂未声明自身 `eventType`/`schemaVersion`，故写入端**双写默认 `event_type = event_class`（FQCN）、`schema_version = 1`**，读端优先 `event_type` 经 `EventTypeRegistry` 解析、回退 `event_class`。
+> **P2-4 实际落地**（[`acceptance/p2-4-event-type-registry-flyway.md`](./acceptance/p2-4-event-type-registry-flyway.md)）：上方 `OutboxRecord` / `OutboxEventStore` 为**目标 SPI，2.0-M2 尚未实现**（属本节变化点 2 的持久化端口重构，推迟 P2+）。P2-4 把 `event_type`/`schema_version` 元数据落在**现有持久化端口** `OutboxEventEntity`（`orion-outbox-core` 端口 + `orion-core` shim）与 `OutboxEvent` 实体：新增 `getEventTypeName()`（业务事件类型，列 `event_type`）+ `getSchemaVersion()`。`getEventType()`（DOMAIN/INTEGRATION 枚举）**保留为抽象兼容主入口**（`@Deprecated` 引导迁移，旧自定义实现零破坏）；新增的 `getEventKind()`（别名）/`getEventTypeName()`（默认回退 `getEventClass()`）/`getSchemaVersion()`（默认 1）均为 **default 方法**，避免给外部实现新增抽象方法。事件契约（`api.event.Event`）暂未声明自身 `eventType`/`schemaVersion`，故写入端**双写默认 `event_type = event_class`（FQCN，列宽 255 对齐 `event_class`）、`schema_version = 1`**，读端优先 `event_type` 经 `EventTypeRegistry` 解析、回退 `event_class`。
 
 变化点：
 

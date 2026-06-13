@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS outbox_event (
     event_data     JSON,
     -- P2-4: 原 event_type 枚举列改名 event_kind；event_type 改为承载业务事件类型字符串
     event_kind     VARCHAR(255),
-    event_type     VARCHAR(128),
+    event_type     VARCHAR(255),
     schema_version INT          NOT NULL DEFAULT 1,
     state          VARCHAR(255),
     retry_count    INT,
@@ -76,7 +76,7 @@ CREATE TABLE IF NOT EXISTS event_record (
     event_id      VARCHAR(255),
     aggregate_id  VARCHAR(255),
     event_class   VARCHAR(255),
-    event_type    VARCHAR(128),
+    event_type    VARCHAR(255),
     schema_version INT NOT NULL DEFAULT 1,
     event_data    JSON,
     raised_at     TIMESTAMP NULL,

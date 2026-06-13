@@ -10,7 +10,7 @@
 -- MySQL 8 ADD COLUMN ... DEFAULT 为 INSTANT（8.0.12+）。
 
 ALTER TABLE event_record
-    ADD COLUMN event_type     VARCHAR(128) NULL     COMMENT '业务事件类型（如 order.created）',
+    ADD COLUMN event_type     VARCHAR(255) NULL     COMMENT '业务事件类型（如 order.created）',
     ADD COLUMN schema_version INT          NOT NULL DEFAULT 1 COMMENT '事件 schema 版本';
 
 -- ----------------------------------------------------------------------------

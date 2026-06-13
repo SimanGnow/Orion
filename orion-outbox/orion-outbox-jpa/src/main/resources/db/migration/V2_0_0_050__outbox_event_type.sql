@@ -22,7 +22,7 @@ ALTER TABLE outbox_event
 
 -- 2. 新增业务事件类型列（NULL：历史行回退 event_class）+ schema 版本列（NOT NULL DEFAULT 1）
 ALTER TABLE outbox_event
-    ADD COLUMN event_type     VARCHAR(128) NULL     COMMENT '业务事件类型（如 order.created），替代 className 做反序列化路由',
+    ADD COLUMN event_type     VARCHAR(255) NULL     COMMENT '业务事件类型（如 order.created），替代 className 做反序列化路由',
     ADD COLUMN schema_version INT          NOT NULL DEFAULT 1 COMMENT '事件 schema 版本（配合 EventTypeRegistry）';
 
 -- ----------------------------------------------------------------------------
