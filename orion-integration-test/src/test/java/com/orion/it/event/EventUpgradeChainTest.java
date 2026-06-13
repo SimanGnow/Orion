@@ -111,4 +111,32 @@ class EventUpgradeChainTest {
         // 反证：typed 解析独立于升级——该 eventType 未注册类型，resolve 直接抛错
         assertThatThrownBy(() -> registry.resolve(TYPE, 2)).isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void incompleteChainMissingFirstStepFailsFast() {
+        // 请求 1→3，只注册 v2→v3（缺 v1→v2）：不得把 v2 升级器误用到 v1 JSON，应 fail-fast
+        EventTypeRegistry registry = registryWith(
+                upgrader(TYPE, 2, m -> {
+                    m.put("step2", true);
+                    return m;
+                }));
+
+        assertThatThrownBy(() -> registry.findUpgrader(TYPE, 1, 3))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("缺环");
+    }
+
+    @Test
+    void incompleteChainMissingLastStepFailsFast() {
+        // 请求 1→3，只注册 v1→v2（缺 v2→v3）：半链不得返回，应 fail-fast
+        EventTypeRegistry registry = registryWith(
+                upgrader(TYPE, 1, m -> {
+                    m.put("step1", true);
+                    return m;
+                }));
+
+        assertThatThrownBy(() -> registry.findUpgrader(TYPE, 1, 3))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("缺环");
+    }
 }

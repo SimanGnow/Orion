@@ -36,10 +36,13 @@ public interface EventTypeRegistry {
     Class<?> resolve(String eventType, int version);
 
     /**
-     * 查找把事件从 {@code fromVersion} 升级到 {@code toVersion} 的升级链（复合升级器）。
+     * 查找把事件从 {@code fromVersion} 升级到 {@code toVersion} 的<b>完整</b>升级链（复合升级器）。
      *
-     * <p>P2-5：委托 {@link EventUpgraderFactory} 把区间内单步升级器串成链；无适用升级器返回 {@link Optional#empty()}
-     * （调用方原样使用旧 JSON）。</p>
+     * <p>P2-5：委托 {@link EventUpgraderFactory} 串链。无适用升级器（区间内一个都没注册）返回
+     * {@link Optional#empty()}（调用方原样使用旧 JSON）；区间内<b>部分缺环</b>则抛
+     * {@link IllegalStateException} fail-fast——契约是可靠升级到 {@code toVersion}，不做「尽力升级」。</p>
+     *
+     * @throws IllegalStateException 升级链缺环（区间内部分版本步无升级器）
      */
     Optional<EventUpgrader> findUpgrader(String eventType, int fromVersion, int toVersion);
 }

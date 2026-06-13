@@ -53,7 +53,16 @@ public class EventUpgraderFactory {
     }
 
     /**
-     * 串联 {@code from → to} 的单步升级器为一条升级链；无任何适用升级器时返回 {@link Optional#empty()}。
+     * 串联 {@code from → to} 的单步升级器为一条<b>完整</b>升级链。
+     *
+     * <ul>
+     *   <li>{@code from >= to} 或该区间<b>完全没有</b>升级器 → {@link Optional#empty()}（调用方原样使用旧 JSON）；</li>
+     *   <li>{@code [from, to)} 每一步都有升级器 → 返回复合链；</li>
+     *   <li>区间内<b>部分缺环</b>（有的步骤注册了、有的没有）→ 抛 {@link IllegalStateException}（fail-fast）。
+     *       因为 {@code findUpgrader} 的契约是「升级到目标版本 {@code to}」，缺任一步无法可靠到达，
+     *       绝不「尽力升级」（避免把 {@code vN→vN+1} 升级器误用到 {@code vM} JSON 造成静默错解）。
+     *       某版本步若无需 JSON 变换，应显式注册一个 <b>identity 升级器</b>（{@code upgrade} 原样返回）以声明该步存在。</li>
+     * </ul>
      */
     public Optional<EventUpgrader> findUpgrader(String eventType, int fromVersion, int toVersion) {
         if (eventType == null || fromVersion >= toVersion) {
@@ -65,15 +74,29 @@ public class EventUpgraderFactory {
         }
 
         List<EventUpgrader> chain = new ArrayList<>();
-        // 收集 [fromVersion, toVersion) 各步升级器，按 (version 升序, order 升序) 串联
-        for (Map.Entry<Integer, List<EventUpgrader>> step
-                : steps.subMap(fromVersion, true, toVersion, false).entrySet()) {
-            step.getValue().stream()
-                    .sorted(Comparator.comparingInt(EventUpgrader::order))
-                    .forEach(chain::add);
+        List<Integer> missingSteps = new ArrayList<>();
+        // 逐版本检查 [fromVersion, toVersion) 每一步都存在升级器，按 (version 升序, order 升序) 串联
+        for (int version = fromVersion; version < toVersion; version++) {
+            List<EventUpgrader> atStep = steps.get(version);
+            if (atStep == null || atStep.isEmpty()) {
+                missingSteps.add(version);
+            } else {
+                atStep.stream()
+                        .sorted(Comparator.comparingInt(EventUpgrader::order))
+                        .forEach(chain::add);
+            }
         }
+
         if (chain.isEmpty()) {
+            // 区间完全无升级器：视为无需升级，原样返回（acceptance ②）
             return Optional.empty();
+        }
+        if (!missingSteps.isEmpty()) {
+            // 部分缺环：无法可靠升级到 to，fail-fast 而非尽力升级
+            throw new IllegalStateException("事件升级链缺环 eventType=" + eventType
+                    + " 区间 " + fromVersion + "->" + toVersion
+                    + " 缺少版本步升级器: " + missingSteps
+                    + "（若该步无需 JSON 变换，请显式注册 identity 升级器声明其存在）");
         }
         return Optional.of(new ChainEventUpgrader(eventType, fromVersion, List.copyOf(chain)));
     }
