@@ -1,6 +1,6 @@
 # P2-5 EventUpgrader + 事件 Schema 升级链（API + 纯 Java 默认 + fake codec 测试）
 
-> 分支：`refactor/p2-5-event-upgrader-chain` · 状态：✅ 已验收
+> 分支：`refactor/p2-5-event-upgrader-chain` · 状态：✅ 已验收（review 已 followup）
 > 计划章节：[`../09-execution-plan-p2.md`](../09-execution-plan-p2.md) §P2-5
 > 抽象规约：[`../03-abstractions.md`](../03-abstractions.md) §5
 > 依赖：P2-4（`EventTypeRegistry.findUpgrader` 签名）
@@ -49,13 +49,13 @@
 
 | 测试套件 | 类型 | 数量 | 状态 |
 | --- | --- | --- | --- |
-| `EventUpgradeChainTest`（integration-test） | 纯逻辑单测 | 4 | ✅ |
+| `EventUpgradeChainTest`（integration-test） | 纯逻辑单测 | 6 | ✅ |
 | `FakeEventJsonCodecTest`（test-support-core） | 单测 | 2 | ✅ |
 | `EventTypeRegistryTest`（integration-test） | 纯逻辑单测 | 9 | ✅ |
-| `EventTypeRegistryConfigTest`（starter-core，含升级器工厂 bean） | ApplicationContextRunner | 3 | ✅ |
+| `EventTypeRegistryConfigTest`（starter-core，含升级器工厂 bean 装配 + EventUpgrader bean 贯通） | ApplicationContextRunner | 4 | ✅ |
 | `mvn -pl orion-test-support-core test` | 单测 | 12 | ✅ |
-| `mvn -pl orion-spring-boot-starter-core test` | Spring slice | 12 | ✅ |
-| `mvn -pl orion-integration-test test`（全量回归 + 边界 + 新 IT） | ArchUnit + Testcontainers IT | 99 | ✅ |
+| `mvn -pl orion-spring-boot-starter-core test` | Spring slice | 13 | ✅ |
+| `mvn -pl orion-integration-test test`（全量回归 + 边界 + 新 IT） | ArchUnit + Testcontainers IT | 101 | ✅ |
 | `mvn -DskipTests install` | 全量 reactor 编译 + enforcer | reactor | ✅ |
 
 ## 设计偏差记录
@@ -67,7 +67,7 @@
 
 ## 已知遗留
 
-1. **升级链完整性不校验** — `findUpgrader` 按收集到的区间升级器应用（lenient）；若 `[from,to)` 中间缺一环，按现有升级器尽力升级、不报错。**触发清理**：[P2-9](../09-execution-plan-p2.md) 集成加固可加链完整性/版本连续性断言。
+1. ✅ **升级链完整性不校验** — 已由本轮 review followup 修复：`findUpgrader` 改为缺环 fail-fast（见下「review followup 修复对照」P1）。原 lenient 行为（按收集到的区间升级器尽力应用）已废弃。
 2. **生产 codec 未接入升级链** — P2-5 仅以 fake codec 端到端验证。**触发清理**：[P2-8](../09-execution-plan-p2.md) `EventJsonCodec` 在 `decode(byte[], eventType, version)` 反序列化前调用 `findUpgrader().upgrade()` + `resolve()`，替换 fake codec 联测。
 3. **`EventUpgrader` 单步语义无运行期强约束** — 约定每个升级器升一个版本，工厂不校验其 `upgrade` 实际产出版本。**触发清理**：P2-9 联测或后续可在 codec 接入点按 `schema_version` 校验。
 
@@ -76,3 +76,18 @@
 - 主 commit：`c1979d8 feat(event): P2-5 EventUpgrader 升级链 + EventTypeRegistry.findUpgrader 落地`
 - 计划：[`../09-execution-plan-p2.md`](../09-execution-plan-p2.md) §P2-5 · 抽象：[`../03-abstractions.md`](../03-abstractions.md) §5 · 参考 Wow `event/upgrader/*.kt`
 - 下游：P2-8（生产 codec 接入升级链 + 替换 fake codec）· P2-9（升级端到端 IT 加固）
+
+## P1 / P2 review followup 修复对照
+
+> followup commit：`b38b79a fix(event): P2-5 review followup — 升级链缺环 fail-fast + Spring 装配验收覆盖`
+> 全量 IT 101/101 绿。
+
+### P1 升级链缺环返回「半升级」链，接生产 codec 有静默错解风险
+**反馈**：`EventUpgraderFactory.findUpgrader` 只收集 `[from,to)` 已存在的升级器、非空即返回。请求 `1→3` 但只注册 `fromVersion=2` 时，会把 `v2→v3` 升级器直接应用到 v1 JSON；只注册 `fromVersion=1` 时返回 `v1→v2` 半链。契约是「升级到目标版本」，缺任一步应 fail-fast 或 empty，不能尽力升级。
+**根因**：原实现按 `subMap` 收集存在的升级器，未逐版本校验 `from..to-1` 完整性——这正是我在 §已知遗留 #1 自记的「完整性不校验（lenient）」，但接 P2-8 生产 codec 会把它放大为静默错解。
+**修复**：`findUpgrader` 逐版本检查 `[from,to)` 每步都存在升级器——完整链→复合升级器；区间内**一个升级器都没有**→empty（无需升级，acceptance ②）；**部分缺环**→抛 `IllegalStateException`（fail-fast，列出缺失版本步）。某步无需 JSON 变换应显式注册 **identity 升级器**声明其存在（Flyway 式逐版本纪律）。接口/工厂 javadoc 同步契约。补 `EventUpgradeChainTest#incompleteChainMissingFirstStepFailsFast` / `#incompleteChainMissingLastStepFailsFast`（`1→3` 缺 v1、缺 v2 两例）。
+
+### P2 Spring 装配路径未被验收测试真正覆盖
+**反馈**：`EventTypeRegistryConfig` 新增 `EventUpgraderFactory` bean 并注入 registry，但 `EventTypeRegistryConfigTest` 仍只有 P2-4 三测，未验证 `EventUpgrader` bean 能经 auto-config 进入 registry；验收文档「含升级器工厂 bean」属未覆盖的过度声明。
+**根因**：P2-5 新增装配仅靠主流程编译 + 全量启动间接覆盖，缺直接 slice 验收。
+**修复**：补 `EventTypeRegistryConfigTest#eventUpgraderBeanFlowsIntoRegistry`——经 `ApplicationContextRunner.withBean` 提供桩 `EventUpgrader`，断言 `EventUpgraderFactory` 装配 + `getBean(EventTypeRegistry).findUpgrader("order.created",1,2)` 命中。测试结果表「含升级器工厂 bean」更正为「装配 + EventUpgrader bean 贯通」。
