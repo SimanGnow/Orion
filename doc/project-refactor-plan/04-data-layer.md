@@ -13,7 +13,7 @@
 > **P2-4 实际落地**（分支 `refactor/p2-4-event-type-registry-flyway`，验收 [`acceptance/p2-4-event-type-registry-flyway.md`](./acceptance/p2-4-event-type-registry-flyway.md)）：
 > - `outbox_event` 现有 `event_type` 枚举列（DOMAIN/INTEGRATION）与新业务类型列**同名冲突**（v6 裁决 #11）：`V2_0_0_050` **先 `RENAME COLUMN event_type → event_kind`**，再加 `event_type VARCHAR(255) NULL` / `schema_version INT NOT NULL DEFAULT 1`（**长度 255 对齐 `event_class`**——2.0 双写期 `event_type` 默认填 FQCN，128 不足以容纳长包名；下方 line 27-28 简写未含改名步骤，以脚本为准）。实体字段 `eventType(枚举)→eventKind`，端口 `OutboxEventEntity.getEventType()` 保留为**抽象兼容主入口**（`@Deprecated`，旧实现零破坏），`getEventKind()`/`getEventTypeName()`/`getSchemaVersion()` 为 default 方法。
 > - `event_record`（`V2_0_0_051`）无冲突，直接加两列；其反序列化读路径接入 registry/codec 推迟 P2-8（本任务仅落库 + 双写）。
-> - **Flyway 正式引入**（坐实遗留 #2）：runtime 依赖由 `orion-spring-boot-starter-jpa` 拉入（`flyway-core` + `flyway-mysql`，版本归 `orion-bom`=10.10.0）；baseline 默认值（`baseline-on-migrate=true` / `baseline-version=2.0.0.040`）由 starter-jpa 的 `OrionFlywayDefaultsEnvironmentPostProcessor` 以最低优先级注入（业务可覆盖）。**范围=既有库升级**：基础表仍由 ddl-auto / schema.sql 建，迁移脚本为增量 ALTER；空库「纯 Flyway 全量」需 baseline CREATE 脚本，推迟（见 acceptance 设计偏差）。
+> - **Flyway 正式引入**（坐实遗留 #2）：runtime 依赖由 `orion-spring-boot-starter-jpa` 拉入（`flyway-core` + `flyway-mysql`，版本归 `orion-bom`=10.10.0）；starter-jpa 默认注入 `spring.flyway.enabled=false`，业务显式 opt-in 后 baseline 默认值（`baseline-on-migrate=true` / `baseline-version=2.0.0.040`）由 `OrionFlywayDefaultsEnvironmentPostProcessor` 以最低优先级注入（业务可覆盖）。**范围=既有库升级**：基础表仍由 ddl-auto / schema.sql 建，迁移脚本为增量 ALTER；空库「纯 Flyway 全量」需 baseline CREATE 脚本，推迟（见 acceptance 设计偏差）。
 > - `stream_id`/`sequence_no`（line 30-38）属 **P2-6**；`received_event` 复合主键/唯一索引（line 41）属 **P2-7**，均不在 P2-4。
 
 
