@@ -53,6 +53,7 @@
 | P2-2 命令/查询统一同步 Filter 链 | ✅ 已验收 | [p2-2-command-query-filter-chain.md](./p2-2-command-query-filter-chain.md) | `e729f54` |
 | P2-3 事件分发并入 Filter 链 + EventHandlerInvoker 迁出 core | ✅ 已验收（review 已 followup） | [p2-3-event-filter-chain.md](./p2-3-event-filter-chain.md) | `6369446` + `f83c27c` |
 | P2-4 event_type/schema_version 一等字段 + EventTypeRegistry + Flyway 引入 | ✅ 已验收（review 已 followup） | [p2-4-event-type-registry-flyway.md](./p2-4-event-type-registry-flyway.md) | `c9c449e` + `8af5bc4` |
+| P2-5 EventUpgrader + 事件 Schema 升级链 | ✅ 已验收 | [p2-5-event-upgrader-chain.md](./p2-5-event-upgrader-chain.md) | `c1979d8` |
 
 ## 跨任务通用遗留
 
@@ -69,7 +70,7 @@
 
 2. ✅ **Flyway 依赖**（已由 P2-4 引入并坐实）
    - P2-4 正式引入 Flyway：runtime 依赖由 `orion-spring-boot-starter-jpa` 拉入 `flyway-core`+`flyway-mysql`（版本归 `orion-bom`=10.10.0）；SQL 由 `orion-jpa`/`orion-outbox-jpa` 各自提供（`V2_0_0_050`/`051`）。
-   - baseline 默认值（`baseline-on-migrate=true` + `baseline-version=2.0.0.040`）由 starter-jpa 的 `OrionFlywayDefaultsEnvironmentPostProcessor` 以最低优先级注入，业务可覆盖；既有无-history 库只跑 050+，有 history 库正常迁移（`FlywayBaselineIT` 两场景验证，真 MySQL）。
+   - starter-jpa 默认注入 `spring.flyway.enabled=false`，避免空库首次启动在基础表创建前执行增量 ALTER；业务显式 `spring.flyway.enabled=true` 后，baseline 默认值（`baseline-on-migrate=true` + `baseline-version=2.0.0.040`）由 `OrionFlywayDefaultsEnvironmentPostProcessor` 以最低优先级注入，业务可覆盖；既有无-history 库只跑 050+，有 history 库正常迁移（`FlywayBaselineIT` 两场景验证，真 MySQL）。
    - **范围 = 既有库升级**（Option 1）：基础表仍由 ddl-auto/schema.sql 建，迁移脚本为增量 ALTER。空库「纯 Flyway 全量」（需 baseline CREATE 脚本 + 全应用 `ddl-auto=validate/none`）推迟，见 [p2-4 验收](./p2-4-event-type-registry-flyway.md) §设计偏差记录 + §已知遗留 1。
 
 3. ✅ **`orion-example/pom.xml` `mysql.version` 局部覆盖** — 已由 P1-8 消化：example 拆分时旧 pom 整体重写为 `pom` 聚合壳，移除 `mysql.version`/`spring-boot.version`/lombok 等局部版本覆盖，版本统一由 orion-bom 管理。
