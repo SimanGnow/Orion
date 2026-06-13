@@ -52,7 +52,7 @@
 | P2-1 双总线裁决落档 + Filter 覆盖边界定义（ADR） | ✅ 已验收（review 已 followup） | [p2-1-event-bus-topology-adr.md](./p2-1-event-bus-topology-adr.md) | `ad79f31` |
 | P2-2 命令/查询统一同步 Filter 链 | ✅ 已验收 | [p2-2-command-query-filter-chain.md](./p2-2-command-query-filter-chain.md) | `e729f54` |
 | P2-3 事件分发并入 Filter 链 + EventHandlerInvoker 迁出 core | ✅ 已验收（review 已 followup） | [p2-3-event-filter-chain.md](./p2-3-event-filter-chain.md) | `6369446` + `f83c27c` |
-| P2-4 event_type/schema_version 一等字段 + EventTypeRegistry + Flyway 引入 | ✅ 已验收 | [p2-4-event-type-registry-flyway.md](./p2-4-event-type-registry-flyway.md) | `c9c449e` |
+| P2-4 event_type/schema_version 一等字段 + EventTypeRegistry + Flyway 引入 | ✅ 已验收（review 已 followup） | [p2-4-event-type-registry-flyway.md](./p2-4-event-type-registry-flyway.md) | `c9c449e` + `8af5bc4` |
 
 ## 跨任务通用遗留
 

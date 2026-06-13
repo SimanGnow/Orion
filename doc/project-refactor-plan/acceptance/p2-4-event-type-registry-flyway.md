@@ -1,6 +1,6 @@
 # P2-4 OutboxEvent event_type/schema_version 一等字段 + EventTypeRegistry + Flyway 引入
 
-> 分支：`refactor/p2-4-event-type-registry-flyway` · 状态：✅ 已验收
+> 分支：`refactor/p2-4-event-type-registry-flyway` · 状态：✅ 已验收（review 已 followup）
 > 计划章节：[`../09-execution-plan-p2.md`](../09-execution-plan-p2.md) §P2-4
 > 抽象规约：[`../03-abstractions.md`](../03-abstractions.md) §3 / §5 · 数据层：[`../04-data-layer.md`](../04-data-layer.md) §1 / §4
 > 前置裁决：[`../adr/0001-event-bus-topology.md`](../adr/0001-event-bus-topology.md)（Flyway 终裁）
@@ -109,3 +109,30 @@
 - 主 commit：`c9c449e feat(event): P2-4 event_type/schema_version 一等字段 + EventTypeRegistry + Flyway 引入`
 - 计划：[`../09-execution-plan-p2.md`](../09-execution-plan-p2.md) §P2-4 · 抽象：[`../03-abstractions.md`](../03-abstractions.md) §3/§5 · 数据层：[`../04-data-layer.md`](../04-data-layer.md) §1
 - 下游：P2-5（升级链）· P2-6（stream 元数据）· P2-7（消费幂等）· P2-8（codec + event_record 读路径）
+
+## P1 / P2 review followup 修复对照
+
+> followup commit：`8af5bc4 fix(event): P2-4 review followup — Flyway opt-in / OutboxEventEntity default 方法兼容 / 白名单精确前缀 / event_type 加宽 255`
+> 全量 IT 95/95 绿；`PackageCycleTest` 因 `OutboxEvent.getEventType()` 新方法返回类型边按 sanctioned 流程 refreeze（同一 core↔outbox 兼容壳循环 +1 边，无新循环）。
+
+### P1 starter-jpa 默认启用 Flyway 破坏空库首次启动
+**反馈**：flyway-core 放 runtime 后 Spring Boot 默认触发 Flyway；现有脚本是增量 ALTER（`V2_0_0_010` 假设 `outbox_event` 已存在），`baseline-on-migrate` 只覆盖非空既有库、不覆盖空库。业务仅引 starter-jpa + 空 MySQL 会在 Hibernate/业务建表前先跑 Flyway 并失败——验收文档把空库全量降级为偏差，代码却把 Flyway 变默认路径，自相矛盾。
+**根因**：P2-4 把「引入 Flyway 依赖」等同于「默认启用」；baseline 默认值只救既有库，救不了空库。
+**修复**：`OrionFlywayDefaultsEnvironmentPostProcessor` 增设最低优先级默认 `spring.flyway.enabled=false`，改为**显式 opt-in**——依赖保留（业务 `spring.flyway.enabled=true` 即用，既有库 baseline 默认值随之生效），但不再默认自动迁移，空库零破坏。`OrionFlywayDefaultsEnvironmentPostProcessorTest` 增 opt-in 覆盖用例。
+
+### P1 OutboxEventEntity 新增抽象方法打断外部实现
+**反馈**：新增抽象 `getEventKind()`/`getEventTypeName()`/`getSchemaVersion()` 对外部自定义 `OutboxEventEntity` 实现非源码兼容；旧实现重编译失败，旧二进制被调新方法触发 `AbstractMethodError`。
+**根因**：§8 决策 #11 原机制让 `getEventType()` 退化为 default shim、`getEventKind()` 升为抽象——把新方法设成抽象即破坏外部实现契约。
+**修复**：翻转——`getEventType()` 保留为**抽象兼容主入口**（`@Deprecated` 引导迁移），`getEventKind()`（→`getEventType()`）/`getEventTypeName()`（→`getEventClass()`）/`getSchemaVersion()`（→1）改为 **default 方法**；外部旧实现仅实现原有方法即编译通过、运行得默认值。`OutboxEvent` 显式覆盖 `getEventType()` 返回 `eventKind` 字段。新增 `OutboxEventEntityCompatTest`（旧式实现守卫）。**修订 §8 决策 #11 的机制**（结论不变：枚举列让位 `event_kind`、`getEventType` 引导弃用；仅把「default shim / 抽象」方向翻转为「抽象锚点 / default 新方法」以保兼容）。
+
+### P1 allowed-packages 白名单前缀绕过
+**反馈**：`DefaultEventTypeRegistry` 用 `className.startsWith(prefix)`，配置 `com.acme.event` 会放行 `com.acme.eventevil.Payload`；反序列化安全边界不能用裸前缀。
+**根因**：裸 `startsWith` 不区分包边界。
+**修复**：改 `className.equals(prefix) || className.startsWith(prefix + ".")`；补 `EventTypeRegistryTest#resolveByClassNameRejectsSiblingPrefixPackage`（`com.orion.it.eventevil` 被拒）。
+
+### P2 event_type VARCHAR(128) 与双写 FQCN 不匹配
+**反馈**：双写期 `event_type` 默认写 FQCN，但列/实体长度 128，长包名截断/失败。
+**根因**：列宽按「逻辑事件类型名」预估 128，未匹配 2.0 双写期实际写入的 FQCN。
+**修复**：`event_type` 加宽 **128→255**（对齐 `event_class`）：`V2_0_0_050`/`051`、`OutboxEvent.eventTypeName` / `DomainEventRecord.eventType` `@Column(length=255)`、example `schema.sql`、`EventTypeMetadataMigrationIT` 断言、04 §1 文档。待事件契约声明逻辑 `eventType` 后再收窄。
+
+> **对上文「设计偏差记录」的更正**：第 2 行「`getEventType()` 留 `@Deprecated` shim 返回枚举」已被本轮 followup 改为「`getEventType()` 抽象兼容主入口 + `getEventKind()` default 别名」；§实现摘要相应表述以本节为准。
