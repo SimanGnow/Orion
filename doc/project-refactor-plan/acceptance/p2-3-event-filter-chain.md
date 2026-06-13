@@ -1,6 +1,6 @@
 # P2-3 事件分发并入 Filter 链 + EventHandlerInvoker 迁出 core
 
-> 分支：`refactor/p2-3-event-filter-chain` · 状态：✅ 已验收
+> 分支：`refactor/p2-3-event-filter-chain` · 状态：✅ 已验收（review 已 followup）
 > 计划章节：[`../09-execution-plan-p2.md`](../09-execution-plan-p2.md) §P2-3
 > 抽象规约：[`../03-abstractions.md`](../03-abstractions.md) §2
 > 前置裁决：[`../adr/0001-event-bus-topology.md`](../adr/0001-event-bus-topology.md)
@@ -12,6 +12,7 @@ P2-3 将 DomainEvent 的进程内分发接入 P2-2 的同步 Filter 抽象：`In
 ## 实现摘要
 
 主 commit：`6369446 feat(event): P2-3 DomainEvent 分发接入 Filter 链`
+review followup commit：`f83c27c fix(event): P2-3 review followup — legacy PipelineBehavior 不进事件链`
 
 ### 1. event-core domain 分发能力
 
@@ -61,9 +62,21 @@ P2-3 将 DomainEvent 的进程内分发接入 P2-2 的同步 Filter 抽象：`In
 | `mvn -pl orion-event-bus-inmemory -am test` | 单测 | 8 | ✅ |
 | `mvn -pl orion-event-bus-inmemory -am verify` | 单测 + enforcer | 模块链 | ✅ |
 | `mvn -pl orion-spring-boot-starter-core -am test` | Spring Boot slice | starter-core | ✅ |
+| `mvn -pl orion-spring-boot-starter-core -am -Dtest=StarterCoreAutoConfigurationTest -Dsurefire.failIfNoSpecifiedTests=false test` | Spring Boot slice | 1 类 | ✅ |
 | `mvn -pl orion-integration-test -am -Dtest=InfrastructureSplitBoundaryTest,EventTypeShimCompatTest,StarterModulesBoundaryTest,PackageCycleTest test` | ArchUnit + shim | 18 | ✅ |
+| `mvn -pl orion-integration-test -am -Dtest=StarterModulesBoundaryTest,InfrastructureSplitBoundaryTest,PackageCycleTest -Dsurefire.failIfNoSpecifiedTests=false test` | ArchUnit | 3 类 | ✅ |
 | `mvn -pl orion-integration-test -am -Dtest=RedisStreamFidelityIT,OutboxStartupAutoConfigIT test` | Testcontainers IT | 2 类 | ✅ |
 | `mvn -DskipTests install` | 全量编译 + enforcer | reactor | ✅ |
+
+## P1 review followup 修复对照
+
+### P1 无 `@FilterType` 的 legacy `PipelineBehavior` 会漏进 EVENT 链
+
+**反馈**：1.x 用户自定义的 `PipelineBehavior` 通常没有 `@FilterType`。P2-2 的 `PipelineBehaviorRegistry` 已把 legacy behavior 限定为 COMMAND，但 `InMemoryEventBus` 只按 `@FilterType` 判断，无注解会被视为全适用；默认 starter 装配会把这些 bean 传入事件链，事件发布时可能把 `DomainEventData` 误传给命令侧 behavior。
+
+**根因**：`orion-event-bus-inmemory` 已摘除 `orion-core`，不能直接引用旧 `PipelineBehavior` 做兼容判定；兼容过滤缺失在 `EventBusConfig` 这个同时认识 starter 和 legacy 类型的装配边界。
+
+**修复**：`EventBusConfig` 在构造 `InMemoryEventBus` 前剔除 `PipelineBehavior<?, ?>` bean，保持 legacy behavior 继续进入命令链，但不进入默认领域事件链；新增 `StarterCoreAutoConfigurationTest#legacyPipelineBehaviorBeanSkippedByEventChain` 覆盖用户旧 behavior bean 的默认自动配置路径。
 
 ## 已知遗留
 
@@ -82,3 +95,4 @@ P2-3 将 DomainEvent 的进程内分发接入 P2-2 的同步 Filter 抽象：`In
 ## Refs
 
 - 主 commit：`6369446 feat(event): P2-3 DomainEvent 分发接入 Filter 链`
+- review followup commit：`f83c27c fix(event): P2-3 review followup — legacy PipelineBehavior 不进事件链`
