@@ -20,6 +20,7 @@ import com.orion.outbox.jpa.service.JpaOutboxEventMapper;
 import com.orion.outbox.jpa.service.JpaOutboxEventService;
 import com.orion.outbox.jpa.service.JpaOutboxFindNextRetry;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -91,12 +92,15 @@ public class OutboxJpaAutoConfig {
 
     /**
      * 配置 JPA Outbox 事件映射器
+     * <p>P2-4：注入 {@link com.orion.event.core.registry.EventTypeRegistry}（经 {@link ObjectProvider}，
+     * 缺席时退回 {@code event_class} 纯反射，兼容无 starter-core 装配场景）。
      */
     @Bean
     @ConditionalOnMissingBean(OutboxEventMapper.class)
-    public JpaOutboxEventMapper jpaOutboxEventMapper() {
+    public JpaOutboxEventMapper jpaOutboxEventMapper(
+            ObjectProvider<com.orion.event.core.registry.EventTypeRegistry> eventTypeRegistry) {
         log.info("配置 JpaOutboxEventMapper");
-        return new JpaOutboxEventMapper();
+        return new JpaOutboxEventMapper(eventTypeRegistry.getIfAvailable());
     }
 
     /**

@@ -23,9 +23,36 @@ public interface OutboxEventEntity {
     String getEventData();
 
     /**
-     * 获取事件类型
+     * 获取事件种类（DOMAIN / INTEGRATION）。
+     *
+     * <p>P2-4：原 {@code getEventType()} 让位给业务事件类型字符串（{@link #getEventTypeName()}），
+     * 本枚举语义改名为 {@code eventKind}（列 {@code event_kind}）。</p>
      */
-    EventType getEventType();
+    EventType getEventKind();
+
+    /**
+     * 获取事件种类。
+     *
+     * @deprecated P2-4 起改名为 {@link #getEventKind()}（让位业务事件类型列 {@code event_type}）；
+     * 兼容期保留，行为等价（委托 {@code getEventKind()}），下一大版本删除。
+     */
+    @Deprecated
+    default EventType getEventType() {
+        return getEventKind();
+    }
+
+    /**
+     * 获取业务事件类型（如 {@code order.created}，列 {@code event_type}）。
+     *
+     * <p>P2-4：替代 className 做反序列化路由（配合 {@code EventTypeRegistry}）。
+     * 2.0 双写期取值默认为事件 FQCN（= {@link #getEventClass()}），读优先本字段、回退 {@code eventClass}。</p>
+     */
+    String getEventTypeName();
+
+    /**
+     * 获取事件 schema 版本（列 {@code schema_version}），默认 1。
+     */
+    int getSchemaVersion();
 
     /**
      * 获取事件状态

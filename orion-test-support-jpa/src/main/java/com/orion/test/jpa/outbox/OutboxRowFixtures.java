@@ -45,7 +45,7 @@ public final class OutboxRowFixtures {
         row.setEventId(eventId);
         row.setEventClass(DEFAULT_EVENT_CLASS);
         row.setEventData(DEFAULT_EVENT_DATA);
-        row.setEventType(OutboxEventEntity.EventType.INTEGRATION);
+        row.setEventKind(OutboxEventEntity.EventType.INTEGRATION);
         row.setState(state);
         row.setRetryCount(0);
         row.setMaxRetries(3);

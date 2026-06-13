@@ -137,6 +137,8 @@ public interface OutboxRecord {
 public enum OutboxState { INIT, PROCESSING, SUCCEED, FAILED }
 ```
 
+> **P2-4 实际落地**（[`acceptance/p2-4-event-type-registry-flyway.md`](./acceptance/p2-4-event-type-registry-flyway.md)）：上方 `OutboxRecord` / `OutboxEventStore` 为**目标 SPI，2.0-M2 尚未实现**（属本节变化点 2 的持久化端口重构，推迟 P2+）。P2-4 把 `event_type`/`schema_version` 元数据落在**现有持久化端口** `OutboxEventEntity`（`orion-outbox-core` 端口 + `orion-core` shim）与 `OutboxEvent` 实体：新增 `getEventTypeName()`（业务事件类型，列 `event_type`）+ `getSchemaVersion()`；原 `getEventType()`（DOMAIN/INTEGRATION 枚举）改名 `getEventKind()`，旧名留 `@Deprecated` 委托 shim。事件契约（`api.event.Event`）暂未声明自身 `eventType`/`schemaVersion`，故写入端**双写默认 `event_type = event_class`（FQCN）、`schema_version = 1`**，读端优先 `event_type` 经 `EventTypeRegistry` 解析、回退 `event_class`。
+
 变化点：
 
 1. Outbox 写入粒度**仍然是「单条事件」**，但额外携带 `stream_id + sequence_no`，发布端仍逐条投递。2.1+ 如启用 stream 化，新增 `BatchOutboxPublisher` 即可，**不影响业务消费方**。
@@ -197,3 +199,5 @@ public interface EventTypeRegistry {
 - 反序列化时仅允许从 `orion.event.allowed-packages` 配置的包加载，避免反序列化漏洞。
 - 增加 `EventUpgrader` 接口（来自 Wow），用于历史事件 Schema 升级。
 - 2.0 `EventTypeRegistry` 由业务方在 `@Configuration` 中**手动注册**或通过 Spring `BeanPostProcessor` 扫描注解（运行期反射），**不依赖 APT**。2.1+ 引入 `orion-compiler` 后改为编译期生成元数据自动注入。
+
+> **P2-4 实际落地**：`EventTypeRegistry` + `DefaultEventTypeRegistry`（纯 Java，`ConcurrentHashMap`，零 Spring，ArchUnit 验证）落在 `orion-event-core.registry`。`register(type,version,class)` / `resolve(type,version)` + `orion.event.allowed-packages` 白名单（仅约束 FQCN 回退路径；白名单为空时放行以兼容历史）已实现；`findUpgrader` 暂返回 `Optional.empty()`（升级链 P2-5）。Spring 装配在 `orion-spring-boot-starter-core`：`EventTypeRegistryConfig` 提供 bean，`RegisteredEventRegistrar` 扫描 `@RegisteredEvent`（`orion.event.scan-packages`）。`EventUpgrader` 当前仅占位接口，完整契约由 P2-5 细化。

@@ -198,7 +198,7 @@ class OutboxSchedulerDiscoveryIT {
         row.setEventId(eventId);
         row.setEventClass(TestRecoveredIntegrationEvent.class.getName());
         row.setEventData("{\"id\":\"" + eventId + "\",\"topic\":\"recovery-topic\"}");
-        row.setEventType(com.orion.core.outbox.OutboxEventEntity.EventType.INTEGRATION);
+        row.setEventKind(com.orion.core.outbox.OutboxEventEntity.EventType.INTEGRATION);
         row.setState(state);
         row.setWorkerId(workerId);
         row.setClaimAt(claimAt);

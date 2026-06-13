@@ -33,6 +33,18 @@ public class DomainEventRecord {
 
     /** 事件完整类名 */
     private String eventClass;
+
+    /**
+     * 业务事件类型（列 event_type）：P2-4 替代 className 做反序列化路由；2.0 双写期默认 = eventClass（FQCN）。
+     * 读路径接入 EventTypeRegistry/codec 由 P2-8 完成（本任务仅落库 + 双写）。
+     */
+    @Column(name = "event_type", length = 128)
+    private String eventType;
+
+    /** 事件 schema 版本（列 schema_version），默认 1。 */
+    @Column(name = "schema_version", nullable = false)
+    @org.hibernate.annotations.ColumnDefault("1")
+    private int schemaVersion = 1;
     
     /** 事件数据（JSON格式） */
     @Column(columnDefinition = "JSON")
@@ -52,6 +64,8 @@ public class DomainEventRecord {
     public DomainEventRecord(DomainEventData<?> eventData) {
         this.eventData = GsonKit.toJson(eventData.getPayload());
         this.eventClass = eventData.getPayload().getClass().getName();
+        this.eventType = this.eventClass; // P2-4 双写：业务事件类型默认 = FQCN
+        this.schemaVersion = 1;
         this.aggregateId = eventData.getArId();
         this.eventId = eventData.getEventId();
         this.raisedAt = eventData.getTimestamp();
@@ -69,6 +83,8 @@ public class DomainEventRecord {
         this.aggregateId = aggregateId;
         this.eventId = eventId;
         this.eventClass = eventClass;
+        this.eventType = eventClass; // P2-4 双写：业务事件类型默认 = FQCN
+        this.schemaVersion = 1;
         this.eventData = eventData;
         this.raisedAt = raisedAt;
     }

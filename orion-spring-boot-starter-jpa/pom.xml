@@ -29,6 +29,18 @@
             <groupId>com.orion</groupId>
             <artifactId>orion-query-jpa</artifactId>
         </dependency>
+        <!-- P2-4: Flyway 版本化迁移。运行期依赖（baseline 默认值经 EnvironmentPostProcessor 注入，
+             无需编译期引用 Flyway 类型）；flyway-mysql 提供 MySQL 方言支持。版本由 orion-bom 统管（对齐 Spring Boot 3.3.6）。 -->
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-core</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-mysql</artifactId>
+            <scope>runtime</scope>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
@@ -59,6 +71,8 @@
                                         <include>com.orion:orion-jpa</include>
                                         <include>com.orion:orion-outbox-jpa</include>
                                         <include>com.orion:orion-query-jpa</include>
+                                        <include>org.flywaydb:flyway-core</include>
+                                        <include>org.flywaydb:flyway-mysql</include>
                                         <include>org.springframework.boot:spring-boot-starter-test</include>
                                     </includes>
                                 </bannedDependencies>

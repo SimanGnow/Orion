@@ -1,0 +1,122 @@
+package com.orion.outbox.jpa.service;
+
+import com.orion.core.event.DomainEvent;
+import com.orion.core.event.data.DomainEventData;
+import com.orion.core.outbox.OutboxEventEntity;
+import com.orion.event.core.registry.DefaultEventTypeRegistry;
+import com.orion.event.core.registry.EventTypeRegistry;
+import com.orion.outbox.jpa.entity.OutboxEvent;
+import org.junit.jupiter.api.Test;
+
+import java.time.Instant;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * {@link JpaOutboxEventMapper} P2-4 行为：构造期 event_type/schema_version 双写 +
+ * 反序列化读优先 {@code event_type}（经 {@link EventTypeRegistry} 解析 + 白名单）、回退 {@code event_class}。
+ */
+class JpaOutboxEventMapperTest {
+
+    /** 测试用领域事件：core 抽象基类自动生成 id/raisedAt，Gson 字段级反序列化。 */
+    static class SampleDomainEvent extends DomainEvent {
+        private String name;
+
+        SampleDomainEvent() {
+        }
+
+        SampleDomainEvent(String name) {
+            this.name = name;
+        }
+
+        String getName() {
+            return name;
+        }
+    }
+
+    private static DomainEventData<SampleDomainEvent> wrap(SampleDomainEvent event) {
+        return new DomainEventData<>() {
+            @Override
+            public String getEventId() {
+                return event.getId();
+            }
+
+            @Override
+            public SampleDomainEvent getPayload() {
+                return event;
+            }
+
+            @Override
+            public String getArId() {
+                return event.getArId();
+            }
+
+            @Override
+            public Instant getTimestamp() {
+                return event.getRaisedAt();
+            }
+        };
+    }
+
+    @Test
+    void constructorDualWritesEventTypeNameAndSchemaVersion() {
+        OutboxEvent row = new OutboxEvent(wrap(new SampleDomainEvent("x")));
+
+        assertThat(row.getEventKind()).isEqualTo(OutboxEventEntity.EventType.DOMAIN);
+        assertThat(row.getEventClass()).isEqualTo(SampleDomainEvent.class.getName());
+        // 双写：业务事件类型默认 = FQCN，schema 版本默认 1
+        assertThat(row.getEventTypeName()).isEqualTo(SampleDomainEvent.class.getName());
+        assertThat(row.getSchemaVersion()).isEqualTo(1);
+    }
+
+    @Test
+    void mapperPrefersRegistryResolutionWhenEventTypeNamePresent() {
+        EventTypeRegistry registry = new DefaultEventTypeRegistry();
+        registry.register("sample.created", 1, SampleDomainEvent.class);
+
+        OutboxEvent row = new OutboxEvent(wrap(new SampleDomainEvent("hello")));
+        // 模拟已用逻辑类型落库的行：event_type = 逻辑名（非 FQCN），event_class 仍为 FQCN
+        row.setEventTypeName("sample.created");
+        row.setSchemaVersion(1);
+
+        Object data = new JpaOutboxEventMapper(registry).mapToEventData(row);
+
+        assertThat(data).isInstanceOf(DomainEventData.class);
+        Object payload = ((DomainEventData<?>) data).getPayload();
+        assertThat(payload).isInstanceOf(SampleDomainEvent.class);
+        assertThat(((SampleDomainEvent) payload).getName()).isEqualTo("hello");
+    }
+
+    @Test
+    void mapperFallsBackToEventClassWhenEventTypeNameNull() {
+        // 历史行：event_type 列为空 → 回退 event_class（acceptance #2）
+        OutboxEvent row = new OutboxEvent(wrap(new SampleDomainEvent("world")));
+        row.setEventTypeName(null);
+
+        Object data = new JpaOutboxEventMapper(new DefaultEventTypeRegistry()).mapToEventData(row);
+
+        assertThat(((DomainEventData<?>) data).getPayload()).isInstanceOf(SampleDomainEvent.class);
+    }
+
+    @Test
+    void mapperRejectsNonWhitelistedClassOnRegistryPath() {
+        // event_type = FQCN（默认双写），registry 白名单不含该包 → 拒绝加载（acceptance #4）
+        EventTypeRegistry registry = new DefaultEventTypeRegistry(List.of("com.example.allowed"));
+        OutboxEvent row = new OutboxEvent(wrap(new SampleDomainEvent("z")));
+
+        assertThatThrownBy(() -> new JpaOutboxEventMapper(registry).mapToEventData(row))
+                .isInstanceOf(RuntimeException.class);
+    }
+
+    @Test
+    void mapperWithoutRegistryUsesEventClass() {
+        // 无 registry（旧装配/独立单测）→ 纯 Class.forName(event_class) 行为
+        OutboxEvent row = new OutboxEvent(wrap(new SampleDomainEvent("legacy")));
+
+        Object data = new JpaOutboxEventMapper().mapToEventData(row);
+
+        assertThat(((DomainEventData<?>) data).getPayload()).isInstanceOf(SampleDomainEvent.class);
+    }
+}

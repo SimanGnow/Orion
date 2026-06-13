@@ -19,7 +19,8 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
 @ImportAutoConfiguration({
         MediatorAutoConfig.class,
         EventBusConfig.class,
-        CoreEventConfig.class
+        CoreEventConfig.class,
+        EventTypeRegistryConfig.class
 })
 public class OrionAutoConfig {
 

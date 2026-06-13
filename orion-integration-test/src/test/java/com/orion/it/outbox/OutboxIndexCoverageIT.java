@@ -266,7 +266,7 @@ class OutboxIndexCoverageIT {
         row.setEventId(eventId);
         row.setEventClass("com.orion.test.FakeEvent");
         row.setEventData("{}");
-        row.setEventType(com.orion.core.outbox.OutboxEventEntity.EventType.INTEGRATION);
+        row.setEventKind(com.orion.core.outbox.OutboxEventEntity.EventType.INTEGRATION);
         row.setState(state);
         row.setRetryCount(0);
         row.setMaxRetries(3);
@@ -279,7 +279,7 @@ class OutboxIndexCoverageIT {
         row.setEventId(eventId);
         row.setEventClass("com.orion.test.FakeEvent");
         row.setEventData("{}");
-        row.setEventType(com.orion.core.outbox.OutboxEventEntity.EventType.INTEGRATION);
+        row.setEventKind(com.orion.core.outbox.OutboxEventEntity.EventType.INTEGRATION);
         row.setState(EventState.PROCESSING);
         row.setWorkerId("stale-worker");
         row.setClaimAt(claimAt);

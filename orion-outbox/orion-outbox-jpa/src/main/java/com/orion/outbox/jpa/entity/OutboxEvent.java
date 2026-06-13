@@ -9,6 +9,7 @@ import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
@@ -48,9 +49,22 @@ public class OutboxEvent implements OutboxEventEntity {
     @Column(columnDefinition = "JSON")
     private String eventData;
 
-    /** 事件类型：DOMAIN 或 INTEGRATION */
+    /** 事件种类：DOMAIN 或 INTEGRATION（P2-4 由 eventType 改名，让位业务事件类型列 event_type）。 */
     @Enumerated(EnumType.STRING)
-    private OutboxEventEntity.EventType eventType;
+    @Column(name = "event_kind")
+    private OutboxEventEntity.EventType eventKind;
+
+    /**
+     * 业务事件类型（列 event_type）：P2-4 替代 className 做反序列化路由（配合 EventTypeRegistry）。
+     * 2.0 双写期默认 = eventClass（FQCN），读优先本字段、回退 eventClass。
+     */
+    @Column(name = "event_type", length = 128)
+    private String eventTypeName;
+
+    /** 事件 schema 版本（列 schema_version），默认 1。@ColumnDefault 让 ddl-auto 生成的列也带 DEFAULT 1（对齐 Flyway 脚本）。 */
+    @Column(name = "schema_version", nullable = false)
+    @ColumnDefault("1")
+    private int schemaVersion = 1;
 
     /** 事件状态 */
     @Enumerated(EnumType.STRING)
@@ -102,11 +116,14 @@ public class OutboxEvent implements OutboxEventEntity {
         this.raisedAt = eventData.getTimestamp();
         this.retryCount = 0;
         this.maxRetries = 3;
+        // P2-4 双写：业务事件类型默认 = FQCN，schema 版本默认 1（事件契约暂未声明自身类型/版本）
+        this.eventTypeName = this.eventClass;
+        this.schemaVersion = 1;
 
         if (eventData instanceof IntegrationEventData) {
-            this.eventType = OutboxEventEntity.EventType.INTEGRATION;
+            this.eventKind = OutboxEventEntity.EventType.INTEGRATION;
         } else if (eventData instanceof DomainEventData) {
-            this.eventType = OutboxEventEntity.EventType.DOMAIN;
+            this.eventKind = OutboxEventEntity.EventType.DOMAIN;
         } else {
             throw new IllegalArgumentException("Unsupported event data type: " + eventData.getClass().getName());
         }

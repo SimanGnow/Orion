@@ -368,7 +368,7 @@ class JpaOutboxEventServiceTest {
         row.setEventId(eventId);
         row.setEventClass("com.orion.test.FakeEvent");
         row.setEventData("{}");
-        row.setEventType(com.orion.core.outbox.OutboxEventEntity.EventType.INTEGRATION);
+        row.setEventKind(com.orion.core.outbox.OutboxEventEntity.EventType.INTEGRATION);
         row.setState(state);
         row.setRetryCount(0);
         row.setMaxRetries(3);

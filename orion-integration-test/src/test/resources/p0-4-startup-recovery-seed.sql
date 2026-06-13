@@ -6,8 +6,10 @@
 INSERT INTO worker_registry (worker_id, hostname, boot_at, exited_at)
 VALUES ('startup-it-host#predecessor', 'startup-it-host', '2024-01-01 00:00:00', NULL);
 
+-- P2-4：event_type 枚举列改名 event_kind；DOMAIN/INTEGRATION 值写入 event_kind。
+-- 业务 event_type 列留空（模拟 P1 历史行），反序列化经 event_class 回退路径；schema_version 由 @ColumnDefault("1") 兜底。
 INSERT INTO outbox_event
-    (event_id, event_class, event_data, event_type, state, worker_id, claim_at,
+    (event_id, event_class, event_data, event_kind, state, worker_id, claim_at,
      retry_count, max_retries, next_retry_at, raised_at, timestamp, updated_at)
 VALUES (
     'evt-startup-recovered',
