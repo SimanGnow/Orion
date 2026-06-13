@@ -92,7 +92,7 @@ class EventTypeRegistryTest {
     }
 
     @Test
-    void findUpgraderReturnsEmptyInP24() {
+    void findUpgraderReturnsEmptyWhenNoUpgraderRegistered() {
         DefaultEventTypeRegistry registry = new DefaultEventTypeRegistry();
 
         assertThat(registry.findUpgrader("order.created", 1, 2)).isEmpty();

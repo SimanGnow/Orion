@@ -8,7 +8,7 @@ import java.util.Optional;
  * <p>P2-4 最小闭环：{@link #register} 由业务在 {@code @Configuration} 手工调用或 starter-core 扫描
  * {@link RegisteredEvent} 注解填充；{@link #resolve} 在发布/补偿路径选择反序列化目标类——优先命中已注册的
  * 逻辑类型，未注册时回退把 {@code eventType} 当作 FQCN 加载（受 {@code orion.event.allowed-packages}
- * 白名单约束，规避反序列化漏洞）。{@link #findUpgrader} 在 P2-4 仅保留签名（恒返回空），升级链由 P2-5 落地。</p>
+ * 白名单约束，规避反序列化漏洞）。{@link #findUpgrader} 由 P2-5 落地——委托 {@link EventUpgraderFactory} 串升级链。</p>
  *
  * <p>本接口定义在 {@code orion-event-core}——纯端口，零 Spring 依赖（Spring 装配在
  * {@code orion-spring-boot-starter-core}）。</p>
@@ -36,9 +36,10 @@ public interface EventTypeRegistry {
     Class<?> resolve(String eventType, int version);
 
     /**
-     * 查找把事件从 {@code fromVersion} 升级到 {@code toVersion} 的升级器。
+     * 查找把事件从 {@code fromVersion} 升级到 {@code toVersion} 的升级链（复合升级器）。
      *
-     * <p>P2-4 恒返回 {@link Optional#empty()}；升级链由 P2-5 实现。</p>
+     * <p>P2-5：委托 {@link EventUpgraderFactory} 把区间内单步升级器串成链；无适用升级器返回 {@link Optional#empty()}
+     * （调用方原样使用旧 JSON）。</p>
      */
     Optional<EventUpgrader> findUpgrader(String eventType, int fromVersion, int toVersion);
 }

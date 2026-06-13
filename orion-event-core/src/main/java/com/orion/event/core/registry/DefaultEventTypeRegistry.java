@@ -25,12 +25,20 @@ public class DefaultEventTypeRegistry implements EventTypeRegistry {
     /** 反序列化 FQCN 回退时允许加载的包前缀；空 = 放行所有（兼容历史）。 */
     private final List<String> allowedPackages;
 
+    /** 事件升级器工厂（P2-5）；{@link #findUpgrader} 委托之。无升级器时为空工厂，返回空 Optional。 */
+    private final EventUpgraderFactory upgraderFactory;
+
     public DefaultEventTypeRegistry() {
         this(List.of());
     }
 
     public DefaultEventTypeRegistry(List<String> allowedPackages) {
+        this(allowedPackages, new EventUpgraderFactory());
+    }
+
+    public DefaultEventTypeRegistry(List<String> allowedPackages, EventUpgraderFactory upgraderFactory) {
         this.allowedPackages = allowedPackages == null ? List.of() : List.copyOf(allowedPackages);
+        this.upgraderFactory = upgraderFactory == null ? new EventUpgraderFactory() : upgraderFactory;
     }
 
     @Override
@@ -97,7 +105,7 @@ public class DefaultEventTypeRegistry implements EventTypeRegistry {
 
     @Override
     public Optional<EventUpgrader> findUpgrader(String eventType, int fromVersion, int toVersion) {
-        // P2-4 最小闭环不实现升级链；P2-5 落地。
-        return Optional.empty();
+        // P2-5：委托升级器工厂串链；无适用升级器返回空（调用方原样使用旧 JSON）。
+        return upgraderFactory.findUpgrader(eventType, fromVersion, toVersion);
     }
 }
