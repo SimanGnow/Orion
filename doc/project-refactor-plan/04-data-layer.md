@@ -16,6 +16,11 @@
 > - **Flyway 正式引入**（坐实遗留 #2）：runtime 依赖由 `orion-spring-boot-starter-jpa` 拉入（`flyway-core` + `flyway-mysql`，版本归 `orion-bom`=10.10.0）；starter-jpa 默认注入 `spring.flyway.enabled=false`，业务显式 opt-in 后 baseline 默认值（`baseline-on-migrate=true` / `baseline-version=2.0.0.040`）由 `OrionFlywayDefaultsEnvironmentPostProcessor` 以最低优先级注入（业务可覆盖）。**范围=既有库升级**：基础表仍由 ddl-auto / schema.sql 建，迁移脚本为增量 ALTER；空库「纯 Flyway 全量」需 baseline CREATE 脚本，推迟（见 acceptance 设计偏差）。
 > - `stream_id`/`sequence_no`（line 30-38）属 **P2-6**；`received_event` 复合主键/唯一索引（line 41）属 **P2-7**，均不在 P2-4。
 
+> **P2-6 实际落地**（分支 `refactor/p2-6-outbox-stream-meta`，验收 [`acceptance/p2-6-outbox-stream-meta.md`](./acceptance/p2-6-outbox-stream-meta.md)）：
+> - `V2_0_0_052` 给 `outbox_event` 加 `stream_id VARCHAR(255) NULL` + `sequence_no BIGINT NOT NULL DEFAULT 0` → 回填 `stream_id = event_id WHERE NULL` → `idx_outbox_stream(stream_id, sequence_no)`。**write-only reservation**：2.0 仅落库，不消费、**不提供 stream 内排序语义**，发布端仍逐条投递（语义不变）。
+> - **派生口径**（修订上方 line 38 旧默认 commandId）：写入端取**聚合 ID**（`DomainEvent` 的 `arId`），无则回退 `event_id`；`sequence_no` 2.0 固定 0。`aggregateType:aggregateId` 中的 `aggregateType` 不在写入端 `EventData` 可达元数据内（在上游 `DomainEventEnvelope`，已被展平），故 2.0 仅用 `arId`，类型前缀推迟（见 acceptance 设计偏差）。
+> - 端口 `OutboxEventEntity.getStreamId()`（默认回退 `getEventId()`）/`getSequenceNo()`（默认 0）为 **default 方法**，旧实现零破坏。
+
 
 ```sql
 -- 1. event_record（事件存储，可选）
@@ -34,9 +39,9 @@ ALTER TABLE outbox_event ADD COLUMN claim_at DATETIME(3) NULL;
 ALTER TABLE outbox_event ADD COLUMN event_type VARCHAR(255);
 ALTER TABLE outbox_event ADD COLUMN schema_version INT NOT NULL DEFAULT 1;
 
--- 2.1+ 启用 stream 化的预留字段（2.0 仅写入，不消费；列允许 NULL 兼容老应用）
-ALTER TABLE outbox_event ADD COLUMN stream_id VARCHAR(64) NULL;     -- 默认 = commandId（有命令时）或 event_id
-ALTER TABLE outbox_event ADD COLUMN sequence_no BIGINT NULL;        -- 默认 = 0；2.1+ 启用 stream 时单调递增
+-- 2.1+ 启用 stream 化的预留字段（2.0 仅写入，不消费、不提供排序语义；列允许 NULL 兼容老应用）
+ALTER TABLE outbox_event ADD COLUMN stream_id VARCHAR(255) NULL;        -- 默认 = 聚合 ID（DomainEvent 的 arId），无则 event_id（长度 255 与 event_id 对齐）
+ALTER TABLE outbox_event ADD COLUMN sequence_no BIGINT NOT NULL DEFAULT 0;  -- 默认 = 0；2.1+ 启用 stream 时单调递增
 
 -- 历史数据回填（在 stream_id/sequence_no 添加之后、加索引之前执行）
 UPDATE outbox_event SET stream_id = event_id, sequence_no = 0 WHERE stream_id IS NULL;

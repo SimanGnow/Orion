@@ -39,6 +39,9 @@ CREATE TABLE IF NOT EXISTS outbox_event (
     event_kind     VARCHAR(255),
     event_type     VARCHAR(255),
     schema_version INT          NOT NULL DEFAULT 1,
+    -- P2-6: stream 归并键预留（write-only，2.0 不排序）
+    stream_id      VARCHAR(255),
+    sequence_no    BIGINT       NOT NULL DEFAULT 0,
     state          VARCHAR(255),
     retry_count    INT,
     max_retries    INT,
@@ -56,7 +59,8 @@ CREATE TABLE IF NOT EXISTS outbox_event (
     KEY idx_outbox_worker_state (worker_id, state),
     KEY idx_outbox_state_retry  (state, next_retry_at, id),
     KEY idx_outbox_state_time   (state, timestamp, id),
-    KEY idx_outbox_state_claim  (state, claim_at, id)
+    KEY idx_outbox_state_claim  (state, claim_at, id),
+    KEY idx_outbox_stream       (stream_id, sequence_no)
 ) COMMENT '事件 Outbox（持久化领域事件/集成事件）';
 
 -- ------------------------------ Worker 注册表 ------------------------------

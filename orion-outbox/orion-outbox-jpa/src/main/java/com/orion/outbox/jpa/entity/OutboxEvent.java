@@ -29,7 +29,9 @@ import java.time.Instant;
     // P0-5: 状态时间排序（ORDER BY timestamp, id 优化）
     @Index(name = "idx_outbox_state_time", columnList = "state, timestamp, id"),
     // P0-5 P1 fix: PROCESSING lease 过期回收专用（state, claim_at, id）
-    @Index(name = "idx_outbox_state_claim", columnList = "state, claim_at, id")
+    @Index(name = "idx_outbox_state_claim", columnList = "state, claim_at, id"),
+    // P2-6: stream 归并键预留索引（write-only，2.1+ batch 发布启用时使用）
+    @Index(name = "idx_outbox_stream", columnList = "stream_id, sequence_no")
 })
 @Getter
 @Setter
@@ -65,6 +67,19 @@ public class OutboxEvent implements OutboxEventEntity {
     @Column(name = "schema_version", nullable = false)
     @ColumnDefault("1")
     private int schemaVersion = 1;
+
+    /**
+     * stream 归并键（列 stream_id）：P2-6 write-only reservation——同一聚合产生的事件归并标识。
+     * 写入端取聚合 ID（DomainEvent 的 arId），无则回退 event_id；长度 255 与 event_id 对齐避免截断。
+     * 2.0 仅落库，不消费、不提供排序语义。
+     */
+    @Column(name = "stream_id", length = 255)
+    private String streamId;
+
+    /** stream 内序号（列 sequence_no）：P2-6 write-only reservation，2.0 固定 0。@ColumnDefault 对齐 Flyway。 */
+    @Column(name = "sequence_no", nullable = false)
+    @ColumnDefault("0")
+    private long sequenceNo = 0L;
 
     /** 事件状态 */
     @Enumerated(EnumType.STRING)
@@ -122,11 +137,19 @@ public class OutboxEvent implements OutboxEventEntity {
 
         if (eventData instanceof IntegrationEventData) {
             this.eventKind = OutboxEventEntity.EventType.INTEGRATION;
-        } else if (eventData instanceof DomainEventData) {
+            // 集成事件无聚合归并键，stream_id 回退 event_id
+            this.streamId = this.eventId;
+        } else if (eventData instanceof DomainEventData<?> domainData) {
             this.eventKind = OutboxEventEntity.EventType.DOMAIN;
+            // P2-6：优先用聚合 ID 作 stream 归并键，无则回退 event_id
+            // （aggregateType 不在写入端 EventData 可达元数据内，见验收设计偏差；2.1+ 启用 stream 时再补类型前缀）
+            String aggregateId = domainData.getArId();
+            this.streamId = (aggregateId != null && !aggregateId.isBlank()) ? aggregateId : this.eventId;
         } else {
             throw new IllegalArgumentException("Unsupported event data type: " + eventData.getClass().getName());
         }
+        // P2-6：sequence_no 2.0 固定 0（write-only reservation，不提供排序语义）
+        this.sequenceNo = 0L;
     }
 
     // 实现OutboxEventEntity接口的便捷方法

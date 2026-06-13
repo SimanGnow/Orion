@@ -49,20 +49,22 @@ class FlywayBaselineIT {
 
         MigrateResult result = newFlyway().migrate();
 
-        // 仅 050 + 051 被应用（010~040 ≤ baseline，跳过）
-        assertThat(result.migrationsExecuted).isEqualTo(2);
+        // 仅 050 + 051 + 052 被应用（010~040 ≤ baseline，跳过）
+        assertThat(result.migrationsExecuted).isEqualTo(3);
 
         List<String> appliedSql = appliedVersions("SQL");
-        assertThat(appliedSql).containsExactly("2.0.0.050", "2.0.0.051");
+        assertThat(appliedSql).containsExactly("2.0.0.050", "2.0.0.051", "2.0.0.052");
         assertThat(appliedSql).doesNotContain("2.0.0.010", "2.0.0.020", "2.0.0.030", "2.0.0.040");
 
         // baseline 标记落在 2.0.0.040
         assertThat(appliedVersions("BASELINE")).containsExactly("2.0.0.040");
 
-        // 050/051 真实生效：outbox_event 改名 + 新列，event_record 新列
+        // 050/051/052 真实生效：outbox_event 改名 + 新列 + stream 列，event_record 新列
         assertThat(columnExists("outbox_event", "event_kind")).isTrue();
         assertThat(columnExists("outbox_event", "event_type")).isTrue();
         assertThat(columnExists("outbox_event", "schema_version")).isTrue();
+        assertThat(columnExists("outbox_event", "stream_id")).isTrue();
+        assertThat(columnExists("outbox_event", "sequence_no")).isTrue();
         assertThat(columnExists("event_record", "event_type")).isTrue();
         assertThat(columnExists("event_record", "schema_version")).isTrue();
     }
@@ -71,8 +73,8 @@ class FlywayBaselineIT {
     void dbWithHistorySecondMigrateIsNoop() throws Exception {
         createPreP2Schema();
 
-        // 首次迁移建立 history（baseline@040 + 050 + 051）
-        assertThat(newFlyway().migrate().migrationsExecuted).isEqualTo(2);
+        // 首次迁移建立 history（baseline@040 + 050 + 051 + 052）
+        assertThat(newFlyway().migrate().migrationsExecuted).isEqualTo(3);
 
         // 已有 flyway_schema_history 的库再次迁移：无待应用，不重跑
         MigrateResult second = newFlyway().migrate();

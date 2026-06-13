@@ -62,6 +62,26 @@ public interface OutboxEventEntity {
     }
 
     /**
+     * 获取 stream 归并键（列 {@code stream_id}）：同一聚合/命令产生的事件归并标识。
+     *
+     * <p>P2-6：<b>write-only reservation</b>——2.0 仅落库，不消费、<b>不提供 stream 内排序语义</b>，
+     * 为 2.1+ batch 发布预留。默认回退 {@link #getEventId()}（与写入端「无聚合信息时 fallback event_id」一致），
+     * 兼容旧实现。</p>
+     */
+    default String getStreamId() {
+        return getEventId();
+    }
+
+    /**
+     * 获取 stream 内序号（列 {@code sequence_no}）。
+     *
+     * <p>P2-6：<b>write-only reservation</b>——2.0 固定 {@code 0}、不消费；2.1+ 启用 stream 时才单调递增。默认 {@code 0}。</p>
+     */
+    default long getSequenceNo() {
+        return 0L;
+    }
+
+    /**
      * 获取事件状态
      */
     EventState getState();

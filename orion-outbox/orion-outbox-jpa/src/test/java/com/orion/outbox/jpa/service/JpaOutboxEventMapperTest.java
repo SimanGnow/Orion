@@ -60,6 +60,31 @@ class JpaOutboxEventMapperTest {
         };
     }
 
+    /** 包装并指定聚合 ID（测试 P2-6 stream_id 派生）。 */
+    private static DomainEventData<SampleDomainEvent> wrap(SampleDomainEvent event, String arId) {
+        return new DomainEventData<>() {
+            @Override
+            public String getEventId() {
+                return event.getId();
+            }
+
+            @Override
+            public SampleDomainEvent getPayload() {
+                return event;
+            }
+
+            @Override
+            public String getArId() {
+                return arId;
+            }
+
+            @Override
+            public Instant getTimestamp() {
+                return event.getRaisedAt();
+            }
+        };
+    }
+
     @Test
     void constructorDualWritesEventTypeNameAndSchemaVersion() {
         OutboxEvent row = new OutboxEvent(wrap(new SampleDomainEvent("x")));
@@ -69,6 +94,26 @@ class JpaOutboxEventMapperTest {
         // 双写：业务事件类型默认 = FQCN，schema 版本默认 1
         assertThat(row.getEventTypeName()).isEqualTo(SampleDomainEvent.class.getName());
         assertThat(row.getSchemaVersion()).isEqualTo(1);
+    }
+
+    @Test
+    void constructorDerivesStreamIdFromAggregateId() {
+        // P2-6：有聚合 ID 时 stream_id = arId；sequence_no 固定 0
+        OutboxEvent row = new OutboxEvent(wrap(new SampleDomainEvent("x"), "order-agg-1"));
+
+        assertThat(row.getStreamId()).isEqualTo("order-agg-1");
+        assertThat(row.getSequenceNo()).isZero();
+    }
+
+    @Test
+    void constructorFallsBackStreamIdToEventIdWhenNoAggregateId() {
+        // P2-6：无聚合 ID（arId 为空）时 stream_id 回退 event_id
+        SampleDomainEvent event = new SampleDomainEvent("x");
+        OutboxEvent row = new OutboxEvent(wrap(event, null));
+
+        assertThat(row.getStreamId()).isEqualTo(event.getId());
+        assertThat(row.getStreamId()).isEqualTo(row.getEventId());
+        assertThat(row.getSequenceNo()).isZero();
     }
 
     @Test

@@ -139,6 +139,8 @@ public enum OutboxState { INIT, PROCESSING, SUCCEED, FAILED }
 
 > **P2-4 实际落地**（[`acceptance/p2-4-event-type-registry-flyway.md`](./acceptance/p2-4-event-type-registry-flyway.md)）：上方 `OutboxRecord` / `OutboxEventStore` 为**目标 SPI，2.0-M2 尚未实现**（属本节变化点 2 的持久化端口重构，推迟 P2+）。P2-4 把 `event_type`/`schema_version` 元数据落在**现有持久化端口** `OutboxEventEntity`（`orion-outbox-core` 端口 + `orion-core` shim）与 `OutboxEvent` 实体：新增 `getEventTypeName()`（业务事件类型，列 `event_type`）+ `getSchemaVersion()`。`getEventType()`（DOMAIN/INTEGRATION 枚举）**保留为抽象兼容主入口**（`@Deprecated` 引导迁移，旧自定义实现零破坏）；新增的 `getEventKind()`（别名）/`getEventTypeName()`（默认回退 `getEventClass()`）/`getSchemaVersion()`（默认 1）均为 **default 方法**，避免给外部实现新增抽象方法。事件契约（`api.event.Event`）暂未声明自身 `eventType`/`schemaVersion`，故写入端**双写默认 `event_type = event_class`（FQCN，列宽 255 对齐 `event_class`）、`schema_version = 1`**，读端优先 `event_type` 经 `EventTypeRegistry` 解析、回退 `event_class`。
 
+> **P2-6 实际落地**（[`acceptance/p2-6-outbox-stream-meta.md`](./acceptance/p2-6-outbox-stream-meta.md)）：`stream_id` / `sequence_no` 落 `outbox_event`（`V2_0_0_052`），端口 `OutboxEventEntity.getStreamId()`（默认回退 `getEventId()`）/`getSequenceNo()`（默认 0）为 default 方法。**write-only reservation**：2.0 仅落库、不消费、**不提供 stream 内排序语义**（变化点 1），发布端仍逐条投递。写入端 `stream_id` 取聚合 ID（`DomainEvent.arId`），无则回退 `event_id`；`sequence_no` 固定 0。`aggregateType` 不在写入端 `EventData` 可达元数据内（在上游 `DomainEventEnvelope`，已展平），类型前缀推迟 2.1+。
+
 变化点：
 
 1. Outbox 写入粒度**仍然是「单条事件」**，但额外携带 `stream_id + sequence_no`，发布端仍逐条投递。2.1+ 如启用 stream 化，新增 `BatchOutboxPublisher` 即可，**不影响业务消费方**。
