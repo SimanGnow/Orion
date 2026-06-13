@@ -52,6 +52,7 @@
 | P2-1 双总线裁决落档 + Filter 覆盖边界定义（ADR） | ✅ 已验收（review 已 followup） | [p2-1-event-bus-topology-adr.md](./p2-1-event-bus-topology-adr.md) | `ad79f31` |
 | P2-2 命令/查询统一同步 Filter 链 | ✅ 已验收 | [p2-2-command-query-filter-chain.md](./p2-2-command-query-filter-chain.md) | `e729f54` |
 | P2-3 事件分发并入 Filter 链 + EventHandlerInvoker 迁出 core | ✅ 已验收（review 已 followup） | [p2-3-event-filter-chain.md](./p2-3-event-filter-chain.md) | `6369446` + `f83c27c` |
+| P2-4 event_type/schema_version 一等字段 + EventTypeRegistry + Flyway 引入 | ✅ 已验收 | [p2-4-event-type-registry-flyway.md](./p2-4-event-type-registry-flyway.md) | `c9c449e` |
 
 ## 跨任务通用遗留
 
@@ -66,11 +67,10 @@
 
 1b. ✅ **`orion-redis` `RedisEventBusTest` Gson 接口反序列化 bug** — 已由 P1-6 消除：`RedisEventBus` 迁至 `orion-event-bus-redis`，该单测删除；序列化/反序列化生产路径由 `RedisStreamFidelityIT` 真容器端到端验证（typed payload 经 `IntegrationEventDeserializer` + `TypeResolver`）。
 
-2. **Flyway 依赖尚未引入**（**终裁已定，待 P2-4 引入**）
-   - P0-3 SQL 文件 (`V2_0_0_010__outbox_processing_state.sql`) 路径就位，`OutboxMigrationIT` 已通过 `ScriptUtils` 验证脚本可执行 + 效果正确。
-   - 部署侧自行启用 Flyway 即可拾取该脚本，生效 PREPARED→PROCESSING 自动迁移。
-   - **终裁**：P2-1 经 [ADR-0001](../adr/0001-event-bus-topology.md) §2.3 定为「正式引入」——运行时依赖由 `orion-spring-boot-starter-jpa` 拉入 `flyway-core`+`flyway-mysql`（版本归 `orion-bom`），SQL 由 `orion-jpa`/`orion-outbox-jpa` 各自提供，`baseline-on-migrate=true` + `baseline-version=2.0.0.040`（配置值用 Flyway 版本号格式，非文件名 `V2_0_0_040`，见 ADR-0001 勘误 E1），生产 Flyway 托管 / IT 仍用 ScriptUtils。
-   - **触发清理**：[P2-4](../09-execution-plan-p2.md) 正式引入 Flyway 依赖并以三场景验收（空库全量 / 既有无-history baseline / 既有有-history 正常迁移）。
+2. ✅ **Flyway 依赖**（已由 P2-4 引入并坐实）
+   - P2-4 正式引入 Flyway：runtime 依赖由 `orion-spring-boot-starter-jpa` 拉入 `flyway-core`+`flyway-mysql`（版本归 `orion-bom`=10.10.0）；SQL 由 `orion-jpa`/`orion-outbox-jpa` 各自提供（`V2_0_0_050`/`051`）。
+   - baseline 默认值（`baseline-on-migrate=true` + `baseline-version=2.0.0.040`）由 starter-jpa 的 `OrionFlywayDefaultsEnvironmentPostProcessor` 以最低优先级注入，业务可覆盖；既有无-history 库只跑 050+，有 history 库正常迁移（`FlywayBaselineIT` 两场景验证，真 MySQL）。
+   - **范围 = 既有库升级**（Option 1）：基础表仍由 ddl-auto/schema.sql 建，迁移脚本为增量 ALTER。空库「纯 Flyway 全量」（需 baseline CREATE 脚本 + 全应用 `ddl-auto=validate/none`）推迟，见 [p2-4 验收](./p2-4-event-type-registry-flyway.md) §设计偏差记录 + §已知遗留 1。
 
 3. ✅ **`orion-example/pom.xml` `mysql.version` 局部覆盖** — 已由 P1-8 消化：example 拆分时旧 pom 整体重写为 `pom` 聚合壳，移除 `mysql.version`/`spring-boot.version`/lombok 等局部版本覆盖，版本统一由 orion-bom 管理。
 
