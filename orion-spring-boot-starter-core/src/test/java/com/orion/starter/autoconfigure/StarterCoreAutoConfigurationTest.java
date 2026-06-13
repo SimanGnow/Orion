@@ -1,15 +1,20 @@
 package com.orion.starter.autoconfigure;
 
 import com.orion.api.annotation.QueryHandler;
-import com.orion.api.command.Request;
 import com.orion.api.command.Query;
+import com.orion.api.command.Request;
+import com.orion.api.event.DomainEvent;
+import com.orion.api.event.EventProcessingMode;
+import com.orion.api.event.data.DomainEventData;
 import com.orion.api.filter.Exchange;
 import com.orion.api.filter.ExchangeType;
 import com.orion.api.filter.Filter;
 import com.orion.api.filter.FilterChain;
 import com.orion.core.application.RequestHandler;
 import com.orion.core.application.mediator.IMediator;
+import com.orion.core.application.mediator.PipelineBehavior;
 import com.orion.core.application.mediator.impl.PipelineBehaviorRegistry;
+import com.orion.event.bus.DomainEventBus;
 import com.orion.event.bus.EventBus;
 import com.orion.event.core.domain.EventHandlerInvoker;
 import org.junit.jupiter.api.DisplayName;
@@ -18,6 +23,9 @@ import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+
+import java.time.Instant;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -60,6 +68,26 @@ class StarterCoreAutoConfigurationTest {
     }
 
     @Test
+    @DisplayName("legacy PipelineBehavior bean 不进入事件 Filter 链")
+    void legacyPipelineBehaviorBeanSkippedByEventChain() {
+        runner.withUserConfiguration(LegacyPipelineBehaviorConfig.class).run(context -> {
+            assertThat(context).hasNotFailed();
+
+            LegacyPipelineBehavior behavior = context.getBean(LegacyPipelineBehavior.class);
+            PipelineBehaviorRegistry registry = context.getBean(PipelineBehaviorRegistry.class);
+            assertThat(registry.getFilters(ExchangeType.COMMAND).stream()
+                    .anyMatch(filter -> filter == (Object) behavior)).isTrue();
+            assertThat(registry.getFilters(ExchangeType.EVENT).stream()
+                    .noneMatch(filter -> filter == (Object) behavior)).isTrue();
+
+            context.getBean(DomainEventBus.class)
+                    .publish(EventProcessingMode.SYNC, domainEventData(new StarterDomainEvent("legacy")));
+
+            assertThat(behavior.invoked()).isZero();
+        });
+    }
+
+    @Test
     @DisplayName("QueryHandler 可被扫描并通过 Mediator 派发")
     void queryHandlersScannedAndDispatched() {
         runner.withPropertyValues("orion.handler.scan-packages=com.orion.starter.autoconfigure")
@@ -82,6 +110,78 @@ class StarterCoreAutoConfigurationTest {
                     next.next(exchange);
                 }
             };
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class LegacyPipelineBehaviorConfig {
+        @Bean
+        LegacyPipelineBehavior legacyPipelineBehavior() {
+            return new LegacyPipelineBehavior();
+        }
+    }
+
+    static final class LegacyPipelineBehavior implements PipelineBehavior<Request, Object> {
+        private final AtomicInteger invoked = new AtomicInteger();
+
+        @Override
+        public Object handle(Request request, Next<Request, Object> next) {
+            invoked.incrementAndGet();
+            return next.invoke(request);
+        }
+
+        int invoked() {
+            return invoked.get();
+        }
+    }
+
+    private static DomainEventData<StarterDomainEvent> domainEventData(StarterDomainEvent event) {
+        return new DomainEventData<>() {
+            @Override
+            public String getArId() {
+                return event.getArId();
+            }
+
+            @Override
+            public String getEventId() {
+                return event.getId();
+            }
+
+            @Override
+            public StarterDomainEvent getPayload() {
+                return event;
+            }
+
+            @Override
+            public Instant getTimestamp() {
+                return event.raisedAt();
+            }
+        };
+    }
+
+    record StarterDomainEvent(String value, Instant raisedAt) implements DomainEvent {
+        StarterDomainEvent(String value) {
+            this(value, Instant.now());
+        }
+
+        @Override
+        public String getId() {
+            return "starter-" + value;
+        }
+
+        @Override
+        public Instant getRaisedAt() {
+            return raisedAt;
+        }
+
+        @Override
+        public String getArId() {
+            return "ar-" + value;
+        }
+
+        @Override
+        public Long getVersion() {
+            return 1L;
         }
     }
 }
