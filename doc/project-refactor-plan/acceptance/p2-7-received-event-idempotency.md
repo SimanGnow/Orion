@@ -1,6 +1,6 @@
 # P2-7 received_event 消费幂等升级（consumer_id + 复合唯一索引，每 consumer 一次）
 
-> 分支：`refactor/p2-7-received-event-idempotency` · 状态：✅ 已验收（review 已 followup）
+> 分支：`refactor/p2-7-received-event-idempotency` · 状态：⚠️ 部分验收（review 已 followup ×2；验收 ④ Redis 重投端到端收口于 [P2-9](../09-execution-plan-p2.md)）
 > 计划章节：[`../09-execution-plan-p2.md`](../09-execution-plan-p2.md) §P2-7（v6 裁决 #12）
 > 数据层：[`../04-data-layer.md`](../04-data-layer.md) §1 / §4 · 参考 tram `SqlTableBasedDuplicateMessageDetector.java`
 > 依赖：无（独立表，与 P2-4 并行）
@@ -88,3 +88,9 @@
 ### P3 ArchUnit freeze store 刷新未在验收记录
 **反馈**：主 commit 的 freeze store 新增 `IntegrationEventHandlerInvoker(ReceivedEventRepository, String)` 的 spring→core 依赖边、omitted 计数 32→33，按约定应在验收文档写明 refreeze 理由。
 **修复**：补记——P2-7 给 invoker 新增带 `consumerId` 的构造器，其参数类型 `ReceivedEventRepository` 落入既有 frozen `core → outbox → spring → core` 兼容壳循环的 spring→core 依赖边集（**非新增 slice 循环**）；按 sanctioned 流程（`archunit.properties` 临时 `refreeze=true` 跑 `PackageCycleTest` 复位）刷新基线，diff 仅 omitted 计数 +1（32→33）。`PackageCycleTest` enforcing 模式绿。
+
+## review followup #2 修复对照
+
+### P2 总状态与验收项状态冲突
+**反馈**：上一轮已把验收 ④ 降为 ⚠️ 部分，但文件头与 README 索引仍标 ✅ 已验收；按门禁「全部验收项 ✅ 才可整体标 ✅」，存在内部不一致。
+**修复**：把 P2-7 **整体状态降为 ⚠️ 部分验收**（文件头 + README 索引同步），明确验收 ④（Redis 重投 + 幂等端到端）**收口于 P2-9**——09 §P2-9 已补写「收口 P2-7 ④」。核心交付（consumer_id + 复合唯一索引 + 迁移 + 每 consumer 一次幂等机制，①②③⑤）已 ✅；仅 ④ 的真实 Redis listener 重投端到端推迟 P2-9（避免本轮赶制 Redis+MySQL 双容器异步重投 IT 引入 flaky，违反「连跑 5 次零 flaky」门禁）。

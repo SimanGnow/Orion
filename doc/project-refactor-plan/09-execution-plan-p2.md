@@ -180,7 +180,7 @@ P2 = **2.0-M2**。**发布模型不变**（裁决 A：维持双总线 + AFTER_CO
 
 ### P2-9 P2 集成测试加固（版本升级 / 消费幂等 / 并发抢占）
 
-- **范围**：在 `orion-integration-test` 补 roadmap p25 三类：①事件 Schema 版本升级端到端（造 v1 历史 → 升级 → 消费 v2——**此处驱动 P2-8 生产 codec 接入 upgrader 的集成验证**）；②消费幂等（重投同一 event_id 不重复处理）；③并发抢占在新元数据下回归（扩展 P0-9 `OutboxConcurrencyIT`）。Testcontainers（MySQL 8.4 + Redis 7.2）+ `@DirtiesContext` 隔离（P0-9 flaky 收口范式）。
+- **范围**：在 `orion-integration-test` 补 roadmap p25 三类：①事件 Schema 版本升级端到端（造 v1 历史 → 升级 → 消费 v2——**此处驱动 P2-8 生产 codec 接入 upgrader 的集成验证**）；②消费幂等（重投同一 event_id 不重复处理）——**收口 P2-7 验收 ④**：带真实 Redis listener + JPA `received_event` 的重投幂等端到端（P2-7 已交付每 consumer 一次机制 ①②③，本项补 Redis 重投协同）；③并发抢占在新元数据下回归（扩展 P0-9 `OutboxConcurrencyIT`）。Testcontainers（MySQL 8.4 + Redis 7.2）+ `@DirtiesContext` 隔离（P0-9 flaky 收口范式）。
 - **影响文件**：`orion-integration-test/.../it/event/EventUpgradeIT.java`、`.../it/outbox/ReceivedEventIdempotencyIT.java`、扩展 `OutboxConcurrencyIT`。
 - **验收标准**：①三类 IT 全绿；②并入 P0-9 套件后连跑 5 次零 flaky；③禁止 mock Redis/MySQL（用真容器）。
 - **依赖**：P2-4（registry）、P2-5（upgrader 链接入点）、P2-7（消费幂等联测）、P2-8（生产 codec 接入 upgrader 的集成验证）。
