@@ -58,4 +58,31 @@ class StarterJpaAutoConfigurationTest {
             assertThat(context).hasSingleBean(DomainEventBatchProcessor.class);
         });
     }
+
+    @Test
+    @DisplayName("consumer_id 桥接 orion.redis.stream.consumer-group（不同 group 落不同 consumer_id）")
+    void consumerIdBridgesRedisConsumerGroupProperty() {
+        runner.withBean(ReceivedEventRepository.class, () -> mock(ReceivedEventRepository.class))
+                .withPropertyValues("orion.redis.stream.consumer-group=consumer-B")
+                .run(context -> assertThat(context.getBean(IntegrationEventHandlerInvoker.class).getConsumerId())
+                        .isEqualTo("consumer-B"));
+    }
+
+    @Test
+    @DisplayName("orion.event.consumer-id 显式覆盖优先于 redis consumer-group")
+    void consumerIdPrefersExplicitOrionEventProperty() {
+        runner.withBean(ReceivedEventRepository.class, () -> mock(ReceivedEventRepository.class))
+                .withPropertyValues("orion.event.consumer-id=explicit-id",
+                        "orion.redis.stream.consumer-group=consumer-B")
+                .run(context -> assertThat(context.getBean(IntegrationEventHandlerInvoker.class).getConsumerId())
+                        .isEqualTo("explicit-id"));
+    }
+
+    @Test
+    @DisplayName("均未配置时 consumer_id 落 __default__")
+    void consumerIdDefaultsWhenNothingConfigured() {
+        runner.withBean(ReceivedEventRepository.class, () -> mock(ReceivedEventRepository.class))
+                .run(context -> assertThat(context.getBean(IntegrationEventHandlerInvoker.class).getConsumerId())
+                        .isEqualTo("__default__"));
+    }
 }

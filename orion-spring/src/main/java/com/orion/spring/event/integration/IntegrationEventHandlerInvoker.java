@@ -50,6 +50,11 @@ public class IntegrationEventHandlerInvoker implements IntegrationEventConsumer,
         this(receivedEventRepository, "__default__");
     }
 
+    /** 本调用器写入 received_event 的消费者标识（P2-7）。 */
+    public String getConsumerId() {
+        return consumerId;
+    }
+
     /**
      * 注册集成事件处理器
      */

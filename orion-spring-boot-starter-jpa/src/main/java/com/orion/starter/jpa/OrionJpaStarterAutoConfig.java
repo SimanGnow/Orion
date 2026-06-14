@@ -33,15 +33,17 @@ import org.springframework.context.annotation.Bean;
 public class OrionJpaStarterAutoConfig {
 
     /**
-     * P2-7：consumer_id 取 {@code orion.event.consumer-id}，默认 {@code spring.application.name}，再默认 {@code __default__}
-     * （等价 RedisStreamProperties.consumerGroup 的默认口径，但不耦合 redis——本 invoker 在 redis-agnostic 的 starter-jpa 装配）。
+     * P2-7：consumer_id 解析顺序 {@code orion.event.consumer-id} → {@code orion.redis.stream.consumer-group}
+     * → {@code spring.application.name} → {@code __default__}。
+     * <p>桥接 redis 消费组属性（纯 SpEL，不耦合 RedisStreamProperties）：让不同 Redis consumer-group 落得不同
+     * consumer_id，避免多 group 共用同一 (consumer_id, event_id) 幂等键而互相误判重复。业务可用 orion.event.consumer-id 覆盖。
      */
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnBean(ReceivedEventRepository.class)
     public IntegrationEventHandlerInvoker integrationEventHandlerInvoker(
             ReceivedEventRepository receivedEventRepository,
-            @Value("${orion.event.consumer-id:${spring.application.name:__default__}}") String consumerId) {
+            @Value("${orion.event.consumer-id:${orion.redis.stream.consumer-group:${spring.application.name:__default__}}}") String consumerId) {
         return new IntegrationEventHandlerInvoker(receivedEventRepository, consumerId);
     }
 
