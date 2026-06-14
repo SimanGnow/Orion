@@ -1,6 +1,6 @@
 # P2-7 received_event 消费幂等升级（consumer_id + 复合唯一索引，每 consumer 一次）
 
-> 分支：`refactor/p2-7-received-event-idempotency` · 状态：✅ 已验收
+> 分支：`refactor/p2-7-received-event-idempotency` · 状态：✅ 已验收（review 已 followup）
 > 计划章节：[`../09-execution-plan-p2.md`](../09-execution-plan-p2.md) §P2-7（v6 裁决 #12）
 > 数据层：[`../04-data-layer.md`](../04-data-layer.md) §1 / §4 · 参考 tram `SqlTableBasedDuplicateMessageDetector.java`
 > 依赖：无（独立表，与 P2-4 并行）
@@ -42,7 +42,7 @@
 | ① 同一 `(consumer_id, event_id)` 第二次消费被幂等跳过（真 MySQL） | ✅ | `ReceivedEventIdempotencyIT#sameConsumerSecondConsumeIsIdempotentlySkipped`（handler 仅执行 1 次） |
 | ② 不同 `consumer_id` 消费同一 `event_id` 各自成功 | ✅ | `ReceivedEventIdempotencyIT#differentConsumersEachConsumeSameEventOnce` |
 | ③ 老表重复 `event_id` 去重保留最小 id、脚本不报错 | ✅ | `ReceivedEventConsumerIdempotencyMigrationIT#dedupesByConsumerEventAndAddsCompositeUniqueWhenLegacyIndexAbsent` |
-| ④ 与 P0-7 Redis 手动 ACK 协同（重投不重复处理） | ✅（机制；端到端 Redis 重投联测见 P2-9） | 幂等跳过机制由 ① 证明；P0-7 重投路径 `RedisStreamFidelityIT` 仍绿；二者组合端到端属 P2-9 |
+| ④ 与 P0-7 Redis 手动 ACK 协同（重投不重复处理） | ⚠️ 部分（机制已证，端到端 Redis 重投联测推迟 P2-9） | 幂等跳过机制由 ① 证明；但「真实 Redis listener 重投 + JPA received_event 幂等」端到端本轮未覆盖，按 review 降级为 P2-9 遗留（见已知遗留 1） |
 | ⑤ 旧 `ReceivedEventRepository` 单参签名编译可用（deprecation warning） | ✅ | `@Deprecated` default 委托保留；全量 reactor 编译通过 |
 
 ## 测试结果
@@ -71,3 +71,20 @@
 - 主 commit：`eb9d86c feat(event): P2-7 received_event 消费幂等升级（consumer_id + 复合唯一索引，每 consumer 一次）`
 - 计划：[`../09-execution-plan-p2.md`](../09-execution-plan-p2.md) §P2-7 · 数据层：[`../04-data-layer.md`](../04-data-layer.md) §1/§4 · tram `received_messages`
 - 下游：P2-9（Redis 重投 + 幂等端到端联测）
+
+## P1 / P2 / P3 review followup 修复对照
+
+> followup commit：`019dc40 fix(event): P2-7 review followup — consumer_id 桥接 redis consumer-group`（[P1] 代码）；[P2]/[P3] 见本文档更新。
+
+### P1 consumer_id 默认未跟随 Redis consumer group，多 group 场景误判重复
+**反馈**：consumer_id fallback 用 `spring.application.name`，但消费组来自 `RedisStreamProperties.getFullConsumerGroup()`。用户只配 `orion.redis.stream.consumer-group=consumer-B` 时 consumer_id 仍是 app name，两个 Redis group 共用同一幂等键，第二个 group 被 `uk_received_consumer_event` 误跳过。
+**根因**：上一轮 P2-7 设计偏差为避免耦合 RedisStreamProperties，fallback 只到 `spring.application.name`，漏了 redis 消费组属性这一层——破坏了「每 consumer 一次」的核心语义。
+**修复**：`@Value` 解析链改为 `${orion.event.consumer-id:${orion.redis.stream.consumer-group:${spring.application.name:__default__}}}`——纯 SpEL **桥接 redis 消费组属性**（不耦合 `RedisStreamProperties` 类，保持 starter-jpa redis-agnostic）。不同 consumer-group → 不同 consumer_id，各自幂等。`IntegrationEventHandlerInvoker` 增 `getConsumerId()`；`StarterJpaAutoConfigurationTest` 补 3 例桥接测试（redis-group 桥接 / explicit 覆盖 / 缺省 `__default__`）。
+
+### P2 验收 ④ 标 ✅ 但未覆盖 Redis 重投协同
+**反馈**：④「与 P0-7 Redis 手动 ACK 协同」是 P2-7 验收项，但本轮只证明了幂等机制（①），未做带真实 Redis listener + JPA received_event 的重投端到端，不应写 ✅。
+**修复**：按 review 把 ④ 降级为 **⚠️ 部分**——幂等跳过机制由 ① 证明，但 Redis 重投 + 幂等端到端推迟 P2-9（见已知遗留 1），不再标 ✅。
+
+### P3 ArchUnit freeze store 刷新未在验收记录
+**反馈**：主 commit 的 freeze store 新增 `IntegrationEventHandlerInvoker(ReceivedEventRepository, String)` 的 spring→core 依赖边、omitted 计数 32→33，按约定应在验收文档写明 refreeze 理由。
+**修复**：补记——P2-7 给 invoker 新增带 `consumerId` 的构造器，其参数类型 `ReceivedEventRepository` 落入既有 frozen `core → outbox → spring → core` 兼容壳循环的 spring→core 依赖边集（**非新增 slice 循环**）；按 sanctioned 流程（`archunit.properties` 临时 `refreeze=true` 跑 `PackageCycleTest` 复位）刷新基线，diff 仅 omitted 计数 +1（32→33）。`PackageCycleTest` enforcing 模式绿。
