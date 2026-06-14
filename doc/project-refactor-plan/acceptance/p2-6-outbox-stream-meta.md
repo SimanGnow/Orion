@@ -1,6 +1,6 @@
 # P2-6 outbox_event stream_id/sequence_no 落库（write-only reservation）
 
-> 分支：`refactor/p2-6-outbox-stream-meta` · 状态：✅ 已验收
+> 分支：`refactor/p2-6-outbox-stream-meta` · 状态：✅ 已验收（review 已 followup）
 > 计划章节：[`../09-execution-plan-p2.md`](../09-execution-plan-p2.md) §P2-6
 > 抽象规约：[`../03-abstractions.md`](../03-abstractions.md) §3（变化点 1） · 数据层：[`../04-data-layer.md`](../04-data-layer.md) §1
 > 依赖：与 P2-4 共享 `outbox_event` 迁移窗口（`V2_0_0_052` 紧随 050/051，串行 ALTER）
@@ -77,3 +77,17 @@
 - 主 commit：`3277225 feat(outbox): P2-6 outbox_event stream_id/sequence_no 落库（write-only reservation）`
 - 计划：[`../09-execution-plan-p2.md`](../09-execution-plan-p2.md) §P2-6 · 抽象：[`../03-abstractions.md`](../03-abstractions.md) §3 · 数据层：[`../04-data-layer.md`](../04-data-layer.md) §1 · 参考 Wow `DomainEvent.kt`（aggregateId/sequence）
 - 下游：2.1+ `BatchOutboxPublisher`（启用 stream 排序 + aggregateType 前缀）
+
+## P2 / P3 review followup 修复对照
+
+> followup commit：`760eba3 docs: P2-6 review followup — 09 计划 P2-6 派生口径同步 arId（v9 修订）`（doc-only：09 计划口径同步 + 验收文档补 refreeze 说明）
+
+### P2 09 执行计划 P2-6 派生口径仍写 aggregateType:aggregateId
+**反馈**：实现与本验收已改为仅用 `arId`、`aggregateType` 前缀推迟 2.1+，但 `09-execution-plan-p2.md` §P2-6 范围/验收标准 ① 与决策 #9 仍写 `aggregateType:aggregateId`，后续 P2-9/2.1 可能按旧口径理解。
+**根因**：P2-6 落地偏差只更新了 03/04 + 本验收，未回写 09 计划（与 P2-4 v8 定稿同类的计划-实现漂移）。
+**修复**：09 §P2-6 范围、验收标准 ①、决策 #9 同步为「取聚合 `arId`，无则 `event_id`；`aggregateType` 前缀推迟 2.1+（在上游 `DomainEventEnvelope`、写入点 `EventData` 不可达）」；新增 **v9 修订**段记录此口径定稿 + `stream_id`/`sequence_no` 列定义（`VARCHAR(255)` / `BIGINT NOT NULL DEFAULT 0`）。状态 v8 → v9。
+
+### P3 ArchUnit freeze store 被更新但验收未记录 refreeze 原因
+**反馈**：`arch-violations-store` 的 omitted 计数 58→59，测试绿且看似只是既有 `core→outbox→spring→core` 冻结循环的边变化（非新循环），但按 P2-2 流程这类 refreeze 应在验收文档记一行原因。
+**根因**：refreeze 原因只写进了主 commit message，未落到验收文档。
+**修复**：补记于此——`OutboxEvent` 构造器新增对 `DomainEventData.getArId()` 的**方法调用边**，落入既有 frozen `core↔outbox` 兼容壳循环（`Slice core → Slice outbox → Slice core`），**非新增 slice 循环**；按 sanctioned 流程（`archunit.properties` 临时 `refreeze=true` 跑 `PackageCycleTest` 再复位）刷新基线，diff 仅 omitted 计数 +1（58→59）。`PackageCycleTest` 在 enforcing 模式下绿。
