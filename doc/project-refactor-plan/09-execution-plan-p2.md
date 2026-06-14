@@ -4,7 +4,7 @@
 > 驱动文档：[`03-abstractions.md`](./03-abstractions.md) §2/§3/§5 · [`04-data-layer.md`](./04-data-layer.md) §1 · [`06-issue-mapping.md`](./06-issue-mapping.md) §3.2 · [`10-event-model-comparison.md`](./10-event-model-comparison.md) §7
 > 参考实现：[`01-references.md`](./01-references.md) §1（eventuate-tram）· §2（Wow）
 >
-> **状态：草案 v8（已纳入 P2-4 review followup）。** 本文是 09 的 P2 续篇。批准后：① 09 Chunk 3 收为「里程碑 + 链接」指向本文；② 补 [`../project-refactor-plan.md`](../project-refactor-plan.md) §1 导航行。
+> **状态：草案 v9（已纳入 P2-6 落地修订）。** 本文是 09 的 P2 续篇。批准后：① 09 Chunk 3 收为「里程碑 + 链接」指向本文；② 补 [`../project-refactor-plan.md`](../project-refactor-plan.md) §1 导航行。
 >
 > **v4 修订**（相对 v3）：
 > - **[P1] Flyway 终裁 + 依赖修正**：`spring-flyway` 修正为 `org.flywaydb:flyway-core` + `flyway-mysql`；口径统一为「runtime 由 starter-jpa 拉入，SQL 由 jpa/outbox-jpa 各自提供，test scope 按需」；补充 `baseline-on-migrate=true` + `baseline-version` 策略与双场景验收。
@@ -34,6 +34,10 @@
 > - **[P1] Flyway 默认策略改为 opt-in**：`starter-jpa` 保留 `flyway-core`/`flyway-mysql` runtime 依赖，但 `OrionFlywayDefaultsEnvironmentPostProcessor` 以最低优先级注入 `spring.flyway.enabled=false`，避免空库首次启动在基础表创建前跑增量 ALTER。业务显式 `spring.flyway.enabled=true` 后，既有库 baseline 默认值继续生效。
 > - **[P1] OutboxEventEntity 兼容锚点修正**：`getEventType()` 保留为抽象兼容主入口（`@Deprecated` 引导迁移），新增 `getEventKind()`/`getEventTypeName()`/`getSchemaVersion()` 均为 default 方法，外部旧实现零源码/二进制破坏。
 > - **[P2] `event_type` 列宽修正**：2.0 双写期默认写 FQCN，列宽从 `VARCHAR(128)` 调整为 `VARCHAR(255)`，对齐 `event_class`，避免长包名截断/写入失败。
+
+> **v9 修订**（相对 v8，来自 P2-6 落地 + review）：
+> - **[P2] P2-6 stream_id 派生口径定稿**：写入端实际只能取聚合 ID（`DomainEventData.arId`），无则回退 `event_id`；`aggregateType:aggregateId` 中的 `aggregateType` 在上游 `DomainEventEnvelope`、到 outbox 写入点 `EventData` 已被展平不可达，补类型前缀推迟 2.1+。§P2-6 范围/验收标准 ① 与决策 #9 已同步此口径（避免 P2-9/2.1 按旧 `aggregateType:aggregateId` 理解）。
+> - **[P3] `stream_id`/`sequence_no` 列定义**：`stream_id VARCHAR(255)`（对齐 `event_id` fallback）、`sequence_no BIGINT NOT NULL DEFAULT 0`。
 
 ---
 
@@ -150,11 +154,11 @@ P2 = **2.0-M2**。**发布模型不变**（裁决 A：维持双总线 + AFTER_CO
 ### P2-6 `stream_id`/`sequence_no` 落库（write-only reservation）
 
 - **范围**：`outbox_event` 增 `stream_id`/`sequence_no`，**write-only reservation，2.0 不消费、不提供排序语义**。
-  - **派生来源（明确）**：写入时**优先从 DomainEventEnvelope / DomainEventData / payload 元数据取 aggregate 信息**（`aggregateType:aggregateId`）；拿不到时一律 **fallback `event_id`**；历史数据回填也用 `event_id`。不反向扩大数据模型——不新增字段到 payload，只在写入端从已有元数据派生。`sequence_no` 初期**固定 0**；文档明确「2.0 不保证 stream 内顺序」，2.1+ 启用时才单调递增。
-  - Flyway `V2_0_0_052__outbox_stream_meta.sql`（orion-outbox-jpa）：ADD COLUMN(NULL) → 回填 `UPDATE ... SET stream_id=event_id, sequence_no=0 WHERE stream_id IS NULL` → `idx_outbox_stream(stream_id, sequence_no)`（先回填后加索引）。
-  - 此派生规则**细化/修订**了 03 §3 与 04 §1 行 31 的旧默认（commandId→aggregateType:aggregateId 优先），落地同 PR 更新 03 §3 / 04 §1。
+  - **派生来源（明确，v9 落地修订）**：写入时取**聚合 ID**（`DomainEventData` 的 `arId`，即 `DomainEvent.arId`）；拿不到时一律 **fallback `event_id`**；历史数据回填也用 `event_id`。**`aggregateType` 前缀推迟 2.1+**——`aggregateType` 仅在上游 `DomainEventEnvelope`，到 outbox 写入点（`EventData`）已被展平不可达，补前缀需贯穿 collector→batch-processor→factory（反向扩大数据模型，超本任务粒度）。不反向扩大数据模型——不新增字段到 payload，只在写入端从已有元数据派生。`sequence_no` 初期**固定 0**；文档明确「2.0 不保证 stream 内顺序」，2.1+ 启用时才单调递增。
+  - Flyway `V2_0_0_052__outbox_stream_meta.sql`（orion-outbox-jpa）：ADD COLUMN(stream_id NULL / sequence_no NOT NULL DEFAULT 0) → 回填 `UPDATE ... SET stream_id=event_id WHERE stream_id IS NULL` → `idx_outbox_stream(stream_id, sequence_no)`（先回填后加索引）。
+  - 此派生规则**细化/修订**了 03 §3 与 04 §1 行 31 的旧默认（commandId → 聚合 `arId`，类型前缀 2.1+），落地同 PR 更新 03 §3 / 04 §1。
 - **影响文件**：`orion-outbox-core`（`OutboxRecord.streamId()/sequenceNo()`，03 §3 已含）；`orion-outbox/orion-outbox-jpa`（实体 + 写入填充逻辑 + `V2_0_0_052`）。
-- **验收标准**：①新记录按派生规则填充（有 aggregate 时用 aggregateType:aggregateId，无时用 event_id）；②历史行回填后无 NULL；③`idx_outbox_stream` 建成；④发布端仍逐条投递（语义不变，IT 回归）；⑤验收文档显式声明「不提供排序语义」。
+- **验收标准**：①新记录按派生规则填充（有聚合 ID 时用 `arId`，无时用 `event_id`；`aggregateType` 前缀推迟 2.1+——v9 修订）；②历史行回填后无 NULL；③`idx_outbox_stream` 建成；④发布端仍逐条投递（语义不变，IT 回归）；⑤验收文档显式声明「不提供排序语义」。
 - **依赖**：与 P2-4 共享 `outbox_event` 迁移（`V2_0_0_052` 紧随 `050`，串行 ALTER）。
 - **引用**：03 §3 变化点 1；04 §1/§4；Wow `DomainEvent.kt`（aggregateId/sequence）。
 
@@ -266,7 +270,7 @@ flowchart TD
 6. **模块边界**：`orion-event-core` 只放接口、纯 Java 默认实现、注解（无 Spring 依赖）；Spring 扫描器（`BeanPostProcessor`/`@Configuration`/AutoConfiguration）归 `orion-spring-boot-starter-core`，ArchUnit 验证。
 7. **Filter 适用域对齐**：事件链默认只挂 `TracingFilter` + `EventDispatcherFilter`；不复用 `ValidationFilter`。未来事件校验另起 `EventGuardFilter`。
 8. **P2-5/P2-8 序列化链分层**：P2-5 只做 upgrader API + registry 查找 + fake codec 测试（纯 Java，不改生产序列化路径）；P2-8 接管真实 Redis/Outbox codec 并接入 upgrader。`EventJsonCodec` 接口放 `orion-event-core`（纯接口，不引入 Gson）；Gson 实放 `orion-event-bus-redis`；Spring 装配放 `orion-spring-boot-starter-core`。
-9. **stream_id 派生来源**：优先从 DomainEventEnvelope / DomainEventData / payload 元数据取 aggregate 信息（`aggregateType:aggregateId`），拿不到一律 fallback `event_id`；历史回填用 `event_id`。不反向扩大数据模型。
+9. **stream_id 派生来源**（v9 落地修订）：取聚合 ID（`DomainEventData.arId`），拿不到一律 fallback `event_id`；历史回填用 `event_id`。**`aggregateType` 前缀推迟 2.1+**——`aggregateType` 仅在上游 `DomainEventEnvelope`，到 outbox 写入点 `EventData` 已展平不可达，补前缀超本任务粒度。不反向扩大数据模型。
 10. **Flyway 引入策略**：运行时依赖由 `orion-spring-boot-starter-jpa` 拉入（`flyway-core` + `flyway-mysql`，版本由 `orion-bom` 管理）；迁移 SQL 由 `orion-jpa` / `orion-outbox-jpa` 各自提供；默认 `spring.flyway.enabled=false`，业务显式开启后 `baseline-on-migrate=true` + `baseline-version=2.0.0.040`（pre-P2 最后一个已有脚本，配置值用版本号格式）确保既有无-history 库只跑 050+；空库纯 Flyway 全量推迟到 baseline CREATE 脚本单独立项。
 
 **round 4 新增决策（2026-06-11 代码交叉验证）：**
