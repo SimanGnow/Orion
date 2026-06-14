@@ -21,13 +21,12 @@ public class JpaReceivedEventRepository implements ReceivedEventRepository {
     private final ReceivedEventJpaRepository jpaRepository;
 
     @Override
-    public void save(IntegrationEventData<?> eventData) {
-        ReceivedEvent receivedEvent = new ReceivedEvent(eventData);
-        jpaRepository.save(receivedEvent);
+    public void save(IntegrationEventData<?> eventData, String consumerId) {
+        jpaRepository.save(new ReceivedEvent(eventData, consumerId));
     }
 
     @Override
-    public boolean exists(String eventId) {
-        return jpaRepository.existsByEventId(eventId);
+    public boolean exists(String consumerId, String eventId) {
+        return jpaRepository.existsByConsumerIdAndEventId(consumerId, eventId);
     }
 }

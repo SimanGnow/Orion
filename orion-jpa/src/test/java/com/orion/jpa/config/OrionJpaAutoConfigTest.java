@@ -215,11 +215,11 @@ class OrionJpaAutoConfigTest {
                 .withBean("customReceivedEventRepository", ReceivedEventRepository.class,
                         () -> new ReceivedEventRepository() {
                             @Override
-                            public void save(com.orion.api.event.data.IntegrationEventData<?> eventData) {
+                            public void save(com.orion.api.event.data.IntegrationEventData<?> eventData, String consumerId) {
                             }
 
                             @Override
-                            public boolean exists(String eventId) {
+                            public boolean exists(String consumerId, String eventId) {
                                 return false;
                             }
                         })

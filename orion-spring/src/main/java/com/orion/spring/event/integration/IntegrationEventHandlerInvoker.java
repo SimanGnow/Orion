@@ -6,11 +6,10 @@ import com.orion.core.event.integration.IntegrationHandler;
 import com.orion.core.event.integration.ReceivedEventRepository;
 import com.orion.core.kit.ClassKit;
 import com.orion.event.core.integration.IntegrationEventConsumer;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.OrderUtils;
-import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Comparator;
@@ -28,13 +27,28 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * 下一大版本删除旧接口时同步移除本 implements 子句。</p>
  */
 @Slf4j
-@RequiredArgsConstructor
 public class IntegrationEventHandlerInvoker implements IntegrationEventConsumer,
         com.orion.core.event.integration.IntegrationEventConsumer {
 
     private final Map<Class<?>, List<IntegrationHandler<?>>> handlerRepository = new ConcurrentHashMap<>();
 
     private final ReceivedEventRepository receivedEventRepository;
+
+    /** 消费者标识（P2-7）：写入 received_event.consumer_id，构成「每 consumer 一次」的幂等键。 */
+    private final String consumerId;
+
+    public IntegrationEventHandlerInvoker(ReceivedEventRepository receivedEventRepository, String consumerId) {
+        this.receivedEventRepository = receivedEventRepository;
+        this.consumerId = (consumerId == null || consumerId.isBlank()) ? "__default__" : consumerId;
+    }
+
+    /**
+     * @deprecated P2-7 起以带 {@code consumerId} 的构造为主入口；本构造按 {@code __default__} 消费者落库，兼容旧调用/测试。
+     */
+    @Deprecated
+    public IntegrationEventHandlerInvoker(ReceivedEventRepository receivedEventRepository) {
+        this(receivedEventRepository, "__default__");
+    }
 
     /**
      * 注册集成事件处理器
@@ -65,11 +79,12 @@ public class IntegrationEventHandlerInvoker implements IntegrationEventConsumer,
             return;
         }
 
-        // 幂等性检查：通过 ReceivedEventRepository 保存事件记录
+        // 幂等性检查：通过 ReceivedEventRepository 按 (consumerId, eventId) 保存事件记录
         try {
-            receivedEventRepository.save(eventData);
-        } catch (DuplicateKeyException e) {
-            log.error("写入集成事件消费记录，唯一索引冲突 eventId: {} type: {}", eventData.getEventId(), eventData.getPayload(), e);
+            receivedEventRepository.save(eventData, consumerId);
+        } catch (DataIntegrityViolationException e) {
+            // 复合唯一约束 (consumer_id, event_id) 冲突 → 该 consumer 已消费过，幂等跳过
+            log.info("集成事件已被消费，幂等跳过 consumerId: {} eventId: {}", consumerId, eventData.getEventId());
             return;
         }
 

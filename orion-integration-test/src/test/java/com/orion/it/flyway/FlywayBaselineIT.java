@@ -40,6 +40,7 @@ class FlywayBaselineIT {
             s.execute("DROP TABLE IF EXISTS flyway_schema_history");
             s.execute("DROP TABLE IF EXISTS outbox_event");
             s.execute("DROP TABLE IF EXISTS event_record");
+            s.execute("DROP TABLE IF EXISTS received_event");
         }
     }
 
@@ -49,11 +50,11 @@ class FlywayBaselineIT {
 
         MigrateResult result = newFlyway().migrate();
 
-        // 仅 050 + 051 + 052 被应用（010~040 ≤ baseline，跳过）
-        assertThat(result.migrationsExecuted).isEqualTo(3);
+        // 仅 050 + 051 + 052 + 053 被应用（010~040 ≤ baseline，跳过）
+        assertThat(result.migrationsExecuted).isEqualTo(4);
 
         List<String> appliedSql = appliedVersions("SQL");
-        assertThat(appliedSql).containsExactly("2.0.0.050", "2.0.0.051", "2.0.0.052");
+        assertThat(appliedSql).containsExactly("2.0.0.050", "2.0.0.051", "2.0.0.052", "2.0.0.053");
         assertThat(appliedSql).doesNotContain("2.0.0.010", "2.0.0.020", "2.0.0.030", "2.0.0.040");
 
         // baseline 标记落在 2.0.0.040
@@ -73,8 +74,8 @@ class FlywayBaselineIT {
     void dbWithHistorySecondMigrateIsNoop() throws Exception {
         createPreP2Schema();
 
-        // 首次迁移建立 history（baseline@040 + 050 + 051 + 052）
-        assertThat(newFlyway().migrate().migrationsExecuted).isEqualTo(3);
+        // 首次迁移建立 history（baseline@040 + 050 + 051 + 052 + 053）
+        assertThat(newFlyway().migrate().migrationsExecuted).isEqualTo(4);
 
         // 已有 flyway_schema_history 的库再次迁移：无待应用，不重跑
         MigrateResult second = newFlyway().migrate();
@@ -114,6 +115,16 @@ class FlywayBaselineIT {
                         event_data   JSON,
                         PRIMARY KEY (id),
                         UNIQUE KEY uk_event_id (event_id)
+                    )
+                    """);
+            s.execute("""
+                    CREATE TABLE received_event (
+                        id          BIGINT       NOT NULL AUTO_INCREMENT,
+                        event_id    VARCHAR(255),
+                        event_class VARCHAR(255),
+                        event_data  JSON,
+                        PRIMARY KEY (id),
+                        UNIQUE KEY idx_event_id (event_id)
                     )
                     """);
         }

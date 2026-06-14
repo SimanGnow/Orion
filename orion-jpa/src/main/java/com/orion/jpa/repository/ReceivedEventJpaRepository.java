@@ -13,10 +13,11 @@ import org.springframework.stereotype.Repository;
 public interface ReceivedEventJpaRepository extends JpaRepository<ReceivedEvent, Long> {
 
     /**
-     * 检查指定事件ID是否存在
+     * 检查指定 consumer 是否已接收过该事件（P2-7：复合幂等键）。
      *
-     * @param eventId 事件ID
+     * @param consumerId 消费者标识
+     * @param eventId    事件ID
      * @return 如果存在返回 true，否则返回 false
      */
-    boolean existsByEventId(String eventId);
+    boolean existsByConsumerIdAndEventId(String consumerId, String eventId);
 }

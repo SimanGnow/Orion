@@ -51,6 +51,7 @@ Cycle detected: Slice core -> \
     - Constructor <com.orion.spring.event.DefaultDomainEventCollector.<init>(com.orion.core.event.domain.DomainEventBatchPublisher)> has parameter of type <com.orion.core.event.domain.DomainEventBatchPublisher> in (DefaultDomainEventCollector.java:0)\
     - Constructor <com.orion.spring.event.domain.DomainEventTransactionCommittedEvent.<init>(java.lang.Object, java.util.List)> has generic parameter type <java.util.List<com.orion.core.event.data.GenericDomainEventData<?>>> with type argument depending on <com.orion.core.event.data.GenericDomainEventData> in (DomainEventTransactionCommittedEvent.java:0)\
     - Constructor <com.orion.spring.event.integration.IntegrationEventHandlerInvoker.<init>(com.orion.core.event.integration.ReceivedEventRepository)> has parameter of type <com.orion.core.event.integration.ReceivedEventRepository> in (IntegrationEventHandlerInvoker.java:0)\
+    - Constructor <com.orion.spring.event.integration.IntegrationEventHandlerInvoker.<init>(com.orion.core.event.integration.ReceivedEventRepository, java.lang.String)> has parameter of type <com.orion.core.event.integration.ReceivedEventRepository> in (IntegrationEventHandlerInvoker.java:0)\
     - Constructor <com.orion.spring.event.integration.IntegrationEventTransactionCommittedEvent.<init>(java.lang.Object, java.util.List)> has generic parameter type <java.util.List<com.orion.core.event.data.GenericIntegrationEventData<?>>> with type argument depending on <com.orion.core.event.data.GenericIntegrationEventData> in (IntegrationEventTransactionCommittedEvent.java:0)\
     - Field <com.orion.spring.event.DefaultDomainEventCollector$Bucket.envelopes> has generic type <java.util.List<com.orion.core.event.domain.DomainEventEnvelope>> with type argument depending on <com.orion.core.event.domain.DomainEventEnvelope> in (DefaultDomainEventCollector.java:0)\
     - Field <com.orion.spring.event.DefaultDomainEventCollector.batchProcessor> has type <com.orion.core.event.domain.DomainEventBatchPublisher> in (DefaultDomainEventCollector.java:0)\
@@ -62,8 +63,7 @@ Cycle detected: Slice core -> \
     - Field <com.orion.spring.scan.OrionHandlerBeanDefinitionRegistrar.OLD_COMMAND_HANDLER> has generic type <java.lang.Class<com.orion.core.application.annotation.CommandHandler>> with type argument depending on <com.orion.core.application.annotation.CommandHandler> in (OrionHandlerBeanDefinitionRegistrar.java:0)\
     - Field <com.orion.spring.scan.OrionHandlerBeanDefinitionRegistrar.OLD_QUERY_HANDLER> has generic type <java.lang.Class<com.orion.core.application.annotation.QueryHandler>> with type argument depending on <com.orion.core.application.annotation.QueryHandler> in (OrionHandlerBeanDefinitionRegistrar.java:0)\
     - Method <com.orion.spring.event.DefaultDomainEventCollector.handleWithoutTransaction(com.orion.core.event.domain.DomainEventEnvelope)> has parameter of type <com.orion.core.event.domain.DomainEventEnvelope> in (DefaultDomainEventCollector.java:0)\
-    - Method <com.orion.spring.event.domain.DomainEventTransactionCommittedEvent.getEvents()> has generic return type <java.util.List<com.orion.core.event.data.GenericDomainEventData<?>>> with type argument depending on <com.orion.core.event.data.GenericDomainEventData> in (DomainEventTransactionCommittedEvent.java:0)\
-    (32 further dependencies have been omitted...)
+    (33 further dependencies have been omitted...)
 Cycle detected: Slice outbox -> \
                 Slice spring -> \
                 Slice outbox\

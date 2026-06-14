@@ -95,6 +95,8 @@ CREATE TABLE IF NOT EXISTS event_record (
 -- ------------------------------ 已接收集成事件表 ------------------------------
 CREATE TABLE IF NOT EXISTS received_event (
     id          BIGINT NOT NULL AUTO_INCREMENT,
+    -- P2-7: 每 consumer 一次幂等——consumer_id + 复合唯一索引
+    consumer_id VARCHAR(255) NOT NULL DEFAULT '__default__',
     event_id    VARCHAR(255),
     event_class VARCHAR(255),
     event_data  JSON,
@@ -102,5 +104,5 @@ CREATE TABLE IF NOT EXISTS received_event (
     version     BIGINT,
 
     PRIMARY KEY (id),
-    UNIQUE KEY idx_event_id (event_id)
-) COMMENT '已接收集成事件（去重/幂等）';
+    UNIQUE KEY uk_received_consumer_event (consumer_id, event_id)
+) COMMENT '已接收集成事件（去重/幂等，P2-7 每 consumer 一次）';

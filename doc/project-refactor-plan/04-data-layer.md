@@ -21,6 +21,11 @@
 > - **派生口径**（修订上方 line 38 旧默认 commandId）：写入端取**聚合 ID**（`DomainEvent` 的 `arId`），无则回退 `event_id`；`sequence_no` 2.0 固定 0。`aggregateType:aggregateId` 中的 `aggregateType` 不在写入端 `EventData` 可达元数据内（在上游 `DomainEventEnvelope`，已被展平），故 2.0 仅用 `arId`，类型前缀推迟（见 acceptance 设计偏差）。
 > - 端口 `OutboxEventEntity.getStreamId()`（默认回退 `getEventId()`）/`getSequenceNo()`（默认 0）为 **default 方法**，旧实现零破坏。
 
+> **P2-7 实际落地**（分支 `refactor/p2-7-received-event-idempotency`，验收 [`acceptance/p2-7-received-event-idempotency.md`](./acceptance/p2-7-received-event-idempotency.md)）：
+> - `V2_0_0_053` 给 `received_event` 加 `consumer_id`（回填 `__default__`）→ 按 `(consumer_id, event_id)` 去重保留最小 id → 条件 DROP 旧单列唯一索引 `idx_event_id`（information_schema 探测，兼容存在/不存在）→ 建复合唯一索引 `uk_received_consumer_event`。**不改主键**（v6 #12：保留代理主键 id）。
+> - 幂等粒度「全局 event_id 一次」→「每 consumer 一次」：`IntegrationEventHandlerInvoker` 注入 consumerId（`save(eventData, consumerId)`），捕获对齐 `DataIntegrityViolationException`（`DuplicateKeyException` 为其子类）。consumer_id 取 `orion.event.consumer-id`（默认 `spring.application.name`，再默认 `__default__`；等价 RedisStreamProperties.consumerGroup 默认口径，不耦合 redis）。
+> - 端口 `ReceivedEventRepository.save(eventData, consumerId)`/`exists(consumerId, eventId)` 为主签名，旧单参签名留 `@Deprecated` default 委托。
+
 
 ```sql
 -- 1. event_record（事件存储，可选）
@@ -49,8 +54,11 @@ UPDATE outbox_event SET stream_id = event_id, sequence_no = 0 WHERE stream_id IS
 -- 待回填完成后再加索引，避免大表 ALTER 阻塞
 CREATE INDEX idx_outbox_stream ON outbox_event (stream_id, sequence_no);
 
--- 3. received_event（消费幂等）
-ALTER TABLE received_event MODIFY PRIMARY KEY (consumer_id, event_id);
+-- 3. received_event（消费幂等，P2-7 v6 裁决 #12：不改主键，代理主键 + 复合唯一索引）
+ALTER TABLE received_event ADD COLUMN consumer_id VARCHAR(255) NOT NULL DEFAULT '__default__';  -- 回填历史行
+-- 去重保留最小 id → 删旧单列唯一索引 → 建复合唯一索引（详见 V2_0_0_053）
+ALTER TABLE received_event DROP INDEX idx_event_id;
+ALTER TABLE received_event ADD UNIQUE KEY uk_received_consumer_event (consumer_id, event_id);
 
 -- 4. worker_registry（PROCESSING 恢复用：记录每个实例的历史 worker_id）
 CREATE TABLE worker_registry (
@@ -150,4 +158,4 @@ UPDATE outbox_event
 | **`event_class` → `event_type` 双写** | 2.0 写入两个字段；2.0 读取优先 `event_type`，缺失时回退 `event_class`；2.1 移除 `event_class` 读取，2.2 移除字段 |
 | **历史 `stream_id` 默认值** | `event_id` 作为默认 `stream_id`，保证唯一；`sequence_no = 0` |
 | **回滚预案** | 每个 Flyway 脚本配套 `undo` SQL（DROP INDEX、DROP COLUMN）；2.0-M1/M2 阶段保留可回滚窗口 |
-| **`received_event` 主键升级** | 老表如已有数据，需先去重再加主键；提供 `DELETE` 脚本剔除 `(consumer_id, event_id)` 重复行 |
+| **`received_event` 消费幂等升级** | P2-7（v6 #12）：**不改主键**——保留代理主键 `id`，加 `consumer_id` 列 + 复合唯一索引 `uk_received_consumer_event(consumer_id, event_id)` 替换单列唯一索引；老表先按 `(consumer_id, event_id)` 去重保留最小 `id`，旧索引条件 DROP（兼容存在/不存在） |

@@ -243,15 +243,15 @@ class RedisStreamFidelityIT {
         private final Map<String, Boolean> seen = new HashMap<>();
 
         @Override
-        public synchronized void save(IntegrationEventData<?> eventData) {
+        public synchronized void save(IntegrationEventData<?> eventData, String consumerId) {
             if (eventData == null || eventData.getEventId() == null) return;
             // 简化：允许重复 save（IT 不验证幂等，只验证 handler 调用）
-            seen.put(eventData.getEventId(), true);
+            seen.put(consumerId + "::" + eventData.getEventId(), true);
         }
 
         @Override
-        public synchronized boolean exists(String eventId) {
-            return eventId != null && seen.containsKey(eventId);
+        public synchronized boolean exists(String consumerId, String eventId) {
+            return eventId != null && seen.containsKey(consumerId + "::" + eventId);
         }
     }
 }
