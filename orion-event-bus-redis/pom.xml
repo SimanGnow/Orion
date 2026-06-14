@@ -17,9 +17,8 @@
             <groupId>com.orion</groupId>
             <artifactId>orion-event-core</artifactId>
         </dependency>
-        <!-- P2+ carve-out：integration 抽象（Consumer/TopicProvider/TypeResolver）已迁 event-core（P1-9 Step 3）。
-             Deserializer + ReceivedIntegrationEventData 留 orion-core.event.integration（Gson 耦合留 P2+ EventJsonCodec 抽出）。
-             GsonKit 留 orion-core.kit（同上 P2+）。 -->
+        <!-- P2-8：Deserializer + ReceivedIntegrationEventData + GsonEventJsonCodec 已迁入本模块（消化 carve-out #7）；
+             仍依赖 orion-core 取 core 事件类型（IntegrationEvent 抽象基类等）。 -->
         <dependency>
             <groupId>com.orion</groupId>
             <artifactId>orion-core</artifactId>
@@ -27,6 +26,12 @@
         <dependency>
             <groupId>com.orion</groupId>
             <artifactId>orion-api</artifactId>
+        </dependency>
+        <!-- P2-8：event-bus-redis 自持 Gson（GsonEventJsonCodec / IntegrationEventDeserializer）；
+             orion-core 已移除 Gson，不再经其传递。 -->
+        <dependency>
+            <groupId>com.google.code.gson</groupId>
+            <artifactId>gson</artifactId>
         </dependency>
         <!-- Redis Stream（仅总线侧；不引 Redisson，保证「仅引 bus 无 Redisson bean」） -->
         <dependency>
@@ -62,6 +67,7 @@
                                         <include>com.orion:orion-event-core</include>
                                         <include>com.orion:orion-core</include>
                                         <include>com.orion:orion-api</include>
+                                        <include>com.google.code.gson:gson</include>
                                         <include>org.springframework.boot:spring-boot-starter-data-redis</include>
                                         <include>org.projectlombok:lombok</include>
                                     </includes>

@@ -2,7 +2,7 @@ package com.orion.jpa;
 
 import com.orion.core.event.DomainEvent;
 import com.orion.core.event.data.DomainEventData;
-import com.orion.core.kit.GsonKit;
+import com.orion.outbox.jpa.kit.GsonKit;
 import com.orion.jpa.entity.DomainEventRecord;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;

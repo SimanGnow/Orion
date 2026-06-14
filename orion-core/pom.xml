@@ -70,10 +70,8 @@
             <groupId>com.google.guava</groupId>
             <artifactId>guava</artifactId>
         </dependency>
-        <dependency>
-            <groupId>com.google.code.gson</groupId>
-            <artifactId>gson</artifactId>
-        </dependency>
+        <!-- P2-8: gson 已移除——GsonKit 迁至 orion-outbox-jpa，IntegrationEventDeserializer 迁至 orion-event-bus-redis；
+             事件 JSON 编解码经 EventJsonCodec 抽象（event-core 纯接口 + event-bus-redis GsonEventJsonCodec）。 -->
         <dependency>
             <groupId>org.apache.commons</groupId>
             <artifactId>commons-lang3</artifactId>

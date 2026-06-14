@@ -24,6 +24,12 @@
             <artifactId>orion-core</artifactId>
         </dependency>
 
+        <!-- P2-8：orion-core 移除 Gson 后，测试支撑 FakeEventJsonCodec 自带 Gson（test-support 库允许） -->
+        <dependency>
+            <groupId>com.google.code.gson</groupId>
+            <artifactId>gson</artifactId>
+        </dependency>
+
         <!-- 测试 DSL 工具：随主类暴露给消费方 -->
         <dependency>
             <groupId>org.awaitility</groupId>

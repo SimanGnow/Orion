@@ -4,7 +4,7 @@ import com.orion.core.event.DomainEvent;
 import com.orion.core.event.integration.IntegrationEvent;
 import com.orion.core.event.data.DomainEventData;
 import com.orion.core.event.data.IntegrationEventData;
-import com.orion.core.kit.GsonKit;
+import com.orion.outbox.jpa.kit.GsonKit;
 import com.orion.core.outbox.OutboxEventEntity;
 import com.orion.event.core.registry.EventTypeRegistry;
 import com.orion.outbox.core.service.OutboxEventMapper;

@@ -3,11 +3,15 @@ package com.orion.eventbus.redis.config;
 import com.orion.event.core.integration.IntegrationEventConsumer;
 import com.orion.event.core.integration.IntegrationEventTopicProvider;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
+import com.orion.event.core.codec.EventJsonCodec;
+import com.orion.event.core.registry.EventTypeRegistry;
+import com.orion.event.core.registry.EventUpgraderFactory;
 import com.orion.eventbus.redis.DeadLetterPublisher;
 import com.orion.eventbus.redis.RedisEventBus;
 import com.orion.eventbus.redis.RedisStreamListener;
 import com.orion.eventbus.redis.RedisStreamPendingRecoveryScheduler;
 import com.orion.eventbus.redis.RedisStreamService;
+import com.orion.eventbus.redis.codec.GsonEventJsonCodec;
 import com.orion.eventbus.redis.config.properties.RedisStreamProperties;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -76,11 +80,23 @@ public class OrionEventBusRedisAutoConfig {
         return new RedisStreamService(stringRedisTemplate);
     }
 
+    /**
+     * P2-8：事件 JSON codec（event-bus-redis 自持 Gson）。注入 P2-5 升级器工厂 + P2-4 类型注册表（均可选，
+     * 纯 redis 上下文无 starter-core 装配时按无升级处理）。
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public EventJsonCodec eventJsonCodec(ObjectProvider<EventUpgraderFactory> upgraderFactory,
+                                         ObjectProvider<EventTypeRegistry> registry) {
+        return new GsonEventJsonCodec(upgraderFactory.getIfAvailable(), registry.getIfAvailable());
+    }
+
     @Bean
     @ConditionalOnMissingBean(com.orion.event.bus.IntegrationEventBus.class)
     public RedisEventBus redisEventBus(RedisStreamService redisStreamService,
-                                       RedisStreamProperties properties) {
-        return new RedisEventBus(redisStreamService, properties);
+                                       RedisStreamProperties properties,
+                                       EventJsonCodec codec) {
+        return new RedisEventBus(redisStreamService, properties, codec);
     }
 
     /**

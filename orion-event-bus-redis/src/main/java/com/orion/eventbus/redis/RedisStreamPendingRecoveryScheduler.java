@@ -2,11 +2,10 @@ package com.orion.eventbus.redis;
 
 import com.orion.api.event.data.IntegrationEventData;
 import com.orion.event.core.integration.IntegrationEventConsumer;
-import com.orion.core.event.integration.IntegrationEventDeserializer;
+import com.orion.eventbus.redis.codec.IntegrationEventDeserializer;
 import com.orion.event.core.integration.IntegrationEventTopicProvider;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
-import com.orion.core.event.integration.ReceivedIntegrationEventData;
-import com.orion.core.kit.GsonKit;
+import com.orion.eventbus.redis.codec.ReceivedIntegrationEventData;
 import com.orion.eventbus.redis.config.properties.RedisStreamProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

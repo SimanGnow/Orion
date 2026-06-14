@@ -1,4 +1,4 @@
-package com.orion.core.kit;
+package com.orion.outbox.jpa.kit;
 
 import com.google.gson.*;
 import com.google.gson.reflect.TypeToken;
@@ -9,7 +9,11 @@ import java.util.ArrayList;
 import java.util.HashMap;
 
 /**
- * Gson 工具类
+ * Gson 工具类。
+ *
+ * <p>P2-8：由 {@code com.orion.core.kit} 迁入本模块——`orion-core` 移除 Gson 依赖（验收 ①），
+ * 持久化侧（outbox-jpa / orion-jpa 实体）的 JSON 序列化沿用本工具（重定位后字节格式不变）；
+ * 事件总线侧（event-bus-redis）改用 {@code EventJsonCodec} 抽象自持 Gson。</p>
  *
  * @author simanOne
  * @since 2026/1/06

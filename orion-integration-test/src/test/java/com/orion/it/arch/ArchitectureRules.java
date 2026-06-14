@@ -152,10 +152,13 @@ public final class ArchitectureRules {
      * orion-event-bus-redis 仅允许 Redis Stream 总线相关依赖（P1-6 硬性规则），禁止 Redisson / lock。
      *
      * <p>P1-9 Step 4A 收窄：integration 抽象（Consumer/TopicProvider/TypeResolver）已迁 event-core
-     * （使用 {@code com.orion.event.core.integration..}）。orion-core 依赖暂保留——三个单点：
-     * {@code .event.bus..}（IntegrationEventBus 转发壳）、{@code .event.integration..}（Deserializer +
-     * ReceivedIntegrationEventData，Gson 耦合留 P2+ EventJsonCodec 抽出）、{@code .kit..}（GsonKit，
-     * 同上 P2+）。</p>
+     * （使用 {@code com.orion.event.core.integration..}）。</p>
+     *
+     * <p>P2-8 消化 carve-out #7：{@code IntegrationEventDeserializer} + {@code ReceivedIntegrationEventData}
+     * 已迁入本模块（{@code com.orion.eventbus.redis.codec..}），{@code GsonKit} 迁至 orion-outbox-jpa；
+     * 本模块自此<b>自持 Gson</b>（{@code com.google.gson..}，经 {@code EventJsonCodec}/{@code GsonEventJsonCodec}），
+     * {@code com.orion.core.kit..} 依赖移除。残留 orion-core 单点收窄为两处：{@code .event.bus..}
+     * （IntegrationEventBus 转发壳）、{@code .event.integration..}（IntegrationEvent 等核心事件基类型）。</p>
      */
     public static final String[] EVENT_BUS_REDIS_ALLOWED_PACKAGES = {
             "com.orion.eventbus.redis..",
@@ -163,7 +166,7 @@ public final class ArchitectureRules {
             "com.orion.event..",
             "com.orion.core.event.bus..",
             "com.orion.core.event.integration..",
-            "com.orion.core.kit..",
+            "com.google.gson..",
             "java..",
             "org.slf4j..",
             "lombok..",
@@ -214,7 +217,10 @@ public final class ArchitectureRules {
     public static final String[] CORE_BASELINE_BANNED_PACKAGES = {
             "org.springframework.data..",
             "jakarta.persistence..",
-            "com.querydsl.."
+            "com.querydsl..",
+            // P2-8：orion-core 摘除 Gson（GsonKit 迁 orion-outbox-jpa、codec 抽象迁 event-core/event-bus-redis）。
+            // 当前 orion-core 已零 gson 依赖，列入禁带可在任何 gson 回流时立即变红（验收 ①）。
+            "com.google.gson.."
     };
 
     // ============ 规则工厂方法 ============
