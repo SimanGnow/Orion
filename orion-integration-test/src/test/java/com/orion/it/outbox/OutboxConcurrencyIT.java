@@ -35,6 +35,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -301,6 +302,77 @@ class OutboxConcurrencyIT {
                     .filter(r -> r.getState() == EventState.SUCCEED)
                     .count();
             assertThat(succeedCount).as("SUCCEED 状态数应与总事件数一致").isEqualTo(totalEvents);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    /**
+     * P2-9 ③：携带 P2-4/P2-6 新元数据列（event_type / schema_version / stream_id / sequence_no）的行
+     * 并发 claim 仍仅一个获胜，且新列在 claim / markSucceed 状态推进中<b>原样保留</b>——claim/markSucceed 的
+     * 条件 UPDATE 只动 state / worker_id / lease，不触碰元数据列（验证 P2-4/P2-6 元数据不影响 worker_id 排他抢占）。
+     */
+    @Test
+    void concurrentClaimPreservesNewMetadataColumns() throws Exception {
+        String eventId = "evt-meta-race-" + UUID.randomUUID();
+        String streamId = "agg-" + eventId;
+        OutboxEvent seed = OutboxRowFixtures.initRow(eventId);
+        seed.setEventTypeName("order.created");
+        seed.setSchemaVersion(2);
+        seed.setStreamId(streamId);
+        seed.setSequenceNo(0L);
+        repository.saveAndFlush(seed);
+
+        CountDownLatch startLatch = new CountDownLatch(1);
+        CountDownLatch doneLatch = new CountDownLatch(CONCURRENCY);
+        AtomicInteger winners = new AtomicInteger(0);
+        AtomicReference<String> winnerWorker = new AtomicReference<>();
+        List<Future<?>> futures = new ArrayList<>();
+
+        ExecutorService executor = Executors.newFixedThreadPool(CONCURRENCY);
+        try {
+            for (int i = 0; i < CONCURRENCY; i++) {
+                final String workerId = "meta-worker-" + i;
+                futures.add(executor.submit(() -> {
+                    try {
+                        startLatch.await();
+                        if (service.claim(eventId, workerId)) {
+                            winners.incrementAndGet();
+                            winnerWorker.set(workerId);
+                        }
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    } finally {
+                        doneLatch.countDown();
+                    }
+                }));
+            }
+
+            startLatch.countDown();
+            assertThat(doneLatch.await(10, TimeUnit.SECONDS)).as("所有线程应在超时前完成").isTrue();
+            for (Future<?> f : futures) {
+                f.get();
+            }
+
+            assertThat(winners.get()).as("新元数据列存在时仍仅 1 线程 claim 成功").isEqualTo(1);
+
+            // claim 后新元数据列原样保留（claim 的条件 UPDATE 不触碰这些列）
+            OutboxEvent claimed = repository.findByEventId(eventId);
+            assertThat(claimed.getState()).isEqualTo(EventState.PROCESSING);
+            assertThat(claimed.getWorkerId()).isEqualTo(winnerWorker.get());
+            assertThat(claimed.getEventTypeName()).as("event_type 不被 claim 破坏").isEqualTo("order.created");
+            assertThat(claimed.getSchemaVersion()).as("schema_version 不被 claim 破坏").isEqualTo(2);
+            assertThat(claimed.getStreamId()).as("stream_id 不被 claim 破坏").isEqualTo(streamId);
+            assertThat(claimed.getSequenceNo()).as("sequence_no 不被 claim 破坏").isEqualTo(0L);
+
+            // markSucceed 推进状态后元数据仍保留
+            assertThat(service.markSucceed(eventId, winnerWorker.get())).isTrue();
+            OutboxEvent succeeded = repository.findByEventId(eventId);
+            assertThat(succeeded.getState()).isEqualTo(EventState.SUCCEED);
+            assertThat(succeeded.getEventTypeName()).isEqualTo("order.created");
+            assertThat(succeeded.getSchemaVersion()).isEqualTo(2);
+            assertThat(succeeded.getStreamId()).isEqualTo(streamId);
+            assertThat(succeeded.getSequenceNo()).isEqualTo(0L);
         } finally {
             executor.shutdownNow();
         }

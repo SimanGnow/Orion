@@ -90,6 +90,13 @@
             <artifactId>orion-spring</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- P2-9 ①: EventUpgradeIT 验证 starter-core 真实装配的 EventTypeRegistry/EventUpgraderFactory
+             与 event-bus-redis 的 GsonEventJsonCodec 跨模块贯通（integration-test 是二者唯一交汇点）。 -->
+        <dependency>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-spring-boot-starter-core</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>com.orion</groupId>
             <artifactId>orion-infrastructure</artifactId>
