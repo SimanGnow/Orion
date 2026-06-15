@@ -56,7 +56,7 @@
 | P2-5 EventUpgrader + 事件 Schema 升级链 | ✅ 已验收（review 已 followup） | [p2-5-event-upgrader-chain.md](./p2-5-event-upgrader-chain.md) | `c1979d8` + `b38b79a` |
 | P2-6 outbox_event stream_id/sequence_no（write-only reservation） | ✅ 已验收（review 已 followup） | [p2-6-outbox-stream-meta.md](./p2-6-outbox-stream-meta.md) | `3277225` + `760eba3` |
 | P2-7 received_event 消费幂等（consumer_id + 复合唯一索引） | ⚠️ 部分验收（review 已 followup ×2；④ 收口 P2-9） | [p2-7-received-event-idempotency.md](./p2-7-received-event-idempotency.md) | `eb9d86c` + `019dc40` |
-| P2-8 EventJsonCodec 抽象（event-bus-redis 自持序列化）+ 生产 codec 接入 upgrader | ✅ 已验收 | [p2-8-event-json-codec.md](./p2-8-event-json-codec.md) | `cb5d8e8` |
+| P2-8 EventJsonCodec 抽象（event-bus-redis 自持序列化）+ 生产 codec 接入 upgrader | ⚠️ 部分验收（review 已 followup；② 升级链生产接入收口 P2-9） | [p2-8-event-json-codec.md](./p2-8-event-json-codec.md) | `cb5d8e8` + `105b377` |
 
 ## 跨任务通用遗留
 
