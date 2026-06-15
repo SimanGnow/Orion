@@ -1,6 +1,6 @@
 # P2-8 `EventJsonCodec` 抽象（event-bus-redis 自持序列化）+ 生产反序列化接入 upgrader
 
-> 分支：`refactor/p2-8-event-json-codec` · 状态：⚠️ 部分验收（review 已 followup；验收 ② 升级链<b>生产消费链路接入</b>收口 [P2-9](../09-execution-plan-p2.md)）
+> 分支：`refactor/p2-8-event-json-codec` · 状态：⚠️ 部分验收（review 已 followup；验收 ② 升级链<b>装配验证</b>已由 [P2-9 ①](../09-execution-plan-p2.md) 完成，<b>真实消息流 upgrade-on-read</b> 另列 [P2-10](../09-execution-plan-p2.md)）
 > 计划章节：[`../09-execution-plan-p2.md`](../09-execution-plan-p2.md) §P2-8
 > 抽象规约：[`../03-abstractions.md`](../03-abstractions.md) §5（EventTypeRegistry / EventUpgrader）
 > 问题来源：[`./README.md`](./README.md) §跨任务通用遗留 #7（P1-6/P1-8 临时依赖 orion-core 的 Gson carve-out）
@@ -63,7 +63,7 @@
 | 验收项 | 状态 | 验证测试 |
 | --- | --- | --- |
 | ① `orion-core` 不再依赖 Gson（ArchUnit/enforcer 验证） | ✅ | pom 删除 gson；`ModuleBoundaryTest#orionCoreNoNewExternalInfraDeps`（`CORE_BASELINE_BANNED_PACKAGES` 加入 `com.google.gson..`，enforcing 绿）；全量 reactor 编译通过 |
-| ② `RedisStreamFidelityIT` typed payload 端到端仍绿（含 upgrader 联测） | ⚠️ 部分验收（review followup 降级）：typed payload fidelity + codec 升级方法单测 ✅；**生产消费链路接入升级链需版本化 envelope，收口 P2-9** | `RedisStreamFidelityIT`（真 Redis，经 autoconfig 注入的 codec）；`GsonEventJsonCodecTest#decodeWithUpgradeAppliesChainThenResolvesType`；见 review followup [P1]/[P2] |
+| ② `RedisStreamFidelityIT` typed payload 端到端仍绿（含 upgrader 联测） | ⚠️ 部分验收（review followup 降级）：typed payload fidelity + codec 升级方法单测 ✅；升级链<b>装配验证</b>已由 P2-9 ① 补；**真实消息流 upgrade-on-read 需版本化 envelope，另列 P2-10** | `RedisStreamFidelityIT`（真 Redis，经 autoconfig 注入的 codec）；`GsonEventJsonCodecTest#decodeWithUpgradeAppliesChainThenResolvesType`；装配链见 P2-9 `EventUpgradeIT`；见 review followup [P1]/[P2] |
 | ③ ArchUnit 验证 `orion-event-core` 不依赖 Spring | ✅ | `CoreModulesBoundaryTest#eventCoreOnlyAllowedDeps`（`EVENT_CORE_ALLOWED_PACKAGES`）；`EventJsonCodec` 为纯接口 |
 | ④ `orion-jpa` 实体侧序列化字节与既有数据格式兼容（IT 回归） | ✅（设计偏差：沿用静态 GsonKit 重定位，非 codec 注入，见下） | `GsonEventJsonCodecTest#encodeBytesIdenticalToRelocatedGsonKit` + `#encodeProducesStableWireFormat`；`OutboxMigrationIT` / `OutboxStreamMetaMigrationIT` / `ReceivedEventIdempotencyIT`（真 MySQL 写读回归） |
 
@@ -89,7 +89,7 @@
 
 ## 已知遗留
 
-1. **升级链生产消费链路接入收口 P2-9** — review followup [P1] 后，listener/recovery 已改用<b>注入的</b> codec（含 registry/upgrader），与发布侧一致（`IntegrationEventDeserializerCodecTest` 证明）。但集成事件 wire envelope 当前不携带 `eventType`/`schemaVersion`（`IntegrationEvent` 仅 id/topic/raisedAt），消费侧只能 topic→class 走 `decode`，**无法在该路径调用 `decodeWithUpgrade`**。真正「造 v1 历史 → 升级 → 消费 v2」端到端需版本化 envelope + 统一 outbox 读路径 codec（`JpaOutboxEventMapper` 有 event_type/schema_version 但取不到 event-bus-redis 的 codec 实现），均属 P2-9。**触发清理**：[P2-9](../09-execution-plan-p2.md) §P2-9 ①（09 明文「驱动 P2-8 生产 codec 接入 upgrader 的集成验证」）。
+1. **升级链：装配验证（P2-9 ①）已补；真实消息流 upgrade-on-read 另列 P2-10** — review followup [P1] 后，listener/recovery 已改用<b>注入的</b> codec（含 registry/upgrader），与发布侧一致（`IntegrationEventDeserializerCodecTest` 证明）；P2-9 ① 进一步以真实 Spring 装配（`@RegisteredEvent` 扫描 + `EventUpgraderFactory` + 真实 `GsonEventJsonCodec`）端到端验证 `decodeWithUpgrade` 升级链（`EventUpgradeIT`）。但集成事件 wire envelope 仍不携带 `eventType`/`schemaVersion`（`IntegrationEvent` 仅 id/topic/raisedAt），消费侧只能 topic→class 走 `decode`，**真实消息流无法调用 `decodeWithUpgrade`**；真正「造 v1 历史 → 升级 → 消费 v2」需版本化 envelope + 统一 outbox 读路径 codec（`JpaOutboxEventMapper` 有 event_type/schema_version 但取不到 event-bus-redis 的 codec）。**触发清理**：[P2-10](../09-execution-plan-p2.md) 真实消息流 upgrade-on-read（生产链路另立）。
 2. **持久化侧未走 codec 抽象** — 见设计偏差 2，实体侧仍用静态 GsonKit。**触发清理**：若 2.1+ 引入多序列化格式（如 Jackson/Avro）需要持久化侧也可插拔，再把实体序列化收敛到 codec（届时需解决 @Entity 取 bean 的管线问题）。
 3. **`@Deprecated` 兼容壳** — `orion-redis` 转发壳、`orion-core.event.data.IntegrationEventData` 等下一大版本删除（与 #7 既有口径一致）。
 
@@ -98,7 +98,7 @@
 - 主 commit：`cb5d8e8 feat(event): P2-8 EventJsonCodec 抽象 + event-bus-redis 自持序列化（消化 carve-out #7）`
 - 计划：[`../09-execution-plan-p2.md`](../09-execution-plan-p2.md) §P2-8 · 抽象：[`../03-abstractions.md`](../03-abstractions.md) §5
 - 消化遗留：[`./README.md`](./README.md) §跨任务通用遗留 #7 · 上游：P2-4（registry）/ P2-5（upgrader 链）
-- 下游：P2-9（生产 codec 接入 upgrader 的集成验证 + Redis 重投幂等端到端）
+- 下游：P2-9（升级链装配集成验证 `EventUpgradeIT` + Redis 重投幂等端到端 `RedisReplayIdempotencyIT`）；P2-10（真实消息流 upgrade-on-read，生产链路另立）
 
 ## P1 / P2 / P3 review followup 修复对照
 
@@ -112,11 +112,11 @@
 - `RedisStreamListener` / `RedisStreamPendingRecoveryScheduler` 新增注入 deserializer 字段经其解析；保留旧构造签名（`@Deprecated` 委托默认 codec）兼容 `orion-redis` 转发壳与既有 IT。
 - `OrionEventBusRedisAutoConfig` 新增 `integrationEventDeserializer(EventJsonCodec)` bean 注入 listener/recovery——消费链路自此用装配的 codec（含 registry/upgrader），与发布侧一致。
 - 新增 `IntegrationEventDeserializerCodecTest`（2）：探针 codec 证明 typed payload 反序列化确经注入实例；未注册 topic 时不调 codec、payload 留 null。`RedisStreamFidelityIT` 经 autoconfig 注入 codec 端到端仍绿。
-**残留（明确归 P2-9）**：集成事件 **wire envelope 不携带 `eventType`/`schemaVersion`**（`IntegrationEvent` 仅 id/topic/raisedAt），消费侧仍 topic→class 走 `decode`，**无法在该路径调用 `decodeWithUpgrade`**；真正「造 v1 历史→升级→消费 v2」端到端需版本化 envelope，且 outbox/event_record 读路径（`JpaOutboxEventMapper` 有 event_type/schema_version 但取不到 event-bus-redis 的 codec 实现）也需统一——均属 P2-9 集成验证（见已知遗留 1）。
+**残留**：集成事件 **wire envelope 不携带 `eventType`/`schemaVersion`**（`IntegrationEvent` 仅 id/topic/raisedAt），消费侧仍 topic→class 走 `decode`，**真实消息流无法调用 `decodeWithUpgrade`**；真正「造 v1 历史→升级→消费 v2」需版本化 envelope，且 outbox/event_record 读路径（`JpaOutboxEventMapper` 有 event_type/schema_version 但取不到 event-bus-redis 的 codec 实现）也需统一。升级链<b>装配验证</b>由 P2-9 ① `EventUpgradeIT` 补；<b>真实消息流 upgrade-on-read</b> 另列 **P2-10**（见已知遗留 1）。
 
 ### P2 验收 ② 「含 upgrader 联测」过度乐观，降级为部分验收
 **反馈**：② 把 `RedisStreamFidelityIT`（仅验 typed payload）与 `GsonEventJsonCodecTest#decodeWithUpgrade...`（仅验 codec 单体）合并算 ✅，不证明 Redis 生产消费链会用 upgrader。
-**修复**：② 降级为 **⚠️ 部分验收**——typed payload fidelity + codec 升级方法单测已 ✅；生产消费链路升级链接入（需版本化 envelope）按 [P1] 残留与计划归 **P2-9**。文件头状态 + README 索引同步降为 ⚠️ 部分验收（review 已 followup）。
+**修复**：② 降级为 **⚠️ 部分验收**——typed payload fidelity + codec 升级方法单测已 ✅；升级链<b>装配验证</b>由 P2-9 ① 补（`EventUpgradeIT`），<b>真实消息流 upgrade-on-read</b>（需版本化 envelope）按 [P1] 残留另列 **P2-10**。文件头状态 + README 索引同步降为 ⚠️ 部分验收（review 已 followup）。
 
 ### P3 `git diff --check` 不通过（EOF 多余空行）
 **反馈**：`orion-redis/.../bus/RedisEventBus.java:19` 文件末尾有多余空行。

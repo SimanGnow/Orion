@@ -55,8 +55,10 @@
 | P2-4 event_type/schema_version 一等字段 + EventTypeRegistry + Flyway 引入 | ✅ 已验收（review 已 followup） | [p2-4-event-type-registry-flyway.md](./p2-4-event-type-registry-flyway.md) | `c9c449e` + `8af5bc4` |
 | P2-5 EventUpgrader + 事件 Schema 升级链 | ✅ 已验收（review 已 followup） | [p2-5-event-upgrader-chain.md](./p2-5-event-upgrader-chain.md) | `c1979d8` + `b38b79a` |
 | P2-6 outbox_event stream_id/sequence_no（write-only reservation） | ✅ 已验收（review 已 followup） | [p2-6-outbox-stream-meta.md](./p2-6-outbox-stream-meta.md) | `3277225` + `760eba3` |
-| P2-7 received_event 消费幂等（consumer_id + 复合唯一索引） | ⚠️ 部分验收（review 已 followup ×2；④ 收口 P2-9） | [p2-7-received-event-idempotency.md](./p2-7-received-event-idempotency.md) | `eb9d86c` + `019dc40` |
-| P2-8 EventJsonCodec 抽象（event-bus-redis 自持序列化）+ 生产 codec 接入 upgrader | ⚠️ 部分验收（review 已 followup；② 升级链生产接入收口 P2-9） | [p2-8-event-json-codec.md](./p2-8-event-json-codec.md) | `cb5d8e8` + `105b377` |
+| P2-7 received_event 消费幂等（consumer_id + 复合唯一索引） | ✅ 已验收（review 已 followup ×2；④ 已由 P2-9 ② 收口） | [p2-7-received-event-idempotency.md](./p2-7-received-event-idempotency.md) | `eb9d86c` + `019dc40` |
+| P2-8 EventJsonCodec 抽象（event-bus-redis 自持序列化）+ 生产 codec 接入 upgrader | ⚠️ 部分验收（review 已 followup；② 升级链装配验证已由 P2-9 ① 补，真实消息流 upgrade-on-read 另列 P2-10） | [p2-8-event-json-codec.md](./p2-8-event-json-codec.md) | `cb5d8e8` + `105b377` |
+| P2-9 P2 集成测试加固（升级装配链 / 消费幂等 / 并发抢占） | ✅ 已验收 | [p2-9-p2-it-hardening.md](./p2-9-p2-it-hardening.md) | `9ef6e69` |
+| P2-10 真实消息流 upgrade-on-read（生产链路） | 📋 已立项未落地 | [`../09-execution-plan-p2.md`](../09-execution-plan-p2.md) §P2-10 | — |
 
 ## 跨任务通用遗留
 

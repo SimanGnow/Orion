@@ -1,6 +1,6 @@
 # P2-7 received_event 消费幂等升级（consumer_id + 复合唯一索引，每 consumer 一次）
 
-> 分支：`refactor/p2-7-received-event-idempotency` · 状态：⚠️ 部分验收（review 已 followup ×2；验收 ④ Redis 重投端到端收口于 [P2-9](../09-execution-plan-p2.md)）
+> 分支：`refactor/p2-7-received-event-idempotency` · 状态：✅ 已验收（review 已 followup ×2；验收 ④ Redis 重投端到端已由 [P2-9 ②](./p2-9-p2-it-hardening.md) 收口）
 > 计划章节：[`../09-execution-plan-p2.md`](../09-execution-plan-p2.md) §P2-7（v6 裁决 #12）
 > 数据层：[`../04-data-layer.md`](../04-data-layer.md) §1 / §4 · 参考 tram `SqlTableBasedDuplicateMessageDetector.java`
 > 依赖：无（独立表，与 P2-4 并行）
@@ -42,7 +42,7 @@
 | ① 同一 `(consumer_id, event_id)` 第二次消费被幂等跳过（真 MySQL） | ✅ | `ReceivedEventIdempotencyIT#sameConsumerSecondConsumeIsIdempotentlySkipped`（handler 仅执行 1 次） |
 | ② 不同 `consumer_id` 消费同一 `event_id` 各自成功 | ✅ | `ReceivedEventIdempotencyIT#differentConsumersEachConsumeSameEventOnce` |
 | ③ 老表重复 `event_id` 去重保留最小 id、脚本不报错 | ✅ | `ReceivedEventConsumerIdempotencyMigrationIT#dedupesByConsumerEventAndAddsCompositeUniqueWhenLegacyIndexAbsent` |
-| ④ 与 P0-7 Redis 手动 ACK 协同（重投不重复处理） | ⚠️ 部分（机制已证，端到端 Redis 重投联测推迟 P2-9） | 幂等跳过机制由 ① 证明；但「真实 Redis listener 重投 + JPA received_event 幂等」端到端本轮未覆盖，按 review 降级为 P2-9 遗留（见已知遗留 1） |
+| ④ 与 P0-7 Redis 手动 ACK 协同（重投不重复处理） | ✅（已由 P2-9 ② 收口） | 机制由 ① 证明；端到端「真实 Redis listener + recovery XCLAIM 重投 + JPA received_event 幂等」由 P2-9 `RedisReplayIdempotencyIT` 覆盖（见已知遗留 1） |
 | ⑤ 旧 `ReceivedEventRepository` 单参签名编译可用（deprecation warning） | ✅ | `@Deprecated` default 委托保留；全量 reactor 编译通过 |
 
 ## 测试结果
@@ -63,7 +63,7 @@
 
 ## 已知遗留
 
-1. **端到端 Redis 重投 + 幂等联测未覆盖** — P2-7 以 invoker + 真 MySQL 验证幂等跳过；与 P0-7 Redis 重投的组合端到端属 P2-9。**触发清理**：[P2-9](../09-execution-plan-p2.md) `ReceivedEventIdempotencyIT` 联测（重投同 event 不重复处理）。
+1. ✅ **端到端 Redis 重投 + 幂等联测** — 已由 P2-9 ② 收口：P2-7 以 invoker + 真 MySQL 验证幂等跳过机制；P2-9 `RedisReplayIdempotencyIT`（真 Redis listener + recovery XCLAIM 重投 + JPA received_event）端到端验证「重投同 event 不重复处理」。
 2. **`ReceivedEventRepository.exists` 生产无调用方** — 消费幂等走 insert-catch，不走 exists；签名仍随 consumerId 扩展以保持一致，旧签名留 `@Deprecated` default。
 
 ## Refs
