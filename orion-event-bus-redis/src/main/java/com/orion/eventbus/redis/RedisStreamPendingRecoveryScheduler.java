@@ -2,6 +2,7 @@ package com.orion.eventbus.redis;
 
 import com.orion.api.event.data.IntegrationEventData;
 import com.orion.event.core.integration.IntegrationEventConsumer;
+import com.orion.eventbus.redis.codec.GsonEventJsonCodec;
 import com.orion.eventbus.redis.codec.IntegrationEventDeserializer;
 import com.orion.event.core.integration.IntegrationEventTopicProvider;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
@@ -45,6 +46,23 @@ public class RedisStreamPendingRecoveryScheduler {
     private final DeadLetterPublisher deadLetterPublisher;
     /** 可选；缺失时 payload 为 null，重投会被消费方跳过，留 PEL 等下一轮（最终 DLQ） */
     private final IntegrationEventTypeResolver typeResolver;
+    /** P2-8 followup [P1]：注入的反序列化器（持装配的 EventJsonCodec），替代原 static 工具内硬编码的 codec。 */
+    private final IntegrationEventDeserializer deserializer;
+
+    /**
+     * @deprecated 兼容旧 6 参签名（含 orion-redis 转发壳 / 既有测试）；默认注入无升级链的
+     *             {@link GsonEventJsonCodec}。生产装配走全参构造以使用配置的 codec bean。
+     */
+    @Deprecated
+    public RedisStreamPendingRecoveryScheduler(StringRedisTemplate redisTemplate,
+                                               IntegrationEventTopicProvider topicProvider,
+                                               IntegrationEventConsumer eventConsumer,
+                                               RedisStreamProperties properties,
+                                               DeadLetterPublisher deadLetterPublisher,
+                                               IntegrationEventTypeResolver typeResolver) {
+        this(redisTemplate, topicProvider, eventConsumer, properties, deadLetterPublisher, typeResolver,
+                new IntegrationEventDeserializer(new GsonEventJsonCodec()));
+    }
 
     /**
      * 周期扫描所有 topic 的 PEL，接管 idle 过长 / 投递超限的 entry。
@@ -173,7 +191,7 @@ public class RedisStreamPendingRecoveryScheduler {
             }
 
             try {
-                IntegrationEventData<?> data = IntegrationEventDeserializer.deserialize(payload, typeResolver);
+                IntegrationEventData<?> data = deserializer.deserialize(payload, typeResolver);
                 if (data.getPayload() == null) {
                     log.warn("Recovery 重投跳过：payload 为 null（TypeResolver 未配置或 topic 未注册）stream={} recordId={}",
                             streamKey, rec.getId());

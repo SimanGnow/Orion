@@ -12,6 +12,7 @@ import com.orion.eventbus.redis.RedisStreamListener;
 import com.orion.eventbus.redis.RedisStreamPendingRecoveryScheduler;
 import com.orion.eventbus.redis.RedisStreamService;
 import com.orion.eventbus.redis.codec.GsonEventJsonCodec;
+import com.orion.eventbus.redis.codec.IntegrationEventDeserializer;
 import com.orion.eventbus.redis.config.properties.RedisStreamProperties;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -70,9 +71,10 @@ public class OrionEventBusRedisAutoConfig {
     public RedisStreamListener redisStreamListener(IntegrationEventConsumer eventConsumer,
                                                    StringRedisTemplate redisTemplate,
                                                    RedisStreamProperties properties,
-                                                   ObjectProvider<IntegrationEventTypeResolver> typeResolverProvider) {
+                                                   ObjectProvider<IntegrationEventTypeResolver> typeResolverProvider,
+                                                   IntegrationEventDeserializer deserializer) {
         return new RedisStreamListener(eventConsumer, redisTemplate, properties,
-                typeResolverProvider.getIfAvailable());
+                typeResolverProvider.getIfAvailable(), deserializer);
     }
 
     @Bean
@@ -89,6 +91,16 @@ public class OrionEventBusRedisAutoConfig {
     public EventJsonCodec eventJsonCodec(ObjectProvider<EventUpgraderFactory> upgraderFactory,
                                          ObjectProvider<EventTypeRegistry> registry) {
         return new GsonEventJsonCodec(upgraderFactory.getIfAvailable(), registry.getIfAvailable());
+    }
+
+    /**
+     * P2-8 followup [P1]：消费侧反序列化器，持装配的 {@link EventJsonCodec}（含 registry/upgrader）。
+     * listener / recovery 经它反序列化，不再走 static 工具内硬编码的 {@code new GsonEventJsonCodec()}。
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public IntegrationEventDeserializer integrationEventDeserializer(EventJsonCodec codec) {
+        return new IntegrationEventDeserializer(codec);
     }
 
     @Bean
@@ -125,9 +137,10 @@ public class OrionEventBusRedisAutoConfig {
             IntegrationEventConsumer eventConsumer,
             RedisStreamProperties properties,
             DeadLetterPublisher deadLetterPublisher,
-            ObjectProvider<IntegrationEventTypeResolver> typeResolverProvider) {
+            ObjectProvider<IntegrationEventTypeResolver> typeResolverProvider,
+            IntegrationEventDeserializer deserializer) {
         return new RedisStreamPendingRecoveryScheduler(
                 redisTemplate, topicProvider, eventConsumer, properties, deadLetterPublisher,
-                typeResolverProvider.getIfAvailable());
+                typeResolverProvider.getIfAvailable(), deserializer);
     }
 }

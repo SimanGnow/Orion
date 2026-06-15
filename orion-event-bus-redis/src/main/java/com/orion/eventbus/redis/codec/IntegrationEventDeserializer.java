@@ -21,14 +21,21 @@ import java.time.Instant;
  *       invoker 通过 payload.getClass() 派发到注册的 handler。</li>
  * </ol>
  * 缺失 resolver / 未注册 topic 时 {@code payload} 留 null，listener 保留 PEL 让运维感知（不静默丢弃）。
+ *
+ * <p><b>P2-8 review followup [P1]</b>：本类由 {@code static} 工具改为<b>实例持有注入的 {@link EventJsonCodec}</b>，
+ * 不再内部硬编码 {@code new GsonEventJsonCodec()}。这样 listener / recovery 生产反序列化路径使用装配的 codec bean
+ * （含业务自定义 codec / P2-4 registry / P2-5 upgrader），与发布侧 {@code RedisEventBus} 一致。
+ * 注：集成事件 envelope 当前不携带 {@code eventType}/{@code schemaVersion}，仍按 topic→class 走 {@code decode}；
+ * 经版本化 envelope 真正接入 {@code decodeWithUpgrade} 的端到端升级链由 P2-9 收口。</p>
  */
 @Slf4j
 public final class IntegrationEventDeserializer {
 
-    /** typed payload 反序列化经 codec 抽象（event-bus-redis 自持 Gson；envelope 树解析仍用 JsonParser）。 */
-    private static final EventJsonCodec CODEC = new GsonEventJsonCodec();
+    /** 注入的事件 JSON codec（event-bus-redis 自持 Gson；envelope 树解析仍用 JsonParser）。 */
+    private final EventJsonCodec codec;
 
-    private IntegrationEventDeserializer() {
+    public IntegrationEventDeserializer(EventJsonCodec codec) {
+        this.codec = codec;
     }
 
     /**
@@ -37,8 +44,8 @@ public final class IntegrationEventDeserializer {
      * @param json     Stream payload JSON（envelope：{"eventId":..., "payload":{...}, "timestamp":...}）
      * @param resolver topic→class 解析器；null 时仅填元数据，payload 为 null
      */
-    public static ReceivedIntegrationEventData deserialize(String json,
-                                                           com.orion.event.core.integration.IntegrationEventTypeResolver resolver) {
+    public ReceivedIntegrationEventData deserialize(String json,
+                                                    com.orion.event.core.integration.IntegrationEventTypeResolver resolver) {
         ReceivedIntegrationEventData data = new ReceivedIntegrationEventData();
         if (json == null || json.isBlank()) {
             return data;
@@ -80,7 +87,7 @@ public final class IntegrationEventDeserializer {
             Class<? extends IntegrationEvent> eventClass = (Class<? extends IntegrationEvent>) apiClass;
             if (eventClass != null) {
                 try {
-                    IntegrationEvent payload = CODEC.decode(payloadObj.toString(), eventClass);
+                    IntegrationEvent payload = codec.decode(payloadObj.toString(), eventClass);
                     data.setPayload(payload);
                 } catch (Throwable t) {
                     log.warn("payload 反序列化到 {} 失败 topic={} eventId={}",

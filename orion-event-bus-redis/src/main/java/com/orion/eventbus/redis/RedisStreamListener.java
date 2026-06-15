@@ -2,6 +2,7 @@ package com.orion.eventbus.redis;
 
 import com.orion.api.event.data.IntegrationEventData;
 import com.orion.event.core.integration.IntegrationEventConsumer;
+import com.orion.eventbus.redis.codec.GsonEventJsonCodec;
 import com.orion.eventbus.redis.codec.IntegrationEventDeserializer;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
 import com.orion.eventbus.redis.config.properties.RedisStreamProperties;
@@ -36,6 +37,23 @@ public class RedisStreamListener implements StreamListener<String, ObjectRecord<
     private final RedisStreamProperties properties;
     /** 可选；缺失时 payload 为 null，handler 不会被派发，listener 会记 ERROR 让运维感知 */
     private final IntegrationEventTypeResolver typeResolver;
+    /** P2-8 followup [P1]：注入的反序列化器（持装配的 EventJsonCodec），替代原 static 工具内硬编码的 codec。 */
+    private final IntegrationEventDeserializer deserializer;
+
+    /**
+     * @deprecated 兼容旧 4 参签名（含 orion-redis 转发壳 / 既有测试）；默认注入无升级链的
+     *             {@link GsonEventJsonCodec}。生产装配走 {@link #RedisStreamListener(IntegrationEventConsumer,
+     *             StringRedisTemplate, RedisStreamProperties, IntegrationEventTypeResolver, IntegrationEventDeserializer)}
+     *             以使用配置的 codec bean。
+     */
+    @Deprecated
+    public RedisStreamListener(IntegrationEventConsumer eventConsumer,
+                               StringRedisTemplate redisTemplate,
+                               RedisStreamProperties properties,
+                               IntegrationEventTypeResolver typeResolver) {
+        this(eventConsumer, redisTemplate, properties, typeResolver,
+                new IntegrationEventDeserializer(new GsonEventJsonCodec()));
+    }
 
     @Override
     public void onMessage(ObjectRecord<String, String> message) {
@@ -46,7 +64,7 @@ public class RedisStreamListener implements StreamListener<String, ObjectRecord<
 
         IntegrationEventData<?> integrationEventData;
         try {
-            integrationEventData = IntegrationEventDeserializer.deserialize(value, typeResolver);
+            integrationEventData = deserializer.deserialize(value, typeResolver);
         } catch (Throwable t) {
             // 数据解析过程出现异常：不 ACK，保留 PEL，让 recovery 按 deliveryCount 兜底转 DLQ。
             // 这覆盖 eventId/topic 字段类型错误、TypeResolver 异常等无法 typed dispatch 的坏数据。

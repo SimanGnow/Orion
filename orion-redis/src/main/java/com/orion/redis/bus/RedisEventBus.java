@@ -16,4 +16,3 @@ public class RedisEventBus extends com.orion.eventbus.redis.RedisEventBus {
         super(redisStreamService, properties, new GsonEventJsonCodec());
     }
 }
-
