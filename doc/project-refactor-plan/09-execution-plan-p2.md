@@ -92,7 +92,7 @@ P2 = **2.0-M2**。**发布模型不变**（裁决 A：维持双总线 + AFTER_CO
 
 ---
 
-## 3. 任务清单（9 个；范围 / 影响文件 / 验收标准 / 依赖 / 引用，1-3 天粒度）
+## 3. 任务清单（P2 落地任务 9 个 = P2-1..P2-9；P2-10 为后续生产链路 backlog · 范围 / 影响文件 / 验收标准 / 依赖 / 引用，1-3 天粒度）
 
 > 分支 `refactor/p2-{编号}-{kebab}`，验收文档 `acceptance/p2-{编号}-{kebab}.md`，落 commit 即写验收。
 
@@ -229,6 +229,7 @@ flowchart TD
 
 **并行机会：** ①数据层 P2-4/P2-6/P2-7 与拦截器线 P2-2（待 P2-1）可并行；②P2-4 与 P2-7 改不同表可并行；P2-6 紧随 P2-4 的 Flyway 窗口（同表串行编号）；③P2-5 完成后 P2-8 才接真正产线codec，P2-9 联测收口。
 **关键路径：** `P2-1→P2-2→P2-3` 与 `P2-4→P2-5→P2-8→P2-9`，两线在 P2-9 汇合。
+**P2-10 不纳入本阶段依赖图**：真实消息流 upgrade-on-read 为生产链路 backlog（依赖 P2-8 codec + P2-9 ① 装配链验证），触发后单独立项，见 [§P2-10](#p2-10-真实消息流-upgrade-on-read生产链路另立)。
 
 ---
 
@@ -276,7 +277,7 @@ flowchart TD
 
 1. **双总线裁决 = A（维持双总线）**。P2 不改发布模型；B 列 P3/P4 演进候选；C 与 08 定位冲突，不纳入。
 2. **文档形态 = 独立 `09-execution-plan-p2.md`**。09 Chunk 3 收为「里程碑 + 链接」。
-3. **任务粒度 = 9 个**。P2-9 EventHandlerInvoker 迁出并入 P2-3；P2-6 stream 元数据保留独立。
+3. **任务粒度 = 9 个落地任务（P2-1..P2-9）**。P2-9 EventHandlerInvoker 迁出并入 P2-3；P2-6 stream 元数据保留独立。**P2-10（真实消息流 upgrade-on-read）为 P2-9 ① 边界裁决（2026-06）拆出的生产链路 backlog**——非本阶段落地任务，触发后单独走 writing-plans 立项。
 4. **`schema_version` 类型 = `int`**（`INT NOT NULL DEFAULT 1`，Java `int`）。升级链需稳定全序 + 索引紧凑。
 5. **Flyway 终裁 = 正式引入 Flyway 依赖但默认 opt-in**（P2-4 坐实 `acceptance/README.md` §遗留 #2）。starter-jpa 拉入 runtime 依赖并默认 `spring.flyway.enabled=false`；生产需要 Flyway 托管迁移时显式开启；IT 用 ScriptUtils/Flyway API 验证。
 6. **模块边界**：`orion-event-core` 只放接口、纯 Java 默认实现、注解（无 Spring 依赖）；Spring 扫描器（`BeanPostProcessor`/`@Configuration`/AutoConfiguration）归 `orion-spring-boot-starter-core`，ArchUnit 验证。
