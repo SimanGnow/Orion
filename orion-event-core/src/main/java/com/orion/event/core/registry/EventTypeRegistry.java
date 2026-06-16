@@ -50,8 +50,14 @@ public interface EventTypeRegistry {
      * 已注册逻辑类型的<b>最新（最大）schema 版本</b>——upgrade-on-read 的目标版本来源（P2-10）。
      *
      * <p>未注册为逻辑类型（如纯 FQCN 事件）返回 {@link Optional#empty()}，调用方据此跳过升级、维持原版本解析。</p>
+     *
+     * <p><b>default 方法</b>（P2-10 review followup）：保证外部既有自定义 {@code EventTypeRegistry} 实现
+     * （仅实现 register/resolve/findUpgrader）源码兼容——不覆盖时返回空，{@link #resolveForRead} 退化为「不升级、
+     * 按 storedVersion 解析」。框架内 {@link DefaultEventTypeRegistry} 覆盖之以提供真实最新版本。</p>
      */
-    Optional<Integer> latestVersion(String eventType);
+    default Optional<Integer> latestVersion(String eventType) {
+        return Optional.empty();
+    }
 
     /**
      * upgrade-on-read 编排（P2-10）：读取存储于 {@code storedVersion} 的事件 JSON 时，先按 P2-5 升级链升到

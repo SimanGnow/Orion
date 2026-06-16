@@ -193,4 +193,35 @@ class EventTypeRegistryTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("缺环");
     }
+
+    @Test
+    void legacyRegistryWithoutLatestVersionStillCompilesAndResolveForReadDegradesToFqcn() {
+        // P2-10 review followup [P1]：外部旧式实现只实现 register/resolve/findUpgrader（不覆盖 latestVersion）
+        // 须能编译；latestVersion default 返回空 → resolveForRead 不升级、按 storedVersion FQCN 回退解析
+        EventTypeRegistry legacy = new EventTypeRegistry() {
+            @Override
+            public void register(String eventType, int version, Class<?> javaType) {
+            }
+
+            @Override
+            public Class<?> resolve(String eventType, int version) {
+                try {
+                    return Class.forName(eventType);
+                } catch (ClassNotFoundException e) {
+                    throw new IllegalArgumentException(e);
+                }
+            }
+
+            @Override
+            public java.util.Optional<EventUpgrader> findUpgrader(String eventType, int fromVersion, int toVersion) {
+                return java.util.Optional.empty();
+            }
+            // 不覆盖 latestVersion / resolveForRead —— 走接口 default
+        };
+
+        EventTypeRegistry.ResolvedRead resolved = legacy.resolveForRead(FakeEvent.class.getName(), 1, "{\"a\":1}");
+
+        assertThat(resolved.type()).isEqualTo(FakeEvent.class);   // FQCN 回退
+        assertThat(resolved.json()).isEqualTo("{\"a\":1}");        // 不升级（latestVersion default 空）
+    }
 }
