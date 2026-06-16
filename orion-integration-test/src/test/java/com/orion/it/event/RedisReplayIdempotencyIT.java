@@ -181,8 +181,9 @@ class RedisReplayIdempotencyIT {
         streamService.sendMessage(streamKey, envelope(eventId));
         streamService.sendMessage(streamKey, envelope(eventId));
 
-        dispatchPendingMessages();
+        int dispatched = dispatchPendingMessages();
 
+        assertThat(dispatched).as("两条 duplicate entry 都应被 XREADGROUP 读取并派发").isEqualTo(2);
         assertThat(handler.count.get()).as("同 event_id 重投：handler 仅执行一次").isEqualTo(1);
         assertThat(receivedEventRepository.exists(CONSUMER_ID, eventId)).isTrue();
         assertThat(jpaRepository.count()).as("received_event 单行").isEqualTo(1);
@@ -231,19 +232,22 @@ class RedisReplayIdempotencyIT {
                 StreamOffset.create(streamKey, ReadOffset.lastConsumed()));
     }
 
-    /** XREADGROUP 后逐条交给真实 listener.onMessage（成功则 XACK）。 */
-    private void dispatchPendingMessages() {
+    /** XREADGROUP 后逐条交给真实 listener.onMessage（成功则 XACK）；返回实际读取并派发的条数。 */
+    private int dispatchPendingMessages() {
         var records = redisTemplate.opsForStream().read(
                 Consumer.from(fullConsumerGroup, consumerName),
                 StreamOffset.create(streamKey, ReadOffset.lastConsumed()));
-        if (records == null) return;
+        if (records == null) return 0;
+        int dispatched = 0;
         for (var rec : records) {
             String payload = rec.getValue().values().iterator().next().toString();
             var objectRecord = StreamRecords.objectBacked(payload)
                     .withStreamKey(streamKey)
                     .withId(rec.getId());
             listener.onMessage(objectRecord);
+            dispatched++;
         }
+        return dispatched;
     }
 
     private long pendingCount() {

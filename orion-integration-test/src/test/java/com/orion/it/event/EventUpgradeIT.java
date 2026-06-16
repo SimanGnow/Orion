@@ -15,6 +15,7 @@ import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.TestPropertySource;
 
 import java.util.function.Consumer;
@@ -35,11 +36,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * 那是独立的生产链路改造，另列 P2-10/2.1。升级链是纯逻辑，故本 IT 不需 Testcontainers。</p>
  */
 @SpringBootTest(classes = EventUpgradeIT.TestApp.class)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @TestPropertySource(properties = "orion.event.scan-packages=com.orion.it.event")
 class EventUpgradeIT {
 
     /** 测试事件类型；用唯一前缀避免与同包其它 @RegisteredEvent（当前无）冲突。 */
     static final String TYPE = "p2-9.order.created";
+
+    /** 无任何 upgrader 注册的事件类型——验证「版本前进但无升级器」路径。 */
+    static final String PAYMENT_TYPE = "p2-9.payment.created";
 
     @SpringBootConfiguration
     @Import(EventTypeRegistryConfig.class)
@@ -89,12 +94,26 @@ class EventUpgradeIT {
     }
 
     @Test
-    void noUpgraderDecodesOriginalAtTargetVersion() {
-        // from==to → 无升级，按已注册 v1 类原样反序列化
+    void sameFromToVersionShortCircuitsToOriginalType() {
+        // from==to → EventUpgraderFactory 直接短路（from>=to），按已注册 v1 类原样反序列化
         Object decoded = codec().decodeWithUpgrade("{\"orderId\":\"o3\",\"amount\":7}", TYPE, 1, 1);
 
         assertThat(decoded).isInstanceOf(OrderCreatedV1.class);
         assertThat(((OrderCreatedV1) decoded).amount).isEqualTo(7);
+    }
+
+    @Test
+    void versionAdvancesButNoApplicableUpgraderDecodesOriginalAtTargetType() {
+        // 真正的「无适用升级器」路径：toVersion 前进（1→2）但该 eventType 未注册任何 upgrader
+        // → findUpgrader 返回空（非 from>=to 短路）→ 原 JSON 不变 → resolve 到 v2 类反序列化（新字段留空）
+        Object decoded = codec().decodeWithUpgrade(
+                "{\"paymentId\":\"pay-1\",\"amount\":500}", PAYMENT_TYPE, 1, 2);
+
+        assertThat(decoded).isInstanceOf(PaymentCreatedV2.class);
+        PaymentCreatedV2 v2 = (PaymentCreatedV2) decoded;
+        assertThat(v2.paymentId).isEqualTo("pay-1");
+        assertThat(v2.amount).isEqualTo(500L);
+        assertThat(v2.method).as("无升级器：原 JSON 不含 method，解到 v2 类后留 null").isNull();
     }
 
     @Test
@@ -148,5 +167,20 @@ class EventUpgradeIT {
         public int amount;
         public String currency;
         public String region;
+    }
+
+    // ---------- 无 upgrader 的事件类型（验证版本前进但无升级器）----------
+
+    @RegisteredEvent(type = PAYMENT_TYPE, version = 1)
+    public static class PaymentCreatedV1 {
+        public String paymentId;
+        public long amount;
+    }
+
+    @RegisteredEvent(type = PAYMENT_TYPE, version = 2)
+    public static class PaymentCreatedV2 {
+        public String paymentId;
+        public long amount;
+        public String method;
     }
 }
