@@ -1,9 +1,13 @@
 package com.orion.it.event;
 
 import com.orion.event.core.registry.DefaultEventTypeRegistry;
+import com.orion.event.core.registry.EventTypeRegistry;
+import com.orion.event.core.registry.EventUpgrader;
+import com.orion.event.core.registry.EventUpgraderFactory;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -96,5 +100,97 @@ class EventTypeRegistryTest {
         DefaultEventTypeRegistry registry = new DefaultEventTypeRegistry();
 
         assertThat(registry.findUpgrader("order.created", 1, 2)).isEmpty();
+    }
+
+    // ---------- P2-10：latestVersion + resolveForRead（upgrade-on-read 编排）----------
+
+    static class FakeEventV2 {
+    }
+
+    static class FakeEventV3 {
+    }
+
+    private static EventUpgrader upgrader(String type, int fromVersion) {
+        return new EventUpgrader() {
+            @Override
+            public String eventType() {
+                return type;
+            }
+
+            @Override
+            public int fromVersion() {
+                return fromVersion;
+            }
+
+            @Override
+            public String upgrade(String json) {
+                return "UPGRADED_" + fromVersion + "_TO_" + (fromVersion + 1);
+            }
+        };
+    }
+
+    private static DefaultEventTypeRegistry registryWith(EventUpgrader... upgraders) {
+        return new DefaultEventTypeRegistry(List.of(), new EventUpgraderFactory(List.of(upgraders)));
+    }
+
+    @Test
+    void latestVersionReturnsMaxRegisteredVersion() {
+        DefaultEventTypeRegistry registry = new DefaultEventTypeRegistry();
+        registry.register("order.created", 1, FakeEvent.class);
+        registry.register("order.created", 3, FakeEventV3.class);
+        registry.register("order.created", 2, FakeEventV2.class);
+
+        assertThat(registry.latestVersion("order.created")).hasValue(3);
+    }
+
+    @Test
+    void latestVersionEmptyWhenUnregistered() {
+        assertThat(new DefaultEventTypeRegistry().latestVersion("nope")).isEqualTo(Optional.empty());
+    }
+
+    @Test
+    void resolveForReadUpgradesToLatestAndResolvesTargetClass() {
+        DefaultEventTypeRegistry registry = registryWith(upgrader("order.created", 1));
+        registry.register("order.created", 1, FakeEvent.class);
+        registry.register("order.created", 2, FakeEventV2.class);
+
+        EventTypeRegistry.ResolvedRead resolved = registry.resolveForRead("order.created", 1, "{\"a\":1}");
+
+        assertThat(resolved.type()).isEqualTo(FakeEventV2.class);   // 目标 = 最新版本类
+        assertThat(resolved.json()).isEqualTo("UPGRADED_1_TO_2");   // 升级链已作用于 JSON
+    }
+
+    @Test
+    void resolveForReadNoUpgradeWhenStoredIsLatest() {
+        DefaultEventTypeRegistry registry = new DefaultEventTypeRegistry();
+        registry.register("order.created", 1, FakeEvent.class);
+
+        EventTypeRegistry.ResolvedRead resolved = registry.resolveForRead("order.created", 1, "{\"a\":1}");
+
+        assertThat(resolved.type()).isEqualTo(FakeEvent.class);
+        assertThat(resolved.json()).isEqualTo("{\"a\":1}");          // 已是最新 → 原样
+    }
+
+    @Test
+    void resolveForReadUnregisteredFallsBackToClassNameNoUpgrade() {
+        // opt-in：未注册逻辑类型 → latestVersion 空 → 目标 = storedVersion → 不升级、按 FQCN 解析
+        DefaultEventTypeRegistry registry = new DefaultEventTypeRegistry();
+
+        EventTypeRegistry.ResolvedRead resolved = registry.resolveForRead(FakeEvent.class.getName(), 1, "{}");
+
+        assertThat(resolved.type()).isEqualTo(FakeEvent.class);
+        assertThat(resolved.json()).isEqualTo("{}");
+    }
+
+    @Test
+    void resolveForReadPropagatesMissingUpgraderStepFailFast() {
+        // latest=3 但仅注册 1→2（缺 2→3）→ findUpgrader 缺环 → resolveForRead 透传 fail-fast
+        DefaultEventTypeRegistry registry = registryWith(upgrader("order.created", 1));
+        registry.register("order.created", 1, FakeEvent.class);
+        registry.register("order.created", 3, FakeEventV3.class);
+
+        assertThatThrownBy(() -> registry.resolveForRead("order.created", 1, "{}"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("缺环");
     }
 }

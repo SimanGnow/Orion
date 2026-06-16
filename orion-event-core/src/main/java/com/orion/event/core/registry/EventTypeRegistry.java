@@ -45,4 +45,37 @@ public interface EventTypeRegistry {
      * @throws IllegalStateException 升级链缺环（区间内部分版本步无升级器）
      */
     Optional<EventUpgrader> findUpgrader(String eventType, int fromVersion, int toVersion);
+
+    /**
+     * 已注册逻辑类型的<b>最新（最大）schema 版本</b>——upgrade-on-read 的目标版本来源（P2-10）。
+     *
+     * <p>未注册为逻辑类型（如纯 FQCN 事件）返回 {@link Optional#empty()}，调用方据此跳过升级、维持原版本解析。</p>
+     */
+    Optional<Integer> latestVersion(String eventType);
+
+    /**
+     * upgrade-on-read 编排（P2-10）：读取存储于 {@code storedVersion} 的事件 JSON 时，先按 P2-5 升级链升到
+     * <b>最新注册版本</b>（{@link #latestVersion}），再用 P2-4 类型路由（{@link #resolve}）定位目标类。
+     *
+     * <p>纯接口默认方法（零 Gson）——返回 {@code (目标类, 升级后 JSON)}，由持久化侧调用方各自用其序列化器
+     * （如 {@code GsonKit}）完成反序列化。<b>opt-in</b>：仅已注册多版本逻辑类型升级；未注册类型 {@link #latestVersion}
+     * 空 → 目标版本回退 {@code storedVersion} → 不升级、按原路解析（向后兼容）。</p>
+     *
+     * @param eventType     业务事件类型（已注册逻辑类型 or FQCN）
+     * @param storedVersion 存储行的 {@code schema_version}
+     * @param json          存储行的事件 JSON
+     * @return 反序列化目标类 + （必要时升级后的）JSON
+     * @throws IllegalStateException 升级链缺环（透传自 {@link #findUpgrader}）
+     */
+    default ResolvedRead resolveForRead(String eventType, int storedVersion, String json) {
+        int target = latestVersion(eventType).orElse(storedVersion);
+        String upgraded = target > storedVersion
+                ? findUpgrader(eventType, storedVersion, target).map(u -> u.upgrade(json)).orElse(json)
+                : json;
+        return new ResolvedRead(resolve(eventType, target), upgraded);
+    }
+
+    /** {@link #resolveForRead} 结果：反序列化目标类 + （必要时升级后的）事件 JSON 中间态。 */
+    record ResolvedRead(Class<?> type, String json) {
+    }
 }

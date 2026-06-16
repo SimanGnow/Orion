@@ -2,6 +2,7 @@ package com.orion.jpa;
 
 import com.orion.core.event.DomainEvent;
 import com.orion.core.event.data.DomainEventData;
+import com.orion.event.core.registry.EventTypeRegistry;
 import com.orion.outbox.jpa.kit.GsonKit;
 import com.orion.jpa.entity.DomainEventRecord;
 import lombok.Getter;
@@ -25,11 +26,30 @@ public class GenericDomainEventData<T extends DomainEvent> implements DomainEven
         this.timestamp = payload.getRaisedAt();
     }
 
-    @SuppressWarnings("unchecked")
+    /** 无 registry 的兼容入口：按 {@code event_class} 直接反射（历史行 / 事件溯源未装配 registry）。 */
     public static <T extends DomainEvent> GenericDomainEventData<T> fromRecord(DomainEventRecord record) {
+        return fromRecord(record, null);
+    }
+
+    /**
+     * P2-10 upgrade-on-read：registry 在场且 {@code event_type} 有值时，经
+     * {@link EventTypeRegistry#resolveForRead}（P2-5 升级链 + P2-4 类型路由）把存储版本的事件升级到最新版本再反序列化；
+     * 否则回退 {@code event_class} 直接反射（历史行 / 无 registry，向后兼容）。
+     */
+    @SuppressWarnings("unchecked")
+    public static <T extends DomainEvent> GenericDomainEventData<T> fromRecord(DomainEventRecord record,
+                                                                              EventTypeRegistry registry) {
         try {
-            Class<T> eventType = (Class<T>) Class.forName(record.getEventClass());
-            T payload = GsonKit.fromJson(record.getEventData(), eventType);
+            String eventType = record.getEventType();
+            T payload;
+            if (registry != null && eventType != null && !eventType.isBlank()) {
+                EventTypeRegistry.ResolvedRead resolved = registry.resolveForRead(
+                        eventType, record.getSchemaVersion(), record.getEventData());
+                payload = (T) GsonKit.fromJson(resolved.json(), resolved.type());
+            } else {
+                Class<T> clazz = (Class<T>) Class.forName(record.getEventClass());
+                payload = GsonKit.fromJson(record.getEventData(), clazz);
+            }
             return new GenericDomainEventData<>(payload);
         } catch (Exception e) {
             throw new RuntimeException("事件解析失败", e);

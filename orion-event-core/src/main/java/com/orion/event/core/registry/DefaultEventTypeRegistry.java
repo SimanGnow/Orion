@@ -108,4 +108,14 @@ public class DefaultEventTypeRegistry implements EventTypeRegistry {
         // P2-5：委托升级器工厂串链；无适用升级器返回空（调用方原样使用旧 JSON）。
         return upgraderFactory.findUpgrader(eventType, fromVersion, toVersion);
     }
+
+    @Override
+    public Optional<Integer> latestVersion(String eventType) {
+        // P2-10：已注册逻辑类型的最大 schema 版本（upgrade-on-read 目标版本）；未注册返回空。
+        Map<Integer, Class<?>> versions = typeIndex.get(eventType);
+        if (versions == null || versions.isEmpty()) {
+            return Optional.empty();
+        }
+        return versions.keySet().stream().max(Integer::compareTo);
+    }
 }

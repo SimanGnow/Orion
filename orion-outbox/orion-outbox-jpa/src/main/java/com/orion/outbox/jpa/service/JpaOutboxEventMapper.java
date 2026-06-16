@@ -58,23 +58,26 @@ public class JpaOutboxEventMapper implements OutboxEventMapper {
     }
 
     /**
-     * 解析反序列化目标类：读优先 {@code event_type} 经 registry 解析（含白名单）；
-     * 为空或无 registry 时回退 {@code event_class}（历史行兼容路径）。
+     * P2-10 upgrade-on-read：读优先经 {@code event_type} + {@code schema_version} 走
+     * {@link EventTypeRegistry#resolveForRead}（P2-5 升级链 + P2-4 类型路由），再用 {@link GsonKit} 反序列化；
+     * {@code event_type} 空或无 registry 时回退 {@code event_class} 直接反射（历史行兼容路径）。
+     * <p>opt-in：仅已注册多版本逻辑类型升级；未注册 FQCN 事件 {@code latestVersion} 空 → 不升级、按原版本解析。
      */
-    private Class<?> resolveEventClass(OutboxEvent event) throws ClassNotFoundException {
+    private Object deserializePayload(OutboxEvent event) throws ClassNotFoundException {
         String eventTypeName = event.getEventTypeName();
         if (eventTypeRegistry != null && eventTypeName != null && !eventTypeName.isBlank()) {
-            return eventTypeRegistry.resolve(eventTypeName, event.getSchemaVersion());
+            EventTypeRegistry.ResolvedRead resolved = eventTypeRegistry.resolveForRead(
+                    eventTypeName, event.getSchemaVersion(), event.getEventData());
+            return GsonKit.fromJson(resolved.json(), resolved.type());
         }
-        return Class.forName(event.getEventClass());
+        return GsonKit.fromJson(event.getEventData(), Class.forName(event.getEventClass()));
     }
 
     /**
      * 转换为领域事件数据
      */
     private DomainEventData<?> mapToDomainEventData(OutboxEvent event) throws ClassNotFoundException {
-        Class<?> eventClass = resolveEventClass(event);
-        DomainEvent payload = (DomainEvent) GsonKit.fromJson(event.getEventData(), eventClass);
+        DomainEvent payload = (DomainEvent) deserializePayload(event);
 
         return new DomainEventData<>() {
             @Override
@@ -103,8 +106,7 @@ public class JpaOutboxEventMapper implements OutboxEventMapper {
      * 转换为集成事件数据
      */
     private IntegrationEventData<?> mapToIntegrationEventData(OutboxEvent event) throws ClassNotFoundException {
-        Class<?> eventClass = resolveEventClass(event);
-        IntegrationEvent payload = (IntegrationEvent) GsonKit.fromJson(event.getEventData(), eventClass);
+        IntegrationEvent payload = (IntegrationEvent) deserializePayload(event);
 
         return new IntegrationEventData<>() {
             @Override
@@ -129,7 +131,7 @@ public class JpaOutboxEventMapper implements OutboxEventMapper {
 
             @Override
             public Class<IntegrationEvent> getType() {
-                return (Class<IntegrationEvent>) eventClass;
+                return (Class<IntegrationEvent>) payload.getClass();
             }
         };
     }

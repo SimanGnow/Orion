@@ -2,6 +2,7 @@ package com.orion.jpa.store;
 
 import com.orion.core.event.data.DomainEventData;
 import com.orion.core.exception.OrionEventSaveException;
+import com.orion.event.core.registry.EventTypeRegistry;
 import com.orion.jpa.GenericDomainEventData;
 import com.orion.core.event.AbstractEventStore;
 import com.orion.jpa.entity.DomainEventRecord;
@@ -16,9 +17,16 @@ import java.util.stream.Collectors;
 @Slf4j
 public class JpaDomainEventStore extends AbstractEventStore {
     private final DomainEventRecordRepository repository;
+    /** P2-10：可选；在场时事件溯源加载走 upgrade-on-read（{@code event_type} + schema_version 升级链 + 类型路由），否则按 className 回退。 */
+    private final EventTypeRegistry eventTypeRegistry;
 
     public JpaDomainEventStore(DomainEventRecordRepository repository) {
+        this(repository, null);
+    }
+
+    public JpaDomainEventStore(DomainEventRecordRepository repository, EventTypeRegistry eventTypeRegistry) {
         this.repository = repository;
+        this.eventTypeRegistry = eventTypeRegistry;
     }
 
     @Override
@@ -49,9 +57,9 @@ public class JpaDomainEventStore extends AbstractEventStore {
                     .toList();
             
             List<DomainEventData<?>> result = domainEventRecords.stream()
-                    .map(GenericDomainEventData::fromRecord)
+                    .map(r -> GenericDomainEventData.fromRecord(r, eventTypeRegistry))
                     .collect(Collectors.toList());
-            
+
             log.debug("Loaded {} events for aggregate: {}", result.size(), aggregateIdentifier);
             return result;
         } catch (Exception e) {
@@ -70,7 +78,7 @@ public class JpaDomainEventStore extends AbstractEventStore {
                     aggregateIdentifier, headEventTime, tailEventTime);
 
             List<DomainEventData<?>> result = domainEventRecords.stream()
-                    .map(GenericDomainEventData::fromRecord)
+                    .map(r -> GenericDomainEventData.fromRecord(r, eventTypeRegistry))
                     .collect(Collectors.toList());
 
             log.debug("Loaded {} events for aggregate: {} in time range", result.size(), aggregateIdentifier);
