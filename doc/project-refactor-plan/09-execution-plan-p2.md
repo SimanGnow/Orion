@@ -92,7 +92,7 @@ P2 = **2.0-M2**。**发布模型不变**（裁决 A：维持双总线 + AFTER_CO
 
 ---
 
-## 3. 任务清单（P2 落地任务 9 个 = P2-1..P2-9；P2-10 为后续生产链路 backlog · 范围 / 影响文件 / 验收标准 / 依赖 / 引用，1-3 天粒度）
+## 3. 任务清单（P2 落地任务 10 个 = P2-1..P2-10；P2-11 为后续生产链路 backlog · 范围 / 影响文件 / 验收标准 / 依赖 / 引用，1-3 天粒度）
 
 > 分支 `refactor/p2-{编号}-{kebab}`，验收文档 `acceptance/p2-{编号}-{kebab}.md`，落 commit 即写验收。
 
@@ -181,22 +181,29 @@ P2 = **2.0-M2**。**发布模型不变**（裁决 A：维持双总线 + AFTER_CO
 ### P2-9 P2 集成测试加固（升级装配链 / 消费幂等 / 并发抢占）
 
 - **范围**：在 `orion-integration-test` 补 roadmap p25 三类：①**事件 Schema 升级装配链端到端**（真实 Spring `registry`/`factory`/`codec`/`upgrader`；**非消息流读写链路**）——starter-core 扫描真实 `@RegisteredEvent` v1/v2/v3 + 装配真实 `EventUpgrader`/`EventUpgraderFactory`/`EventTypeRegistry`，再用真实 `GsonEventJsonCodec.decodeWithUpgrade()` 验证 v1 JSON → 升级链 → 目标版本 typed 对象（多级、缺环 fail-fast、无升级器原样）；②消费幂等（重投同一 event_id 不重复处理）——**收口 P2-7 验收 ④**：带真实 Redis listener + JPA `received_event` 的重投幂等端到端（P2-7 已交付每 consumer 一次机制 ①②③，本项补 Redis 重投协同）；③并发抢占在新元数据下回归（扩展 P0-9 `OutboxConcurrencyIT`）。Testcontainers（MySQL 8.4 + Redis 7.2）+ `@DirtiesContext` 隔离（P0-9 flaky 收口范式）。
-  - **不做（边界）**：真实消息流 upgrade-on-read（Redis 版本化 envelope、outbox read-path upgrade、`EventTypeRegistry.latestVersion()`）——属生产链路改造，**另列 [§P2-10](#p2-10-真实消息流-upgrade-on-read生产链路另立)**。① 仅验证装配链（真实 bean 装配 + 生产 codec），不接入真实消息读写流。
+  - **不做（边界）**：真实消息流 upgrade-on-read（Redis 版本化 envelope、outbox read-path upgrade、`EventTypeRegistry.latestVersion()`）——属生产链路改造，另立。① 仅验证装配链（真实 bean 装配 + 生产 codec），不接入真实消息读写流。**后续**：持久化读路径（`latestVersion` + outbox/event_record upgrade-on-read）已由 **§P2-10** 落地；真实消息流 Redis 在途 envelope 另列 **§P2-11**。
 - **影响文件**：`orion-integration-test/.../it/event/EventUpgradeIT.java`（①，`@SpringBootTest` 无容器）、`.../it/event/RedisReplayIdempotencyIT.java`（②，MySQL+Redis）、扩展 `.../it/outbox/OutboxConcurrencyIT.java`（③）；`orion-integration-test/pom.xml` 加 `orion-spring-boot-starter-core`（test scope，① 跨模块装配交汇点）。
 - **验收标准**：①三类 IT 全绿；②并入 P0-9 套件后连跑 5 次零 flaky；③禁止 mock Redis/MySQL（用真容器）。
 - **依赖**：P2-4（registry）、P2-5（upgrader 链接入点）、P2-7（消费幂等联测）、P2-8（生产 codec `decodeWithUpgrade` 装配链集成验证）。
 - **引用**：05 roadmap §1 p25；`acceptance/p0-9-fault-injection-it-suite.md`。
 
-### P2-10 真实消息流 upgrade-on-read（生产链路，另立）
+### P2-10 持久化读路径 upgrade-on-read（event_record 加载 + outbox 补偿读）
 
-> 由 P2-9 ① 边界裁决拆出（用户裁决）：P2-8 交付了 `EventJsonCodec.decodeWithUpgrade`、P2-9 ① 验证其装配链，但**无任何真实消息流路径调用它**——本任务补齐生产读路径的 upgrade-on-read。立项时单独走 writing-plans。
+> 由 P2-9 ① 边界裁决拆出（用户裁决）：P2-8 交付 `EventJsonCodec.decodeWithUpgrade`、P2-9 ① 验证装配链，但**无生产读路径调用**。P2-10 把 upgrade-on-read 接入**携带 `schema_version` 的两条持久化读路径**；Redis 在途版本化 envelope 另列 [§P2-11](#p2-11-redis-在途版本化-envelope生产链路-backlog)。
 
-- **范围（待立项细化）**：让升级链在真实消费/读取路径生效。至少需明确三件前置：
-  1. **目标版本来源**：消费方如何确定 `toVersion`（如 `EventTypeRegistry.latestVersion(eventType)` 或消费者声明的期望版本）——registry 当前无"最新版本"查询。
-  2. **outbox read-path codec 策略**：`JpaOutboxEventMapper`（orion-outbox-jpa）有 `event_type`/`schema_version` 但用静态 `GsonKit`、且取不到 event-bus-redis 的 `GsonEventJsonCodec`——需定 codec 实现归属/注入策略（或在 outbox-jpa 经 `EventTypeRegistry.findUpgrader` + `GsonKit` 自持升级，不依赖 event-bus-redis 的 codec）。
-  3. **Redis versioned envelope**：集成事件 envelope 当前不带 `eventType`/`schemaVersion`（`IntegrationEvent` 仅 id/topic/raisedAt）——需定版本化 envelope 的格式与向后兼容策略。
-- **依赖**：P2-8（codec）、P2-9 ①（装配链已验证）。
-- **触发**：业务出现需要历史事件按 schema 升级后消费的真实场景。
+- **范围**：① `EventTypeRegistry` 加 `latestVersion(type)`（目标版本来源）+ default `resolveForRead(type, storedVersion, json)`（升级编排：`latestVersion`→`findUpgrader`(P2-5)→`resolve`(P2-4)，纯接口零 Gson，返回 `(目标类, 升级后 JSON)`）；② `JpaOutboxEventMapper`（补偿读）与 `GenericDomainEventData.fromRecord`/`JpaDomainEventStore`（事件溯源加载）经 `resolveForRead` + `GsonKit` 反序列化。**opt-in**：仅已注册多版本逻辑类型升级；未注册 FQCN 事件 `latestVersion` 空 → 不升级、维持 className 解析（向后兼容）。不依赖 event-bus-redis 的 codec（jpa 侧 registry + GsonKit 自持）。
+- **影响文件**：`orion-event-core`（`EventTypeRegistry` + `DefaultEventTypeRegistry`）；`orion-outbox-jpa`（`JpaOutboxEventMapper`）；`orion-jpa`（`GenericDomainEventData` + `JpaDomainEventStore` + `OrionJpaAutoConfig` 注入可选 registry）；`orion-integration-test`（`UpgradeOnReadIT` + `EventTypeRegistryTest`）。
+- **验收标准**：①存储 `schema_version=1` 的 outbox_event / event_record 行读取时升级到最新版本类（真 MySQL IT）；②未注册 FQCN 事件不升级（向后兼容）；③`latestVersion`/`resolveForRead` 单测（多级、无升级器、未注册回退、缺环 fail-fast 透传）；④ArchUnit：event-core 仍零 Spring/Gson，jpa 读路径不新依赖 event-bus-redis。
+- **依赖**：P2-4（registry）、P2-5（升级链）、P2-8（codec 抽象，复用其 `decodeWithUpgrade` 同构编排）。
+- **引用**：`acceptance/p2-10-upgrade-on-read.md`；收口 P2-8/P2-9 「升级链生产接入」遗留（持久化侧）。
+
+### P2-11 Redis 在途版本化 envelope（生产链路 backlog）
+
+> 承接 P2-10 defer：持久化读路径已落地 upgrade-on-read，但 **Redis 在途消费路径仍版本无关**（envelope 不带 `eventType`/`schemaVersion`）。本任务让在途消费也能升级。立项时单独走 writing-plans。
+
+- **范围（待立项细化）**：①集成事件 envelope 增 `eventType`/`schemaVersion` 字段 + 旧 envelope（无版本）向后兼容策略；②消费侧路由由 topic→class（`IntegrationEventTypeResolver`）改/并入 `(eventType, version)`→`EventTypeRegistry.resolveForRead`；③`RedisStreamListener`/recovery 反序列化经 `GsonEventJsonCodec.decodeWithUpgrade`（已具备），接入版本化 envelope。
+- **依赖**：P2-8（codec）、P2-10（`resolveForRead` + latestVersion）。
+- **触发**：业务出现「生产者已升级 schema、在途/PEL 中仍有旧版本事件需被新消费者正确消费」的真实场景。
 
 ---
 
@@ -229,7 +236,7 @@ flowchart TD
 
 **并行机会：** ①数据层 P2-4/P2-6/P2-7 与拦截器线 P2-2（待 P2-1）可并行；②P2-4 与 P2-7 改不同表可并行；P2-6 紧随 P2-4 的 Flyway 窗口（同表串行编号）；③P2-5 完成后 P2-8 才接真正产线codec，P2-9 联测收口。
 **关键路径：** `P2-1→P2-2→P2-3` 与 `P2-4→P2-5→P2-8→P2-9`，两线在 P2-9 汇合。
-**P2-10 不纳入本阶段依赖图**：真实消息流 upgrade-on-read 为生产链路 backlog（依赖 P2-8 codec + P2-9 ① 装配链验证），触发后单独立项，见 [§P2-10](#p2-10-真实消息流-upgrade-on-read生产链路另立)。
+**P2-10 / P2-11 不单列入上图**：P2-10（持久化读路径 upgrade-on-read）已落地，依赖 P2-4/P2-5/P2-8、非 P2-1..P2-9 关键路径；P2-11（Redis 在途版本化 envelope）为生产链路 backlog（依赖 P2-8 codec + P2-10），触发后单独立项，见 §P2-11。
 
 ---
 
@@ -277,7 +284,7 @@ flowchart TD
 
 1. **双总线裁决 = A（维持双总线）**。P2 不改发布模型；B 列 P3/P4 演进候选；C 与 08 定位冲突，不纳入。
 2. **文档形态 = 独立 `09-execution-plan-p2.md`**。09 Chunk 3 收为「里程碑 + 链接」。
-3. **任务粒度 = 9 个落地任务（P2-1..P2-9）**。P2-9 EventHandlerInvoker 迁出并入 P2-3；P2-6 stream 元数据保留独立。**P2-10（真实消息流 upgrade-on-read）为 P2-9 ① 边界裁决（2026-06）拆出的生产链路 backlog**——非本阶段落地任务，触发后单独走 writing-plans 立项。
+3. **任务粒度 = 10 个落地任务（P2-1..P2-10）**。P2-9 EventHandlerInvoker 迁出并入 P2-3；P2-6 stream 元数据保留独立。**P2-10（持久化读路径 upgrade-on-read）由 P2-9 ① 边界裁决（2026-06）拆出并落地**；真实消息流 **Redis 在途版本化 envelope 另列 P2-11 backlog**——非本阶段落地任务，触发后单独走 writing-plans 立项。
 4. **`schema_version` 类型 = `int`**（`INT NOT NULL DEFAULT 1`，Java `int`）。升级链需稳定全序 + 索引紧凑。
 5. **Flyway 终裁 = 正式引入 Flyway 依赖但默认 opt-in**（P2-4 坐实 `acceptance/README.md` §遗留 #2）。starter-jpa 拉入 runtime 依赖并默认 `spring.flyway.enabled=false`；生产需要 Flyway 托管迁移时显式开启；IT 用 ScriptUtils/Flyway API 验证。
 6. **模块边界**：`orion-event-core` 只放接口、纯 Java 默认实现、注解（无 Spring 依赖）；Spring 扫描器（`BeanPostProcessor`/`@Configuration`/AutoConfiguration）归 `orion-spring-boot-starter-core`，ArchUnit 验证。
