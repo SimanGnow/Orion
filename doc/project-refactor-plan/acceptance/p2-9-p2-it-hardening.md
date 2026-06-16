@@ -43,7 +43,7 @@ P2 里程碑集成测试加固，补三类 IT（影响文件仅 `orion-integrati
 | ① 事件 Schema 升级装配链端到端（真实 registry/factory/codec/upgrader） | ✅ | `EventUpgradeIT`（5：v1→v2 typed / 多级 1→3 / from==to 短路 / **版本前进无升级器原样解到目标类** / 缺环 fail-fast） |
 | ② 消费幂等（重投同一 event_id 不重复处理，真 Redis listener + JPA received_event） | ✅ | `RedisReplayIdempotencyIT`（2：listener 重复投递（断言派发 2 条）/ recovery XCLAIM 重投，handler 均一次） |
 | ③ 并发抢占在新元数据下回归 | ✅ | `OutboxConcurrencyIT#concurrentClaimPreservesNewMetadataColumns`（+ 既有 4 例） |
-| 连跑 5 次零 flaky | ✅ | 三类新 IT ×5 全 PASS（12/12 每轮） |
+| 连跑 5 次零 flaky | ✅ | 三类新 IT 连跑 ×15（最终代码）全 PASS（12/12 每轮）；首轮一次容器瞬时 Error 已排查，见 review followup #1 |
 | 禁止 mock Redis/MySQL | ✅ | 全部用 Testcontainers（MySQL 8.4 / Redis 7.2-alpine 真容器） |
 
 ## 测试结果
