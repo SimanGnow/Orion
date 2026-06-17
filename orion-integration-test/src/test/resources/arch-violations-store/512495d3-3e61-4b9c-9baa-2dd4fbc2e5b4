@@ -28,7 +28,7 @@ Cycle detected: Slice core -> \
     - Field <com.orion.outbox.jpa.event.process.DomainEventBatchProcessor$EventProcessingResult.domainEvents> has generic type <java.util.List<com.orion.core.event.data.GenericDomainEventData<?>>> with type argument depending on <com.orion.core.event.data.GenericDomainEventData> in (DomainEventBatchProcessor.java:0)\
     - Field <com.orion.outbox.jpa.event.process.DomainEventBatchProcessor$EventProcessingResult.integrationEvents> has generic type <java.util.List<com.orion.core.event.data.GenericIntegrationEventData<?>>> with type argument depending on <com.orion.core.event.data.GenericIntegrationEventData> in (DomainEventBatchProcessor.java:0)\
     - Field <com.orion.outbox.jpa.event.process.DomainEventBatchProcessor.integrationEventConversionManager> has type <com.orion.core.event.integration.IntegrationEventConversionManager> in (DomainEventBatchProcessor.java:0)\
-    (56 further dependencies have been omitted...)
+    (54 further dependencies have been omitted...)
 Cycle detected: Slice core -> \
                 Slice outbox -> \
                 Slice spring -> \
@@ -75,7 +75,7 @@ Cycle detected: Slice outbox -> \
     - Constructor <com.orion.spring.event.EventPublisherListener.<init>(com.orion.event.bus.EventBus, com.orion.outbox.core.service.OutboxEventService, com.orion.outbox.core.port.WorkerIdGenerator)> has parameter of type <com.orion.outbox.core.service.OutboxEventService> in (EventPublisherListener.java:0)\
     - Field <com.orion.spring.event.EventPublisherListener.outboxEventService> has type <com.orion.outbox.core.service.OutboxEventService> in (EventPublisherListener.java:0)\
     - Field <com.orion.spring.event.EventPublisherListener.workerIdGenerator> has type <com.orion.outbox.core.port.WorkerIdGenerator> in (EventPublisherListener.java:0)\
-    - Method <com.orion.spring.event.EventPublisherListener.processEvents(java.util.List, java.util.function.Consumer)> calls method <com.orion.outbox.core.port.WorkerIdGenerator.currentWorkerId()> in (EventPublisherListener.java:48)\
-    - Method <com.orion.spring.event.EventPublisherListener.processEvents(java.util.List, java.util.function.Consumer)> calls method <com.orion.outbox.core.service.OutboxEventService.claim(java.lang.String, java.lang.String)> in (EventPublisherListener.java:51)\
-    - Method <com.orion.spring.event.EventPublisherListener.processEvents(java.util.List, java.util.function.Consumer)> calls method <com.orion.outbox.core.service.OutboxEventService.markSucceed(java.lang.String, java.lang.String)> in (EventPublisherListener.java:58)\
-    - Method <com.orion.spring.event.EventPublisherListener.processEvents(java.util.List, java.util.function.Consumer)> calls method <com.orion.outbox.core.service.OutboxEventService.markFailed(java.lang.String, java.lang.String, java.lang.String)> in (EventPublisherListener.java:65)
+    - Method <com.orion.spring.event.EventPublisherListener.processEvents(java.util.List, java.util.function.Consumer)> calls method <com.orion.outbox.core.port.WorkerIdGenerator.currentWorkerId()> in (EventPublisherListener.java:50)\
+    - Method <com.orion.spring.event.EventPublisherListener.processEvents(java.util.List, java.util.function.Consumer)> calls method <com.orion.outbox.core.service.OutboxEventService.claim(java.lang.String, java.lang.String)> in (EventPublisherListener.java:53)\
+    - Method <com.orion.spring.event.EventPublisherListener.processEvents(java.util.List, java.util.function.Consumer)> calls method <com.orion.outbox.core.service.OutboxEventService.markSucceed(java.lang.String, java.lang.String)> in (EventPublisherListener.java:60)\
+    - Method <com.orion.spring.event.EventPublisherListener.processEvents(java.util.List, java.util.function.Consumer)> calls method <com.orion.outbox.core.service.OutboxEventService.markFailed(java.lang.String, java.lang.String, java.lang.String)> in (EventPublisherListener.java:67)
