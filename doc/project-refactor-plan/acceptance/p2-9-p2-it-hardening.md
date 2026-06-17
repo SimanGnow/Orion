@@ -67,7 +67,7 @@ P2 里程碑集成测试加固，补三类 IT（影响文件仅 `orion-integrati
 
 ## 已知遗留
 
-1. **真实消息流 upgrade-on-read 未做（持久化侧 → P2-10；Redis 在途 → P2-11）** — P2-9 ① 验证了升级链<b>装配</b>正确，但无任何真实消息流路径调用 `decodeWithUpgrade`（Redis envelope 无版本、outbox/event_record 读路径不升级）。**触发清理**：持久化读路径（outbox 补偿读 + event_record 加载）已由 [P2-10](./p2-10-upgrade-on-read.md) 落地（`latestVersion` + `resolveForRead` + GsonKit）；Redis 在途版本化 envelope 另列 [P2-11](../09-execution-plan-p2.md)。
+1. ✅ **真实消息流 upgrade-on-read 已收口** — P2-9 ① 验证升级链<b>装配</b>正确；生产路径已由后续任务补齐：持久化读路径（outbox 补偿读 + event_record 加载）由 [P2-10](./p2-10-upgrade-on-read.md) 落地（`latestVersion` + `resolveForRead` + GsonKit），Redis 在途版本化 envelope 由 [P2-11](./p2-11-redis-versioned-envelope.md) 落地（`decodeToLatest`）。
 2. **② 首投"崩溃"为手工模拟** — recovery 重投场景用「XREADGROUP 入 PEL + 手工 invoker.consume（不 ACK）」模拟"处理完成但 ACK 前崩溃"，非真实进程崩溃。属 IT 时序可控范式（同 P0-7 `RedisStreamRecoveryIT` 手工 dispatch），不引真实崩溃注入。
 
 ## Refs

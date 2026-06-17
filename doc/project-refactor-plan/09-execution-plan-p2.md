@@ -201,7 +201,7 @@ P2 = **2.0-M2**。**发布模型不变**（裁决 A：维持双总线 + AFTER_CO
 
 > 承接 P2-10 defer：持久化读路径已升级，但 Redis 在途消费仍版本无关。P2-11 让在途消费也能升级——additive 版本化 envelope + 消费侧 dual-path，完全向后兼容（用户裁决 Approach A）。
 
-- **范围**：① 发布侧 `RedisEventBus` 对 `@RegisteredEvent` 事件在 envelope 根注入 `eventType`/`schemaVersion`（未注解 → 原样 legacy envelope）；② `EventJsonCodec.decodeToLatest(json, eventType, fromVersion)`（`GsonEventJsonCodec` 经 P2-10 `registry.resolveForRead` 升到最新版本）；③ `IntegrationEventDeserializer` dual-path——versioned envelope → `decodeToLatest`，legacy/未注解/旧在途 → 原 `topic→TypeResolver→decode` 不变；versioned 失败（registry 缺失等）退化 legacy。
+- **范围**：① 发布侧 `RedisEventBus` 对 `@RegisteredEvent` 事件在 envelope 根注入 `eventType`/`schemaVersion`（未注解 → 原样 legacy envelope）；② `EventJsonCodec.decodeToLatest(json, eventType, fromVersion)`（`GsonEventJsonCodec` 经 P2-10 `registry.resolveForRead` 升到最新版本）；③ `IntegrationEventDeserializer` dual-path——versioned envelope → `decodeToLatest`，legacy/未注解/旧在途 → 原 `topic→TypeResolver→decode` 不变；versioned 失败（registry 缺失等）不退化 legacy，payload 留 null 并保留 PEL 进入 recovery/DLQ。
 - **影响文件**：`orion-event-core`（`EventJsonCodec.decodeToLatest`）；`orion-event-bus-redis`（`GsonEventJsonCodec` / `RedisEventBus` 发布注入 / `IntegrationEventDeserializer` dual-path）；`orion-integration-test`（`RedisVersionedUpgradeIT` + `GsonEventJsonCodecTest`）。
 - **验收标准**：① `@RegisteredEvent` v1 事件经 publish→真 Redis→consume 升级到最新版本类（含升级字段）；② 未注解事件不注入版本、走 legacy；③ P2-11 前的无版本 envelope 仍可消费（向后兼容）；④ `decodeToLatest` 单测（升级 / 已最新不升 / registry 缺失抛错）；⑤ ArchUnit/PackageCycleTest 绿。
 - **依赖**：P2-8（codec）、P2-10（`resolveForRead`/`latestVersion`）。

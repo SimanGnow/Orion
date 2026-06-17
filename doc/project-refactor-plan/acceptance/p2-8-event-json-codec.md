@@ -89,7 +89,7 @@
 
 ## 已知遗留
 
-1. **升级链：装配验证（P2-9 ①）已补；真实消息流 upgrade-on-read 另列 P2-10** — review followup [P1] 后，listener/recovery 已改用<b>注入的</b> codec（含 registry/upgrader），与发布侧一致（`IntegrationEventDeserializerCodecTest` 证明）；P2-9 ① 进一步以真实 Spring 装配（`@RegisteredEvent` 扫描 + `EventUpgraderFactory` + 真实 `GsonEventJsonCodec`）端到端验证 `decodeWithUpgrade` 升级链（`EventUpgradeIT`）。但集成事件 wire envelope 仍不携带 `eventType`/`schemaVersion`（`IntegrationEvent` 仅 id/topic/raisedAt），消费侧只能 topic→class 走 `decode`，**真实消息流无法调用 `decodeWithUpgrade`**；真正「造 v1 历史 → 升级 → 消费 v2」需版本化 envelope + 统一 outbox 读路径 codec（`JpaOutboxEventMapper` 有 event_type/schema_version 但取不到 event-bus-redis 的 codec）。**触发清理**：持久化读路径（outbox/event_record）upgrade-on-read 已由 [P2-10](./p2-10-upgrade-on-read.md) 落地；Redis 在途版本化 envelope 另列 [P2-11](../09-execution-plan-p2.md)。
+1. ✅ **真实消息流 upgrade-on-read 已补齐** — review followup [P1] 后，listener/recovery 已改用<b>注入的</b> codec（含 registry/upgrader），与发布侧一致（`IntegrationEventDeserializerCodecTest` 证明）；P2-9 ① 以真实 Spring 装配验证 `decodeWithUpgrade` 升级链（`EventUpgradeIT`）。真实消息流层面，持久化读路径（outbox/event_record）upgrade-on-read 已由 [P2-10](./p2-10-upgrade-on-read.md) 落地；Redis 在途 versioned envelope + `decodeToLatest` 已由 [P2-11](./p2-11-redis-versioned-envelope.md) 落地。
 2. **持久化侧未走 codec 抽象** — 见设计偏差 2，实体侧仍用静态 GsonKit。**触发清理**：若 2.1+ 引入多序列化格式（如 Jackson/Avro）需要持久化侧也可插拔，再把实体序列化收敛到 codec（届时需解决 @Entity 取 bean 的管线问题）。
 3. **`@Deprecated` 兼容壳** — `orion-redis` 转发壳、`orion-core.event.data.IntegrationEventData` 等下一大版本删除（与 #7 既有口径一致）。
 

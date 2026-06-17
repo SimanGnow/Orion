@@ -52,7 +52,7 @@
 | P2-1 双总线裁决落档 + Filter 覆盖边界定义（ADR） | ✅ 已验收（review 已 followup） | [p2-1-event-bus-topology-adr.md](./p2-1-event-bus-topology-adr.md) | `ad79f31` |
 | P2-2 命令/查询统一同步 Filter 链 | ✅ 已验收 | [p2-2-command-query-filter-chain.md](./p2-2-command-query-filter-chain.md) | `e729f54` |
 | P2-3 事件分发并入 Filter 链 + EventHandlerInvoker 迁出 core | ✅ 已验收（review 已 followup） | [p2-3-event-filter-chain.md](./p2-3-event-filter-chain.md) | `6369446` + `f83c27c` |
-| P2-4 event_type/schema_version 一等字段 + EventTypeRegistry + Flyway 引入 | ✅ 已验收（review 已 followup） | [p2-4-event-type-registry-flyway.md](./p2-4-event-type-registry-flyway.md) | `c9c449e` + `8af5bc4` |
+| P2-4 event_type/schema_version 一等字段 + EventTypeRegistry + Flyway 引入 | ✅ 已验收（review 已 followup ×2；P2 遗留收口） | [p2-4-event-type-registry-flyway.md](./p2-4-event-type-registry-flyway.md) | `c9c449e` + `8af5bc4` + `f13caf8` |
 | P2-5 EventUpgrader + 事件 Schema 升级链 | ✅ 已验收（review 已 followup） | [p2-5-event-upgrader-chain.md](./p2-5-event-upgrader-chain.md) | `c1979d8` + `b38b79a` |
 | P2-6 outbox_event stream_id/sequence_no（write-only reservation） | ✅ 已验收（review 已 followup） | [p2-6-outbox-stream-meta.md](./p2-6-outbox-stream-meta.md) | `3277225` + `760eba3` |
 | P2-7 received_event 消费幂等（consumer_id + 复合唯一索引） | ✅ 已验收（review 已 followup ×2；④ 已由 P2-9 ② 收口） | [p2-7-received-event-idempotency.md](./p2-7-received-event-idempotency.md) | `eb9d86c` + `019dc40` |

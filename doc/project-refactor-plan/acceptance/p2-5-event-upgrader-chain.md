@@ -68,7 +68,7 @@
 ## 已知遗留
 
 1. ✅ **升级链完整性不校验** — 已由本轮 review followup 修复：`findUpgrader` 改为缺环 fail-fast（见下「review followup 修复对照」P1）。原 lenient 行为（按收集到的区间升级器尽力应用）已废弃。
-2. **生产 codec 未接入升级链** — P2-5 仅以 fake codec 端到端验证。**触发清理**：[P2-8](../09-execution-plan-p2.md) `EventJsonCodec` 在 `decode(byte[], eventType, version)` 反序列化前调用 `findUpgrader().upgrade()` + `resolve()`，替换 fake codec 联测。
+2. ✅ **生产 codec 未接入升级链** — 已由 [P2-8](./p2-8-event-json-codec.md) / [P2-10](./p2-10-upgrade-on-read.md) / [P2-11](./p2-11-redis-versioned-envelope.md) 分段收口：`GsonEventJsonCodec` 接入升级链，持久化读路径经 `resolveForRead`，Redis versioned envelope 经 `decodeToLatest`。
 3. **`EventUpgrader` 单步语义无运行期强约束** — 约定每个升级器升一个版本，工厂不校验其 `upgrade` 实际产出版本。**触发清理**：P2-9 联测或后续可在 codec 接入点按 `schema_version` 校验。
 
 ## Refs
