@@ -5,6 +5,7 @@ import com.orion.core.event.data.EventData;
 import com.orion.core.event.data.IntegrationEventData;
 import com.orion.outbox.jpa.kit.GsonKit;
 import com.orion.core.outbox.OutboxEventEntity;
+import com.orion.event.core.registry.RegisteredEvent;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -125,15 +126,14 @@ public class OutboxEvent implements OutboxEventEntity {
     private Instant processedAt;
 
     public OutboxEvent(EventData<?> eventData) {
-        this.eventData = GsonKit.toJson(eventData.getPayload());
-        this.eventClass = eventData.getPayload().getClass().getName();
-        this.eventId = eventData.getPayload().getId();
+        var payload = eventData.getPayload();
+        this.eventData = GsonKit.toJson(payload);
+        this.eventClass = payload.getClass().getName();
+        this.eventId = payload.getId();
         this.raisedAt = eventData.getTimestamp();
         this.retryCount = 0;
         this.maxRetries = 3;
-        // P2-4 双写：业务事件类型默认 = FQCN，schema 版本默认 1（事件契约暂未声明自身类型/版本）
-        this.eventTypeName = this.eventClass;
-        this.schemaVersion = 1;
+        applyRegisteredEventMetadata(payload);
 
         if (eventData instanceof IntegrationEventData) {
             this.eventKind = OutboxEventEntity.EventType.INTEGRATION;
@@ -150,6 +150,18 @@ public class OutboxEvent implements OutboxEventEntity {
         }
         // P2-6：sequence_no 2.0 固定 0（write-only reservation，不提供排序语义）
         this.sequenceNo = 0L;
+    }
+
+    private void applyRegisteredEventMetadata(Object payload) {
+        RegisteredEvent registered = payload.getClass().getAnnotation(RegisteredEvent.class);
+        if (registered != null) {
+            this.eventTypeName = registered.type();
+            this.schemaVersion = registered.version();
+            return;
+        }
+        // 未标注 @RegisteredEvent 的事件保持 P2-4 兼容双写：业务事件类型 = FQCN，schema 版本 = 1
+        this.eventTypeName = this.eventClass;
+        this.schemaVersion = 1;
     }
 
     // 实现OutboxEventEntity接口的便捷方法

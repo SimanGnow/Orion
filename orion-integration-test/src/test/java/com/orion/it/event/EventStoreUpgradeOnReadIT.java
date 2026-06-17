@@ -75,7 +75,7 @@ class EventStoreUpgradeOnReadIT {
             EventUpgrader addCurrency = new EventUpgrader() {
                 @Override
                 public String eventType() {
-                    return UpgradeOnReadIT.OrderV1.class.getName();
+                    return UpgradeOnReadIT.ORDER_TYPE;
                 }
 
                 @Override
@@ -91,8 +91,8 @@ class EventStoreUpgradeOnReadIT {
                 }
             };
             DefaultEventTypeRegistry reg = new DefaultEventTypeRegistry(List.of(), new EventUpgraderFactory(List.of(addCurrency)));
-            reg.register(UpgradeOnReadIT.OrderV1.class.getName(), 1, UpgradeOnReadIT.OrderV1.class);
-            reg.register(UpgradeOnReadIT.OrderV1.class.getName(), 2, UpgradeOnReadIT.OrderV2.class);
+            reg.register(UpgradeOnReadIT.ORDER_TYPE, 1, UpgradeOnReadIT.OrderV1.class);
+            reg.register(UpgradeOnReadIT.ORDER_TYPE, 2, UpgradeOnReadIT.OrderV2.class);
             return reg;
         }
     }
@@ -110,7 +110,7 @@ class EventStoreUpgradeOnReadIT {
     @Test
     void eventRecordUpgradedToV2ViaWiredEventStoreLoad() {
         UpgradeOnReadIT.OrderV1 v1 = new UpgradeOnReadIT.OrderV1("o-es");
-        recordRepository.saveAndFlush(new DomainEventRecord(wrap(v1, "agg-es-1"))); // event_type=v1 FQCN, schema_version=1
+        recordRepository.saveAndFlush(new DomainEventRecord(wrap(v1, "agg-es-1")));
 
         List<DomainEventData<?>> loaded = eventStore.load("agg-es-1");
 

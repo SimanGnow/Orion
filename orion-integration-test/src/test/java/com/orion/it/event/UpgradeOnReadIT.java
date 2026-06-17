@@ -8,6 +8,7 @@ import com.orion.event.core.registry.DefaultEventTypeRegistry;
 import com.orion.event.core.registry.EventTypeRegistry;
 import com.orion.event.core.registry.EventUpgrader;
 import com.orion.event.core.registry.EventUpgraderFactory;
+import com.orion.event.core.registry.RegisteredEvent;
 import com.orion.it.fixture.MySqlContainerFixture;
 import com.orion.jpa.GenericDomainEventData;
 import com.orion.jpa.entity.DomainEventRecord;
@@ -55,6 +56,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 })
 class UpgradeOnReadIT {
 
+    static final String ORDER_TYPE = "p2-registered.order.created";
+
     @Container
     @ServiceConnection
     static final MySQLContainer MYSQL = MySqlContainerFixture.newContainer();
@@ -75,7 +78,7 @@ class UpgradeOnReadIT {
     @Autowired
     private DomainEventRecordRepository eventRecordRepository;
 
-    /** 注册 v1/v2 + v1→v2 升级器；key = v1 FQCN（实体双写 event_type 即 FQCN，免去为实体加 setter）。 */
+    /** 注册 v1/v2 + v1→v2 升级器；key = @RegisteredEvent 逻辑类型（持久化写入端直接落库）。 */
     private EventTypeRegistry registry;
 
     @BeforeEach
@@ -86,7 +89,7 @@ class UpgradeOnReadIT {
         EventUpgrader addCurrency = new EventUpgrader() {
             @Override
             public String eventType() {
-                return OrderV1.class.getName();
+                return ORDER_TYPE;
             }
 
             @Override
@@ -102,17 +105,19 @@ class UpgradeOnReadIT {
             }
         };
         DefaultEventTypeRegistry reg = new DefaultEventTypeRegistry(List.of(), new EventUpgraderFactory(List.of(addCurrency)));
-        reg.register(OrderV1.class.getName(), 1, OrderV1.class);
-        reg.register(OrderV1.class.getName(), 2, OrderV2.class);
+        reg.register(ORDER_TYPE, 1, OrderV1.class);
+        reg.register(ORDER_TYPE, 2, OrderV2.class);
         this.registry = reg;
     }
 
     @Test
     void outboxStoredV1IsUpgradedToLatestV2OnRead() {
         OrderV1 v1 = new OrderV1("o1");
-        outboxRepository.saveAndFlush(new OutboxEvent(wrap(v1, "agg-outbox-1"))); // event_type=v1 FQCN, schema_version=1
+        outboxRepository.saveAndFlush(new OutboxEvent(wrap(v1, "agg-outbox-1")));
 
         OutboxEvent loaded = outboxRepository.findByEventId(v1.getId());
+        assertThat(loaded.getEventTypeName()).isEqualTo(ORDER_TYPE);
+        assertThat(loaded.getSchemaVersion()).isEqualTo(1);
         Object data = new JpaOutboxEventMapper(registry).mapToEventData(loaded);
 
         DomainEvent payload = (DomainEvent) ((DomainEventData<?>) data).getPayload();
@@ -124,9 +129,11 @@ class UpgradeOnReadIT {
     @Test
     void eventRecordStoredV1IsUpgradedToLatestV2OnRead() {
         OrderV1 v1 = new OrderV1("o2");
-        eventRecordRepository.saveAndFlush(new DomainEventRecord(wrap(v1, "agg-record-1"))); // event_type=v1 FQCN, schema_version=1
+        eventRecordRepository.saveAndFlush(new DomainEventRecord(wrap(v1, "agg-record-1")));
 
         DomainEventRecord loaded = eventRecordRepository.findByAggregateId("agg-record-1").get(0);
+        assertThat(loaded.getEventType()).isEqualTo(ORDER_TYPE);
+        assertThat(loaded.getSchemaVersion()).isEqualTo(1);
         DomainEventData<?> data = GenericDomainEventData.fromRecord(loaded, registry);
 
         assertThat(data.getPayload()).isInstanceOf(OrderV2.class);
@@ -170,8 +177,9 @@ class UpgradeOnReadIT {
         };
     }
 
-    // ---------- 测试事件：v1/v2 同 FQCN key 多版本注册；PlainEvent 未注册 ----------
+    // ---------- 测试事件：v1/v2 同逻辑类型多版本注册；PlainEvent 未注册 ----------
 
+    @RegisteredEvent(type = ORDER_TYPE, version = 1)
     public static class OrderV1 extends DomainEvent {
         public String orderId;
 
@@ -183,6 +191,7 @@ class UpgradeOnReadIT {
         }
     }
 
+    @RegisteredEvent(type = ORDER_TYPE, version = 2)
     public static class OrderV2 extends DomainEvent {
         public String orderId;
         public String currency;

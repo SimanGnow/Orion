@@ -1,6 +1,7 @@
 package com.orion.jpa.entity;
 
 import com.orion.core.event.data.DomainEventData;
+import com.orion.event.core.registry.RegisteredEvent;
 import com.orion.outbox.jpa.kit.GsonKit;
 import jakarta.persistence.*;
 import lombok.Getter;
@@ -62,16 +63,15 @@ public class DomainEventRecord {
     private Long version;
 
     public DomainEventRecord(DomainEventData<?> eventData) {
-        this.eventData = GsonKit.toJson(eventData.getPayload());
-        this.eventClass = eventData.getPayload().getClass().getName();
-        this.eventType = this.eventClass; // P2-4 双写：业务事件类型默认 = FQCN
-        this.schemaVersion = 1;
+        var payload = eventData.getPayload();
+        this.eventData = GsonKit.toJson(payload);
+        this.eventClass = payload.getClass().getName();
+        applyRegisteredEventMetadata(payload);
         this.aggregateId = eventData.getArId();
         this.eventId = eventData.getEventId();
         this.raisedAt = eventData.getTimestamp();
         // 从事件载荷读取版本与序号（若为空则保持null，便于兼容历史数据）
         try {
-            var payload = eventData.getPayload();
             java.lang.reflect.Method mv = payload.getClass().getMethod("getVersion");
             Object v = mv.invoke(payload);
             if (v instanceof Number n) this.eventVersion = n.longValue();
@@ -87,5 +87,17 @@ public class DomainEventRecord {
         this.schemaVersion = 1;
         this.eventData = eventData;
         this.raisedAt = raisedAt;
+    }
+
+    private void applyRegisteredEventMetadata(Object payload) {
+        RegisteredEvent registered = payload.getClass().getAnnotation(RegisteredEvent.class);
+        if (registered != null) {
+            this.eventType = registered.type();
+            this.schemaVersion = registered.version();
+            return;
+        }
+        // 未标注 @RegisteredEvent 的事件保持 P2-4 兼容双写：业务事件类型 = FQCN，schema 版本 = 1
+        this.eventType = this.eventClass;
+        this.schemaVersion = 1;
     }
 }

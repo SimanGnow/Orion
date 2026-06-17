@@ -5,6 +5,7 @@ import com.orion.core.event.data.DomainEventData;
 import com.orion.core.outbox.OutboxEventEntity;
 import com.orion.event.core.registry.DefaultEventTypeRegistry;
 import com.orion.event.core.registry.EventTypeRegistry;
+import com.orion.event.core.registry.RegisteredEvent;
 import com.orion.outbox.jpa.entity.OutboxEvent;
 import org.junit.jupiter.api.Test;
 
@@ -19,6 +20,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * 反序列化读优先 {@code event_type}（经 {@link EventTypeRegistry} 解析 + 白名单）、回退 {@code event_class}。
  */
 class JpaOutboxEventMapperTest {
+
+    private static final String REGISTERED_TYPE = "sample.domain.registered";
 
     /** 测试用领域事件：core 抽象基类自动生成 id/raisedAt，Gson 字段级反序列化。 */
     static class SampleDomainEvent extends DomainEvent {
@@ -36,7 +39,19 @@ class JpaOutboxEventMapperTest {
         }
     }
 
-    private static DomainEventData<SampleDomainEvent> wrap(SampleDomainEvent event) {
+    @RegisteredEvent(type = REGISTERED_TYPE, version = 2)
+    static class RegisteredSampleDomainEvent extends DomainEvent {
+        private String name;
+
+        RegisteredSampleDomainEvent() {
+        }
+
+        RegisteredSampleDomainEvent(String name) {
+            this.name = name;
+        }
+    }
+
+    private static <T extends DomainEvent> DomainEventData<T> wrap(T event) {
         return new DomainEventData<>() {
             @Override
             public String getEventId() {
@@ -44,7 +59,7 @@ class JpaOutboxEventMapperTest {
             }
 
             @Override
-            public SampleDomainEvent getPayload() {
+            public T getPayload() {
                 return event;
             }
 
@@ -61,7 +76,7 @@ class JpaOutboxEventMapperTest {
     }
 
     /** 包装并指定聚合 ID（测试 P2-6 stream_id 派生）。 */
-    private static DomainEventData<SampleDomainEvent> wrap(SampleDomainEvent event, String arId) {
+    private static <T extends DomainEvent> DomainEventData<T> wrap(T event, String arId) {
         return new DomainEventData<>() {
             @Override
             public String getEventId() {
@@ -69,7 +84,7 @@ class JpaOutboxEventMapperTest {
             }
 
             @Override
-            public SampleDomainEvent getPayload() {
+            public T getPayload() {
                 return event;
             }
 
@@ -94,6 +109,16 @@ class JpaOutboxEventMapperTest {
         // 双写：业务事件类型默认 = FQCN，schema 版本默认 1
         assertThat(row.getEventTypeName()).isEqualTo(SampleDomainEvent.class.getName());
         assertThat(row.getSchemaVersion()).isEqualTo(1);
+    }
+
+    @Test
+    void constructorUsesRegisteredEventMetadataWhenPresent() {
+        OutboxEvent row = new OutboxEvent(wrap(new RegisteredSampleDomainEvent("x")));
+
+        assertThat(row.getEventKind()).isEqualTo(OutboxEventEntity.EventType.DOMAIN);
+        assertThat(row.getEventClass()).isEqualTo(RegisteredSampleDomainEvent.class.getName());
+        assertThat(row.getEventTypeName()).isEqualTo(REGISTERED_TYPE);
+        assertThat(row.getSchemaVersion()).isEqualTo(2);
     }
 
     @Test
