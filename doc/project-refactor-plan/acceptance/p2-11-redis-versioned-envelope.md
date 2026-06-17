@@ -30,7 +30,7 @@ P2-10 让持久化读路径升级，但 Redis 在途消费仍版本无关（enve
 
 | 文件 | 变更 |
 | --- | --- |
-| `eventbus/redis/codec/IntegrationEventDeserializer.java` | 解析 envelope 后：根含 `eventType`+`schemaVersion`（versioned）→ `codec.decodeToLatest` 升级到最新类；无版本字段（legacy/旧在途/未注解）→ 原 `topic→TypeResolver→decode` 不升级；versioned 解码失败（registry 缺失/类型未注册）→ 记 WARN 退化 legacy，保证旧 envelope 始终可消费 |
+| `eventbus/redis/codec/IntegrationEventDeserializer.java` | 解析 envelope 后：根含 `eventType`+`schemaVersion`（versioned）→ `codec.decodeToLatest` 升级到最新类；无版本字段（legacy/旧在途/未注解）→ 原 `topic→TypeResolver→decode` 不升级；versioned 解码失败（registry 缺失/类型未注册/升级链缺失）→ payload 留 null + `ERROR`，不退化 legacy；listener 不 ACK 保留 PEL，后续 recovery → DLQ；legacy 仅服务无版本 envelope |
 
 ## 验收清单（来自 09-execution-plan-p2.md §P2-11）
 
@@ -67,13 +67,13 @@ P2-10 让持久化读路径升级，但 Redis 在途消费仍版本无关（enve
 
 ## Refs
 
-- 主 commit：`27a81db` · IT commit：`e1d7c65` · 文档 commit：本次 docs 提交
+- 主 commit：`27a81db` · IT commit：`e1d7c65` · 文档 commit：`2142493` · review followup commit：`9b17676` · followup docs commit：`09ce3f1`
 - 计划：[`../09-execution-plan-p2.md`](../09-execution-plan-p2.md) §P2-11 · 抽象：[`../03-abstractions.md`](../03-abstractions.md) §5
 - 收口：[P2-8](./p2-8-event-json-codec.md)（codec）/ [P2-10](./p2-10-upgrade-on-read.md)（resolveForRead）—— P2 升级链在持久化读 + Redis 在途消费两侧均生产生效
 
 ## P1 review followup 修复对照
 
-> followup commit：`9b17676`（[P1] × 2 代码 + IT）；文档同次 docs 提交。
+> followup commit：`9b17676`（[P1] × 2 代码 + IT）；followup docs commit：`09ce3f1`。
 
 ### P1 真实生产发布链路 silent publish 失败（`type` 字段序列化 + future 被吞）
 **反馈**：生产 `DomainEventBatchProcessor` 用 `GenericIntegrationEventData.fromEvent(...)`（其 `type` 是 `Class<T>` 字段，Gson 默认无 Type adapter），`RedisEventBus.publish` 会序列化抛 `UnsupportedOperationException` 只返 failed `CompletableFuture`；但 `EventPublisherListener` 不 `join()`/不检查 future，反而 `markSucceed`——事件发布失败但 outbox 标记成功，silent loss。本任务 IT 用自定义 `TestEventData` 绕过了此坑，未真正覆盖生产 DTO。

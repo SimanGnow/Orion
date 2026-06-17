@@ -59,7 +59,7 @@
 | P2-8 EventJsonCodec 抽象（event-bus-redis 自持序列化）+ 生产 codec 接入 upgrader | ✅ 已验收（review 已 followup；② 升级链生产接入已由 P2-9①（装配）/ P2-10（持久化读）/ P2-11（Redis 在途）全部落地） | [p2-8-event-json-codec.md](./p2-8-event-json-codec.md) | `cb5d8e8` + `105b377` |
 | P2-9 P2 集成测试加固（升级装配链 / 消费幂等 / 并发抢占） | ✅ 已验收 | [p2-9-p2-it-hardening.md](./p2-9-p2-it-hardening.md) | `9ef6e69` |
 | P2-10 持久化读路径 upgrade-on-read（event_record 加载 + outbox 补偿读） | ✅ 已验收 | [p2-10-upgrade-on-read.md](./p2-10-upgrade-on-read.md) | `ba8e834` |
-| P2-11 Redis 在途版本化 envelope（消费路径 upgrade-on-read） | ✅ 已验收 | [p2-11-redis-versioned-envelope.md](./p2-11-redis-versioned-envelope.md) | `27a81db` |
+| P2-11 Redis 在途版本化 envelope（消费路径 upgrade-on-read） | ✅ 已验收（review 已 followup） | [p2-11-redis-versioned-envelope.md](./p2-11-redis-versioned-envelope.md) | `27a81db` + `e1d7c65` + `2142493` + `9b17676` + `09ce3f1` |
 
 ## 跨任务通用遗留
 
