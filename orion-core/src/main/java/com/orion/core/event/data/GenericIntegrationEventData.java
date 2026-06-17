@@ -11,7 +11,14 @@ import java.time.Instant;
 public class GenericIntegrationEventData<T extends IntegrationEvent> implements IntegrationEventData<T> {
     private final String eventId;
     private final T payload;
-    private final Class<T> type;
+    /**
+     * P2-11 followup [P1]：标记 {@code transient} 让 Gson 默认跳过序列化——
+     * {@code Class<T>} 字段无 Gson Type adapter，原值会触发
+     * {@code UnsupportedOperationException: Attempted to serialize java.lang.Class}
+     * 让 {@code RedisEventBus.publish} 静默失败（returned future 未被 publisher listener 检查 → 反而 markSucceed）。
+     * type 仅消费侧本地用（{@link #getType()}），不需出现在 wire envelope。
+     */
+    private final transient Class<T> type;
     private final Instant timestamp;
     private final String topic;
 

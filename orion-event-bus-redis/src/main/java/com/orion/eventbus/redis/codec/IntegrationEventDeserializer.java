@@ -29,7 +29,9 @@ import java.time.Instant;
  * <p><b>P2-11 dual-path</b>：envelope 根含 {@code eventType} + {@code schemaVersion}（versioned，由 {@code RedisEventBus}
  * 对 {@code @RegisteredEvent} 事件注入）→ 经 {@link EventJsonCodec#decodeToLatest} 升级到最新版本再反序列化
  * （registry 升级链 + 类型路由）；无版本字段（legacy / 旧在途 / 未注解事件）→ 沿用 {@code topic→TypeResolver→decode}
- * 路径不升级。versioned 解码失败（registry 缺失等）退化到 legacy 分支，保证旧 envelope 始终可消费。</p>
+ * 路径不升级。<b>versioned 失败不退化到 legacy</b>（registry 误配 / 类型未注册 / 升级链缺环时退化会按旧类反序列化造成
+ * silent data downgrade）—— 与「topic 未注册」一致：留 payload 为 null，listener 保留 PEL → recovery → DLQ。
+ * legacy 分支仅服务无版本旧消息。</p>
  */
 @Slf4j
 public final class IntegrationEventDeserializer {
@@ -93,15 +95,17 @@ public final class IntegrationEventDeserializer {
             try {
                 Object upgraded = codec.decodeToLatest(payloadObj.toString(), envEventType, envSchemaVersion);
                 data.setPayload((IntegrationEvent) upgraded);
-                return data;
             } catch (Throwable t) {
-                // registry 缺失 / 类型未注册 / 缺环等 → 退化到 legacy topic 分支（不升级），保证旧 envelope 始终可消费
-                log.warn("versioned envelope 升级解码失败，退化 legacy 分支 eventType={} fromVersion={} eventId={}",
+                // P2-11 followup [P1]：versioned 解码失败<b>不退化 legacy</b>——会让新版本 envelope 在 registry 误配 /
+                // 类型未注册 / 升级链缺环时被 legacy topic→TypeResolver 按旧类反序列化，造成 silent data downgrade
+                // （丢失升级器应补的字段）。此处与「topic 未注册」语义一致：payload 留 null，listener 不 ACK 保留 PEL → recovery → DLQ。
+                log.error("versioned envelope 升级解码失败，保留 PEL 等 recovery → DLQ eventType={} fromVersion={} eventId={}",
                         envEventType, envSchemaVersion, data.getEventId(), t);
             }
+            return data;
         }
 
-        // legacy 分支：无版本字段 / 旧在途 / versioned 退化 → topic→TypeResolver→decode（不升级）
+        // legacy 分支：envelope 无版本字段（旧在途 / 未注解事件）→ topic→TypeResolver→decode（不升级）
         if (topic != null && resolver != null && payloadObj != null) {
             Class<? extends com.orion.api.event.IntegrationEvent> apiClass = resolver.resolveType(topic);
             @SuppressWarnings("unchecked")

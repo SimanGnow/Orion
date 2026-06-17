@@ -3,7 +3,7 @@ package com.orion.it.redis;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.orion.api.annotation.Subscribe;
-import com.orion.api.event.data.IntegrationEventData;
+import com.orion.core.event.data.GenericIntegrationEventData;
 import com.orion.core.event.integration.IntegrationEvent;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
 import com.orion.event.core.registry.DefaultEventTypeRegistry;
@@ -32,7 +32,6 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
-import java.time.Instant;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -119,11 +118,14 @@ class RedisVersionedUpgradeIT {
 
     @Test
     void versionedEnvelopeUpgradedToLatestOnConsume() {
-        eventBus.publish(new TestEventData(new OrderV1("o1"))).join();
+        // P2-11 followup [P1]：用真实生产侧 DTO GenericIntegrationEventData.fromEvent——验证 type 字段已 transient
+        // 不再 Gson 序列化抛错（DomainEventBatchProcessor + EventPublisherListener 即用此 DTO）
+        eventBus.publish(GenericIntegrationEventData.fromEvent(new OrderV1("o1"))).join();
 
         String envelope = readLastEnvelope(properties.buildStreamKey(TOPIC));
-        // 发布侧已注入版本字段（@RegisteredEvent v1）
+        // 发布侧已注入版本字段（@RegisteredEvent v1）；不应有 "type":"…OrderV1" 字段（transient 跳过）
         assertThat(envelope).contains("\"eventType\":\"" + ETYPE + "\"").contains("\"schemaVersion\":1");
+        assertThat(envelope).as("type 字段（Class<T>）经 transient 不应进 envelope").doesNotContain("\"type\":");
 
         ReceivedIntegrationEventData data = deserializer.deserialize(envelope, typeResolver);
 
@@ -134,7 +136,7 @@ class RedisVersionedUpgradeIT {
 
     @Test
     void unannotatedEventHasNoVersionFieldsAndUsesLegacyPath() {
-        eventBus.publish(new TestEventData(new PlainEvent("keep"))).join();
+        eventBus.publish(GenericIntegrationEventData.fromEvent(new PlainEvent("keep"))).join();
 
         String envelope = readLastEnvelope(properties.buildStreamKey(PLAIN_TOPIC));
         assertThat(envelope).as("未注解事件不注入版本字段").doesNotContain("schemaVersion");
@@ -157,6 +159,24 @@ class RedisVersionedUpgradeIT {
         assertThat(data.getEventId()).isEqualTo("e-legacy");
     }
 
+    @Test
+    void versionedDecodeFailureLeavesPayloadNullAndDoesNotFallBackToLegacy() {
+        // P2-11 followup [P1]：versioned envelope 配错 registry → decodeToLatest 失败时<b>不</b>退化到 legacy topic 路径
+        // （否则会 silent data downgrade：按旧 topic class 解、丢失 upgrader 应补的字段）；payload 留 null，
+        // listener 不 ACK 保留 PEL → recovery → DLQ。语义同「topic 未注册」。
+        IntegrationEventDeserializer noRegistryDeserializer = new IntegrationEventDeserializer(new GsonEventJsonCodec());
+        // 手工构造 versioned envelope 的 payload topic 指向 PLAIN_TOPIC（typeResolver 能解析 PlainEvent）——
+        // 若错误地退化 legacy，payload 会被解到 PlainEvent（silent downgrade）；按预期应 payload 留 null
+        String envelope = "{\"eventId\":\"e-bad\",\"timestamp\":\"2026-01-01T00:00:00Z\","
+                + "\"eventType\":\"" + ETYPE + "\",\"schemaVersion\":1,"
+                + "\"payload\":{\"id\":\"e-bad\",\"topic\":\"" + PLAIN_TOPIC + "\",\"raisedAt\":\"2026-01-01T00:00:00Z\"}}";
+
+        ReceivedIntegrationEventData data = noRegistryDeserializer.deserialize(envelope, typeResolver);
+
+        assertThat(data.getPayload()).as("versioned 失败<b>不</b>退化到 legacy；payload 留 null 让 listener 保 PEL → recovery → DLQ").isNull();
+        assertThat(data.getEventId()).isEqualTo("e-bad");
+    }
+
     private static String readLastEnvelope(String streamKey) {
         List<MapRecord<String, Object, Object>> records = redisTemplate.opsForStream().range(streamKey, Range.unbounded());
         assertThat(records).as("stream 应有已发布 entry").isNotEmpty();
@@ -164,44 +184,6 @@ class RedisVersionedUpgradeIT {
     }
 
     // ---------- 测试事件 ----------
-
-    /** 发布侧 envelope 容器：getType()/getTopic() 为方法（非字段），避免 Gson 序列化 Class（见 GenericIntegrationEventData.type 坑）。 */
-    static class TestEventData implements IntegrationEventData<IntegrationEvent> {
-        private final String eventId;
-        private final IntegrationEvent payload;
-        private final Instant timestamp;
-
-        TestEventData(IntegrationEvent payload) {
-            this.eventId = payload.getId();
-            this.payload = payload;
-            this.timestamp = payload.getRaisedAt();
-        }
-
-        @Override
-        public String getEventId() {
-            return eventId;
-        }
-
-        @Override
-        public IntegrationEvent getPayload() {
-            return payload;
-        }
-
-        @Override
-        public Instant getTimestamp() {
-            return timestamp;
-        }
-
-        @Override
-        public String getTopic() {
-            return payload.getTopic();
-        }
-
-        @Override
-        public Class<IntegrationEvent> getType() {
-            return IntegrationEvent.class;
-        }
-    }
 
     @Subscribe(TOPIC)
     @RegisteredEvent(type = ETYPE, version = 1)

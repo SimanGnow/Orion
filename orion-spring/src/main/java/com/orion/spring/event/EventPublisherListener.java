@@ -35,7 +35,9 @@ public class EventPublisherListener {
     @TransactionalEventListener
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void handle(IntegrationEventTransactionCommittedEvent event) {
-        processEvents(event.getEvents(), eventData -> eventBus.integration().publish(eventData));
+        // P2-11 followup [P1]：integration publish 返回 CompletableFuture——必须 join 让失败抛入下方 catch 走 markFailed，
+        // 否则 RedisEventBus.publish 内部抛错只会变成 failed future 被默默丢弃，listener 仍 markSucceed（silent loss）。
+        processEvents(event.getEvents(), eventData -> eventBus.integration().publish(eventData).join());
     }
 
     @TransactionalEventListener
