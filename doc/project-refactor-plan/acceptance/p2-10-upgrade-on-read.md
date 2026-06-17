@@ -62,7 +62,7 @@ P2-8 交付升级 codec、P2-9 ① 验证装配链，但升级链在生产无任
 
 ## 已知遗留
 
-1. **Redis 在途消费路径仍版本无关（P2-11）** — 持久化读路径已升级，但 Redis envelope 不带 `eventType`/`schemaVersion`，在途/PEL 消费仍 topic→class、不升级。**触发清理**：[P2-11](../09-execution-plan-p2.md)（版本化 envelope + 旧 envelope 兼容 + 消费侧 `resolveForRead` 路由）。
+1. ✅ **Redis 在途消费升级已由 P2-11 落地** — P2-10 仅做持久化读路径；Redis envelope 版本化 + 在途消费 dual-path upgrade 由 [P2-11](./p2-11-redis-versioned-envelope.md) 补齐（additive 版本化 envelope，向后兼容）。至此升级链在持久化读 + Redis 在途消费两侧均生产生效。
 2. **`PackageCycleTest` refreeze（sanctioned）** — `getType()` 改用 `payload.getClass()` 后 `JpaOutboxEventMapper$2` 匿名类构造器少捕获一个 `java.lang.Class` 形参，既有 frozen `core↔outbox` 兼容壳循环的依赖文本随之变化（**非新增循环**）；按 `archunit.properties` refreeze 流程复位基线（diff 仅该构造器签名一行），enforcing 复绿。
 
 ## Refs

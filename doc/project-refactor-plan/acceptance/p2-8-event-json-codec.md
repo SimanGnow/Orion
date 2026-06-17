@@ -1,6 +1,6 @@
 # P2-8 `EventJsonCodec` 抽象（event-bus-redis 自持序列化）+ 生产反序列化接入 upgrader
 
-> 分支：`refactor/p2-8-event-json-codec` · 状态：⚠️ 部分验收（review 已 followup；验收 ② 升级链<b>装配验证</b>由 [P2-9 ①](./p2-9-p2-it-hardening.md) 完成、<b>持久化读路径 upgrade-on-read</b> 由 [P2-10](./p2-10-upgrade-on-read.md) 落地；<b>Redis 在途版本化 envelope</b> 另列 [P2-11](../09-execution-plan-p2.md)）
+> 分支：`refactor/p2-8-event-json-codec` · 状态：✅ 已验收（review 已 followup；验收 ② 升级链<b>生产接入</b>已由 [P2-9 ①](./p2-9-p2-it-hardening.md)（装配验证）/ [P2-10](./p2-10-upgrade-on-read.md)（持久化读）/ [P2-11](./p2-11-redis-versioned-envelope.md)（Redis 在途消费）全部落地）
 > 计划章节：[`../09-execution-plan-p2.md`](../09-execution-plan-p2.md) §P2-8
 > 抽象规约：[`../03-abstractions.md`](../03-abstractions.md) §5（EventTypeRegistry / EventUpgrader）
 > 问题来源：[`./README.md`](./README.md) §跨任务通用遗留 #7（P1-6/P1-8 临时依赖 orion-core 的 Gson carve-out）
@@ -63,7 +63,7 @@
 | 验收项 | 状态 | 验证测试 |
 | --- | --- | --- |
 | ① `orion-core` 不再依赖 Gson（ArchUnit/enforcer 验证） | ✅ | pom 删除 gson；`ModuleBoundaryTest#orionCoreNoNewExternalInfraDeps`（`CORE_BASELINE_BANNED_PACKAGES` 加入 `com.google.gson..`，enforcing 绿）；全量 reactor 编译通过 |
-| ② `RedisStreamFidelityIT` typed payload 端到端仍绿（含 upgrader 联测） | ⚠️ 部分验收（review followup 降级）：typed payload fidelity + codec 升级方法单测 ✅；升级链<b>装配验证</b>已由 P2-9 ① 补；**真实消息流 upgrade-on-read 需版本化 envelope，另列 P2-10** | `RedisStreamFidelityIT`（真 Redis，经 autoconfig 注入的 codec）；`GsonEventJsonCodecTest#decodeWithUpgradeAppliesChainThenResolvesType`；装配链见 P2-9 `EventUpgradeIT`；见 review followup [P1]/[P2] |
+| ② `RedisStreamFidelityIT` typed payload 端到端仍绿（含 upgrader 联测） | ✅（升级链生产接入由 P2-9①/P2-10/P2-11 全部落地）：typed payload fidelity + codec 升级方法单测 ✅；装配验证 P2-9①；持久化读 P2-10；Redis 在途消费 P2-11 | `RedisStreamFidelityIT`（真 Redis）；`GsonEventJsonCodecTest#decodeWithUpgradeAppliesChainThenResolvesType`；装配链 P2-9 `EventUpgradeIT`；持久化 P2-10 `UpgradeOnReadIT`；Redis 在途 P2-11 `RedisVersionedUpgradeIT` |
 | ③ ArchUnit 验证 `orion-event-core` 不依赖 Spring | ✅ | `CoreModulesBoundaryTest#eventCoreOnlyAllowedDeps`（`EVENT_CORE_ALLOWED_PACKAGES`）；`EventJsonCodec` 为纯接口 |
 | ④ `orion-jpa` 实体侧序列化字节与既有数据格式兼容（IT 回归） | ✅（设计偏差：沿用静态 GsonKit 重定位，非 codec 注入，见下） | `GsonEventJsonCodecTest#encodeBytesIdenticalToRelocatedGsonKit` + `#encodeProducesStableWireFormat`；`OutboxMigrationIT` / `OutboxStreamMetaMigrationIT` / `ReceivedEventIdempotencyIT`（真 MySQL 写读回归） |
 

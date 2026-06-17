@@ -92,7 +92,7 @@ P2 = **2.0-M2**。**发布模型不变**（裁决 A：维持双总线 + AFTER_CO
 
 ---
 
-## 3. 任务清单（P2 落地任务 10 个 = P2-1..P2-10；P2-11 为后续生产链路 backlog · 范围 / 影响文件 / 验收标准 / 依赖 / 引用，1-3 天粒度）
+## 3. 任务清单（P2 落地任务 11 个 = P2-1..P2-11 · 范围 / 影响文件 / 验收标准 / 依赖 / 引用，1-3 天粒度）
 
 > 分支 `refactor/p2-{编号}-{kebab}`，验收文档 `acceptance/p2-{编号}-{kebab}.md`，落 commit 即写验收。
 
@@ -197,13 +197,15 @@ P2 = **2.0-M2**。**发布模型不变**（裁决 A：维持双总线 + AFTER_CO
 - **依赖**：P2-4（registry）、P2-5（升级链）、P2-8（codec 抽象，复用其 `decodeWithUpgrade` 同构编排）。
 - **引用**：`acceptance/p2-10-upgrade-on-read.md`；收口 P2-8/P2-9 「升级链生产接入」遗留（持久化侧）。
 
-### P2-11 Redis 在途版本化 envelope（生产链路 backlog）
+### P2-11 Redis 在途版本化 envelope（消费路径 upgrade-on-read）
 
-> 承接 P2-10 defer：持久化读路径已落地 upgrade-on-read，但 **Redis 在途消费路径仍版本无关**（envelope 不带 `eventType`/`schemaVersion`）。本任务让在途消费也能升级。立项时单独走 writing-plans。
+> 承接 P2-10 defer：持久化读路径已升级，但 Redis 在途消费仍版本无关。P2-11 让在途消费也能升级——additive 版本化 envelope + 消费侧 dual-path，完全向后兼容（用户裁决 Approach A）。
 
-- **范围（待立项细化）**：①集成事件 envelope 增 `eventType`/`schemaVersion` 字段 + 旧 envelope（无版本）向后兼容策略；②消费侧路由由 topic→class（`IntegrationEventTypeResolver`）改/并入 `(eventType, version)`→`EventTypeRegistry.resolveForRead`；③`RedisStreamListener`/recovery 反序列化经 `GsonEventJsonCodec.decodeWithUpgrade`（已具备），接入版本化 envelope。
-- **依赖**：P2-8（codec）、P2-10（`resolveForRead` + latestVersion）。
-- **触发**：业务出现「生产者已升级 schema、在途/PEL 中仍有旧版本事件需被新消费者正确消费」的真实场景。
+- **范围**：① 发布侧 `RedisEventBus` 对 `@RegisteredEvent` 事件在 envelope 根注入 `eventType`/`schemaVersion`（未注解 → 原样 legacy envelope）；② `EventJsonCodec.decodeToLatest(json, eventType, fromVersion)`（`GsonEventJsonCodec` 经 P2-10 `registry.resolveForRead` 升到最新版本）；③ `IntegrationEventDeserializer` dual-path——versioned envelope → `decodeToLatest`，legacy/未注解/旧在途 → 原 `topic→TypeResolver→decode` 不变；versioned 失败（registry 缺失等）退化 legacy。
+- **影响文件**：`orion-event-core`（`EventJsonCodec.decodeToLatest`）；`orion-event-bus-redis`（`GsonEventJsonCodec` / `RedisEventBus` 发布注入 / `IntegrationEventDeserializer` dual-path）；`orion-integration-test`（`RedisVersionedUpgradeIT` + `GsonEventJsonCodecTest`）。
+- **验收标准**：① `@RegisteredEvent` v1 事件经 publish→真 Redis→consume 升级到最新版本类（含升级字段）；② 未注解事件不注入版本、走 legacy；③ P2-11 前的无版本 envelope 仍可消费（向后兼容）；④ `decodeToLatest` 单测（升级 / 已最新不升 / registry 缺失抛错）；⑤ ArchUnit/PackageCycleTest 绿。
+- **依赖**：P2-8（codec）、P2-10（`resolveForRead`/`latestVersion`）。
+- **引用**：`acceptance/p2-11-redis-versioned-envelope.md`；收口 P2-8/P2-10 「Redis 在途升级」遗留。
 
 ---
 
@@ -236,7 +238,7 @@ flowchart TD
 
 **并行机会：** ①数据层 P2-4/P2-6/P2-7 与拦截器线 P2-2（待 P2-1）可并行；②P2-4 与 P2-7 改不同表可并行；P2-6 紧随 P2-4 的 Flyway 窗口（同表串行编号）；③P2-5 完成后 P2-8 才接真正产线codec，P2-9 联测收口。
 **关键路径：** `P2-1→P2-2→P2-3` 与 `P2-4→P2-5→P2-8→P2-9`，两线在 P2-9 汇合。
-**P2-10 / P2-11 不单列入上图**：P2-10（持久化读路径 upgrade-on-read）已落地，依赖 P2-4/P2-5/P2-8、非 P2-1..P2-9 关键路径；P2-11（Redis 在途版本化 envelope）为生产链路 backlog（依赖 P2-8 codec + P2-10），触发后单独立项，见 §P2-11。
+**P2-10 / P2-11 不单列入上图**：二者均已落地，非 P2-1..P2-9 关键路径故不画入上图——P2-10（持久化读路径 upgrade-on-read）依赖 P2-4/P2-5/P2-8；P2-11（Redis 在途版本化 envelope）依赖 P2-8/P2-10。两者由 P2-9 ① 边界裁决拆出。
 
 ---
 
@@ -284,7 +286,7 @@ flowchart TD
 
 1. **双总线裁决 = A（维持双总线）**。P2 不改发布模型；B 列 P3/P4 演进候选；C 与 08 定位冲突，不纳入。
 2. **文档形态 = 独立 `09-execution-plan-p2.md`**。09 Chunk 3 收为「里程碑 + 链接」。
-3. **任务粒度 = 10 个落地任务（P2-1..P2-10）**。P2-9 EventHandlerInvoker 迁出并入 P2-3；P2-6 stream 元数据保留独立。**P2-10（持久化读路径 upgrade-on-read）由 P2-9 ① 边界裁决（2026-06）拆出并落地**；真实消息流 **Redis 在途版本化 envelope 另列 P2-11 backlog**——非本阶段落地任务，触发后单独走 writing-plans 立项。
+3. **任务粒度 = 11 个落地任务（P2-1..P2-11）**。P2-9 EventHandlerInvoker 迁出并入 P2-3；P2-6 stream 元数据保留独立。**P2-10（持久化读路径 upgrade-on-read）+ P2-11（Redis 在途版本化 envelope）由 P2-9 ① 边界裁决（2026-06）拆出并落地**——升级链在持久化读 + Redis 在途消费两侧均生产生效。
 4. **`schema_version` 类型 = `int`**（`INT NOT NULL DEFAULT 1`，Java `int`）。升级链需稳定全序 + 索引紧凑。
 5. **Flyway 终裁 = 正式引入 Flyway 依赖但默认 opt-in**（P2-4 坐实 `acceptance/README.md` §遗留 #2）。starter-jpa 拉入 runtime 依赖并默认 `spring.flyway.enabled=false`；生产需要 Flyway 托管迁移时显式开启；IT 用 ScriptUtils/Flyway API 验证。
 6. **模块边界**：`orion-event-core` 只放接口、纯 Java 默认实现、注解（无 Spring 依赖）；Spring 扫描器（`BeanPostProcessor`/`@Configuration`/AutoConfiguration）归 `orion-spring-boot-starter-core`，ArchUnit 验证。
