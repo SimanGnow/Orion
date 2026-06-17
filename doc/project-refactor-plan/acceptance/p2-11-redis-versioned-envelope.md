@@ -46,11 +46,11 @@ P2-10 让持久化读路径升级，但 Redis 在途消费仍版本无关（enve
 
 | 测试套件 | 类型 | 数量 | 状态 |
 | --- | --- | --- | --- |
-| `RedisVersionedUpgradeIT` | Testcontainers Redis（publish→stream→deserialize） | 3 | ✅ |
+| `RedisVersionedUpgradeIT` | Testcontainers Redis（publish→stream→deserialize；含 followup [P1] 用例） | 4 | ✅ |
 | `GsonEventJsonCodecTest`（含 P2-11 +3 decodeToLatest） | 纯逻辑单测 | 9 | ✅ |
-| `IntegrationEventDeserializerCodecTest` / `RedisStreamFidelityIT` / `RedisReplayIdempotencyIT`（dual-path 回归） | 单测 + Testcontainers | 7 | ✅ |
-| 容器 IT 连跑 ×5 | flaky 门禁 | 24×5 | ✅ 零 flaky |
-| `mvn -pl orion-integration-test -am test`（全量回归） | ArchUnit + Testcontainers IT | 140 | ✅ |
+| `IntegrationEventDeserializerCodecTest` / `RedisStreamFidelityIT` / `RedisReplayIdempotencyIT`（dual-path 回归 + production DTO 序列化回归） | 单测 + Testcontainers | 7 | ✅ |
+| 容器 IT 连跑 ×5（含 followup） | flaky 门禁 | 17×5 | ✅ 零 flaky |
+| `mvn -pl orion-integration-test -am test`（全量回归） | ArchUnit + Testcontainers IT | 142 | ✅ |
 | `mvn -T1C install`（全量 reactor 编译 + 测试 + enforcer） | reactor 30 模块 | 全绿 | ✅ |
 
 ## 设计偏差记录
@@ -59,15 +59,32 @@ P2-10 让持久化读路径升级，但 Redis 在途消费仍版本无关（enve
 | --- | --- | --- |
 | 消费侧路由「改/并入 (eventType,version)→resolveForRead」 | versioned 分支用 `eventType`+`schemaVersion`→`decodeToLatest`；legacy 分支**保留** `topic→TypeResolver` 不动 | dual-path 比「全量切到 registry 路由」更稳：未注解事件 + 旧在途 envelope 无版本字段，仍按既有 topic 路径消费，零破坏 |
 | 发布注入「envelope 增字段」 | 仅 `@RegisteredEvent` 事件注入；未注解事件原样 | opt-in：未注解事件无逻辑版本，注入 v1/topic 反而误导 registry 路由；保持 legacy 更安全 |
-| IT 用 `GenericIntegrationEventData` 发布 | 用自定义 `TestEventData`（getType()/getTopic() 为方法非字段） | `GenericIntegrationEventData.type` 是 `Class<T>` **字段**，`GsonEventJsonCodec` 无 Class adapter → 序列化抛错（既有 `RedisStreamFidelityIT` 同样用自定义 data 规避）。属既有 DTO 局限，非 P2-11 引入（见已知遗留 2） |
 
 ## 已知遗留
 
 1. **versioned 消费仍经 listener.onMessage 间接覆盖** — `RedisVersionedUpgradeIT` 验证 publish→真 Redis→`deserializer.deserialize`（dual-path 核心）；listener/recovery 仅薄封装（deserialize + consume + ack），由 `RedisStreamFidelityIT`/`RedisReplayIdempotencyIT` 覆盖。未在 P2-11 重复搭真 listener 容器跑版本化端到端（时序范式同 P0-7）。
-2. **`GenericIntegrationEventData.type`（`Class<T>` 字段）不可被 `GsonEventJsonCodec` 序列化** — 既有 DTO 局限（非 P2-11 引入）；生产集成发布若用该 DTO 经 Redis 会 Gson 报错。**触发清理**：后续给 codec 注册 Class adapter 或把 `type` 改为非序列化（`transient`/方法）。
+2. ✅ **`GenericIntegrationEventData.type` 序列化失败 + silent publish loss** — 已由 review followup [P1] 解决：`type` 字段标 `transient`（Gson 跳过）+ `EventPublisherListener` 改 `publish().join()`，发布失败抛入既有 catch 走 markFailed。详见下方 review followup 修复对照。
 
 ## Refs
 
 - 主 commit：`27a81db` · IT commit：`e1d7c65` · 文档 commit：本次 docs 提交
 - 计划：[`../09-execution-plan-p2.md`](../09-execution-plan-p2.md) §P2-11 · 抽象：[`../03-abstractions.md`](../03-abstractions.md) §5
 - 收口：[P2-8](./p2-8-event-json-codec.md)（codec）/ [P2-10](./p2-10-upgrade-on-read.md)（resolveForRead）—— P2 升级链在持久化读 + Redis 在途消费两侧均生产生效
+
+## P1 review followup 修复对照
+
+> followup commit：`9b17676`（[P1] × 2 代码 + IT）；文档同次 docs 提交。
+
+### P1 真实生产发布链路 silent publish 失败（`type` 字段序列化 + future 被吞）
+**反馈**：生产 `DomainEventBatchProcessor` 用 `GenericIntegrationEventData.fromEvent(...)`（其 `type` 是 `Class<T>` 字段，Gson 默认无 Type adapter），`RedisEventBus.publish` 会序列化抛 `UnsupportedOperationException` 只返 failed `CompletableFuture`；但 `EventPublisherListener` 不 `join()`/不检查 future，反而 `markSucceed`——事件发布失败但 outbox 标记成功，silent loss。本任务 IT 用自定义 `TestEventData` 绕过了此坑，未真正覆盖生产 DTO。
+**根因**：(a) `GenericIntegrationEventData.type` 不应进 wire envelope；(b) 异步 publish 的失败必须传播给 publisher listener 的 markFailed 分支。
+**修复**：
+- `GenericIntegrationEventData.type` 标 `transient`（Gson 默认跳过；`@Getter` 局部访问不变；不影响线上 wire 字节，因为该字段本来 Gson 就序列化失败、生产从未真正进入 envelope）。
+- `EventPublisherListener.handle(IntegrationEventTransactionCommittedEvent)` lambda 改 `eventBus.integration().publish(eventData).join()`，failed future 抛入下方既有 `try/catch` 走 `markFailed`（与 domain 路径同步语义对齐）。
+- `RedisVersionedUpgradeIT` 三个用例改用真实生产 DTO `GenericIntegrationEventData.fromEvent(...)`（替换 `TestEventData`）；`versionedEnvelopeUpgradedToLatestOnConsume` 增断言「envelope 不含 `\"type\":` 字段」（验证 `transient` 生效）。
+
+### P1 versioned 解码失败 silent fallback 到 legacy
+**反馈**：versioned envelope（含 eventType+schemaVersion）`decodeToLatest` 因 registry 缺失 / 类型未注册 / 升级链缺环失败时，原代码 `catch` 后继续走 legacy `topic→TypeResolver→decode`，违反 dual-path 语义——legacy 应仅服务无版本旧消息。后果：新版本 envelope 配错 registry/upgrader 时，被 legacy 按旧 topic class 反序列化，丢失升级器应补字段（silent data downgrade）。
+**根因**：fallback 是「保证旧 envelope 始终可消费」过度设计；versioned 失败不应被 legacy 救起，应让运维感知。
+**修复**：versioned 解码失败<b>不</b>退化 legacy——payload 留 null + `log.error`，与「topic 未注册」一致语义（listener 不 ACK 保留 PEL → recovery → DLQ；运维可见）。legacy 分支仅作用于 envelope 根<b>无</b> `eventType`/`schemaVersion` 的旧消息。
+**测试**：补 `RedisVersionedUpgradeIT#versionedDecodeFailureLeavesPayloadNullAndDoesNotFallBackToLegacy`——构造 versioned envelope（含 eventType/schemaVersion）但 deserializer 配 registry 缺失的 codec，且 envelope `payload.topic` 故意指向已注册的 `PlainEvent`（若错误退化 legacy 会 silent downgrade 解到 `PlainEvent`）；断言 payload 为 null。
