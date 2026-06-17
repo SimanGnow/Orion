@@ -69,4 +69,14 @@ public class GsonEventJsonCodec implements EventJsonCodec {
         Class<?> type = registry.resolve(eventType, toVersion);
         return GSON.fromJson(upgraded, type);
     }
+
+    @Override
+    public Object decodeToLatest(String json, String eventType, int fromVersion) {
+        // P2-11：升到最新注册版本——复用 P2-10 resolveForRead（latestVersion + 升级链 + 类型路由），再反序列化
+        if (registry == null) {
+            throw new IllegalStateException("EventTypeRegistry 缺失，无法 decodeToLatest eventType=" + eventType);
+        }
+        EventTypeRegistry.ResolvedRead resolved = registry.resolveForRead(eventType, fromVersion, json);
+        return GSON.fromJson(resolved.json(), resolved.type());
+    }
 }

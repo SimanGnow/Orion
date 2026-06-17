@@ -25,4 +25,16 @@ public interface EventJsonCodec {
      * @return 反序列化后的 typed 事件对象
      */
     Object decodeWithUpgrade(String json, String eventType, int fromVersion, int toVersion);
+
+    /**
+     * 生产反序列化（升到<b>最新</b>注册版本）：读取在途/存储的 {@code fromVersion} 事件 JSON 时，自动以
+     * {@code EventTypeRegistry.latestVersion(eventType)} 为目标版本经升级链升级、再 resolve 反序列化（P2-11，
+     * 复用 P2-10 {@code EventTypeRegistry.resolveForRead}）。调用方无需显式给 {@code toVersion}。
+     *
+     * <p>仅 registry-backed 实现（{@code GsonEventJsonCodec}）支持；无 registry 的实现（如测试 fake codec）
+     * 默认抛 {@link UnsupportedOperationException}。registry 在场但目标类型未注册/缺环等错误透传自 registry。</p>
+     */
+    default Object decodeToLatest(String json, String eventType, int fromVersion) {
+        throw new UnsupportedOperationException("decodeToLatest 需要 registry-backed 的 codec 实现");
+    }
 }

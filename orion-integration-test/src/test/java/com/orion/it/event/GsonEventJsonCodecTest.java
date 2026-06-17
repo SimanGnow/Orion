@@ -118,6 +118,45 @@ class GsonEventJsonCodecTest {
                 .hasMessageContaining("EventTypeRegistry");
     }
 
+    @Test
+    void decodeToLatestUpgradesToLatestRegisteredVersion() {
+        // P2-11：decodeToLatest 自动以 latestVersion 为目标——v1 JSON 升级到 v2（补 currency）再解析。
+        // 注意 decodeToLatest 走 registry.resolveForRead → registry 自身的 upgraderFactory，故工厂须给 registry。
+        EventUpgraderFactory upgraders = new EventUpgraderFactory(List.of(addCurrencyUpgrader()));
+        EventTypeRegistry registry = new DefaultEventTypeRegistry(List.of(), upgraders);
+        registry.register(TYPE, 1, SampleEvent.class);
+        registry.register(TYPE, 2, SampleEvent.class);
+        EventJsonCodec codec = new GsonEventJsonCodec(null, registry);
+
+        Object decoded = codec.decodeToLatest("{\"name\":\"x\"}", TYPE, 1);
+
+        assertThat(decoded).isInstanceOf(SampleEvent.class);
+        assertThat(((SampleEvent) decoded).name).isEqualTo("x");
+        assertThat(((SampleEvent) decoded).currency).isEqualTo("CNY"); // 升到 latest=2
+    }
+
+    @Test
+    void decodeToLatestNoUpgradeWhenStoredIsLatest() {
+        EventTypeRegistry registry = new DefaultEventTypeRegistry(List.of(), new EventUpgraderFactory(List.of()));
+        registry.register(TYPE, 1, SampleEvent.class); // 仅 v1，latest=1
+        EventJsonCodec codec = new GsonEventJsonCodec(null, registry);
+
+        Object decoded = codec.decodeToLatest("{\"name\":\"x\",\"amount\":7}", TYPE, 1);
+
+        assertThat(((SampleEvent) decoded).amount).isEqualTo(7);
+        assertThat(((SampleEvent) decoded).currency).isNull(); // 已是 latest，不升级
+    }
+
+    @Test
+    void decodeToLatestWithoutRegistryFailsFast() {
+        // registry 缺失 → 抛错（消费侧 IntegrationEventDeserializer 捕获后退化 legacy 分支）
+        EventJsonCodec codec = new GsonEventJsonCodec();
+
+        assertThatThrownBy(() -> codec.decodeToLatest("{\"name\":\"x\"}", TYPE, 1))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("EventTypeRegistry");
+    }
+
     /** 单步升级器：JSON 中间态补 currency（沿用 P2-5 测试的 Map 变换风格，用 FakeEventJsonCodec 编解码）。 */
     private static EventUpgrader addCurrencyUpgrader() {
         FakeEventJsonCodec fake = new FakeEventJsonCodec();

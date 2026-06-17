@@ -3,7 +3,10 @@ package com.orion.eventbus.redis;
 import com.orion.core.event.bus.IntegrationEventBus;
 import com.orion.api.event.data.IntegrationEventData;
 import com.orion.event.core.codec.EventJsonCodec;
+import com.orion.event.core.registry.RegisteredEvent;
 import com.orion.eventbus.redis.config.properties.RedisStreamProperties;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -30,6 +33,15 @@ public class RedisEventBus implements IntegrationEventBus {
     public CompletableFuture<String> publish(IntegrationEventData<?> event) {
         try {
             String eventStr = codec.encode(event);
+            // P2-11：注册了 @RegisteredEvent 的事件，在 envelope 根注入 eventType/schemaVersion，
+            // 供消费侧 upgrade-on-read（versioned 分支）；未注解事件原样 envelope（legacy，行为不变）。
+            RegisteredEvent meta = event.getPayload().getClass().getAnnotation(RegisteredEvent.class);
+            if (meta != null) {
+                JsonObject root = JsonParser.parseString(eventStr).getAsJsonObject();
+                root.addProperty("eventType", meta.type());
+                root.addProperty("schemaVersion", meta.version());
+                eventStr = root.toString();
+            }
             String key = properties.buildStreamKey(event.getPayload().getTopic());
             redisStreamService.sendMessage(key, eventStr);
 

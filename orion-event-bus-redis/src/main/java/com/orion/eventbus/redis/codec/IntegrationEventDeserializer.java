@@ -24,9 +24,12 @@ import java.time.Instant;
  *
  * <p><b>P2-8 review followup [P1]</b>：本类由 {@code static} 工具改为<b>实例持有注入的 {@link EventJsonCodec}</b>，
  * 不再内部硬编码 {@code new GsonEventJsonCodec()}。这样 listener / recovery 生产反序列化路径使用装配的 codec bean
- * （含业务自定义 codec / P2-4 registry / P2-5 upgrader），与发布侧 {@code RedisEventBus} 一致。
- * 注：集成事件 envelope 当前不携带 {@code eventType}/{@code schemaVersion}，仍按 topic→class 走 {@code decode}；
- * 经版本化 envelope 真正接入 {@code decodeWithUpgrade} 的端到端升级链由 P2-9 收口。</p>
+ * （含业务自定义 codec / P2-4 registry / P2-5 upgrader），与发布侧 {@code RedisEventBus} 一致。</p>
+ *
+ * <p><b>P2-11 dual-path</b>：envelope 根含 {@code eventType} + {@code schemaVersion}（versioned，由 {@code RedisEventBus}
+ * 对 {@code @RegisteredEvent} 事件注入）→ 经 {@link EventJsonCodec#decodeToLatest} 升级到最新版本再反序列化
+ * （registry 升级链 + 类型路由）；无版本字段（legacy / 旧在途 / 未注解事件）→ 沿用 {@code topic→TypeResolver→decode}
+ * 路径不升级。versioned 解码失败（registry 缺失等）退化到 legacy 分支，保证旧 envelope 始终可消费。</p>
  */
 @Slf4j
 public final class IntegrationEventDeserializer {
@@ -81,6 +84,24 @@ public final class IntegrationEventDeserializer {
                 ? payloadObj.get("topic").getAsString() : null;
         data.setTopic(topic);
 
+        // P2-11 versioned 分支：根含 eventType + schemaVersion → 经 registry 升级到最新版本再反序列化
+        String envEventType = (root.has("eventType") && !root.get("eventType").isJsonNull())
+                ? root.get("eventType").getAsString() : null;
+        Integer envSchemaVersion = (root.has("schemaVersion") && !root.get("schemaVersion").isJsonNull())
+                ? root.get("schemaVersion").getAsInt() : null;
+        if (envEventType != null && envSchemaVersion != null && payloadObj != null) {
+            try {
+                Object upgraded = codec.decodeToLatest(payloadObj.toString(), envEventType, envSchemaVersion);
+                data.setPayload((IntegrationEvent) upgraded);
+                return data;
+            } catch (Throwable t) {
+                // registry 缺失 / 类型未注册 / 缺环等 → 退化到 legacy topic 分支（不升级），保证旧 envelope 始终可消费
+                log.warn("versioned envelope 升级解码失败，退化 legacy 分支 eventType={} fromVersion={} eventId={}",
+                        envEventType, envSchemaVersion, data.getEventId(), t);
+            }
+        }
+
+        // legacy 分支：无版本字段 / 旧在途 / versioned 退化 → topic→TypeResolver→decode（不升级）
         if (topic != null && resolver != null && payloadObj != null) {
             Class<? extends com.orion.api.event.IntegrationEvent> apiClass = resolver.resolveType(topic);
             @SuppressWarnings("unchecked")
