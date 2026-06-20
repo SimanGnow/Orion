@@ -35,7 +35,7 @@ P2（2.0-M2）要做四件事（见 [`09-execution-plan-p2.md`](../09-execution-
 
 **P2 不改发布模型**：
 
-- `DomainEvent` 与 `IntegrationEvent` **类型关系维持 P1-4 实际落地的 sibling**（`api.IntegrationEvent extends Event`，与 `api.DomainEvent` 并列；见 [`03-abstractions.md`](../03-abstractions.md) §1 P1-4 落地说明）——[`03-abstractions.md`](../03-abstractions.md) §1 的父子目标签名（`IntegrationEvent extends DomainEvent`）是 **P3-1 才兑现的演进目标**（[ADR-0002](./0002-unified-event-bus-design.md) §4），**P2 不做类型合并**；**调度路径仍分离**：`DomainEventBus`（进程内）独立于 `IntegrationEvent` 的 Outbox→Redis 发布路径。（2026-06-11 勘误：原文「维持父子类型关系」与代码现状 sibling 不符，会误导 P2-3/P2-4 实现范围，见文末勘误记录。）
+- `DomainEvent` 与 `IntegrationEvent` **类型关系维持 P1-4 实际落地的 sibling**（`api.IntegrationEvent extends Event`，与 `api.DomainEvent` 并列；见 [`03-abstractions.md`](../03-abstractions.md) §1 P1-4 落地说明）——[`03-abstractions.md`](../03-abstractions.md) §1 的父子目标签名（`IntegrationEvent extends DomainEvent`）是**受控步骤 [`09-execution-plan-p3.md`](../09-execution-plan-p3.md) §7.1 才兑现的演进目标**（[ADR-0002](./0002-unified-event-bus-design.md) §4 阶段一拆分；[ADR-0003](./0003-event-metadata-window.md) §2.4 范围红线），**P2/P3 本期均不做类型合并**；**调度路径仍分离**：`DomainEventBus`（进程内）独立于 `IntegrationEvent` 的 Outbox→Redis 发布路径。（2026-06-11 勘误：原文「维持父子类型关系」与代码现状 sibling 不符，会误导 P2-3/P2-4 实现范围，见文末勘误记录。）
 - 发布触发模型仍为 **AFTER_COMMIT 同进程发布**（[`08-future-evolution.md`](../08-future-evolution.md) §1.1 模式 A），`CompensationScheduler` 兜底重试。**不引入** Polling（模式 B）/ CDC（模式 C）的任何接口或配置 key。
 
 **理由：**

@@ -176,7 +176,7 @@ public interface IntegrationEvent extends DomainEvent { String topic(); }
 | 事件元数据载体 | 事件携带 routing/topic/mode 等 headers | `EventData` 仅 `eventId`/`payload`/`timestamp`（[`EventData.java`](../../orion-api/src/main/java/com/orion/api/event/data/EventData.java)） | 需新建 headers 抽象（[`03-abstractions.md`](./03-abstractions.md) §1 的 `Message<H,P>` 仍是草案，未进代码） |
 | topic 来源 | 由元数据/路由解析 | 硬编码在构造函数 `generateTopic()`（[`IntegrationEvent.java`](../../orion-core/src/main/java/com/orion/core/event/integration/IntegrationEvent.java)） | topic 推断需迁出构造函数 |
 | 派发模式 | 元数据驱动 | `mode` 是 `domain().publish(mode,…)` 的方法参数（复用 `EventProcessingMode`） | 收口为统一 headers 字段 |
-| 类型层级 | 单一事件类型 | `DomainEvent` ∥ `IntegrationEvent` 仍为 sibling（[`03-abstractions.md`](./03-abstractions.md) §1 第 37 行刻意留 P2 合并） | 父子/合并未落地 |
+| 类型层级 | 单一事件类型 | `DomainEvent` ∥ `IntegrationEvent` 仍为 sibling（[`03-abstractions.md`](./03-abstractions.md) §1 P1-4 落地刻意保持 sibling；父子合并移到受控步骤 [`09-execution-plan-p3.md`](./09-execution-plan-p3.md) §7.1，[ADR-0003](./adr/0003-event-metadata-window.md) §2.4 范围红线） | 父子/合并未落地 |
 | 实证占用 | —— | 全仓（除测试）**0 个** `IntegrationEvent` 子类、**0 个** `IntegrationEventConverter` 实现，对照 12 个 `DomainEvent` 子类 | 集成侧基础设施当前为零用例维护，合并阻力低 |
 
 #### 7.4.2 统一事件的元数据模型（默认值是关键）
