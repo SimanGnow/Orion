@@ -99,7 +99,7 @@ P3 本期首个任务，**非编码**。把「窗口期 additive 开局」的三
 
 - 主 commit：`2fc83d4`（ADR-0003 + ADR-0002 回写 + 02/03/10/05 同步 + 09-p3 落 git + 主 plan/09 索引）
 - 验收 commit：`35371c6`（本验收 md + acceptance/README.md 索引）
-- review followup commit：`{pending}`（03 §1 P1-4 落地段 + 10 §7.4.1 + ADR-0001 §2.1 旧口径清理 + 验收 md hash 回填 + followup 段）
+- review followup commit：`24f7399`（03 §1 P1-4 落地段 + 10 §7.4.1 + ADR-0001 §2.1 旧口径清理 + 验收 md hash 回填 + followup 段）
 - 裁决产物：`doc/project-refactor-plan/adr/0003-event-metadata-window.md`
 - 上游裁决：`doc/project-refactor-plan/adr/0001-event-bus-topology.md`（双总线边界冻结）· `doc/project-refactor-plan/adr/0002-unified-event-bus-design.md`（维持 Proposed）
 - 下游冻结：P3-1b（topic 迁出 → `TopicResolver` 接生产点）、P3-2a（`@Published` + headers + 默认值红线）、P3-2b（对外契约校验 ArchUnit + 启动扫描）

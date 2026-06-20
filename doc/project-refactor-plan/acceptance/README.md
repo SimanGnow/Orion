@@ -60,7 +60,7 @@
 | P2-9 P2 集成测试加固（升级装配链 / 消费幂等 / 并发抢占） | ✅ 已验收 | [p2-9-p2-it-hardening.md](./p2-9-p2-it-hardening.md) | `9ef6e69` |
 | P2-10 持久化读路径 upgrade-on-read（event_record 加载 + outbox 补偿读） | ✅ 已验收 | [p2-10-upgrade-on-read.md](./p2-10-upgrade-on-read.md) | `ba8e834` |
 | P2-11 Redis 在途版本化 envelope（消费路径 upgrade-on-read） | ✅ 已验收（review 已 followup） | [p2-11-redis-versioned-envelope.md](./p2-11-redis-versioned-envelope.md) | `27a81db` + `e1d7c65` + `2142493` + `9b17676` + `09ce3f1` |
-| P3-0 立 ADR-0003（窗口期 additive 决策）+ 回写 ADR-0002（ADR，非编码） | ✅ 已验收（review 已 followup） | [p3-0-adr-0003-window-additive.md](./p3-0-adr-0003-window-additive.md) | `2fc83d4` + `35371c6` |
+| P3-0 立 ADR-0003（窗口期 additive 决策）+ 回写 ADR-0002（ADR，非编码） | ✅ 已验收（review 已 followup） | [p3-0-adr-0003-window-additive.md](./p3-0-adr-0003-window-additive.md) | `2fc83d4` + `35371c6` + `24f7399` |
 
 ## 跨任务通用遗留
 
