@@ -75,6 +75,8 @@ Orion 2.0
 > 2.0 GA **不交付** Mongo 持久化能力，**只**从 `orion-infrastructure` 剥离出 `orion-query-mongo`（即原 `MongoQueryBuilder` 等查询工具）。
 > 完整的 `orion-persistence-mongo`（聚合根 Mongo 仓储 + Mongo Outbox）与 `starter-mongo` 推到 2.1+，触发条件为「存在业务方明确使用 Mongo 持久化聚合」。
 
+> **业务模块依赖契约例外（[ADR-0003](./adr/0003-event-metadata-window.md) §2.3 裁决）**：上方「业务工程仅引用 `orion-api`」是**默认场景**——「只发本地事件」的业务模块确实仅需 `orion-api`。但「**对外发布事件**」的业务模块须**同时依赖 `orion-event-core`**（取 `@RegisteredEvent`，schemaVersion 锚点所在）。`@Published` 在 `orion-api`、`@RegisteredEvent` 在 `orion-event-core`，故跨进程发布场景的依赖图含 `业务 → orion-api + orion-event-core` 这条额外边。已裁决不迁 `@RegisteredEvent` 到 `orion-api`（维持 api 纯度，详见 ADR-0003）。下方 §2 依赖方向图的「业务 → API」边在对外发布场景按此例外扩展。
+
 ### 1.1 2.1+ 预留模块（不在 2.0 构建）
 
 ```text

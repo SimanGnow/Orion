@@ -2,11 +2,14 @@
 
 > 状态：**草案（Proposed）** · 起草日期：2026-06-11 · 目标阶段：P3/P4（非 2.0 / P2 交付）
 > 前置 ADR：[ADR-0001](./0001-event-bus-topology.md)（P2 维持双总线 + AFTER_COMMIT，**本 ADR 不推翻、不提前**）
+> **后续 ADR**：[ADR-0003](./0003-event-metadata-window.md)（**Accepted**，承接 §4 阶段一 additive 部分 + 阶段二，P3 本期窗口期开局）
 > 预案来源：[`../10-event-model-comparison.md`](../10-event-model-comparison.md) §7.4（路径 B 预案，本 ADR 为其融合升级版）
-> 相关：[`../03-abstractions.md`](../03-abstractions.md) §1/§4 · [`../08-future-evolution.md`](../08-future-evolution.md) · [`../09-execution-plan-p2.md`](../09-execution-plan-p2.md) §8
+> 相关：[`../03-abstractions.md`](../03-abstractions.md) §1/§4 · [`../08-future-evolution.md`](../08-future-evolution.md) · [`../09-execution-plan-p2.md`](../09-execution-plan-p2.md) §8 · [`../09-execution-plan-p3.md`](../09-execution-plan-p3.md)
 > 参考代码：Wow（`~/Developer/Java/Wow`）· eventuate-cdc（`~/Developer/Java/eventuate-cdc`）——关键机制已逐文件核实（§3）
 
 本 ADR 记录「统一事件模型 + 单一事件总线」的目标设计：**API 面取 Wow（单对象 + 元数据路由 + LocalFirst），可靠性面取 eventuate（Outbox 表为唯一真相源 + 发布可解耦），接缝是 Orion 自有的 per-channel Outbox 状态机**。状态为 Proposed——仅在 [`10-event-model-comparison.md`](../10-event-model-comparison.md) §7.3 任一触发信号成立、或 P2 完成后主动启动 P3-1 类型收敛时，方进入评审 → Accepted。
+
+> **2026-06-21 回写**：P3 本期「窗口期 additive 开局」已由 [ADR-0003](./0003-event-metadata-window.md) Accepted 承接 §4 阶段一 additive 部分（topic 迁出 → `TopicResolver`）+ 阶段二（`@Published` + headers + 契约校验）。本 ADR §4 阶段一拆为「additive 部分（ADR-0003）+ 半破坏类型合并（受控步骤 [`09-execution-plan-p3.md`](../09-execution-plan-p3.md) §7.1）」；§4 阶段三/四维持 Proposed + §5 门禁，保留为门禁后里程碑。本 ADR 整体仍 Proposed——破坏性阶段三/四未裁决前不转 Accepted。
 
 ---
 
@@ -151,12 +154,14 @@ redis 通道消息到达
 
 ## 4. 分阶段落地（每步独立可交付、可回滚）
 
+> **2026-06-21 回写**：阶段一拆为「additive 部分（[ADR-0003](./0003-event-metadata-window.md) Accepted 承接，P3-1b 落地）+ 半破坏类型合并（受控步骤 [`09-execution-plan-p3.md`](../09-execution-plan-p3.md) §7.1）」；阶段二由 ADR-0003 承接（P3-2a/P3-2b 落地）；阶段三/四维持 Proposed + §5 门禁。
+
 | 阶段 | 内容 | 依赖 / 关系 |
 | --- | --- | --- |
 | **P2（不动）** | Filter 链 / event_type / Registry / Upgrader / Codec / 消费幂等——全部是本设计地基 | ADR-0001 冻结有效 |
-| **P3-1 类型收敛** | `IntegrationEvent extends DomainEvent` 父子合并；invoker 边界吃 `api.DomainEvent` 接口（10 §7.4.4 前置一）；topic 迁出构造函数 → `TopicResolver`；converter 标 `@Deprecated` 降可选 | **无破坏性、消概念面，0 存量用例窗口期内即使无触发信号也值得主动做**；P2-3 invoker 迁移是天然衔接位 |
-| **P3-2 元数据载体** | `@Published` 注解 + headers 载体；ArchUnit 对外事件契约校验 | 10 §7.4.2/7.4.3 默认值红线 |
-| **P3-3 单总线 + per-channel Outbox** | `EventBus.publish(E)` 单入口；`DeliveryRouter`；`channel` 列迁移（按 §2.4 四步：加列 → 按 `event_kind` 回填 → 收紧非空 → `idx_event_id` 唯一索引降级为 `uk_outbox_event_channel`）；`OutboxEventService` 状态机 API 键扩展 `(eventId, channel)`；`DomainEventBatchProcessor` 不再按类型拆产物；旧 `domain()/integration()` 留 `@Deprecated` shim 一个大版本 | **依赖 P2-4**（`event_kind` 改名已完成，回填 CASE 才有判别列）；§2.4 裁决在此阶段正式 Accept（届时本 ADR 转 Accepted 或拆子 ADR） |
+| **P3-1 类型收敛**（**拆分**） | **additive 部分**（[ADR-0003](./0003-event-metadata-window.md) 承接）：topic 迁出构造函数 → `TopicResolver` + 发布路径消费点切换，P3-1b 落地，**无破坏性、0 存量用例窗口期内即使无触发信号也值得主动做**；**半破坏部分**（受控步骤 [`09-execution-plan-p3.md`](../09-execution-plan-p3.md) §7.1）：`IntegrationEvent extends DomainEvent` 父子合并 + invoker 边界吃 `api.DomainEvent` 接口 + converter 标 `@Deprecated` 降可选，**移出窗口期**，前置审计 N1（`isAssignableFrom` 误分类）/N3（签名口径） | additive 部分：P2-3 invoker 迁移是天然衔接位；半破坏部分：阶段三单总线的前置，不必等 §7.2 触发信号，可在窗口期之后择机进行 |
+| **P3-2 元数据载体**（[ADR-0003](./0003-event-metadata-window.md) 承接） | `@Published` 注解 + headers 载体；ArchUnit 对外事件契约校验；P3-2a/P3-2b 落地 | 10 §7.4.2/7.4.3 默认值红线；P3-1b（`TopicResolver` 复用） |
+| **P3-3 单总线 + per-channel Outbox** | `EventBus.publish(E)` 单入口；`DeliveryRouter`；`channel` 列迁移（按 §2.4 四步：加列 → 按 `event_kind` 回填 → 收紧非空 → `idx_event_id` 唯一索引降级为 `uk_outbox_event_channel`）；`OutboxEventService` 状态机 API 键扩展 `(eventId, channel)`；`DomainEventBatchProcessor` 不再按类型拆产物；旧 `domain()/integration()` 留 `@Deprecated` shim 一个大版本 | **依赖 P2-4**（`event_kind` 改名已完成，回填 CASE 才有判别列）+ **受控步骤 §7.1（类型合并）**；§2.4 裁决在此阶段正式 Accept（届时本 ADR 转 Accepted 或拆子 ADR） |
 | **P3-4 LocalFirst + 双层去重** | header 快路径 + `(consumer_id, event_id)` 兜底；`orion.event.local.durable` 开关 | P3-3 + P2-7 |
 | **2.1+（触发式）** | `OutboxPublisherPipeline` + `LeaderElection`（polling-only 模式）；Kafka adapter（验证 SPI 收敛收益） | 02 §1.1 预留模块表已占位 |
 
@@ -166,6 +171,8 @@ redis 通道消息到达
 
 ## 5. 触发条件与评审门禁
 
+> **2026-06-21 回写**：本门禁**保留给阶段三/四**（P3-3/P3-4，门禁后里程碑 [`09-execution-plan-p3.md`](../09-execution-plan-p3.md) §7.2）。阶段一 additive 部分 + 阶段二已由 [ADR-0003](./0003-event-metadata-window.md) Accepted 承接，无需本门禁；阶段一半破坏类型合并（受控步骤 §7.1）单独立项时定其前置清单。
+
 - 维持 10 §7.3 四信号：第二个 broker / 大量「本地+对外」双发 / Schema 演进压力 / 转微服务。
 - **新增论据**：0 集成事件用例是窗口期；若 P2 完成后仍无业务信号，**P3-1（仅类型收敛）可独立先行**——它本身不动发布模型、不违反 ADR-0001 精神，且是后续所有步骤的公共前置。
 - 本 ADR 转 Accepted 前必须：① P2 全部任务 ✅；② P3-3 的 per-channel 状态语义经评审确认（含迁移脚本与回滚预案——特别是 `idx_event_id` 唯一索引降级与历史行 channel 回填的 IT 验证：老库带 DOMAIN/INTEGRATION 混合数据迁移后通道归类正确、LOCAL_FIRST 双行可插入）；③ 性能基线复测（AFTER_COMMIT < 50ms 不退化，`uk_outbox_event_channel` 前导列点查无回退）。
@@ -173,7 +180,9 @@ redis 通道消息到达
 ## 6. Refs
 
 - 上游裁决：[ADR-0001](./0001-event-bus-topology.md)（P2 边界冻结）
+- **后续 ADR**：[ADR-0003](./0003-event-metadata-window.md)（Accepted，承接 §4 阶段一 additive 部分 + 阶段二，P3 本期窗口期开局）
 - 路径 B 预案：[`../10-event-model-comparison.md`](../10-event-model-comparison.md) §6/§7.4
 - 抽象规约：[`../03-abstractions.md`](../03-abstractions.md) §1（父子签名）/ §4（EventBus SPI）
 - 演进定位：[`../08-future-evolution.md`](../08-future-evolution.md) §1（模式 A/B/C）
 - P2 地基：[`../09-execution-plan-p2.md`](../09-execution-plan-p2.md)（Filter 链 / 元数据 / Registry / Upgrader / Codec / 消费幂等）
+- P3 本期执行计划：[`../09-execution-plan-p3.md`](../09-execution-plan-p3.md)（窗口期 additive 三任务 + 受控步骤 §7.1 + 门禁后里程碑 §7.2）

@@ -477,6 +477,8 @@
 - **触发条件**：P2 完成 + 业务工程已在预发环境跑通。
 - **驱动文档**：[`05-roadmap.md`](./05-roadmap.md) §2 验证标准。
 
+> **总线合并窗口期 additive 开局（ADR-0003 Accepted，2.x 后置主线）**：P3 另起独立执行计划 [`09-execution-plan-p3.md`](./09-execution-plan-p3.md)，承接 [ADR-0003](./adr/0003-event-metadata-window.md)（窗口期 additive 决策）+ [ADR-0002](./adr/0002-unified-event-bus-design.md) §4 阶段一 additive 部分 + 阶段二。本期三任务：P3-1b topic 解析收口（`TopicResolver` 接生产点）+ P3-2a `@Published` + headers 载体 + 默认值红线 + P3-2b 对外契约校验（ArchUnit + 启动扫描），全 additive + opt-in，0 DB 迁移、0 类型层级变更。类型合并（`IntegrationEvent extends DomainEvent`）移出窗口期为受控步骤（§7.1），破坏性阶段三/四（单总线 + per-channel Outbox / LocalFirst）保留门禁后里程碑（§7.2）。**本「GA 收尾」条目不动**——2.0-GA 仍按双总线发布，总线合并为 2.x 后置主线。
+
 ### 2.1+ 演进路线
 
 > 每项独立立项，触发条件参见 [`08-future-evolution.md`](./08-future-evolution.md) §2.1。

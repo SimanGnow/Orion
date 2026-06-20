@@ -40,6 +40,12 @@ gantt
     EventTypeRegistry + EventUpgrader                       :p24, after p22, 10d
     集成测试加固：版本升级、消费幂等、并发抢占                :p25, after p24, 10d
 
+    section P3 总线合并窗口期 additive 开局（ADR-0003）
+    立 ADR-0003 + 回写 ADR-0002（非编码）               :p3a, after p25, 1d
+    topic 迁出构造函数 → TopicResolver（接生产点）       :p3b, after p3a, 3d
+    @Published 注解 + headers 载体 + 默认值红线           :p3c, after p3b, 3d
+    对外事件契约校验（ArchUnit + 启动扫描）               :p3d, after p3c, 3d
+
     section P3 2.0 GA 收尾
     示例工程拆分 + 业务方升级指南                            :p31, after p25, 10d
     ArchUnit / maven-enforcer 强制依赖方向                  :p32, after p13, 7d
@@ -63,6 +69,7 @@ gantt
 - **P0（测试骨架 + 可靠性止血）**：交付 `orion-test-support` + `orion-integration-test` 骨架，先有回归保护再修 Outbox/Redis/Lock。仅修 bug、补索引、修锁释放，**不影响业务依赖**；可在 1.x 小版本发布。
 - **P1（模块切分）**：发布 2.0-M1，新增 `orion-api`（仅业务契约）、`orion-event-core` / `orion-outbox-core` / `orion-lock-core`、`orion-spring-boot-starter-core/jpa/redis`；`orion-spring-boot-starter-all` 保持兼容。
 - **P2（事件元数据 + Filter）**：发布 2.0-M2，OutboxRecord 元数据扩展 + Filter 同步抽象 + EventTypeRegistry；提供从 1.x 到 2.0 的 Outbox 数据迁移脚本。
+- **P3 总线合并窗口期 additive 开局**（[ADR-0003](./adr/0003-event-metadata-window.md) Accepted）：承接 ADR-0002 §4 阶段一 additive 部分 + 阶段二——topic 解析收口（P3-1b）+ `@Published` + headers 载体（P3-2a）+ 对外契约校验（P3-2b），全 additive + opt-in，0 DB 迁移、0 类型层级变更。类型合并移出窗口期为受控步骤（[`09-execution-plan-p3.md`](./09-execution-plan-p3.md) §7.1），破坏性阶段三/四保留门禁后里程碑（§7.2）。
 - **P3（GA 收尾）**：发布 2.0-GA，示例工程拆分、依赖方向强制约束、文档齐全。
 - **2.1+**：APT、`NamedAggregate`、完整 `DomainEventStream`、Reactor 适配、Kafka 适配，由真实需求驱动单独立项。
 - **2.2+**：独立 CDC 进程、补偿 Dashboard，仅大规模生产场景需要时启动。

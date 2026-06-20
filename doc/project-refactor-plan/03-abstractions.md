@@ -30,6 +30,8 @@ public interface IntegrationEvent extends DomainEvent { String topic(); }
 @Target(METHOD) @Retention(RUNTIME) public @interface OnEvent { String value() default ""; }
 ```
 
+> **父子签名延后到受控步骤（[ADR-0003](./adr/0003-event-metadata-window.md) §2.4 范围红线 + §3 回写要点）**：上方 `IntegrationEvent extends DomainEvent` 是**目标签名**，P3 本期**不动类型层级**——`IntegrationEvent` 仍 sibling（P1-4 实际落地，见下段）。父子合并移出窗口期为受控半破坏步骤（[`09-execution-plan-p3.md`](./09-execution-plan-p3.md) §7.1），前置审计 N1（`isAssignableFrom` 误分类）/N3（签名口径：理想 `eventType/schemaVersion` vs 实际 `getArId/getVersion`，聚合版本 ≠ schema 版本）。`schemaVersion()` 上提事件契约的方案与类型合并一并评估，窗口期不动。
+
 > **不放入 orion-api 的内容**：`EventBus`、`OutboxRecord`、`DistributedLock` 等基础设施端口分别归 `orion-event-core` / `orion-outbox-core` / `orion-lock-core`。
 > `NamedAggregate`、`AggregateId` 多租户四元组属于 2.1+ 内容，2.0 仍使用现有 `EntityId`。
 
