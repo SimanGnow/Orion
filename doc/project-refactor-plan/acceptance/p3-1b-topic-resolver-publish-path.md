@@ -80,16 +80,34 @@ spring/starter-core 通过 `TopicRegistry implements TopicResolver` 作为 Sprin
 
 ## 已知遗留
 1. **`@Published.topic` 最高优先级** — 由 P3-2a 扩展同一 `TopicResolver` 接入（不在 P3-1b）。当前 `TopicResolver` 链已留 join 位（`TopicRegistry.resolveTopic` + `DefaultTopicResolver.resolveTopic` 均返回非空即短路，P3-2a 可在两条实现前置 `@Published` 读取）。**触发清理**：P3-2a。
-2. **`TopicRegistry implements TopicResolver` 与 starter-core wiring 自动装配确认** — starter-core `CoreEventConfig.topicRegistry(...)` 返回的同一 `TopicRegistry` bean 实例已被 Spring 识别为 `TopicResolver` 注入候选（`ExampleBootstrapIT` 通过），但未单独写独立 starter-core slice IT 显式断言 `TopicResolver` 注入的 bean 类型 = `TopicRegistry`。**触发清理**：可选；P3-2a 真实装饰链扩展时一并加 decorator-chain-level IT 更直接。
-3. **`@Deprecated` 在 `generateTopic()` 私有方法上的可见性** — `@Deprecated` 作用于私有方法对 javadoc/反射有意义，但 IDE 警告实际不会在调用点触发（私有路径无除本类外的调用点）。语义降级表达：类 javadoc + 方法 javadoc 双重说明已迁出。**触发清理**：受控步骤 §7.1（类型合并时连同 method 一起删）。
+2. **`@Deprecated` 在 `generateTopic()` 私有方法上的可见性** — `@Deprecated` 作用于私有方法对 javadoc/反射有意义，但 IDE 警告实际不会在调用点触发（私有路径无除本类外的调用点）。语义降级表达：类 javadoc + 方法 javadoc 双重说明已迁出。**触发清理**：受控步骤 §7.1（类型合并时连同 method 一起删）。
 
 ## 设计偏差记录
 
 | 计划描述 | 实际实现 | 原因 |
 | --- | --- | --- |
-| starter-core 装配 `TopicResolver` 链 bean | 未在 `CoreEventConfig` 新增 `@Bean TopicResolver`，仅靠 `TopicRegistry implements TopicResolver` 让 Spring 自动以 `TopicRegistry` bean 满足 `ObjectProvider<TopicResolver>` 注入 | 计划 §8 #16② 解析规则要求 `TopicRegistry` 自身成为装饰器实现；单 `TopicRegistry` bean 已覆盖 publish（TopicResolver）+ consume（TopicProvider+TypeResolver）三接口，新增独立 `@Bean TopicResolver` 会与 `TopicRegistry` 形成同类型多 bean 类型冲突。架构上等价、装配更简洁 |
+| starter-core 装配 `TopicResolver` 链 bean | `CoreEventConfig` 新增 `@Bean @ConditionalOnMissingBean(TopicResolver.class) TopicResolver topicResolver(TopicRegistry)` adapter（method reference 委托 `TopicRegistry::resolveTopic`），`TopicRegistry` 不直接 `implements TopicResolver` | review followup P1：`TopicRegistry implements TopicResolver` 会让业务自定义 `TopicResolver` bean 与 `TopicRegistry` 形成多候选，`ObjectProvider.getIfAvailable()` 抛 `NoUniqueBeanDefinitionException`。adapter 用 `@ConditionalOnMissingBean` 退让，业务 resolver 存在时只有业务 resolver 作为候选 |
 | IT fixture 默认类名兜底对拍单测（验收①对拍片段） | 未单独写「类名兜底 vs 旧构造函数」精确字符串对拍单测 | `TopicResolverTest#noSubscribeReturnsNull` + `RedisStreamFidelityIT`（legacy 整路径）已覆盖；本期 `DefaultTopicResolver` 不做类名兜底，类名兜底留在 `core.IntegrationEvent.generateDefaultTopic()`，对拍无意义。**记入已知遗留 1 相邻**：P3-2a 收获 `@Published` 后整链路对拍更合理 |
+
+## P1 review followup 修复对照
+
+### P1 自定义 TopicResolver + starter-core 多候选 publish 炸 NoUniqueBean
+
+**反馈**：`RedisEventBus` 用 `topicResolverProvider.getIfAvailable()` 取单个 `TopicResolver`。但 starter-core 会注册 `TopicRegistry`，而 `TopicRegistry` 实现了 `TopicResolver`。业务方一旦在 starter-core 场景下自定义一个 `TopicResolver` bean，就会同时存在 `TopicRegistry` + 自定义 resolver。`ObjectProvider#getIfAvailable()` 在多候选且无 `@Primary` 时抛 `NoUniqueBeanDefinitionException`，发布路径运行期失败。
+
+**根因**：`TopicRegistry implements TopicResolver`（P3-1b 主 commit 加）使 `TopicRegistry` bean 自动成为 `TopicResolver` 候选；`CoreEventConfig.topicRegistry(...)` 的 `@ConditionalOnMissingBean` 按返回类型 `TopicRegistry` 判断，业务自定义 `TopicResolver` 不会阻止 `TopicRegistry` 注册 → 两个 `TopicResolver` 候选共存。
+
+**修复**：
+- `TopicRegistry` 移除 `implements TopicResolver` + `@Override`（`resolveTopic` 方法保留为 public，供 adapter 调用）；
+- `CoreEventConfig` 新增 `@Bean @ConditionalOnMissingBean(TopicResolver.class) TopicResolver topicResolver(TopicRegistry)` adapter（method reference `topicRegistry::resolveTopic`）——业务自定义 resolver 存在时 adapter 退让（auto-config 排序下用户 config 先于 auto-config 处理，`@ConditionalOnMissingBean` 正确感知用户 bean），只有业务 resolver 作为 `TopicResolver` 候选；`TopicRegistry` 仍注册（供消费侧 `IntegrationEventTopicProvider` / `IntegrationEventTypeResolver` 注入），不参与 publish 路径 bean 候选。
+
+**验证**：`TopicResolverWiringTest`（`AutoConfigurations.of(OrionAutoConfig.class)` 装配，确保 auto-config 排序正确）两场景：
+- ① 默认：无自定义 resolver → adapter 注册为唯一 `TopicResolver`，`TopicRegistry` 仍存在，adapter 非 `TopicRegistry` 实例（method reference 代理）；
+- ② 自定义：业务 `@Bean TopicResolver customTopicResolver()` → adapter back off，只有业务 resolver 作为 `TopicResolver` 候选，`TopicRegistry` 仍存在。
+
+回归：starter-core 现有 slice（`StarterCoreAutoConfigurationTest` / `EventBusExtensionPointTest`）+ IT（`RedisEventBusTopicResolverStandaloneIT` / `RedisEventBusTopicResolverStubIT` / `RedisStreamFidelityIT` / `CoreModulesBoundaryTest` / `ShimInterfaceCompatTest` / `ExampleBootstrapIT`）全绿。
 
 ## Refs
 - 主 commit：`ec16733 feat(event): P3-1b topic 迁出 → TopicResolver + 发布路径消费点切换`
+- review followup commit：`0fb404c fix(event): P3-1b review followup — TopicRegistry 不实现 TopicResolver，adapter @ConditionalOnMissingBean 退让`
 - 下游任务：P3-2a（`@Published.topic` 经同一 `TopicResolver` 接入、metadata header 载体）；ADR-0003 §2.2 裁决二；[`09-execution-plan-p3.md`](../09-execution-plan-p3.md) §P3-2a
