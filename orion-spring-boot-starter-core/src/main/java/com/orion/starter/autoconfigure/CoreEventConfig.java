@@ -5,6 +5,7 @@ import com.orion.core.event.integration.IntegrationEventConverter;
 import com.orion.core.event.integration.IntegrationHandler;
 import com.orion.event.core.domain.DomainEventHandler;
 import com.orion.event.core.domain.EventHandlerInvoker;
+import com.orion.event.core.integration.TopicResolver;
 import com.orion.spring.event.domain.DomainProjectionRegistrar;
 import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
 import com.orion.spring.event.integration.TopicRegistry;
@@ -44,6 +45,22 @@ public class CoreEventConfig {
     public TopicRegistry topicRegistry(TopicRegistryProperties properties,
                                        ApplicationContext applicationContext) {
         return new TopicRegistry(properties.getScanPackages(), properties.getTopics(), applicationContext);
+    }
+
+    /**
+     * P3-1b review followup：把 {@link TopicRegistry#resolveTopic} 暴露为 {@link TopicResolver} bean。
+     *
+     * <p>{@link TopicRegistry} 本身<b>不</b> {@code implements TopicResolver}，避免 starter-core 场景下
+     * 业务方自定义 {@code TopicResolver} bean 时与本 bean 形成多候选（{@code ObjectProvider.getIfAvailable()}
+     * 抛 {@code NoUniqueBeanDefinitionException}）。改用本 adapter：业务自定义 resolver 存在时
+     * {@code @ConditionalOnMissingBean(TopicResolver.class)} 让 adapter 退让，只有业务 resolver 参与
+     * publish 路径；无自定义时 adapter 委托 {@link TopicRegistry#resolveTopic}（api @Subscribe → legacy
+     * core @Subscribe → null，类名兜底交 {@code RedisEventBus} 回退 {@code getTopic()}）。
+     */
+    @Bean
+    @ConditionalOnMissingBean(TopicResolver.class)
+    public TopicResolver topicResolver(TopicRegistry topicRegistry) {
+        return topicRegistry::resolveTopic;
     }
 
     @Bean
