@@ -103,12 +103,19 @@ public class OrionEventBusRedisAutoConfig {
         return new IntegrationEventDeserializer(codec);
     }
 
+    /**
+     * P3-1b：注入 {@link ObjectProvider}<{@link com.orion.event.core.integration.TopicResolver}>——
+     * 不在 auto-config 注册 fallback bean（避免 {@code @AutoConfigureBefore} 抢先 starter-core 装饰 resolver，
+     * 验收⑦⑧）。无 starter-core 时 {@code getIfAvailable} 返回 null，{@code RedisEventBus} 惰性
+     * {@code new DefaultTopicResolver()}（仅 api {@code @Subscribe}）作为对象级兜底。
+     */
     @Bean
     @ConditionalOnMissingBean(com.orion.event.bus.IntegrationEventBus.class)
     public RedisEventBus redisEventBus(RedisStreamService redisStreamService,
                                        RedisStreamProperties properties,
-                                       EventJsonCodec codec) {
-        return new RedisEventBus(redisStreamService, properties, codec);
+                                       EventJsonCodec codec,
+                                       ObjectProvider<com.orion.event.core.integration.TopicResolver> topicResolverProvider) {
+        return new RedisEventBus(redisStreamService, properties, codec, topicResolverProvider);
     }
 
     /**

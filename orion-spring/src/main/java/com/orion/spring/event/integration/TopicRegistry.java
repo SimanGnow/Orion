@@ -1,8 +1,10 @@
 package com.orion.spring.event.integration;
 
 import com.orion.api.event.IntegrationEvent;
+import com.orion.event.core.integration.DefaultTopicResolver;
 import com.orion.event.core.integration.IntegrationEventTopicProvider;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
+import com.orion.event.core.integration.TopicResolver;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -46,9 +48,17 @@ import java.util.concurrent.ConcurrentHashMap;
 @Slf4j
 public class TopicRegistry implements IntegrationEventTopicProvider,
         IntegrationEventTypeResolver,
+        TopicResolver,
         com.orion.core.event.integration.IntegrationEventTopicProvider,
         com.orion.core.event.integration.IntegrationEventTypeResolver,
         ApplicationListener<ContextRefreshedEvent> {
+
+    /**
+     * P3-1b：decorator 的内层默认 resolver（纯 event-core，仅读 {@code api.@Subscribe}）。
+     * 不在构造期注入，避免与 {@link TopicRegistry} 自身 ({@code @ConditionalOnMissingBean}) 形成 bean 循环；
+     * event-core 无状态、可单例复用。
+     */
+    private static final DefaultTopicResolver DEFAULT_API_RESOLVER = new DefaultTopicResolver();
 
     private final List<String> scanPackages;
     private final Set<String> manualTopics;
@@ -166,6 +176,40 @@ public class TopicRegistry implements IntegrationEventTopicProvider,
         if (com.orion.core.event.integration.IntegrationEvent.class.isAssignableFrom(eventClass)) {
             topicToClass.put(topic, (Class<? extends com.orion.core.event.integration.IntegrationEvent>) eventClass);
         }
+    }
+
+    /**
+     * P3-1b {@link TopicResolver} 实现：发布路径 topic 解析（{@link RedisEventBus} 走 resolver 优先、
+     * {@code getTopic()} 兜底，ADR-0003 §2.2 裁决二）。
+     *
+     * <p>解析链（§8 #16②，legacy 非 {@code @Published} 事件分支）：{@code api.@Subscribe} → legacy
+     * {@code core.application.annotation.@Subscribe} → {@code null}（类名兜底交给 {@link RedisEventBus}
+     * 回退 {@code payload.getTopic()}，由 {@code core.IntegrationEvent} 负责类名推断；类名最内层、
+     * 绝不先于 legacy，§8 #16②）。{@code @Published.topic} 最高优先级由 P3-2a 扩展同一
+     * {@link TopicResolver} 接入，P3-1b 不处理。
+     *
+     * <p>本类是 Spring 适配装饰器：内层 {@link DefaultTopicResolver} 读 api 路径（event-core enforcer
+     * 只允许 orion-api + slf4j + lombok，故 api 解析在 event-core 默认 resolver 内），本类补 legacy
+     * {@code core.@Subscribe}（依赖 {@code orion-core}，spring 模块允许）。
+     *
+     * @param eventClass 集成事件类（api 契约类型）
+     * @return topic 名称；未命中返回 {@code null}（调用方回退 {@code getTopic()}）
+     */
+    @Override
+    public String resolveTopic(Class<? extends IntegrationEvent> eventClass) {
+        if (eventClass == null) {
+            return null;
+        }
+        String fromApi = DEFAULT_API_RESOLVER.resolveTopic(eventClass);
+        if (StringUtils.isNotBlank(fromApi)) {
+            return fromApi;
+        }
+        com.orion.core.application.annotation.Subscribe legacy =
+                eventClass.getAnnotation(com.orion.core.application.annotation.Subscribe.class);
+        if (legacy != null && StringUtils.isNotBlank(legacy.value())) {
+            return legacy.value();
+        }
+        return null;
     }
 
     private String extractTopicFromEventClass(Class<?> eventClass) {
