@@ -190,12 +190,14 @@ public class TopicRegistry implements IntegrationEventTopicProvider,
      * {@code TopicResolver} 候选；本 bean 仍注册（供消费侧 {@code IntegrationEventTopicProvider} /
      * {@code IntegrationEventTypeResolver} 注入），但不参与 publish 路径 bean 候选。
      *
-     * <p>解析链（ADR-0003 §2.2 裁决二 + §8 #16，P3-2a 接入 {@code @Published.topic} 最高优先级）：
+     * <p>解析规则（ADR-0003 §2.2 裁决二 + §8 #16，分两支）：
      * <ol>
-     *   <li>{@code @Published.topic}（P3-2a 最高）——任何标注 {@code @Published} 的事件取其 {@code topic()} 非空值。</li>
-     *   <li>{@code api.@Subscribe}（委托 {@link DefaultTopicResolver} 读，event-core enforcer 纯度）。</li>
-     *   <li>legacy {@code core.application.annotation.@Subscribe}（本类补，依赖 {@code orion-core}，spring 模块允许）。</li>
-     *   <li>未命中返回 {@code null}（类名兜底交 {@code RedisEventBus} 回退 {@code payload.getTopic()}，
+     *   <li><b>{@code @Published} 事件</b>：topic = {@code @Published.topic} 非空白值；缺失/空白时
+     *       <b>不回退</b> {@code @Subscribe}/类名（遵 10 §7.4.2 红线），返回 {@code null} 让调用方
+     *       （{@code RedisEventBus}）决定 fail-fast 或回退。</li>
+     *   <li><b>legacy 非 {@code @Published} 事件</b>：{@code api.@Subscribe}（委托 {@link DefaultTopicResolver}）
+     *       → legacy {@code core.application.annotation.@Subscribe}（本类补，依赖 {@code orion-core}，spring 模块允许）
+     *       → {@code null}（类名兜底交 {@code RedisEventBus} 回退 {@code payload.getTopic()}，
      *       由 {@code core.IntegrationEvent} 负责类名推断；类名最内层、绝不先于 legacy，§8 #16②）。</li>
      * </ol>
      *
@@ -206,15 +208,17 @@ public class TopicRegistry implements IntegrationEventTopicProvider,
         if (eventClass == null) {
             return null;
         }
-        // P3-2a：@Published.topic 最高优先级（经同一 TopicResolver 参与 Redis stream topic 决策、非仅 metadata header）
+        // P3-2a：@Published 事件——topic 只从 @Published.topic 取，不回退 @Subscribe/类名（10 §7.4.2 红线）
         Published published = eventClass.getAnnotation(Published.class);
-        if (published != null && !published.topic().isEmpty()) {
-            return published.topic();
+        if (published != null) {
+            return !published.topic().isBlank() ? published.topic() : null;
         }
+        // P3-1b：legacy 非 @Published 事件——api.@Subscribe（委托 DefaultTopicResolver）
         String fromApi = DEFAULT_API_RESOLVER.resolveTopic(eventClass);
         if (StringUtils.isNotBlank(fromApi)) {
             return fromApi;
         }
+        // legacy core.@Subscribe（spring 模块允许依赖 core 注解）
         com.orion.core.application.annotation.Subscribe legacy =
                 eventClass.getAnnotation(com.orion.core.application.annotation.Subscribe.class);
         if (legacy != null && StringUtils.isNotBlank(legacy.value())) {

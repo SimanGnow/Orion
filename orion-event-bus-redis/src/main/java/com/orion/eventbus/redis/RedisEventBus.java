@@ -87,8 +87,19 @@ public class RedisEventBus implements IntegrationEventBus {
     }
 
     /**
-     * P3-1b topic 解析：优先 {@link TopicResolver}，未命中回退 {@code payload.getTopic()}
+     * P3-1b + P3-2a review followup topic 解析：优先 {@link TopicResolver}，未命中回退 {@code payload.getTopic()}
      * （{@code core.IntegrationEvent.getTopic()}，含 legacy {@code core.@Subscribe} → 类名）。
+     *
+     * <p>P3-2a 红线（ADR-0003 §2.2 裁决二 + 10 §7.4.2）：{@code @Published} 事件不回退 {@code @Subscribe}/类名。
+     * {@link TopicResolver}（{@link DefaultTopicResolver} / {@code TopicRegistry} adapter）对 {@code @Published}
+     * 事件只从 {@code @Published.topic} 取值——缺失/空白时返回 {@code null}。本方法在此情况下：
+     * <ul>
+     *   <li>{@code @Published(delivery≠LOCAL)} + topic 空白 → <b>抛异常</b>（运行期 fail-fast，不 silent fallback
+     *       到 {@code getTopic()}；P3-2b 补启动扫描兜底）。</li>
+     *   <li>{@code @Published(delivery=LOCAL)} + topic 空白 → 回退 {@code getTopic()}（LOCAL 事件不发 Redis，
+     *       但若被发到 Redis bus 则走 legacy topic——silent fallback 无害，因 LOCAL 事件不应跨进程）。</li>
+     *   <li>无 {@code @Published} → legacy 链（resolver → {@code getTopic()}）不变。</li>
+     * </ul>
      *
      * <p>类名兜底由 {@code getTopic()} 负责而非 {@link DefaultTopicResolver} —— event-core enforcer
      * 不允许 guava/commons-lang3（{@code CaseFormat} / {@code StringUtils}）依赖。
@@ -103,6 +114,29 @@ public class RedisEventBus implements IntegrationEventBus {
             resolver = new DefaultTopicResolver();
         }
         Class<?> payloadClass = event.getPayload().getClass();
+
+        // P3-2a 红线：@Published 事件不回退 @Subscribe/类名——resolver 对 @Published 事件只返回 @Published.topic 或 null
+        com.orion.api.annotation.Published published = payloadClass.getAnnotation(com.orion.api.annotation.Published.class);
+        if (published != null) {
+            String resolved = null;
+            if (IntegrationEvent.class.isAssignableFrom(payloadClass)) {
+                resolved = resolver.resolveTopic((Class<? extends IntegrationEvent>) payloadClass);
+            }
+            if (resolved != null && !resolved.isEmpty()) {
+                return resolved;
+            }
+            // @Published 事件 topic 空白：delivery≠LOCAL → fail-fast；delivery=LOCAL → 回退 getTopic()（LOCAL 不发 Redis）
+            if (published.delivery() != com.orion.api.event.Delivery.LOCAL) {
+                throw new IllegalStateException(
+                        "@Published(delivery=" + published.delivery() + ") 事件 [" + payloadClass.getName()
+                                + "] 缺失 topic——跨进程发布必显式 @Published.topic，不回退 @Subscribe/类名"
+                                + "（ADR-0003 §2.2 + 10 §7.4.2 红线；P3-2b 补启动扫描兜底）");
+            }
+            // delivery=LOCAL：LOCAL 事件被发到 Redis bus 是异常用法，回退 getTopic() 不 silent 发到错误 topic
+            return event.getPayload().getTopic();
+        }
+
+        // legacy 非 @Published 事件：resolver → getTopic() fallback
         String resolved = null;
         if (IntegrationEvent.class.isAssignableFrom(payloadClass)) {
             resolved = resolver.resolveTopic((Class<? extends IntegrationEvent>) payloadClass);

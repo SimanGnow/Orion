@@ -80,4 +80,22 @@ class TopicResolverTest {
     void publishedLocalWithoutTopicReturnsNull() {
         assertThat(resolver.resolveTopic(PublishedLocalEvent.class)).isNull();
     }
+
+    // ── P3-2a review followup：@Published 事件不回退 @Subscribe/类名 ──
+
+    @Test
+    @DisplayName("⑩ @Published(DISTRIBUTED) 缺 topic + @Subscribe 存在 → 返回 null（不回退 @Subscribe，10 §7.4.2 红线）")
+    void publishedDistributedMissingTopicDoesNotFallBackToSubscribe() {
+        assertThat(resolver.resolveTopic(PublishedDistributedNoTopicWithSubscribeEvent.class))
+                .as("@Published 事件缺 topic 不应回退 @Subscribe 值")
+                .isNull();
+    }
+
+    @Test
+    @DisplayName("⑪ @Published(DISTRIBUTED, topic=\"   \") 空白 topic → 返回 null（isBlank 语义，不生成空白 topic）")
+    void publishedDistributedBlankTopicReturnsNull() {
+        assertThat(resolver.resolveTopic(PublishedDistributedBlankTopicEvent.class))
+                .as("@Published.topic 空白值应视为缺失，返回 null")
+                .isNull();
+    }
 }
