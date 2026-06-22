@@ -1,5 +1,6 @@
 package com.orion.spring.event.integration;
 
+import com.orion.api.annotation.Published;
 import com.orion.api.event.IntegrationEvent;
 import com.orion.event.core.integration.DefaultTopicResolver;
 import com.orion.event.core.integration.IntegrationEventTopicProvider;
@@ -177,7 +178,7 @@ public class TopicRegistry implements IntegrationEventTopicProvider,
     }
 
     /**
-     * P3-1b review followup：topic 解析逻辑（发布路径 {@code RedisEventBus} 走 resolver 优先、
+     * P3-1b review followup + P3-2a 扩展：topic 解析逻辑（发布路径 {@code RedisEventBus} 走 resolver 优先、
      * {@code getTopic()} 兜底，ADR-0003 §2.2 裁决二）。
      *
      * <p>本类<b>不</b>直接 {@code implements com.orion.event.core.integration.TopicResolver}——
@@ -189,15 +190,14 @@ public class TopicRegistry implements IntegrationEventTopicProvider,
      * {@code TopicResolver} 候选；本 bean 仍注册（供消费侧 {@code IntegrationEventTopicProvider} /
      * {@code IntegrationEventTypeResolver} 注入），但不参与 publish 路径 bean 候选。
      *
-     * <p>解析链（§8 #16②，legacy 非 {@code @Published} 事件分支）：{@code api.@Subscribe} → legacy
-     * {@code core.application.annotation.@Subscribe} → {@code null}（类名兜底交给 {@code RedisEventBus}
-     * 回退 {@code payload.getTopic()}，由 {@code core.IntegrationEvent} 负责类名推断；类名最内层、
-     * 绝不先于 legacy，§8 #16②）。{@code @Published.topic} 最高优先级由 P3-2a 扩展同一
-     * {@code TopicResolver} 接入，P3-1b 不处理。
-     *
-     * <p>内层 {@link DefaultTopicResolver} 读 api 路径（event-core enforcer 只允许 orion-api + slf4j +
-     * lombok，故 api 解析在 event-core 默认 resolver 内），本类补 legacy {@code core.@Subscribe}
-     * （依赖 {@code orion-core}，spring 模块允许）。
+     * <p>解析链（ADR-0003 §2.2 裁决二 + §8 #16，P3-2a 接入 {@code @Published.topic} 最高优先级）：
+     * <ol>
+     *   <li>{@code @Published.topic}（P3-2a 最高）——任何标注 {@code @Published} 的事件取其 {@code topic()} 非空值。</li>
+     *   <li>{@code api.@Subscribe}（委托 {@link DefaultTopicResolver} 读，event-core enforcer 纯度）。</li>
+     *   <li>legacy {@code core.application.annotation.@Subscribe}（本类补，依赖 {@code orion-core}，spring 模块允许）。</li>
+     *   <li>未命中返回 {@code null}（类名兜底交 {@code RedisEventBus} 回退 {@code payload.getTopic()}，
+     *       由 {@code core.IntegrationEvent} 负责类名推断；类名最内层、绝不先于 legacy，§8 #16②）。</li>
+     * </ol>
      *
      * @param eventClass 集成事件类（api 契约类型）
      * @return topic 名称；未命中返回 {@code null}（调用方回退 {@code getTopic()}）
@@ -205,6 +205,11 @@ public class TopicRegistry implements IntegrationEventTopicProvider,
     public String resolveTopic(Class<? extends IntegrationEvent> eventClass) {
         if (eventClass == null) {
             return null;
+        }
+        // P3-2a：@Published.topic 最高优先级（经同一 TopicResolver 参与 Redis stream topic 决策、非仅 metadata header）
+        Published published = eventClass.getAnnotation(Published.class);
+        if (published != null && !published.topic().isEmpty()) {
+            return published.topic();
         }
         String fromApi = DEFAULT_API_RESOLVER.resolveTopic(eventClass);
         if (StringUtils.isNotBlank(fromApi)) {
