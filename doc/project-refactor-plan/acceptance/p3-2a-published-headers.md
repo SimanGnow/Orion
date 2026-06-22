@@ -58,7 +58,7 @@
 | ① 零元数据事件解析出 `delivery=LOCAL` / `mode=AUTO` / `partitionKey=arId`（默认值红线） | ✅ | `MetadataResolverTest#zeroMetadataEventResolvesToDefaults` + `#publishedLocalResolvesToDefaults` |
 | ② 有 `arId` → `partitionKey=arId`，无 `arId`（集成事件）→ 回退 `event_id`（对齐 P2-6，非 null） | ✅ | `MetadataResolverTest#partitionKeyPrefersArId` + `#partitionKeyFallsBackToEventId` + `#partitionKeyFallsBackOnBlankArId` |
 | ③ `@Published(delivery=DISTRIBUTED, topic="order")` 正确解析为 headers；同时存在 `@Subscribe`/类名时 `@Published.topic` 优先级最高（解析链 §8 #16 对拍单测） | ✅ | `MetadataResolverTest#publishedDistributedResolvesToHeaders` + `#publishedTopicBeatsSubscribe`；`TopicResolverTest#publishedTopicResolved` + `#publishedTopicBeatsSubscribe` + `#publishedLocalWithoutTopicReturnsNull`；`PublishedTopicPublishIT#publishedTopicBeatsSubscribeInPublishPath` |
-| ④ `@Published(delivery=LOCAL)` 不需 topic、`@Published(delivery≠LOCAL)` 必有**显式** `@Published.topic`（不回退 @Subscribe/类名，10 §7.4.2 红线，缺失 fail-fast） | ✅ | `MetadataResolverTest#localDeliveryDoesNotRequireTopic` + `#distributedDeliveryMissingTopicDoesNotFailFastInResolver`（resolver 不 fail-fast，交 P3-2b 启动校验） |
+| ④ `@Published(delivery=LOCAL)` 不需 topic、`@Published(delivery≠LOCAL)` 必有**显式** `@Published.topic`（不回退 @Subscribe/类名，10 §7.4.2 红线，缺失 fail-fast） | ✅ | `MetadataResolverTest#localDeliveryDoesNotRequireTopic` + `#distributedDeliveryMissingTopicDoesNotFailFastInResolver`（resolver 不 fail-fast）；**review followup**：`TopicResolverTest#publishedDistributedMissingTopicDoesNotFallBackToSubscribe` + `#publishedDistributedBlankTopicReturnsNull`（resolver 不回退 @Subscribe）；`PublishedMissingTopicFailFastIT#publishedDistributedMissingTopicFailsFastDoesNotFallBackToSubscribe` + `#publishedDistributedBlankTopicFailsFastDoesNotGenerateBlankKey`（RedisEventBus 运行期 fail-fast，不 silent fallback） |
 | ⑤ headers 解析**不触发任何发布扇出**（发布模型未动，IT 回归） | ✅ | `PublishedTopicPublishIT#publishedTopicDrivesStreamKey` + `#publishedTopicBeatsSubscribeInPublishPath`（standalone redis 发布 @Published 事件，stream key 反映 @Published.topic，发布行为等价 legacy）；`RedisStreamFidelityIT` 回归（legacy core.@Subscribe 行为不变） |
 | ⑥ `orion-event-core` 零 Spring / 零 Reactor、`orion-api` 纯度不破（ArchUnit） | ✅ | `CoreModulesBoundaryTest#eventCoreOnlyAllowedDeps` 通过；`CoreModulesBoundaryTest` api 纯度规则通过；`maven-enforcer:enforce-event-core-deps` + `enforce-banned-deps`(api) 通过 |
 
@@ -67,8 +67,9 @@
 | 测试套件 | 类型 | 数量 | 状态 |
 | --- | --- | --- | --- |
 | `MetadataResolverTest`（默认值红线 + partitionKey 派生 + @Published 解析 + topic 优先级） | JUnit5 单测 | 10 | ✅ |
-| `TopicResolverTest`（P3-1b + P3-2a @Published.topic 最高优先级） | JUnit5 单测 | 9 | ✅ |
+| `TopicResolverTest`（P3-1b + P3-2a @Published.topic + review followup 不回退） | JUnit5 单测 | 11 | ✅ |
 | `PublishedTopicPublishIT`（验收⑤ 真 Redis 发布路径） | Testcontainers Redis IT | 2 | ✅ |
+| `PublishedMissingTopicFailFastIT`（review followup 运行期 fail-fast） | Testcontainers Redis IT | 2 | ✅ |
 | `RedisEventBusTopicResolverStandaloneIT`（P3-1b 回归） | Testcontainers Redis IT | 2 | ✅ |
 | `RedisEventBusTopicResolverStarterCoreIT`（P3-1b 回归） | Testcontainers Redis IT | 1 | ✅ |
 | `RedisStreamFidelityIT`（P0-7 回归，legacy 行为不变） | Testcontainers Redis IT | 2 | ✅ |
@@ -79,7 +80,7 @@
 `mvn -DskipTests install` 全模块 reactor 编译 OK；`orion-event-core` enforcer `Rule 0: passed`；`orion-api` enforcer `Rule 0: passed`。
 
 ## 已知遗留
-1. **`@Published(delivery≠LOCAL)` 缺 `topic` 的 fail-fast** — 本期 `MetadataResolver` 不 fail-fast（仅不写 topic header），fail-fast 校验由 P3-2b 启动扫描器 + ArchUnit 落地（10 §7.4.3「对外必显式 topic」红线兜底）。**触发清理**：P3-2b。
+1. **`@Published(delivery≠LOCAL)` 缺 `topic` 的启动 fail-fast** — review followup 已落运行期 fail-fast（`RedisEventBus` publish 抛 `IllegalStateException`，不 silent fallback）；P3-2b 补启动扫描器 + ArchUnit 构建期兜底（10 §7.4.3），让缺 topic 在启动期即报错而非等 publish。**触发清理**：P3-2b。
 2. **`@Published(delivery≠LOCAL)` 必带 `@RegisteredEvent` 的校验** — 同 P3-2b（schemaVersion 锚点，ADR-0003 §2.3 裁决三）。**触发清理**：P3-2b。
 3. **`MessageHeaders` 完整 `Message<H,P>` 重构** — 03 §1 `Message<H,P>` 维持草案，本期仅落最小 `MessageHeaders` 子集（routing 元数据），不做完整消息重构（ADR-0003 §2.4 范围红线）。**触发清理**：门禁后 P3-3+ 或 2.1+。
 4. **`MetadataResolver` 未接入 publish 路径自动写 headers** — 本期 `MetadataResolver` 仅提供解析能力 + bean 注册，publish 路径（`RedisEventBus`）仍走 `TopicResolver` 取 topic，未把完整 headers 写入 envelope。完整 headers 写入随 P3-3 `DeliveryRouter` 扇出落地（ADR-0002 §2.3 发布链路）。**触发清理**：门禁后 P3-3。
@@ -92,11 +93,34 @@
 | `@Published.topic` 接入 `TopicResolver` 本身（非仅 MetadataResolver 内前置） | `DefaultTopicResolver` + `TopicRegistry.resolveTopic` 两条路径都前置 `@Published.topic` 最高优先级 | 与计划一致（评审 round5 补漏要求），无偏差 |
 | `MessageHeaders` 最小载体（不做完整 `Message<H,P>` 重构） | 落 `orion-api/.../event/MessageHeaders.java`，不可变 `Map<String, String>` + 标准键常量 + Builder | 与计划一致（避免范围蔓延），无偏差 |
 | `orion-test-support-core` 新增 headers 断言 DSL（不引 starter 依赖） | `MessageHeadersAssert` 仅依赖 orion-api（经 orion-core 传递）+ AssertJ + JUnit | 与计划一致，无偏差 |
+| **review followup**：`@Published` 事件 topic 缺失/空白时 silent fallback 到 `@Subscribe`/类名 | 改为独立分支：`@Published` 事件 topic 只从 `@Published.topic` 取，缺失/空白返回 null 不回退；`RedisEventBus` 对 `delivery≠LOCAL` 抛 `IllegalStateException` 运行期 fail-fast | 计划原文「缺失 fail-fast 交 P3-2b」指启动扫描；review followup P1 指出 P3-2a 发布路径不能 silent fallback 到错误 topic——运行期 fail-fast 是 P3-2a 职责，P3-2b 补构建期/启动期兜底 |
+
+## P1 review followup 修复对照
+
+### P1 `@Published` 缺失/空白 topic 仍会回退到 legacy topic，违反 P3-2a 红线
+
+**反馈**：`DefaultTopicResolver` 先读 `@Published.topic`，但为空时继续走 `api.@Subscribe`；`RedisEventBus` 在 resolver 返回空时继续 `payload.getTopic()` fallback。这样 `@Published(delivery=DISTRIBUTED)` 未写 topic、或写 `topic="   "`、或同时带 `@Subscribe` 时，仍可能发布到 `@Subscribe`/类名 topic，正好违反计划里的「`@Published` 事件 `delivery≠LOCAL` 必显式 topic、不回退 `@Subscribe`/类名」红线。
+
+**根因**：原实现把 `@Published.topic` 当作优先级链的一环（非空即返回，空则继续下一环），而非独立分支。这导致 `@Published` 事件缺 topic 时 silent fallback 到 `@Subscribe`/`getTopic()`，违反 ADR-0003 §2.2 裁决二 + 10 §7.4.2 红线。
+
+**修复**（三处）：
+1. `DefaultTopicResolver`：`@Published` 事件作为独立分支——`topic` 只从 `@Published.topic` 取（`isBlank` 语义），缺失/空白返回 `null`，**不回退** `@Subscribe`。legacy 非 `@Published` 事件走原 `@Subscribe` 链不变。
+2. `TopicRegistry.resolveTopic`（spring adapter）：同上独立分支处理。
+3. `RedisEventBus.resolveTopic`：`@Published` 事件 resolver 返回 `null` 时——`delivery≠LOCAL` → 抛 `IllegalStateException`（运行期 fail-fast，不 silent fallback 到 `getTopic()`）；`delivery=LOCAL` → 回退 `getTopic()`（LOCAL 事件不发 Redis，silent fallback 无害）。
+
+**验证**：
+- `TopicResolverTest#publishedDistributedMissingTopicDoesNotFallBackToSubscribe`：`@Published(DISTRIBUTED)` 缺 topic + `@Subscribe("subscribe.fallback")` → resolver 返回 `null`（非 `"subscribe.fallback"`）。
+- `TopicResolverTest#publishedDistributedBlankTopicReturnsNull`：`@Published(DISTRIBUTED, topic="   ")` → resolver 返回 `null`。
+- `PublishedMissingTopicFailFastIT#publishedDistributedMissingTopicFailsFastDoesNotFallBackToSubscribe`：standalone redis publish `@Published(DISTRIBUTED)` 缺 topic + `@Subscribe` → publish 抛 `IllegalStateException`，不生成 `subscribe.fallback` stream key。
+- `PublishedMissingTopicFailFastIT#publishedDistributedBlankTopicFailsFastDoesNotGenerateBlankKey`：standalone redis publish `@Published(DISTRIBUTED, topic="   ")` → publish 抛 `IllegalStateException`，不生成空白 stream key。
+
+回归：`TopicResolverTest`（11）+ `MetadataResolverTest`（10）+ `PublishedTopicPublishIT`（2）+ `RedisEventBusTopicResolverStandaloneIT`（2）+ `RedisStreamFidelityIT`（2）+ `CoreModulesBoundaryTest`（3）全绿。
 
 ## Refs
 - 主 commit：`c467f23 feat(event): P3-2a @Published 注解 + MessageHeaders 载体 + 默认值红线 + TopicResolver 接入`
+- review followup commit：`b9230c0 fix(event): P3-2a review followup — @Published 事件不 silent fallback，delivery≠LOCAL 缺/空白 topic 运行期 fail-fast`
 - 上游任务：P3-1b（`TopicResolver` 复用）、P3-0（ADR-0003 立）
-- 下游任务：P3-2b（对外事件契约校验 ArchUnit + 启动扫描，含 `@Published(≠LOCAL)` 必带 `@RegisteredEvent` + 必显式 `topic` 的 fail-fast）
+- 下游任务：P3-2b（对外事件契约校验 ArchUnit + 启动扫描，含 `@Published(≠LOCAL)` 必带 `@RegisteredEvent` + 必显式 `topic` 的启动期 fail-fast 兜底）
 - ADR-0003 §2.1（默认值红线）+ §2.2（topic 发布路径，`@Published.topic` 最高优先级）+ §2.3（schemaVersion 锚点 = `@RegisteredEvent.version`）+ §2.4（范围红线：不接扇出）
 - 10 §7.4.2（元数据模型 + 默认值红线）+ §7.4.3（契约校验 = P3-2b）
 - P2-6（`partitionKey` 回退口径 = `stream_id` 派生）

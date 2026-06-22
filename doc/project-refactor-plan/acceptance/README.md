@@ -62,7 +62,7 @@
 | P2-11 Redis 在途版本化 envelope（消费路径 upgrade-on-read） | ✅ 已验收（review 已 followup） | [p2-11-redis-versioned-envelope.md](./p2-11-redis-versioned-envelope.md) | `27a81db` + `e1d7c65` + `2142493` + `9b17676` + `09ce3f1` |
 | P3-0 立 ADR-0003（窗口期 additive 决策）+ 回写 ADR-0002（ADR，非编码） | ✅ 已验收（review 已 followup） | [p3-0-adr-0003-window-additive.md](./p3-0-adr-0003-window-additive.md) | `2fc83d4` + `35371c6` + `24f7399` |
 | P3-1b topic 迁出构造函数 → `TopicResolver`（接生产调用点） | ✅ 已验收（review 已 followup ×2） | [p3-1b-topic-resolver-publish-path.md](./p3-1b-topic-resolver-publish-path.md) | `ec16733` + `0fb404c` + `d9bec81` |
-| P3-2a `@Published` 注解 + 事件 headers 载体 + 默认值红线 | ✅ 已验收 | [p3-2a-published-headers.md](./p3-2a-published-headers.md) | `c467f23` |
+| P3-2a `@Published` 注解 + 事件 headers 载体 + 默认值红线 | ✅ 已验收（review 已 followup） | [p3-2a-published-headers.md](./p3-2a-published-headers.md) | `c467f23` + `b9230c0` |
 
 ## 跨任务通用遗留
 
