@@ -6,7 +6,9 @@ import com.orion.api.event.IntegrationEvent;
 /**
  * {@link TopicResolver} 的纯 Java 默认实现（P3-1b）。
  *
- * <p>仅读 {@link Subscribe}（{@code api.annotation.Subscribe}，新路径）——命中非空 {@code value()} 即返回。
+ * <p>仅读 {@link Subscribe}（{@code api.annotation.Subscribe}，新路径）——命中非空白 {@code value()} 即返回
+ * （{@code isBlank()} 语义，与旧 {@code core.IntegrationEvent#resolveCustomTopic()} 的
+ * {@code StringUtils.isNotBlank()} 等价，验收①对拍要求）。
  * 不读 legacy {@code com.orion.core.application.annotation.Subscribe}（event-core enforcer 不允许依赖 core 注解）、
  * 不做类名兜底（类名推断依赖 guava {@code CaseFormat} + commons-lang3，event-core enforcer 不允许）。
  *
@@ -29,7 +31,7 @@ public class DefaultTopicResolver implements TopicResolver {
             return null;
         }
         Subscribe anno = eventClass.getAnnotation(Subscribe.class);
-        if (anno != null && !anno.value().isEmpty()) {
+        if (anno != null && !anno.value().isBlank()) {
             return anno.value();
         }
         return null;

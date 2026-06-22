@@ -50,4 +50,10 @@ class TopicResolverTest {
     void nullEventClassReturnsNull() {
         assertThat(resolver.resolveTopic(null)).isNull();
     }
+
+    @Test
+    @DisplayName("⑥ api.@Subscribe(空白值) → 返回 null（isBlank 语义，等价旧构造函数 StringUtils.isNotBlank fallback）")
+    void blankSubscribeValueFallsBack() {
+        assertThat(resolver.resolveTopic(BlankTopicEvent.class)).isNull();
+    }
 }
