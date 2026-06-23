@@ -168,7 +168,8 @@ public class PublishedEventContractValidator implements SmartInitializingSinglet
     }
 
     private boolean isDomainInternal(Class<?> type) {
-        // 规则：字段类型不是 AggregateRoot 子类型 / 不在 *.domain.. 包 / 不是 JPA 实体
+        // 规则（10 §7.4.3 契约稳定性）：字段类型不是 AggregateRoot 子类型 /
+        // 不在 *.domain.. 包（含 domain 根包 + 子包）/ 不是 JPA 实体
         if (AggregateRoot.class.isAssignableFrom(type)) {
             return true;
         }
@@ -177,7 +178,13 @@ public class PublishedEventContractValidator implements SmartInitializingSinglet
             return true;
         }
         Package pkg = type.getPackage();
-        return pkg != null && pkg.getName().contains(".domain.");
+        if (pkg == null) {
+            return false;
+        }
+        String pkgName = pkg.getName();
+        // 覆盖 *.domain.. （domain 根包 + 子包）：endsWith(".domain") 命中 com.foo.domain，
+        // contains(".domain.") 命中 com.foo.domain.event / com.foo.domain.sub
+        return pkgName.endsWith(".domain") || pkgName.contains(".domain.");
     }
 
     private static boolean hasJpaEntityAnnotation(Class<?> type) {

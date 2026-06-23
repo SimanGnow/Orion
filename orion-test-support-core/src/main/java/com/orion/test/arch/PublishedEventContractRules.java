@@ -2,15 +2,17 @@ package com.orion.test.arch;
 
 import com.orion.api.annotation.Published;
 import com.orion.api.event.Delivery;
+import com.orion.api.domain.AggregateRoot;
 import com.orion.event.core.registry.RegisteredEvent;
 import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaField;
 import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
-import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noFields;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
 
 /**
  * 可复用 `@Published` 事件契约 `ArchRule`（P3-2b）。
@@ -71,15 +73,62 @@ public final class PublishedEventContractRules {
     /**
      * 规则③：`@Published(delivery≠LOCAL)` 事件字段类型不得引用聚合/领域内部类型。
      *
-     * <p>具体规则：字段类型不得在 `*.domain..` 包、不得是 `AggregateRoot` 子类型。须为值对象/DTO/JDK 类型。
-     * JPA 实体校验由启动扫描器反射覆盖（ArchUnit 包名匹配做构建期兜底）。
+     * <p>具体规则（10 §7.4.3 契约稳定性）：字段类型须为值对象/DTO/JDK 类型，不得：
+     * <ul>
+     *   <li>在 `*.domain..` 包（含 domain 根包 + 子包，如 `com.foo.domain` / `com.foo.domain.event`）。</li>
+     *   <li>是 {@link AggregateRoot} 子类型（含直接子类，如 `Order extends AggregateRoot`）。</li>
+     *   <li>是 JPA `@Entity`（按名反射检查，避免硬依赖 `jakarta.persistence`）。</li>
+     * </ul>
+     *
+     * <p>用自定义 `ArchCondition<JavaField>`——先看声明类 `@Published.delivery()`，非 LOCAL 才检查 raw type
+     * （保证 LOCAL 事件豁免）。
      */
     public static final ArchRule PUBLISHED_NON_LOCAL_FIELDS_MUST_NOT_REFERENCE_DOMAIN_INTERNALS =
-            noFields()
+            fields()
                     .that().areDeclaredInClassesThat().areAnnotatedWith(Published.class)
-                    .should().haveRawType("..domain..")
-                    .orShould().haveRawType("com.orion.api.domain.AggregateRoot")
-                    .as("@Published(delivery!=LOCAL) 事件字段不得引用 *.domain.. / AggregateRoot（10 §7.4.3 契约稳定性）");
+                    .should(new ArchCondition<JavaField>("不引用聚合/领域内部类型") {
+                        @Override
+                        public void check(JavaField field, ConditionEvents events) {
+                            JavaClass owner = field.getOwner();
+                            Published published = owner.reflect().getAnnotation(Published.class);
+                            if (published == null || published.delivery() == Delivery.LOCAL) {
+                                return;
+                            }
+                            JavaClass rawType = field.getRawType();
+                            if (isDomainInternal(rawType)) {
+                                events.add(SimpleConditionEvent.violated(
+                                        field,
+                                        field.getFullName() + " 字段类型 " + rawType.getName()
+                                                + " 引用聚合/领域内部类型（10 §7.4.3 契约稳定性）"));
+                            }
+                        }
+
+                        private boolean isDomainInternal(JavaClass type) {
+                            // AggregateRoot 子类型（含间接子类）
+                            if (type.reflect() != null
+                                    && AggregateRoot.class.isAssignableFrom(type.reflect())) {
+                                return true;
+                            }
+                            // JPA @Entity（按名反射，避免硬依赖 jakarta.persistence）
+                            if (type.reflect() != null && hasJpaEntityAnnotation(type.reflect())) {
+                                return true;
+                            }
+                            // *.domain.. 包（含 domain 根包 + 子包）
+                            String pkg = type.getPackageName();
+                            return pkg != null
+                                    && (pkg.endsWith(".domain") || pkg.contains(".domain."));
+                        }
+
+                        private boolean hasJpaEntityAnnotation(Class<?> cls) {
+                            for (java.lang.annotation.Annotation anno : cls.getAnnotations()) {
+                                if (anno.annotationType().getName().equals("jakarta.persistence.Entity")) {
+                                    return true;
+                                }
+                            }
+                            return false;
+                        }
+                    })
+                    .as("@Published(delivery!=LOCAL) 事件字段不得引用 *.domain.. / AggregateRoot / @Entity（10 §7.4.3 契约稳定性）");
 
     // ── 工具方法 ──────────────────────────────────────────────────
 
