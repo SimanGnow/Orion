@@ -63,6 +63,7 @@
 | P3-0 立 ADR-0003（窗口期 additive 决策）+ 回写 ADR-0002（ADR，非编码） | ✅ 已验收（review 已 followup） | [p3-0-adr-0003-window-additive.md](./p3-0-adr-0003-window-additive.md) | `2fc83d4` + `35371c6` + `24f7399` |
 | P3-1b topic 迁出构造函数 → `TopicResolver`（接生产调用点） | ✅ 已验收（review 已 followup ×2） | [p3-1b-topic-resolver-publish-path.md](./p3-1b-topic-resolver-publish-path.md) | `ec16733` + `0fb404c` + `d9bec81` |
 | P3-2a `@Published` 注解 + 事件 headers 载体 + 默认值红线 | ✅ 已验收（review 已 followup） | [p3-2a-published-headers.md](./p3-2a-published-headers.md) | `c467f23` + `b9230c0` |
+| P3-2b 对外事件契约校验（ArchUnit + 启动扫描） | ✅ 已验收 | [p3-2b-contract-validation.md](./p3-2b-contract-validation.md) | `23700d3` |
 
 ## 跨任务通用遗留
 
