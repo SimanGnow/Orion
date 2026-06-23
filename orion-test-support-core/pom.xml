@@ -44,6 +44,14 @@
             <artifactId>junit-jupiter-api</artifactId>
         </dependency>
 
+        <!-- P3-2b：导出可复用 @Published 契约 ArchRule 供外部业务自接入构建期校验。
+             核心库（非 archunit-junit5）—— ArchRule 暴露在 main API，消费者编译期需要；
+             版本由 orion-bom 统一管理。 -->
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit</artifactId>
+        </dependency>
+
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>

@@ -46,4 +46,16 @@ public class EventTypeRegistryConfig {
                                                              ApplicationContext applicationContext) {
         return new RegisteredEventRegistrar(eventTypeRegistry, properties.getScanPackages(), applicationContext);
     }
+
+    /**
+     * P3-2b：启动期 `@Published` 事件契约校验器。与 {@link RegisteredEventRegistrar} 同模块、共用
+     * `scan-packages` 属性（解耦——校验器扫描范围与注册器注册语义独立）。`scan-packages` 为空时回退
+     * `AutoConfigurationPackages`（应用主包），两者皆缺则降级 no-op。
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public PublishedEventContractValidator publishedEventContractValidator(OrionEventProperties properties,
+                                                                           ApplicationContext applicationContext) {
+        return new PublishedEventContractValidator(properties.getScanPackages(), applicationContext);
+    }
 }
