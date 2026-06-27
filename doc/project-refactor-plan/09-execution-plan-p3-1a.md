@@ -4,7 +4,7 @@
 > 驱动文档：[`adr/0002-unified-event-bus-design.md`](./adr/0002-unified-event-bus-design.md) §4 阶段一（类型收敛·半破坏部分）· [`09-execution-plan-p3.md`](./09-execution-plan-p3.md) §7.1（受控步骤定性）· [`03-abstractions.md`](./03-abstractions.md) §1
 > 上游裁决：[`adr/0001-event-bus-topology.md`](./adr/0001-event-bus-topology.md)（双总线边界冻结，本步骤**不推翻**发布模型）· [ADR-0003](./adr/0003-event-metadata-window.md)（窗口期 additive 决策，本步骤承其后）
 >
-> **状态：草案 v1（待计划评审）。** 本文承接 [`09-execution-plan-p3.md`](./09-execution-plan-p3.md) §7.1——把被移出窗口期的「`IntegrationEvent extends DomainEvent` 类型父子合并」单列为**受控半破坏步骤**并细化为可分派任务。批准后：① `09-execution-plan-p3.md` §7.1 顶部补「已细化 → 本文件」指针；② `project-refactor-plan.md` §1 导航补 `09-P3-1a` 行。
+> **状态：已批准（ADR-0004 Accepted，2026-06-28）。** 本文承接 [`09-execution-plan-p3.md`](./09-execution-plan-p3.md) §7.1——把被移出窗口期的「`IntegrationEvent extends DomainEvent` 类型父子合并」单列为**受控半破坏步骤**并细化为可分派任务。批准后：① `09-execution-plan-p3.md` §7.1 顶部补「已细化 → 本文件」指针；② `project-refactor-plan.md` §1 导航补 `09-P3-1a` 行。✅ 均已挂接。裁决基线见 [`adr/0004-event-type-hierarchy-merge.md`](./adr/0004-event-type-hierarchy-merge.md)。
 >
 > **版本归属**：总线合并 = **2.x 后置主线**（ADR-0002「非 2.0 交付」定位）。本步骤是阶段三「单总线」的**前置**（单一 `EventBus.publish(E)` 需统一事件类型），但**不必等 §7.2 触发信号**，可在窗口期之后**择机进行**——前提是显式对待破坏面。**2.0-GA 仍按双总线收尾发布**，本步骤不并入 2.0-GA。
 >

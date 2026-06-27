@@ -24,7 +24,7 @@
 | 09 | [`实施计划（P0/P1 可执行任务清单）`](./project-refactor-plan/09-execution-plan.md) | P0（9 个）+ P1（9 个）共 18 个可分派 todo 任务（含影响文件、验收标准、依赖图）；P2+ 仅保留里程碑 |
 | 09-P2 | [`P2 实施计划`](./project-refactor-plan/09-execution-plan-p2.md) | P2 可执行任务清单（事件元数据 + Filter 链统一） |
 | 09-P3 | [`P3 实施计划（窗口期 additive 开局）`](./project-refactor-plan/09-execution-plan-p3.md) | P3 本期任务清单（topic 解析收口 / `@Published` + headers / 契约校验）+ 受控步骤 §7.1 + 门禁后里程碑 §7.2；承接 [ADR-0003](./project-refactor-plan/adr/0003-event-metadata-window.md) |
-| 09-P3-1a | [`P3-1a 实施计划（受控类型合并）`](./project-refactor-plan/09-execution-plan-p3-1a.md) | 受控半破坏步骤：`IntegrationEvent extends DomainEvent` 类型合并（4 任务，含前置路由审计 + `default` 兜底 + converter 降级）；承接 09-P3 §7.1，后续由 P3-1a-0 立 ADR-0004（`adr/0004-event-type-hierarchy-merge.md`，落地时创建） |
+| 09-P3-1a | [`P3-1a 实施计划（受控类型合并）`](./project-refactor-plan/09-execution-plan-p3-1a.md) | 受控半破坏步骤：`IntegrationEvent extends DomainEvent` 类型合并（4 任务，含前置路由审计 + `default` 兜底 + converter 降级）；承接 09-P3 §7.1 + [ADR-0004](./project-refactor-plan/adr/0004-event-type-hierarchy-merge.md) Accepted |
 | 10 | [`领域事件 vs 集成事件 — 三家对比与 Orion 取舍`](./project-refactor-plan/10-event-model-comparison.md) | Wow / eventuate-tram / Orion 三种事件模型立场对比；2.0 保持双总线现状、P2 Filter 链统一时再评审是否合并的决策依据 |
 
 ---

@@ -227,9 +227,11 @@ public interface IntegrationEvent extends DomainEvent { String topic(); }
 
 > **2026-06-21 回写**（[ADR-0003](./adr/0003-event-metadata-window.md) Accepted）：步骤 1 拆为「additive 半边（topic 解析 + 元数据载体，P3-1b/P3-2a/P3-2b 本期落地）+ 半破坏半边（单一事件类型 `IntegrationEvent extends DomainEvent`，受控步骤 [`09-execution-plan-p3.md`](./09-execution-plan-p3.md) §7.1）」。步骤 2/3 维持门禁后里程碑（§7.2）。
 
+> **2026-06-28 回写**（[ADR-0004](./adr/0004-event-type-hierarchy-merge.md) Accepted）：步骤 1·半破坏半边已立项落地中——`IntegrationEvent extends DomainEvent` api 父子合并（**只合 api 不合 core**）+ `default` 兜底 + `DomainProjectionRegistrar`/`EventHandlerRegistrar` 路由收口 + converter `@Deprecated` 降可选；落地任务 P3-1a-0/-1/-2/-3 见 [`09-execution-plan-p3-1a.md`](./09-execution-plan-p3-1a.md)。additive 半边（P3-1b/P3-2a/P3-2b）已 ✅。步骤 2/3 维持门禁后里程碑（§7.2）。
+
 | 步骤 | 内容 | 触发 / 依赖 |
 | --- | --- | --- |
-| **1. 元数据载体 + 单一事件类型**（**拆分**） | **additive 半边（本期进行中）**：把 `EventData` 扩成带 headers；topic 推断迁入 `TopicResolver`（接生产调用点）；复用 P2 的 `EventTypeRegistry`/`schema_version`；P3-1b/P3-2a/P3-2b 落地。**半破坏半边（受控步骤 §7.1）**：先修 invoker 边界下转型（§7.4.4 第一项）；`IntegrationEvent extends DomainEvent` 父子合并 + converter 标 `@Deprecated` 降可选，移出窗口期 | additive 半边：与 [`03-abstractions.md`](./03-abstractions.md) §1 的「类型父子合并」目标签名天然衔接，作为路径 B 第一步独立评估；半破坏半边：阶段三单总线的前置 |
+| **1. 元数据载体 + 单一事件类型**（**拆分**） | **additive 半边（✅ 已落地）**：把 `EventData` 扩成带 headers；topic 推断迁入 `TopicResolver`（接生产调用点）；复用 P2 的 `EventTypeRegistry`/`schema_version`；P3-1b/P3-2a/P3-2b 落地。**半破坏半边（[ADR-0004](./adr/0004-event-type-hierarchy-merge.md) Accepted，P3-1a 落地中）**：先修 invoker 边界下转型（§7.4.4 第一项）；`IntegrationEvent extends DomainEvent` api 父子合并（**只合 api 不合 core**）+ `default` 兜底 + 路由收口（#1 `DomainProjectionRegistrar` 集成事件排除 + #6 `EventHandlerRegistrar` handler 链 fail-fast）+ converter 标 `@Deprecated` 降可选 | additive 半边：与 [`03-abstractions.md`](./03-abstractions.md) §1 的「类型父子合并」目标签名天然衔接，作为路径 B 第一步独立评估；半破坏半边：阶段三单总线的前置 |
 | **2. 单一 `EventBus<E>` + 元数据路由扇出** | 顶层收敛为单一总线；`DispatcherFilter` 按 metadata 决策 `LOCAL`/`DISTRIBUTED`/`LOCAL_FIRST`；`DomainEventBatchProcessor` 不再按类型拆两条产物，改由路由元数据决定扇出（**扇出的 Outbox 状态语义按 §7.4.4 第三项二选一，需独立 ADR**） | §7.3 触发信号（第二个 broker / 大量本地+对外双发 / 微服务）+ 受控步骤 §7.1 |
 | **3. 投递适配器归一** | `LocalDispatchAdapter`/`RedisStreamAdapter`/未来 `KafkaAdapter` 统一挂单一总线后（Wow `LocalFirst` 形态） | 步骤 2 |
 
