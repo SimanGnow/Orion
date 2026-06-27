@@ -11,19 +11,25 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * P3-1a-1 特征化测试 · 站点 #1（[`DomainProjectionRegistrar:49`](../../../../../orion-spring/src/main/java/com/orion/spring/event/domain/DomainProjectionRegistrar.java)）。
  *
- * <p>钉死 sibling 态下 {@code DomainProjectionRegistrar} 的分类行为——
- * 仅注册 {@link DomainEvent} 子类型为领域投影，{@link IntegrationEvent} 子类型<b>不</b>被纳入。
+ * <p>P3-1a-2 已落地：{@code api.IntegrationEvent extends DomainEvent} 接口层级合并生效，
+ * 本测试断言已更新为「合并后预期分类」（[P3-1a-1 审计文档](../../../../../../doc/project-refactor-plan/acceptance/p3-1a-1-routing-audit.md)
+ * 「合并后预期分类表」）。N1 收口由 {@code DomainProjectionRegistrar} 加
+ * {@code IntegrationEvent.class.isAssignableFrom(paramType)} 优先排除（站点 #1 改动），
+ * 本测试只覆盖<b>类型分类判定</b>（{@code isAssignableFrom} 反射），N1 实际收口由
+ * {@link com.orion.it.event.DomainProjectionRegistrarMergeRegressionTest} 专项回归覆盖。
  *
- * <p>合并后预期（P3-1a-2 验证）：{@code IntegrationEvent IS-A DomainEvent} 致
- * {@code DomainEvent.class.isAssignableFrom(IntegrationEvent子类)} 变 {@code true} →
- * 集成事件被误纳入领域投影（N1）。P3-1a-2 在 {@code DomainProjectionRegistrar:49} 加
- * {@code && !IntegrationEvent.class.isAssignableFrom(paramType)} 排除，本测试相应加 N1 回归用例。
- *
- * <p>本测试<b>不改产品码</b>，仅反射判定 sibling 态分类，作为 P3-1a-2 合并的绿线基线。
+ * <p>合并后分类基线：
+ * <ul>
+ *   <li>① {@code DomainEvent.class.isAssignableFrom(OrderCreatedEvent.class)} = {@code true}（领域事件子类，不变）</li>
+ *   <li>② {@code DomainEvent.class.isAssignableFrom(PublishedDistributedEvent.class)} = {@code true}（接口层级合并生效，IntegrationEvent 子类 IS-A DomainEvent）</li>
+ *   <li>③ {@code DomainEvent.class.isAssignableFrom(IntegrationEvent.class)} = {@code true}（api 接口层级已合并）</li>
+ *   <li>④ {@code IntegrationEvent.class.isAssignableFrom(PublishedDistributedEvent.class)} = {@code true}（不变，站点 #4/#5 判定）</li>
+ *   <li>⑤ {@code IntegrationEvent.class.isAssignableFrom(OrderCreatedEvent.class)} = {@code false}（不变，领域事件不发 Redis stream）</li>
+ * </ul>
  *
  * @see com.orion.spring.event.domain.DomainProjectionRegistrar
  */
-@DisplayName("P3-1a-1 #1 DomainProjectionRegistrar sibling-态分类（钉死合并前行为）")
+@DisplayName("P3-1a-1 #1 DomainProjectionRegistrar 类型分类（合并后基线）")
 class DomainProjectionRegistrarClassificationTest {
 
     @Test
@@ -31,29 +37,30 @@ class DomainProjectionRegistrarClassificationTest {
     void domainEventSubclassIsAssignableFromDomainEvent() {
         // 站点 #1 的判定：DomainEvent.class.isAssignableFrom(paramType)
         assertThat(DomainEvent.class.isAssignableFrom(OrderCreatedEvent.class))
-                .as("sibling 态：DomainEvent 子类 IS-A DomainEvent → 注册为领域投影")
+                .as("DomainEvent 子类 IS-A DomainEvent → 注册为领域投影（合并前后均成立）")
                 .isTrue();
     }
 
     @Test
-    @DisplayName("② IntegrationEvent 子类（PublishedDistributedEvent）→ isAssignableFrom(DomainEvent)=false，sibling 态不被注册为领域投影")
-    void integrationEventSubclassIsNotAssignableFromDomainEventInSiblingState() {
-        // 站点 #1 的判定（sibling 态）：IntegrationEvent 不是 DomainEvent 的子类型
+    @DisplayName("② IntegrationEvent 子类（PublishedDistributedEvent）→ isAssignableFrom(DomainEvent)=true（接口层级合并生效）")
+    void integrationEventSubclassIsAssignableFromDomainEventAfterMerge() {
+        // P3-1a-2 合并后：IntegrationEvent IS-A DomainEvent → 类型分类变 true
+        // 站点 #1 N1 收口由 DomainProjectionRegistrar 加排除（不在本测试范围），本测试只钉类型分类
         assertThat(DomainEvent.class.isAssignableFrom(PublishedDistributedEvent.class))
-                .as("sibling 态：IntegrationEvent 子类 NOT IS-A DomainEvent → 不被注册为领域投影（关键钉死）")
-                .isFalse();
+                .as("合并后：IntegrationEvent 子类 IS-A DomainEvent（接口层级合并生效）")
+                .isTrue();
     }
 
     @Test
-    @DisplayName("③ sibling 态：IntegrationEvent NOT IS-A DomainEvent（合并后此断言会变红，触发 P3-1a-2 N1 收口）")
-    void siblingStateIntegrationEventIsNotDomainEvent() {
+    @DisplayName("③ api.IntegrationEvent IS-A api.DomainEvent（接口层级合并生效）")
+    void apiIntegrationEventIsAssignableToApiDomainEventAfterMerge() {
         assertThat(DomainEvent.class.isAssignableFrom(IntegrationEvent.class))
-                .as("sibling 态：api.IntegrationEvent NOT IS-A api.DomainEvent")
-                .isFalse();
+                .as("合并后：api.IntegrationEvent IS-A api.DomainEvent（接口层级已合并）")
+                .isTrue();
     }
 
     @Test
-    @DisplayName("④ IntegrationEvent 子类仍 IS-A IntegrationEvent（合并后不变，#4 站点判定）")
+    @DisplayName("④ IntegrationEvent 子类仍 IS-A IntegrationEvent（合并后不变，#4/#5 站点判定）")
     void integrationEventSubclassIsAssignableFromIntegrationEvent() {
         assertThat(IntegrationEvent.class.isAssignableFrom(PublishedDistributedEvent.class))
                 .as("IntegrationEvent 子类 IS-A IntegrationEvent（合并前后均成立）")
