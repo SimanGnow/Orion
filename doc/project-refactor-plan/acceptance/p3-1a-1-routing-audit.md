@@ -105,7 +105,7 @@
 | --- | --- | --- |
 | ① 6 处站点（#6 记为「sibling 态不可写、合并后禁止」）+ 4 处包装路由的 sibling-态分类被测试/审计钉死 | ✅ | `DomainProjectionRegistrarClassificationTest`（5 用例）覆盖 #1；`EventTypeRoutingCharacterizationTest`（10 用例）覆盖 #2/#3/#4/#5 + 4 包装路由；#6 sibling 态基线 = 「泛型上界编译期拒绝」记录于本文「#6 handler 链边界裁决依据」段（无需运行期测试，编译期事实） |
 | ② 审计文档列出「合并后预期分类表」，明确需改 2 处（#1 排除集成、#6 fail-fast 禁止）、其余应行为不变 | ✅ | 见本文「合并后预期分类表」段——10 处逐条列出 sibling 态分类 / 合并后预期 / P3-1a-2 动作 / 测试断言更新 |
-| ③ 特征化测试**当前**（sibling 态）全绿，作为 P3-1a-2 的回归基线 | ✅ | `mvn -pl orion-integration-test -am test -Dtest='DomainProjectionRegistrarClassificationTest,EventTypeRoutingCharacterizationTest'` 全绿（见「测试结果」段） |
+| ③ 特征化测试**当前**（sibling 态）全绿，作为 P3-1a-2 的回归基线 | ✅ | `mvn -pl orion-integration-test -am test -Dtest='DomainProjectionRegistrarClassificationTest,EventTypeRoutingCharacterizationTest' -Dsurefire.failIfNoSpecifiedTests=false` 全绿（`-am` 让上游模块继承 `-Dtest`，须加 `-Dsurefire.failIfNoSpecifiedTests=false` 避免 orion-api 等无匹配测试模块报错；见「测试结果」段） |
 | ④ 并入既有 IT 套件不引入 flaky | ✅ | 两个测试类均为**纯反射判定**（`Class.isAssignableFrom` / `instanceof`），无 Spring 上下文、无 Testcontainers、无 IO——零 flaky 因素 |
 
 ## 测试结果
