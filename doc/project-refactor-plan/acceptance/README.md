@@ -64,7 +64,7 @@
 | P3-1b topic 迁出构造函数 → `TopicResolver`（接生产调用点） | ✅ 已验收（review 已 followup ×2） | [p3-1b-topic-resolver-publish-path.md](./p3-1b-topic-resolver-publish-path.md) | `ec16733` + `0fb404c` + `d9bec81` |
 | P3-2a `@Published` 注解 + 事件 headers 载体 + 默认值红线 | ✅ 已验收（review 已 followup） | [p3-2a-published-headers.md](./p3-2a-published-headers.md) | `c467f23` + `b9230c0` |
 | P3-2b 对外事件契约校验（ArchUnit + 启动扫描） | ✅ 已验收（review 已 followup） | [p3-2b-contract-validation.md](./p3-2b-contract-validation.md) | `23700d3` + `4c6c2de` |
-| P3-1a-1 前置路由审计 + 特征化测试（钉死合并前分类） | ✅ 已验收 | [p3-1a-1-routing-audit.md](./p3-1a-1-routing-audit.md) | （本任务 commit） |
+| P3-1a-1 前置路由审计 + 特征化测试（钉死合并前分类） | ✅ 已验收 | [p3-1a-1-routing-audit.md](./p3-1a-1-routing-audit.md) | `74db79e` |
 
 ## 跨任务通用遗留
 
