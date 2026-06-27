@@ -66,6 +66,7 @@
 | P3-2b 对外事件契约校验（ArchUnit + 启动扫描） | ✅ 已验收（review 已 followup） | [p3-2b-contract-validation.md](./p3-2b-contract-validation.md) | `23700d3` + `4c6c2de` |
 | P3-1a-0 立 ADR-0004（类型合并决策 Accepted）+ 回写 ADR-0002 + 同步 03/10（ADR，非编码） | ✅ 已验收 | [p3-1a-0-adr-0004-type-hierarchy-merge.md](./p3-1a-0-adr-0004-type-hierarchy-merge.md) | `9124b2e` |
 | P3-1a-1 前置路由审计 + 特征化测试（钉死合并前分类） | ✅ 已验收 | [p3-1a-1-routing-audit.md](./p3-1a-1-routing-audit.md) | `74db79e` |
+| P3-1a-2 类型合并 + N1 收口 + handler 链 fail-fast + ArchUnit | ✅ 已验收 | [p3-1a-2-type-hierarchy-merge.md](./p3-1a-2-type-hierarchy-merge.md) | `04e63c1` |
 
 ## 跨任务通用遗留
 
@@ -99,3 +100,13 @@
 
 7. ✅ **P1-6 / P1-8 新模块临时依赖 `orion-core`（Pragmatic 取舍）** — P1-9 已部分消化：`OrionLockException` → `orion-lock-core.exception`；integration `Consumer` / `TopicProvider` / `TypeResolver` → `orion-event-core.integration`；`EventProcessingStrategy` → `orion-event-core`；lock-redis 摘除 orion-core 依赖。P2-3 继续收口：`EventHandlerInvoker` + `DomainEventHandler` 迁至 `orion-event-core`，`orion-event-bus-inmemory` 摘除 `orion-core` 生产依赖。**P2-8 收尾最后一项 carve-out**：`Deserializer` + `ReceivedIntegrationEventData` 迁 `orion-event-bus-redis.codec`、`GsonKit` 迁 `orion-outbox-jpa.kit`、Gson 耦合抽象为 `EventJsonCodec`（event-core 纯接口 + event-bus-redis 自持 Gson），`orion-core` 自此**零 Gson**（`CORE_BASELINE_BANNED_PACKAGES` 加入 `com.google.gson..` 守卫）。P1-9/P2-3/P2-8 已收窄 inmemory/redis ArchUnit allow-list + 新增全部 6 个新模块 enforcer 规则（3 starter + 3 adapter）。
    - **✅ 已清理（P2-8）**：EventJsonCodec 抽象 → event-bus-redis 自持序列化，见 [p2-8 验收](./p2-8-event-json-codec.md)。剩余仅 `@Deprecated` 兼容壳（`orion-redis` 转发壳、`orion-core.event.data` 等），下一大版本删除。
+
+8. **`PackageCycleTest` 包循环 `core→outbox→spring→core`** — 既有失败，P3-1a-2 时暴露（`git stash` 切回 base 同样红，非本任务引入）。
+   - 根因：`core.outbox.DefaultWorkerIdGenerator` 依赖 `outbox.core.port`、`outbox.jpa.DomainEventBatchProcessor` 依赖 `spring.event`、`spring.event` 依赖 `core.event` 形成循环。
+   - 与当前任务的关系：P3-1a-2 跑全量 IT 时暴露，但循环在 base 上即存在。
+   - **触发清理**：P3 后续模块拆分时收口（`core.outbox` shim 删除 / `outbox.jpa` 不直接依赖 `spring.event` 改走抽象）。
+
+9. **`EventUpgradeIT` 5 用例 ApplicationContext 加载失败** — 既有失败，P3-1a-2 时暴露（`git stash` 切回 base 同样 5 errors，非本任务引入）。
+   - 根因：`EventUpgradeIT` 的 `@SpringBootTest(classes=TestApp, properties="orion.event.scan-packages=com.orion.it.event")` 扫描了 `com.orion.it.event` 包下所有类，包括 `MetadataResolverTest` 的合成 fixture（`DistributedNoTopicEvent` 等带 `@Published(DISTRIBUTED)` 但缺 topic/@RegisteredEvent），触发 `PublishedEventContractValidator` 启动期 fail-fast（7 项违例）。
+   - 与当前任务的关系：P3-1a-2 跑全量 IT 时暴露，但污染在 base 上即存在（P3-2a 引入 fixture + P3-2b 引入 Validator 后即埋下）。
+   - **触发清理**：把 `MetadataResolverTest` 合成 fixture 迁出 `com.orion.it.event` 扫描包（如 `com.orion.it.event.fixture.metadata`），或给 `EventUpgradeIT` 加 `@SpringBootTest(properties="orion.event.scan-packages=com.orion.it.event.upgrade")` 隔离扫描范围。
