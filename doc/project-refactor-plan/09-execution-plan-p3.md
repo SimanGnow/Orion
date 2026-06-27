@@ -197,6 +197,8 @@ flowchart TD
 
 ### 7.1 受控半破坏步骤（ADR-0002 §4 阶段一·类型合并，移出窗口期）
 
+> **已细化 → [`09-execution-plan-p3-1a.md`](./09-execution-plan-p3-1a.md)**（受控类型合并实施计划，4 任务 + ADR-0004）。下方为原受控步骤定性与前置清单，细化后口径以 09-P3-1a 为准。
+
 > **P3-1a `IntegrationEvent extends DomainEvent` 类型合并**。评审（2026-06-20）证伪「非破坏」定性，移出窗口期单列受控步骤——它是阶段三单总线的前置（单一 `EventBus.publish(E)` 需统一事件类型），但**不必等 §7.2 触发信号**，可在窗口期之后择机进行，前提是显式对待破坏面。立项时单独立 ADR + 迁移说明，前置清单：
 
 - **破坏面一（编译）**：`api.DomainEvent.getArId()`/`getVersion()` 为抽象方法，外部直接实现 `api.event.IntegrationEvent` 的用户代码会编译失败。**缓解**：`api.IntegrationEvent` 重声明 `default getArId(){return null;}` / `default getVersion(){return null;}`，消编译破坏；语义（null 表非聚合集成事件）需在 ADR 写清。
