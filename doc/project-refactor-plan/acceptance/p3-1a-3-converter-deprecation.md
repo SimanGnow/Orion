@@ -142,8 +142,39 @@ public interface IntegrationEvent extends DomainEvent {
 ## Refs
 
 - 主 commit：`2c4f03e feat(event): P3-1a-3 converter 降级 + 全链路回归 IT + 套件门禁`
+- review followup commit：`b8f91c5 test(event): P3-1a-3 review followup — handler probe + deprecated converter 兼容路径覆盖`
 - 裁决基线：[ADR-0004](../adr/0004-event-type-hierarchy-merge.md) §2.5（converter 降级）+ §2.3（破坏面定性）+ §2.2（签名口径）
 - 前置任务：[P3-1a-2](./p3-1a-2-type-hierarchy-merge.md)（类型合并 + N1 收口 + handler 链 fail-fast + ArchUnit）
 - 计划章节：[09-P3-1a §P3-1a-3](../09-execution-plan-p3-1a.md)
-- reviewer 反馈：P1（验收范围未闭合：缺全链路 IT + 套件门禁 + 迁移说明 + 验收记录）+ P2（`@SuppressWarnings` 遗漏 3 处）——均已收口
+- reviewer 反馈：P1（验收范围未闭合：缺全链路 IT + 套件门禁 + 迁移说明 + 验收记录）+ P2（`@SuppressWarnings` 遗漏 3 处）——均已收口；review followup P1（handler probe）+ P2（converter 兼容路径覆盖）——已收口
 - 后续任务：P3-1a 链路已闭合；下一受控步骤归 [09-P3 §7.2](../09-execution-plan-p3.md) 触发信号成立后立项（P3-3 单总线 + `DeliveryRouter` + `channel` 列）
+
+## P1 / P2 review followup 修复对照（review 第 2 轮）
+
+### P1 handler probe——断言 handler 链确实被调用
+
+**根因**：原 `EventE2EPublishChainIT` 只断言 outbox 行进入 SUCCEED，但 `EventPublisherListener`（[:58](../../orion-spring/src/main/java/com/orion/spring/event/EventPublisherListener.java)）在 `eventBus.domain().publish(...)` 返回后就 `markSucceed`；而 `EventHandlerInvoker`（[:62](../../orion-event-core/src/main/java/com/orion/event/core/domain/EventHandlerInvoker.java)）在没有 handler 时会直接 `return`，不会失败。所以 handler 注册/扫描坏掉时，这个 IT 仍可能绿——outbox SUCCEED 不证 handler 被调用。
+
+**修复**：加 test-only `OrderCreatedHandlerProbe`（具名 `DomainEventHandler<OrderCreatedEvent>` bean，`@TestConfiguration` + `@Import` 注入），记录收到的 orderId。测试方法 `createOrder_fullEventChain_outboxSucceedAndDomainEventDelivered` 末尾用 awaitility 断言 `handlerProbe.receivedOrderId() == orderId`（MockMvc 创建的订单 ID）。
+
+**验证**：2 用例全绿 + 连跑 5 次零 flaky（10-12s）；日志可见 `OrderCreatedEventHandler` 被触发（"订单已创建 - 订单ID: ..."）。
+
+### P2 deprecated converter 兼容路径——覆盖「保留旧转换器但降级」真实链路
+
+**根因**：验收文档对「集成事件 Redis 发布语义与合并前一致」的验证偏弱——本仓 0 个 `IntegrationEventConverter`，所以 `DomainEventBatchProcessor`（[:149](../../orion-outbox/orion-outbox-jpa/src/main/java/com/orion/outbox/jpa/event/process/DomainEventBatchProcessor.java)）的 converter 分支不会触发。但 P3-1a-3 正是在保留 `@Deprecated` converter 兼容窗口，应覆盖这条真实兼容链路。
+
+**修复**：加 test-only `OrderCreatedIntegrationEventConverter`（`implements IntegrationEventConverter<OrderCreatedEvent, OrderCreatedIntegrationEvent>`）+ `OrderCreatedIntegrationEvent`（`extends core.IntegrationEvent`，`@Subscribe("order.created.integration")`）。新增测试方法 `createOrder_withDeprecatedConverter_integrationOutboxSucceedAndRedisStreamWritten`，断言：
+- outbox INTEGRATION 行 SUCCEED + `eventClass` 包含 `OrderCreatedIntegrationEvent`（converter 触发 + integration outbox 全链路完成）
+- Redis stream key `event:stream:order.created.integration` 至少一条 entry（`eventBus.integration().publish` 写 stream 生效）
+
+**验证**：日志可见 `消息已发送 - Stream: event:stream:order.created.integration, MessageId: ...`——converter → integration outbox → AFTER_COMMIT → Redis stream 全链路打通。
+
+### 实现要点
+
+| 要点 | 说明 |
+| --- | --- |
+| `@TestConfiguration` + `@Import` | `@SpringBootTest(classes = ExampleApp.class)` 显式指定 classes 时，静态 `@TestConfiguration` 不会自动注入——需显式 `@Import(EventE2EPublishChainIT.E2EProbeConfig.class)` |
+| converter 命名类（非 lambda） | `IntegrationEventConversionManager.registerConverter` 通过 `ClassKit.resolveGenericTypeClass` 解析泛型参数，需要具名类的 `getGenericInterfaces()` 类型信息——lambda 无类型信息 |
+| `OrderCreatedIntegrationEvent` 无 `@Published` | 走 legacy `getTopic()` 路径，不触发 `PublishedEventContractValidator`（仅校验 `@Published` 事件） |
+| `@AfterEach` 清理 Redis stream + reset probe | 避免跨测试方法残留导致断言假绿（`@DirtiesContext(AFTER_CLASS)` 共享 context） |
+| `@SuppressWarnings("deprecation")` on test-only converter | test-only bean 刻意覆盖 `@Deprecated` converter 兼容路径，抑制 javac warning |
