@@ -78,8 +78,17 @@ public class CoreEventConfig {
         return new MetadataResolver();
     }
 
+    /**
+     * 装配 {@link IntegrationEventConversionManager}（P3-1a-3 起 {@code @Deprecated}）。
+     *
+     * <p><b>保留装配不删</b>（ADR-0002 §2.6 / ADR-0004）：本仓 0 实现，但外部下游可能有
+     * {@code implements IntegrationEventConverter} 的业务实现依赖此 bean 注入。删除会破坏
+     * 外部装配；保留到阶段三 {@code ExternalContractFilter} 落地后随版本删除（兼容期一个大版本）。
+     * 当前 manager.init() 在 0 converter 时为 no-op，无运行期开销。
+     */
     @Bean
     @ConditionalOnMissingBean
+    @SuppressWarnings("deprecation") // P3-1a-3：IntegrationEventConversionManager 已 @Deprecated，装配保留兼容期
     public IntegrationEventConversionManager integrationEventConversionManager(
             Collection<IntegrationEventConverter<?, ?>> converters) {
         IntegrationEventConversionManager manager = new IntegrationEventConversionManager(converters);

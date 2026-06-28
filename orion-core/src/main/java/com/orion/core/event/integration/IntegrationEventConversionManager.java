@@ -12,7 +12,20 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * 集成事件转换管理器
  * 负责管理领域事件到集成事件的转换器
+ *
+ * <p><b>已废弃（P3-1a-3 / ADR-0002 §2.6）</b>：随 {@link IntegrationEventConverter} 一并废弃。
+ * 类型层级合并后（ADR-0004），领域事件与集成事件在 api 接口层已收敛为父子关系，转换器原职责
+ * 「跨类型转换」语义弱化——阶段三 {@code ExternalContractFilter} 降为可选，仅在外部 schema ≠
+ * 内部 schema 时插入，且将基于 schema 映射而非 converter 接口实现。
+ *
+ * <p><b>现状</b>：本仓 0 实现（无 {@code extends IntegrationEventConversionManager} 或
+ * {@code implements IntegrationEventConverter}）。{@code CoreEventConfig} 装配保留以维持
+ * 兼容期一个大版本；外部下游若有实现，迁移到 P3-3 统一发布模型后随 {@code ExternalContractFilter}
+ * 重新评估。
+ *
+ * @deprecated P3-1a-3 起废弃；阶段三 {@code ExternalContractFilter} 落地后随版本删除。
  */
+@Deprecated
 @Slf4j
 public class IntegrationEventConversionManager {
 

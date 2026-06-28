@@ -38,6 +38,7 @@ import java.util.List;
  * </ul>
  */
 @Slf4j
+@SuppressWarnings("deprecation") // P3-1a-3：IntegrationEventConversionManager 已 @Deprecated，本类是兼容期内刻意保留的使用点（装配由 OrionJpaStarterAutoConfig 注入），阶段三 ExternalContractFilter 落地后随版本删除
 public class DomainEventBatchProcessor implements DomainEventBatchPublisher {
 
     private final OutboxEventRepository outboxRepository;

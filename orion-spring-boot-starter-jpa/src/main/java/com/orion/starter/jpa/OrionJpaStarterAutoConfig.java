@@ -49,6 +49,7 @@ public class OrionJpaStarterAutoConfig {
 
     @Bean
     @ConditionalOnMissingBean
+    @SuppressWarnings("deprecation") // P3-1a-3：IntegrationEventConversionManager 已 @Deprecated，兼容期内刻意保留装配（0 实现时为 no-op），阶段三 ExternalContractFilter 落地后随版本删除
     public DomainEventBatchProcessor domainEventBatchProcessor(
             OutboxEventRepository outboxRepository,
             OutboxEventFactory outboxEventFactory,
