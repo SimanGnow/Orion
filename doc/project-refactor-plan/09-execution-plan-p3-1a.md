@@ -6,7 +6,8 @@
 >
 > **状态：已批准（ADR-0004 Accepted，2026-06-28）。** 本文承接 [`09-execution-plan-p3.md`](./09-execution-plan-p3.md) §7.1——把被移出窗口期的「`IntegrationEvent extends DomainEvent` 类型父子合并」单列为**受控半破坏步骤**并细化为可分派任务。批准后：① `09-execution-plan-p3.md` §7.1 顶部补「已细化 → 本文件」指针；② `project-refactor-plan.md` §1 导航补 `09-P3-1a` 行。✅ 均已挂接。裁决基线见 [`adr/0004-event-type-hierarchy-merge.md`](./adr/0004-event-type-hierarchy-merge.md)。
 >
-> **版本归属**：总线合并 = **2.x 后置主线**（ADR-0002「非 2.0 交付」定位）。本步骤是阶段三「单总线」的**前置**（单一 `EventBus.publish(E)` 需统一事件类型），但**不必等 §7.2 触发信号**，可在窗口期之后**择机进行**——前提是显式对待破坏面。**2.0-GA 仍按双总线收尾发布**，本步骤不并入 2.0-GA。
+> **版本归属**：总线合并 = **2.x 后置主线**（ADR-0002「非 2.0 交付」定位）。本步骤是阶段三「单总线」的**前置**（单一 `EventBus.publish(E)` 需统一事件类型），但**不必等 §7.2 触发信号**，可在窗口期之后**择机进行**——前提是显式对待破坏面。**2.0-GA 仍按双总线收尾发布**——指**单总线合并主线（P3-3/P3-4）不并入 2.0-GA**。
+> **2026-06-29 修订（GA 规划阶段裁决）**：本步骤（P3-1a 类型合并）**本身并入 2.0-GA**——纯 API 接口层级、不动双总线发布模型、已落地 `refactor/p*` 链；不并入 2.0-GA 的是单总线扇出（P3-3 per-channel Outbox / P3-4 LocalFirst）。回写依据见 [`09-execution-plan-ga.md`](./09-execution-plan-ga.md) §7 决策 2 + [ADR-0004 §1.1](./adr/0004-event-type-hierarchy-merge.md) 2026-06-29 修订。
 >
 > **本步骤定性（关键）**：这是 P3 全链路里**第一个非 additive 步骤**。它会破坏「外部直接实现 `api.IntegrationEvent` 的用户代码」的编译，并改变 `isAssignableFrom(DomainEvent)` 的运行期分类。因此与 P3-0/1b/2a/2b 不同——**必须立独立 ADR + 迁移说明 + 前置路由审计**，破坏面缓解后方可落地。
 

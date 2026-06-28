@@ -143,7 +143,7 @@ UPDATE outbox_event
 2. **注解迁移**：`@CommandHandler` 保留位置，新增 `@QueryHandler`；`@ProjectionProcess` 注释错误同步修正。
 3. **Outbox 表升级**：提供 Flyway 脚本 `V2_0_0__upgrade_outbox.sql`，1.x 数据兼容；旧字段 `event_class` 与新字段 `event_type` 双写一个版本周期。
 4. **`infrastructure` 模块过渡**：保留 `orion-infrastructure` 一段时间，内容仅为 `@Deprecated` 类型转发；新逻辑全部进入 `orion-core` 与新模块。
-5. **starter 兼容**：旧 `orion-spring-boot-starter` 保留为 `starter-all` 的别名，业务工程升级仅需切换 artifactId 或直接保留旧名。
+5. **starter 兼容**：旧 `orion-spring-boot-starter` 保留并**承担 starter-all 角色**（聚合 core/jpa/redis、等价 1.x 全家桶；**非另建 `-all` artifact 的别名**，P1-7），业务工程升级仅需切换到按需 starter 或直接保留旧名。
 6. **示例工程拆分**：`orion-example` 拆成 `example-domain`（聚合）、`example-application`（命令/查询/saga）、`example-api`（HTTP/REST）、`example-bootstrap`（main + 配置），同时演示 starter 按需启用。
 7. **配置变更**：新引入的 `orion.*` 配置项与旧 `orion.event-bus.*` 并存一个版本周期；启动时若检测旧 key 给出警告日志。
 

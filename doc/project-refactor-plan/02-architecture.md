@@ -63,7 +63,7 @@ Orion 2.0
 ├── orion-spring-boot-starter-core           Mediator + 事件最小集 + inmemory bus
 ├── orion-spring-boot-starter-jpa            JPA 持久化 + Outbox-JPA
 ├── orion-spring-boot-starter-redis          Redis Stream + Redis 锁
-├── orion-spring-boot-starter-all            全家桶（向后兼容当前 orion-spring-boot-starter）
+├── orion-spring-boot-starter              聚合壳 / starter-all 角色（全家桶，保留旧 artifactId 向后兼容；无 -all 后缀 artifact，P1-7）
 │
 ├── orion-test-support              【P0 优先交付】命令/事件 DSL、Outbox 状态断言、Fake EventBus
 ├── orion-integration-test          【P0 优先交付】Testcontainers + 故障注入测试
