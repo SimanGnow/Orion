@@ -67,6 +67,7 @@
 | P3-1a-0 立 ADR-0004（类型合并决策 Accepted）+ 回写 ADR-0002 + 同步 03/10（ADR，非编码） | ✅ 已验收 | [p3-1a-0-adr-0004-type-hierarchy-merge.md](./p3-1a-0-adr-0004-type-hierarchy-merge.md) | `9124b2e` |
 | P3-1a-1 前置路由审计 + 特征化测试（钉死合并前分类） | ✅ 已验收 | [p3-1a-1-routing-audit.md](./p3-1a-1-routing-audit.md) | `74db79e` |
 | P3-1a-2 类型合并 + N1 收口 + handler 链 fail-fast + ArchUnit | ✅ 已验收 | [p3-1a-2-type-hierarchy-merge.md](./p3-1a-2-type-hierarchy-merge.md) | `04e63c1` |
+| P3-1a-3 `IntegrationEventConverter` 降级 + 回归 IT + 套件门禁 | ✅ 已验收 | [p3-1a-3-converter-deprecation.md](./p3-1a-3-converter-deprecation.md) | `2c4f03e` |
 
 ## 跨任务通用遗留
 
