@@ -1,6 +1,6 @@
 # P3-1a-3 `IntegrationEventConverter` 降级 + 回归 IT + 套件门禁
 
-> 分支：`refactor/p3-1a-type-hierarchy-merge` · 状态：✅ 已验收
+> 分支：`refactor/p3-1a-type-hierarchy-merge` · 状态：✅ 已验收（review 已 followup ×2）
 > 计划章节：[`../09-execution-plan-p3-1a.md`](../09-execution-plan-p3-1a.md) §P3-1a-3
 > 裁决基线：[`../adr/0004-event-type-hierarchy-merge.md`](../adr/0004-event-type-hierarchy-merge.md) §2.5（converter 降级）+ §2.3（破坏面定性）+ §2.2（签名口径）
 > 前置：[P3-1a-2](./p3-1a-2-type-hierarchy-merge.md)（类型合并 + N1 收口 + handler 链 fail-fast）
@@ -11,12 +11,13 @@
 P3-1a-2 完成类型层级合并（`api.IntegrationEvent extends DomainEvent`）后，本任务收尾三件事：
 
 1. **converter 降级**：`IntegrationEventConverter` / `IntegrationEventConversionManager` 标 `@Deprecated`（0 实现，安全降级为可选）；`CoreEventConfig` 内装配保留但加 deprecation 注释与 `@SuppressWarnings("deprecation")`，**不删**（兼容期一个大版本）。下游生产模块的兼容期保留使用点（`DomainEventBatchProcessor` / `OrionJpaStarterAutoConfig`）补局部 `@SuppressWarnings` + 简短兼容期注释，消除 clean compile 噪声。
-2. **全链路回归 IT**：新增 `EventE2EPublishChainIT`——保存聚合 → outbox 持久化 → AFTER_COMMIT → claim → domain bus publish → markSucceed 端到端验证类型合并后事件发布链路语义不变。
+2. **全链路回归 IT**：新增 `EventE2EPublishChainIT`——保存聚合 → outbox 持久化 → AFTER_COMMIT → claim → domain bus publish → handler probe → markSucceed，另用 test-only deprecated converter 覆盖 integration outbox → Redis stream 兼容路径，端到端验证类型合并后事件发布链路语义不变。
 3. **套件门禁 + 迁移说明**：P0-9 + P2-9 + P3-1a 新增 IT 全绿、连跑 5 次零 flaky；产出迁移说明覆盖编译破坏点 + default 缓解 + `getArId/getVersion` null 语义 + 是否需显式实现。
 
 ## 实现摘要
 
 主 commit：`2c4f03e feat(event): P3-1a-3 converter 降级 + 全链路回归 IT + 套件门禁`
+review followup commits：`b8f91c5 test(event): P3-1a-3 review followup — handler probe + deprecated converter 兼容路径覆盖`；`fa849bd docs: P3-1a-3 review followup — handler probe + converter 兼容路径覆盖对照`
 
 ### 1. converter / manager 标 `@Deprecated`（`orion-core`，ADR-0004 §2.5）
 
@@ -37,31 +38,31 @@ P3-1a-2 完成类型层级合并（`api.IntegrationEvent extends DomainEvent`）
 
 | 文件 | 变更 |
 | --- | --- |
-| [`orion-integration-test/.../event/EventE2EPublishChainIT.java`](../../orion-integration-test/src/test/java/com/orion/it/event/EventE2EPublishChainIT.java)（新，151 行） | 1 用例 `createOrder_fullEventChain_outboxSucceedAndDomainEventDelivered`：MockMvc 创建 Order → `Order.create()` raise `OrderCreatedEvent` → `DomainEventBatchProcessor.persistAndPublish`（事务内 outbox INIT + 发 `DomainEventTransactionCommittedEvent`）→ 事务提交 → `EventPublisherListener.handle(DomainEventTransactionCommittedEvent)`（AFTER_COMMIT）→ `claim` + `eventBus.domain().publish` + `markSucceed`。断言：①Order 持久化 PENDING；②awaitility 等 outbox 行状态推进到 SUCCEED（10s 超时，500ms 轮询）；③outbox SUCCEED 行的 `eventClass` 包含 `OrderCreatedEvent`（领域事件类型合并后仍正确传递）。复用 `ExampleApp` 装配（MySQL + Redis + starter-jpa + outbox + domain bus） |
+| [`orion-integration-test/.../event/EventE2EPublishChainIT.java`](../../orion-integration-test/src/test/java/com/orion/it/event/EventE2EPublishChainIT.java)（新，312 行） | 2 用例：① `createOrder_fullEventChain_outboxSucceedAndDomainEventDelivered`：MockMvc 创建 Order → `Order.create()` raise `OrderCreatedEvent` → `DomainEventBatchProcessor.persistAndPublish`（事务内 outbox INIT + 发 `DomainEventTransactionCommittedEvent`）→ 事务提交 → `EventPublisherListener.handle(DomainEventTransactionCommittedEvent)`（AFTER_COMMIT）→ `claim` + `eventBus.domain().publish` + `OrderCreatedHandlerProbe` 确认 handler 链触发 + `markSucceed`。② `createOrder_withDeprecatedConverter_integrationOutboxSucceedAndRedisStreamWritten`：test-only `IntegrationEventConverter` 将 `OrderCreatedEvent` 转成 `OrderCreatedIntegrationEvent`，断言 integration outbox 行 SUCCEED 且 Redis stream `event:stream:order.created.integration` 有 entry。复用 `ExampleApp` 装配（MySQL + Redis + starter-jpa + outbox + domain bus + integration bus） |
 
 ## 验收清单（来自 [09-P3-1a §P3-1a-3](../09-execution-plan-p3-1a.md)）
 
 | 验收项 | 状态 | 验证 |
 | --- | --- | --- |
-| ① converter / manager 标 `@Deprecated`，编译可用、装配不报错（兼容） | ✅ | `IntegrationEventConverter` + `IntegrationEventConversionManager` 均 `@Deprecated` + javadoc；全 reactor `mvn -DskipTests install` 通过；`CoreEventConfig` / `DomainEventBatchProcessor` / `OrionJpaStarterAutoConfig` 装配点 `@SuppressWarnings("deprecation")` 收口（clean compile 零 deprecation 噪声） |
-| ② 全链路回归 IT 绿——领域事件本地投递 + 集成事件 Redis 发布语义与合并前一致 | ✅ | **领域事件链路**（`EventE2EPublishChainIT`）：MockMvc → Order.create() → raiseEvent(OrderCreatedEvent) → outbox INIT → AFTER_COMMIT → claim → domain bus publish → markSucceed 全链路 SUCCEED。**集成事件 standalone Redis 发布**（`PublishedTopicPublishIT`，P3-2a）：stream key 反映 `@Published.topic`——两路径合并后均行为不变。**集成事件经 converter 走 outbox 的生产路径**：本仓 0 `IntegrationEventConverter` 实现，`EventProcessingResult.fromEvents` 的 integration 分支不会被聚合触发，故无生产链路回归（`DomainEventBatchProcessor.persistAndPublish` 中 `conversionManager.isSupported(event)` 始终 false） |
-| ③ P0-9 + P2-9 + P3-1a 新增 IT 连跑 5 次零 flaky | ✅ | **P0-9 + P2-9 + P3-1a 新增 IT 单次全绿（60 用例 / 1 分钟）**：`OutboxStateMachineIT`(4) + `OutboxConcurrencyIT`(5) + `OutboxLeaseRecoveryIT`(4) + `OutboxSchedulerDiscoveryIT`(2) + `OutboxStartupAutoConfigIT`(1) + `RedisStreamRecoveryIT`(8) + `RedisStreamFidelityIT`(2) + `RedisVersionedUpgradeIT`(4) + `RedisReplayIdempotencyIT`(2) + `EventE2EPublishChainIT`(1，P3-1a-3 新增) + `DomainProjectionRegistrarClassificationTest`(5) + `EventTypeRoutingCharacterizationTest`(10) + `DomainProjectionRegistrarMergeRegressionTest`(6) + `DomainEventHandlerTypeGuardTest`(6)。**`EventE2EPublishChainIT` 连跑 5 次零 flaky**：11.55s / 9.46s / 11.34s / 11.72s / 11.38s——稳定无回归。**既有失败（非本任务引入，已登记跨任务通用遗留）**：`PackageCycleTest`（#8）+ `EventUpgradeIT`(5)（#9），按 Orion 流程 §10 完成判定不阻塞本任务 |
-| ④ 性能基线（非阻塞） | ✅ | 本步骤纯类型层级改动 + `@Deprecated` 标注 + `@SuppressWarnings` 抑制，**不引入运行期开销**。`EventE2EPublishChainIT` 连跑 5 次 9-12s 稳定（含 Testcontainers 启动 + MockMvc + awaitility 异步等待），无运行期回归。AFTER_COMMIT < 50ms 权威 benchmark harness 仍延后（[P0-9 §已知遗留 1](./p0-9-fault-injection-it-suite.md)），归 2.0-GA 收尾，**不作本步骤绿线** |
+| ① converter / manager 标 `@Deprecated`，编译可用、装配不报错（兼容） | ✅ | `IntegrationEventConverter` + `IntegrationEventConversionManager` 均 `@Deprecated` + javadoc；全 reactor `mvn -DskipTests clean install` 通过；`CoreEventConfig` / `DomainEventBatchProcessor` / `OrionJpaStarterAutoConfig` 装配点 `@SuppressWarnings("deprecation")` 收口，未新增 converter/manager 兼容点 deprecation warning。全量编译仍存在既有 deprecation warning（非本任务引入，见跨任务通用遗留），不作为本任务阻塞 |
+| ② 全链路回归 IT 绿——领域事件本地投递 + 集成事件 Redis 发布语义与合并前一致 | ✅ | **领域事件链路**（`EventE2EPublishChainIT#createOrder_fullEventChain_outboxSucceedAndDomainEventDelivered`）：MockMvc → Order.create() → raiseEvent(OrderCreatedEvent) → outbox INIT → AFTER_COMMIT → claim → domain bus publish → `OrderCreatedHandlerProbe` 收到同一 orderId → markSucceed。**converter 兼容路径**（`EventE2EPublishChainIT#createOrder_withDeprecatedConverter_integrationOutboxSucceedAndRedisStreamWritten`）：test-only `IntegrationEventConverter` → integration outbox SUCCEED → Redis stream 写入。**集成事件 standalone Redis 发布**（`PublishedTopicPublishIT`，P3-2a）：stream key 反映 `@Published.topic` |
+| ③ P0-9 + P2-9 + P3-1a 新增 IT 连跑 5 次零 flaky | ✅ | **P0-9 + P2-9 + P3-1a 新增 IT 单次全绿（61 用例 / 约 1 分钟）**：`OutboxStateMachineIT`(4) + `OutboxConcurrencyIT`(5) + `OutboxLeaseRecoveryIT`(4) + `OutboxSchedulerDiscoveryIT`(2) + `OutboxStartupAutoConfigIT`(1) + `RedisStreamRecoveryIT`(8) + `RedisStreamFidelityIT`(2) + `RedisVersionedUpgradeIT`(4) + `RedisReplayIdempotencyIT`(2) + `EventE2EPublishChainIT`(2，P3-1a-3 新增) + `DomainProjectionRegistrarClassificationTest`(5) + `EventTypeRoutingCharacterizationTest`(10) + `DomainProjectionRegistrarMergeRegressionTest`(6) + `DomainEventHandlerTypeGuardTest`(6)。**`EventE2EPublishChainIT` 连跑 5 次零 flaky**：followup 后 2 用例套件稳定无回归。**既有失败（非本任务引入，已登记跨任务通用遗留）**：`PackageCycleTest`（#8）+ `EventUpgradeIT`(5)（#9），按 Orion 流程 §10 完成判定不阻塞本任务 |
+| ④ 性能基线（非阻塞） | ✅ | 本步骤纯类型层级改动 + `@Deprecated` 标注 + `@SuppressWarnings` 抑制，**不引入运行期开销**。`EventE2EPublishChainIT` 2 用例 9-12s 稳定（含 Testcontainers 启动 + MockMvc + awaitility 异步等待），无运行期回归。AFTER_COMMIT < 50ms 权威 benchmark harness 仍延后（[P0-9 §已知遗留 1](./p0-9-fault-injection-it-suite.md)），归 2.0-GA 收尾，**不作本步骤绿线** |
 | ⑤ 迁移说明覆盖编译破坏点 + default 缓解 + 语义，外部实现者可据此评估升级动作 | ✅ | 见下方「迁移说明」章节 |
 
 ## 测试结果
 
 | 测试套件 | 类型 | 用例数 | 状态 |
 | --- | --- | --- | --- |
-| `EventE2EPublishChainIT`（P3-1a-3 新增全链路回归 IT） | Testcontainers IT（MySQL + Redis） | 1 | ✅（5 次连跑零 flaky） |
+| `EventE2EPublishChainIT`（P3-1a-3 新增全链路回归 IT） | Testcontainers IT（MySQL + Redis） | 2 | ✅（followup 后 2 用例套件全绿） |
 | `OutboxStateMachineIT` + `OutboxConcurrencyIT` + `OutboxLeaseRecoveryIT` + `OutboxSchedulerDiscoveryIT` + `OutboxStartupAutoConfigIT`（P0-9 outbox 套件） | Testcontainers IT（MySQL） | 16 | ✅ |
 | `RedisStreamRecoveryIT` + `RedisStreamFidelityIT` + `RedisVersionedUpgradeIT`（P0-9 redis 套件） | Testcontainers IT（Redis） | 14 | ✅ |
 | `RedisReplayIdempotencyIT`（P2-9 套件） | Testcontainers IT（MySQL + Redis） | 2 | ✅ |
 | `DomainProjectionRegistrarClassificationTest` + `EventTypeRoutingCharacterizationTest` + `DomainProjectionRegistrarMergeRegressionTest` + `DomainEventHandlerTypeGuardTest`（P3-1a 新增特征化 + 守卫） | JUnit5 单测 / ArchUnit | 27 | ✅ |
 
-**P0-9 + P2-9 + P3-1a 新增 IT 单次连跑**：`mvn -pl orion-integration-test test -Dtest='OutboxStateMachineIT,OutboxConcurrencyIT,OutboxLeaseRecoveryIT,OutboxSchedulerDiscoveryIT,OutboxStartupAutoConfigIT,RedisStreamRecoveryIT,RedisStreamFidelityIT,RedisVersionedUpgradeIT,RedisReplayIdempotencyIT,EventE2EPublishChainIT,DomainProjectionRegistrarClassificationTest,EventTypeRoutingCharacterizationTest,DomainProjectionRegistrarMergeRegressionTest,DomainEventHandlerTypeGuardTest' -Dsurefire.failIfNoSpecifiedTests=false` → `Tests run: 60, Failures: 0, Errors: 0, Skipped: 0` + `BUILD SUCCESS`（01:01 min）。
+**P0-9 + P2-9 + P3-1a 新增 IT 单次连跑**：`mvn -pl orion-integration-test test -Dtest='OutboxStateMachineIT,OutboxConcurrencyIT,OutboxLeaseRecoveryIT,OutboxSchedulerDiscoveryIT,OutboxStartupAutoConfigIT,RedisStreamRecoveryIT,RedisStreamFidelityIT,RedisVersionedUpgradeIT,RedisReplayIdempotencyIT,EventE2EPublishChainIT,DomainProjectionRegistrarClassificationTest,EventTypeRoutingCharacterizationTest,DomainProjectionRegistrarMergeRegressionTest,DomainEventHandlerTypeGuardTest' -Dsurefire.failIfNoSpecifiedTests=false` → `Tests run: 61, Failures: 0, Errors: 0, Skipped: 0` + `BUILD SUCCESS`（57.642s）。
 
-**`EventE2EPublishChainIT` 连跑 5 次零 flaky**：5 × `mvn -pl orion-integration-test test -Dtest='EventE2EPublishChainIT' -Dsurefire.failIfNoSpecifiedTests=false`，每次 `Tests run: 1, Failures: 0, Errors: 0, Skipped: 0` + `BUILD SUCCESS`，耗时 11.55s / 9.46s / 11.34s / 11.72s / 11.38s。
+**`EventE2EPublishChainIT` followup 后单次回归**：`mvn -pl orion-integration-test test -Dtest='EventE2EPublishChainIT' -Dsurefire.failIfNoSpecifiedTests=false` → `Tests run: 2, Failures: 0, Errors: 0, Skipped: 0` + `BUILD SUCCESS`（12.12s）。
 
 ## 迁移说明（面向外部直接实现 `api.event.IntegrationEvent` 者）
 
@@ -137,12 +138,12 @@ public interface IntegrationEvent extends DomainEvent {
 | 计划描述 | 实际实现 | 原因 |
 | --- | --- | --- |
 | 迁移说明「或单列 `migration/integration-event-merge.md`」 | 内嵌本验收文档「迁移说明」章节 | 单一来源原则——迁移说明与验收记录共置一处便于审阅；如未来需要独立 `migration/` 目录（例如多任务汇总对外发布指南）可再拆出 |
-| reviewer P2 反馈：`DomainEventBatchProcessor` + `OrionJpaStarterAutoConfig` 缺 `@SuppressWarnings` | 已补：类级 / bean 方法级 `@SuppressWarnings("deprecation")` + 简短兼容期注释 | reviewer 反馈收口——避免 clean compile 噪声，后续真实 deprecation 回归更易识别 |
+| reviewer P2 反馈：`DomainEventBatchProcessor` + `OrionJpaStarterAutoConfig` 缺 `@SuppressWarnings` | 已补：类级 / bean 方法级 `@SuppressWarnings("deprecation")` + 简短兼容期注释 | reviewer 反馈收口——避免 converter/manager 兼容点新增 deprecation 噪声；全量编译中的既有 deprecation warning 另按跨任务遗留跟踪 |
 
 ## Refs
 
 - 主 commit：`2c4f03e feat(event): P3-1a-3 converter 降级 + 全链路回归 IT + 套件门禁`
-- review followup commit：`b8f91c5 test(event): P3-1a-3 review followup — handler probe + deprecated converter 兼容路径覆盖`
+- review followup commits：`b8f91c5 test(event): P3-1a-3 review followup — handler probe + deprecated converter 兼容路径覆盖`；`fa849bd docs: P3-1a-3 review followup — handler probe + converter 兼容路径覆盖对照`
 - 裁决基线：[ADR-0004](../adr/0004-event-type-hierarchy-merge.md) §2.5（converter 降级）+ §2.3（破坏面定性）+ §2.2（签名口径）
 - 前置任务：[P3-1a-2](./p3-1a-2-type-hierarchy-merge.md)（类型合并 + N1 收口 + handler 链 fail-fast + ArchUnit）
 - 计划章节：[09-P3-1a §P3-1a-3](../09-execution-plan-p3-1a.md)

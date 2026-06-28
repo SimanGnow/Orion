@@ -1,6 +1,6 @@
 # P3-1a-2 类型合并 + N1 收口 + handler 链 fail-fast + ArchUnit
 
-> 分支：`refactor/p3-1a-type-hierarchy-merge` · 状态：✅ 已验收
+> 分支：`refactor/p3-1a-type-hierarchy-merge` · 状态：✅ 已验收（review 已 followup ×2）
 > 计划章节：[`../09-execution-plan-p3-1a.md`](../09-execution-plan-p3-1a.md) §P3-1a-2
 > 裁决基线：[`../adr/0004-event-type-hierarchy-merge.md`](../adr/0004-event-type-hierarchy-merge.md) §2.1（合并边界）/ §2.2（签名口径）/ §2.4（路由收口 2 处）/ §2.6（handler 链边界）
 > 前置：[P3-1a-0](./p3-1a-0-adr-0004-type-hierarchy-merge.md)（ADR-0004 Accepted）+ [P3-1a-1](./p3-1a-1-routing-audit.md)（前置路由审计 + 特征化测试）
@@ -17,6 +17,7 @@
 ## 实现摘要
 
 主 commit：`04e63c1 feat(event): P3-1a-2 类型合并 + N1 收口 + handler 链 fail-fast + ArchUnit`
+review followup commits：`cb21a38 fix(arch): P3-1a-2 review followup — ArchUnit 递归解析 + 命令可复现 + 措辞修正`；`6b5b273 docs: P3-1a-2 review followup #2 — 同步 ⑨ 行用例数 24→27`
 
 ### 1. api 接口层级合并（`orion-api`）
 
@@ -95,6 +96,7 @@
 ## Refs
 
 - 主 commit：`04e63c1 feat(event): P3-1a-2 类型合并 + N1 收口 + handler 链 fail-fast + ArchUnit`
+- review followup commits：`3eac0b1 docs: P3-1a-2 验收补强 — ⑥⑦⑨ IT 回归证据`；`cb21a38 fix(arch): P3-1a-2 review followup — ArchUnit 递归解析 + 命令可复现 + 措辞修正`；`6b5b273 docs: P3-1a-2 review followup #2 — 同步 ⑨ 行用例数 24→27`
 - 裁决基线：[ADR-0004](../adr/0004-event-type-hierarchy-merge.md) §2.1（合并边界）/ §2.2（签名口径）/ §2.4（路由收口 2 处）/ §2.6（handler 链边界）
 - 前置任务：[P3-1a-0](./p3-1a-0-adr-0004-type-hierarchy-merge.md)（ADR-0004 Accepted）+ [P3-1a-1](./p3-1a-1-routing-audit.md)（前置路由审计 + 特征化测试 + 合并后预期分类表）
 - 计划章节：[09-P3-1a §P3-1a-2](../09-execution-plan-p3-1a.md)
