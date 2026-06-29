@@ -2,6 +2,9 @@ package com.orion.it.event;
 
 import com.orion.event.core.integration.DefaultTopicResolver;
 import com.orion.event.core.integration.TopicResolver;
+import com.orion.it.violation.DualTopicEvent;
+import com.orion.it.violation.PublishedDistributedBlankTopicEvent;
+import com.orion.it.violation.PublishedDistributedNoTopicWithSubscribeEvent;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 

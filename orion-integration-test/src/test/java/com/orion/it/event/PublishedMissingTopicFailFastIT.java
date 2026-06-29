@@ -5,6 +5,8 @@ import com.orion.core.event.bus.IntegrationEventBus;
 import com.orion.core.event.integration.IntegrationEvent;
 import com.orion.eventbus.redis.config.OrionEventBusRedisAutoConfig;
 import com.orion.eventbus.redis.config.properties.RedisStreamProperties;
+import com.orion.it.violation.PublishedDistributedBlankTopicEvent;
+import com.orion.it.violation.PublishedDistributedNoTopicWithSubscribeEvent;
 import com.orion.it.fixture.RedisContainerFixture;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;

@@ -4,6 +4,8 @@ import com.orion.api.event.Delivery;
 import com.orion.api.event.EventProcessingMode;
 import com.orion.api.event.MessageHeaders;
 import com.orion.event.core.metadata.MetadataResolver;
+import com.orion.it.violation.DistributedNoTopicEvent;
+import com.orion.it.violation.DualTopicEvent;
 import com.orion.test.event.MessageHeadersAssert;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -146,9 +148,6 @@ class MetadataResolverTest {
     }
 
     // ── fixture: @Published(DISTRIBUTED) 缺 topic ──────────────────
-
-    @com.orion.api.annotation.Published(delivery = Delivery.DISTRIBUTED)
-    static class DistributedNoTopicEvent extends com.orion.core.event.integration.IntegrationEvent {
-        public DistributedNoTopicEvent() { super(); }
-    }
+    // GA-0a：DistributedNoTopicEvent 已迁到 com.orion.it.event.fixture 子包（避免污染同包 IT 扫描，
+    // 详见 DistributedNoTopicEvent 类注释）。本测试 import 引用。
 }

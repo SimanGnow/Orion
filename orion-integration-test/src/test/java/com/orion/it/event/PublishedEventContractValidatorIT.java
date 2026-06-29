@@ -43,10 +43,11 @@ class PublishedEventContractValidatorIT {
     }
 
     @Test
-    @DisplayName("③ AutoConfigurationPackage=com.orion.it.event → 回退扫描扫到违例 → 启动 fail-fast（真正验证回退生效）")
+    @DisplayName("③ AutoConfigurationPackage=com.orion.it.violation → 回退扫描扫到违例 → 启动 fail-fast（真正验证回退生效）")
     void autoConfigurationPackagesFallbackScansViolationsAndFails() {
-        // @AutoConfigurationPackage 注册 com.orion.it.event 为应用主包，
+        // @AutoConfigurationPackage 注册 com.orion.it.violation 为应用主包，
         // 校验器回退扫描 → 扫到 PublishedDistributedNoTopicWithSubscribeEvent 等违例 → fail-fast
+        // GA-0a：违例 fixture 已迁到 com.orion.it.violation 子包（避免污染 com.orion.it.event 同包 IT 扫描）
         runner.withUserConfiguration(ViolationTestApp.class).run(ctx -> {
             assertThat(ctx).hasFailed();
             assertThat(ctx.getStartupFailure())
@@ -74,8 +75,9 @@ class PublishedEventContractValidatorIT {
     @Test
     @DisplayName("② scan-packages 指向违例 fixture 包 → 启动 fail-fast（@Published(DISTRIBUTED) 缺 topic/@RegisteredEvent）")
     void scanPackagesWithViolationsFailsStartup() {
+        // GA-0a：违例 fixture 已迁到 com.orion.it.violation 子包
         runner.withUserConfiguration(CleanTestApp.class)
-                .withPropertyValues("orion.event.scan-packages=com.orion.it.event")
+                .withPropertyValues("orion.event.scan-packages=com.orion.it.violation")
                 .run(ctx -> {
                     assertThat(ctx).hasFailed();
                     assertThat(ctx.getStartupFailure())
@@ -107,11 +109,11 @@ class PublishedEventContractValidatorIT {
     }
 
     /**
-     * Violation TestApp——{@link AutoConfigurationPackage} 注册 com.orion.it.event 为应用主包，
-     * 含违例 `@Published` fixture，校验器回退扫描 → fail-fast。
+     * Violation TestApp——{@link AutoConfigurationPackage} 注册 com.orion.it.violation 为应用主包，
+     * 含违例 `@Published` fixture（GA-0a 迁入），校验器回退扫描 → fail-fast。
      */
     @Configuration
-    @AutoConfigurationPackage(basePackages = "com.orion.it.event")
+    @AutoConfigurationPackage(basePackages = "com.orion.it.violation")
     static class ViolationTestApp {
     }
 }

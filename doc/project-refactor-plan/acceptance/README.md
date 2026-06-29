@@ -68,6 +68,7 @@
 | P3-1a-1 前置路由审计 + 特征化测试（钉死合并前分类） | ✅ 已验收 | [p3-1a-1-routing-audit.md](./p3-1a-1-routing-audit.md) | `74db79e` |
 | P3-1a-2 类型合并 + N1 收口 + handler 链 fail-fast + ArchUnit | ✅ 已验收（review 已 followup ×2） | [p3-1a-2-type-hierarchy-merge.md](./p3-1a-2-type-hierarchy-merge.md) | `04e63c1` + `3eac0b1` + `cb21a38` + `6b5b273` |
 | P3-1a-3 `IntegrationEventConverter` 降级 + 回归 IT + 套件门禁 | ✅ 已验收（review 已 followup ×2） | [p3-1a-3-converter-deprecation.md](./p3-1a-3-converter-deprecation.md) | `2c4f03e` + `b8f91c5` + `fa849bd` |
+| GA-0a 修 #9 `EventUpgradeIT` 扫描污染（轻，可先落地） | ✅ 已验收 | [ga-0a-scan-pollution.md](./ga-0a-scan-pollution.md) | （本提交） |
 
 ## 跨任务通用遗留
 
@@ -107,7 +108,7 @@
    - 与当前任务的关系：P3-1a-2 跑全量 IT 时暴露，但循环在 base 上即存在。
    - **触发清理**：P3 后续模块拆分时收口（`core.outbox` shim 删除 / `outbox.jpa` 不直接依赖 `spring.event` 改走抽象）。
 
-9. **`EventUpgradeIT` 5 用例 ApplicationContext 加载失败** — 既有失败，P3-1a-2 时暴露（`git stash` 切回 base 同样 5 errors，非本任务引入）。
+9. ✅ **`EventUpgradeIT` 5 用例 ApplicationContext 加载失败** — 已由 GA-0a 修复。
    - 根因：`EventUpgradeIT` 的 `@SpringBootTest(classes=TestApp, properties="orion.event.scan-packages=com.orion.it.event")` 扫描了 `com.orion.it.event` 包下所有类，包括 `MetadataResolverTest` 的合成 fixture（`DistributedNoTopicEvent` 等带 `@Published(DISTRIBUTED)` 但缺 topic/@RegisteredEvent），触发 `PublishedEventContractValidator` 启动期 fail-fast（7 项违例）。
-   - 与当前任务的关系：P3-1a-2 跑全量 IT 时暴露，但污染在 base 上即存在（P3-2a 引入 fixture + P3-2b 引入 Validator 后即埋下）。
-   - **触发清理**：把 `MetadataResolverTest` 合成 fixture 迁出 `com.orion.it.event` 扫描包（如 `com.orion.it.event.fixture.metadata`），或给 `EventUpgradeIT` 加 `@SpringBootTest(properties="orion.event.scan-packages=com.orion.it.event.upgrade")` 隔离扫描范围。
+   - 修复（GA-0a）：把 4 个违例 fixture 迁到**兄弟包** `com.orion.it.violation`（非子包——`ClassPathScanningCandidateComponentProvider` 递归扫描子包，子包选址无效，已实测）；`PublishedEventContractValidatorIT` 违例测试显式扫描 `com.orion.it.violation` 仍 fail-fast，违例素材仅隔离未删除。纯测试 fixture/配置隔离，0 产品码/Validator 行为变更。
+   - 5 用例全绿 + `MetadataResolverTest`(10) / `PublishedEventContractValidatorIT`(6) / `TopicResolverTest`(11) / `EventTypeRegistryTest`(16) + 2 Redis IT(4) 全绿。详见 [ga-0a 验收](./ga-0a-scan-pollution.md)。
