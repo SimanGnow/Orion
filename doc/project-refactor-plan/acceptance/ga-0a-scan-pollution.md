@@ -120,6 +120,7 @@ mvn -pl orion-integration-test -am test -q
 
 ## Refs
 
+- 主 commit：`cc06760 test(it): GA-0a 修 #9 EventUpgradeIT 扫描污染 — 违例 fixture 迁兄弟包 com.orion.it.violation`
 - 计划章节：[09-GA §GA-0a](../09-execution-plan-ga.md)
 - 跨任务遗留：[#9 `EventUpgradeIT` 扫描污染](./README.md)（本任务清零）
 - 前置任务：[P3-1a-3](./p3-1a-3-converter-deprecation.md)（P3-1a 链路全部 ✅）
