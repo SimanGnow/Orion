@@ -148,6 +148,6 @@ class MetadataResolverTest {
     }
 
     // ── fixture: @Published(DISTRIBUTED) 缺 topic ──────────────────
-    // GA-0a：DistributedNoTopicEvent 已迁到 com.orion.it.event.fixture 子包（避免污染同包 IT 扫描，
-    // 详见 DistributedNoTopicEvent 类注释）。本测试 import 引用。
+    // GA-0a：DistributedNoTopicEvent 已迁到 com.orion.it.violation 兄弟包（避免污染同包 IT 扫描——
+    // ClassPathScanningCandidateComponentProvider 递归扫描子包，子包选址无效，详见 DistributedNoTopicEvent 类注释）。本测试 import 引用。
 }
