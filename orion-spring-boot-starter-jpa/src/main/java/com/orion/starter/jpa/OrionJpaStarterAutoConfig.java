@@ -62,8 +62,8 @@ public class OrionJpaStarterAutoConfig {
     }
 
     @Bean
-    @ConditionalOnMissingBean
-    public DefaultTransactionCommittedEventPublisher transactionCommittedEventPublisher(
+    @ConditionalOnMissingBean(TransactionCommittedEventPublisher.class)
+    public TransactionCommittedEventPublisher transactionCommittedEventPublisher(
             ApplicationEventPublisher applicationEventPublisher) {
         return new DefaultTransactionCommittedEventPublisher(applicationEventPublisher);
     }

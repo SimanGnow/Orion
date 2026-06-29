@@ -33,14 +33,20 @@ public interface TransactionCommittedEventPublisher {
     /**
      * 在活动事务内发布领域事件数据（触发 {@code @TransactionalEventListener} AFTER_COMMIT）。
      *
-     * @param events 已转换的领域事件数据列表
+     * @param source  Spring {@code ApplicationEvent} 的 {@code source}——由调用方传入，
+     *                保证 {@code ApplicationEvent#getSource()} 与解环前等价（原由
+     *                {@code DomainEventBatchProcessor} 内构造，{@code source=this}）。
+     *                GA-0b review followup [P1]：避免 {@code source} 静默变为适配器实例，
+     *                外部自定义 listener 读取 {@code source} 时行为不变。
+     * @param events  已转换的领域事件数据列表
      */
-    void publishDomainEvents(List<GenericDomainEventData<?>> events);
+    void publishDomainEvents(Object source, List<GenericDomainEventData<?>> events);
 
     /**
      * 在活动事务内发布集成事件数据（触发 {@code @TransactionalEventListener} AFTER_COMMIT）。
      *
-     * @param events 已转换的集成事件数据列表
+     * @param source  Spring {@code ApplicationEvent} 的 {@code source}（语义同 {@link #publishDomainEvents}）
+     * @param events  已转换的集成事件数据列表
      */
-    void publishIntegrationEvents(List<GenericIntegrationEventData<?>> events);
+    void publishIntegrationEvents(Object source, List<GenericIntegrationEventData<?>> events);
 }

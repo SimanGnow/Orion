@@ -22,10 +22,10 @@ import java.util.List;
  * 仅依赖端口；本适配器在 orion-spring 实现端口，内部仍构造原 Spring {@code ApplicationEvent}
  * 子类——{@link EventPublisherListener} 的 {@code @TransactionalEventListener} 链路完全不变。
  *
- * <p><b>运行期行为不变</b>：事件类型 / payload / 发布时机（事务内）/ 监听阶段（AFTER_COMMIT）
- * 全部与解环前等价；唯一差异是 Spring {@code ApplicationEvent} 的 {@code source} 从
- * {@code DomainEventBatchProcessor} 实例变为本适配器实例——{@code EventPublisherListener}
- * 不读 {@code source}，无影响。
+ * <p><b>运行期行为不变</b>：事件类型 / payload / {@code source} / 发布时机（事务内）/ 监听阶段（AFTER_COMMIT）
+ * 全部与解环前等价。{@code source} 由调用方（{@code DomainEventBatchProcessor}）传入，保证
+ * {@code ApplicationEvent#getSource()} 仍为 processor 实例——外部自定义 listener 读取 {@code source}
+ * 时行为不变。GA-0b review followup [P1]。
  */
 @RequiredArgsConstructor
 public class DefaultTransactionCommittedEventPublisher implements TransactionCommittedEventPublisher {
@@ -33,12 +33,12 @@ public class DefaultTransactionCommittedEventPublisher implements TransactionCom
     private final ApplicationEventPublisher applicationEventPublisher;
 
     @Override
-    public void publishDomainEvents(List<GenericDomainEventData<?>> events) {
-        applicationEventPublisher.publishEvent(new DomainEventTransactionCommittedEvent(this, events));
+    public void publishDomainEvents(Object source, List<GenericDomainEventData<?>> events) {
+        applicationEventPublisher.publishEvent(new DomainEventTransactionCommittedEvent(source, events));
     }
 
     @Override
-    public void publishIntegrationEvents(List<GenericIntegrationEventData<?>> events) {
-        applicationEventPublisher.publishEvent(new IntegrationEventTransactionCommittedEvent(this, events));
+    public void publishIntegrationEvents(Object source, List<GenericIntegrationEventData<?>> events) {
+        applicationEventPublisher.publishEvent(new IntegrationEventTransactionCommittedEvent(source, events));
     }
 }

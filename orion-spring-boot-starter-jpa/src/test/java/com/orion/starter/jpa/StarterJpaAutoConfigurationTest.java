@@ -1,6 +1,7 @@
 package com.orion.starter.jpa;
 
 import com.orion.core.event.DomainEventCollector;
+import com.orion.core.event.domain.TransactionCommittedEventPublisher;
 import com.orion.core.event.integration.IntegrationEventConversionManager;
 import com.orion.core.event.integration.ReceivedEventRepository;
 import com.orion.core.outbox.OutboxEventFactory;
@@ -9,6 +10,7 @@ import com.orion.outbox.core.port.WorkerIdGenerator;
 import com.orion.outbox.core.service.OutboxEventService;
 import com.orion.outbox.jpa.event.process.DomainEventBatchProcessor;
 import com.orion.outbox.jpa.repository.OutboxEventRepository;
+import com.orion.spring.event.DefaultTransactionCommittedEventPublisher;
 import com.orion.spring.event.EventPublisherListener;
 import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
 import org.junit.jupiter.api.DisplayName;
@@ -55,6 +57,39 @@ class StarterJpaAutoConfigurationTest {
         runner.run(context -> {
             assertThat(context).hasNotFailed();
             assertThat(context).doesNotHaveBean(IntegrationEventHandlerInvoker.class);
+            assertThat(context).hasSingleBean(DomainEventBatchProcessor.class);
+        });
+    }
+
+    @Test
+    @DisplayName("默认装配 DefaultTransactionCommittedEventPublisher 作为端口实现")
+    void registersDefaultTransactionCommittedEventPublisherByDefault() {
+        runner.run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context).hasSingleBean(TransactionCommittedEventPublisher.class);
+            assertThat(context.getBean(TransactionCommittedEventPublisher.class))
+                    .isInstanceOf(DefaultTransactionCommittedEventPublisher.class);
+            // DomainEventBatchProcessor 按端口接口注入，正常装配
+            assertThat(context).hasSingleBean(DomainEventBatchProcessor.class);
+        });
+    }
+
+    @Test
+    @DisplayName("用户提供自定义 TransactionCommittedEventPublisher bean 时默认适配器退让")
+    void defaultPublisherBacksOffWhenCustomPortBeanProvided() {
+        // GA-0b review followup [P2]：@ConditionalOnMissingBean(TransactionCommittedEventPublisher.class)
+        // 按接口类型判断——业务提供自定义端口实现时，默认 DefaultTransactionCommittedEventPublisher 不注册，
+        // DomainEventBatchProcessor 按接口注入自定义实现，正常装配。
+        TransactionCommittedEventPublisher customPublisher = new TransactionCommittedEventPublisher() {
+            @Override public void publishDomainEvents(Object source, java.util.List events) { }
+            @Override public void publishIntegrationEvents(Object source, java.util.List events) { }
+        };
+        runner.withBean(TransactionCommittedEventPublisher.class, () -> customPublisher).run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context).hasSingleBean(TransactionCommittedEventPublisher.class);
+            assertThat(context.getBean(TransactionCommittedEventPublisher.class))
+                    .isSameAs(customPublisher);
+            assertThat(context).doesNotHaveBean(DefaultTransactionCommittedEventPublisher.class);
             assertThat(context).hasSingleBean(DomainEventBatchProcessor.class);
         });
     }

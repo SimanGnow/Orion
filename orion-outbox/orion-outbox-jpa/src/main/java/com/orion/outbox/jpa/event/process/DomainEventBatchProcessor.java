@@ -104,12 +104,12 @@ public class DomainEventBatchProcessor implements DomainEventBatchPublisher {
     private void publishInTransaction(List<GenericDomainEventData<?>> domainEvents,
                                       List<GenericIntegrationEventData<?>> integrationEvents) {
         if (!domainEvents.isEmpty()) {
-            transactionCommittedEventPublisher.publishDomainEvents(domainEvents);
+            transactionCommittedEventPublisher.publishDomainEvents(this, domainEvents);
             log.trace("Published {} domain events in transaction", domainEvents.size());
         }
 
         if (!integrationEvents.isEmpty()) {
-            transactionCommittedEventPublisher.publishIntegrationEvents(integrationEvents);
+            transactionCommittedEventPublisher.publishIntegrationEvents(this, integrationEvents);
             log.trace("Published {} integration events in transaction", integrationEvents.size());
         }
     }
