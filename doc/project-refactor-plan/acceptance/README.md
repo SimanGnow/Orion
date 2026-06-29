@@ -69,6 +69,7 @@
 | P3-1a-2 类型合并 + N1 收口 + handler 链 fail-fast + ArchUnit | ✅ 已验收（review 已 followup ×2） | [p3-1a-2-type-hierarchy-merge.md](./p3-1a-2-type-hierarchy-merge.md) | `04e63c1` + `3eac0b1` + `cb21a38` + `6b5b273` |
 | P3-1a-3 `IntegrationEventConverter` 降级 + 回归 IT + 套件门禁 | ✅ 已验收（review 已 followup ×2） | [p3-1a-3-converter-deprecation.md](./p3-1a-3-converter-deprecation.md) | `2c4f03e` + `b8f91c5` + `fa849bd` |
 | GA-0a 修 #9 `EventUpgradeIT` 扫描污染（轻，可先落地） | ✅ 已验收 | [ga-0a-scan-pollution.md](./ga-0a-scan-pollution.md) | `cc06760` |
+| GA-0b 修 #8 `PackageCycleTest` 包循环（非破坏性解环 · GA-4 发布前强制门禁） | ✅ 已验收 | [ga-0b-package-cycle-break.md](./ga-0b-package-cycle-break.md) | （本提交） |
 
 ## 跨任务通用遗留
 
@@ -103,10 +104,10 @@
 7. ✅ **P1-6 / P1-8 新模块临时依赖 `orion-core`（Pragmatic 取舍）** — P1-9 已部分消化：`OrionLockException` → `orion-lock-core.exception`；integration `Consumer` / `TopicProvider` / `TypeResolver` → `orion-event-core.integration`；`EventProcessingStrategy` → `orion-event-core`；lock-redis 摘除 orion-core 依赖。P2-3 继续收口：`EventHandlerInvoker` + `DomainEventHandler` 迁至 `orion-event-core`，`orion-event-bus-inmemory` 摘除 `orion-core` 生产依赖。**P2-8 收尾最后一项 carve-out**：`Deserializer` + `ReceivedIntegrationEventData` 迁 `orion-event-bus-redis.codec`、`GsonKit` 迁 `orion-outbox-jpa.kit`、Gson 耦合抽象为 `EventJsonCodec`（event-core 纯接口 + event-bus-redis 自持 Gson），`orion-core` 自此**零 Gson**（`CORE_BASELINE_BANNED_PACKAGES` 加入 `com.google.gson..` 守卫）。P1-9/P2-3/P2-8 已收窄 inmemory/redis ArchUnit allow-list + 新增全部 6 个新模块 enforcer 规则（3 starter + 3 adapter）。
    - **✅ 已清理（P2-8）**：EventJsonCodec 抽象 → event-bus-redis 自持序列化，见 [p2-8 验收](./p2-8-event-json-codec.md)。剩余仅 `@Deprecated` 兼容壳（`orion-redis` 转发壳、`orion-core.event.data` 等），下一大版本删除。
 
-8. **`PackageCycleTest` 包循环 `core→outbox→spring→core`** — 既有失败，P3-1a-2 时暴露（`git stash` 切回 base 同样红，非本任务引入）。
-   - 根因：`core.outbox.DefaultWorkerIdGenerator` 依赖 `outbox.core.port`、`outbox.jpa.DomainEventBatchProcessor` 依赖 `spring.event`、`spring.event` 依赖 `core.event` 形成循环。
-   - 与当前任务的关系：P3-1a-2 跑全量 IT 时暴露，但循环在 base 上即存在。
-   - **触发清理**：P3 后续模块拆分时收口（`core.outbox` shim 删除 / `outbox.jpa` 不直接依赖 `spring.event` 改走抽象）。
+8. ✅ **`PackageCycleTest` 包循环 `core→outbox→spring→core`** — 已由 GA-0b 修复。
+   - 根因：`core.outbox.DefaultWorkerIdGenerator` 依赖 `outbox.core.port`、`outbox.jpa.DomainEventBatchProcessor` 依赖 `spring.event`（构造 `DomainEventTransactionCommittedEvent` / `IntegrationEventTransactionCommittedEvent`）、`spring.event` 依赖 `core.event` 形成循环。
+   - 修复（GA-0b）：非破坏性解环——拆 `outbox.jpa.DomainEventBatchProcessor → spring.event` 边。把发布动作抽象为端口 `TransactionCommittedEventPublisher`（orion-core，`com.orion.core.event.domain`），`DomainEventBatchProcessor` 仅依赖端口；适配器 `DefaultTransactionCommittedEventPublisher`（orion-spring）实现端口，内部仍构造原 Spring `ApplicationEvent` 子类——`EventPublisherListener` 的 `@TransactionalEventListener` 链路完全不变。`orion-outbox-jpa` pom 摘除 `orion-spring` 依赖。0 运行期行为变更、0 @Deprecated shim 删除。freeze store refreeze 后从 81 行收窄至 31 行（仅剩 `core→outbox→core` @Deprecated shim 循环）。bonus：`outbox→spring→outbox` 循环同时消除（共享 `outbox→spring` 边）。
+   - 全量 215 IT 零红（GA-0b 前 1 失败 = `PackageCycleTest`）。详见 [ga-0b 验收](./ga-0b-package-cycle-break.md)。
 
 9. ✅ **`EventUpgradeIT` 5 用例 ApplicationContext 加载失败** — 已由 GA-0a 修复。
    - 根因：`EventUpgradeIT` 的 `@SpringBootTest(classes=TestApp, properties="orion.event.scan-packages=com.orion.it.event")` 扫描了 `com.orion.it.event` 包下所有类，包括 `MetadataResolverTest` 的合成 fixture（`DistributedNoTopicEvent` 等带 `@Published(DISTRIBUTED)` 但缺 topic/@RegisteredEvent），触发 `PublishedEventContractValidator` 启动期 fail-fast（7 项违例）。

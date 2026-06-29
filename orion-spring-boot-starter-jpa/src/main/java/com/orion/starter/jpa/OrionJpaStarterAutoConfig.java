@@ -2,6 +2,7 @@ package com.orion.starter.jpa;
 
 import com.orion.core.event.DomainEventCollector;
 import com.orion.core.event.domain.DomainEventBatchPublisher;
+import com.orion.core.event.domain.TransactionCommittedEventPublisher;
 import com.orion.core.event.integration.IntegrationEventConversionManager;
 import com.orion.core.event.integration.ReceivedEventRepository;
 import com.orion.core.outbox.OutboxEventFactory;
@@ -11,6 +12,7 @@ import com.orion.outbox.core.service.OutboxEventService;
 import com.orion.outbox.jpa.event.process.DomainEventBatchProcessor;
 import com.orion.outbox.jpa.repository.OutboxEventRepository;
 import com.orion.spring.event.DefaultDomainEventCollector;
+import com.orion.spring.event.DefaultTransactionCommittedEventPublisher;
 import com.orion.spring.event.EventPublisherListener;
 import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
 import com.orion.starter.autoconfigure.OrionAutoConfig;
@@ -54,9 +56,16 @@ public class OrionJpaStarterAutoConfig {
             OutboxEventRepository outboxRepository,
             OutboxEventFactory outboxEventFactory,
             IntegrationEventConversionManager integrationEventConversionManager,
-            ApplicationEventPublisher applicationEventPublisher) {
+            TransactionCommittedEventPublisher transactionCommittedEventPublisher) {
         return new DomainEventBatchProcessor(outboxRepository, outboxEventFactory,
-                integrationEventConversionManager, applicationEventPublisher);
+                integrationEventConversionManager, transactionCommittedEventPublisher);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public DefaultTransactionCommittedEventPublisher transactionCommittedEventPublisher(
+            ApplicationEventPublisher applicationEventPublisher) {
+        return new DefaultTransactionCommittedEventPublisher(applicationEventPublisher);
     }
 
     @Bean

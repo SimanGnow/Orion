@@ -7,13 +7,11 @@ import com.orion.core.event.data.GenericDomainEventData;
 import com.orion.core.event.data.GenericIntegrationEventData;
 import com.orion.core.event.domain.DomainEventBatchPublisher;
 import com.orion.core.event.domain.DomainEventEnvelope;
-import com.orion.spring.event.domain.DomainEventTransactionCommittedEvent;
+import com.orion.core.event.domain.TransactionCommittedEventPublisher;
 import com.orion.core.event.integration.IntegrationEventConversionManager;
-import com.orion.spring.event.integration.IntegrationEventTransactionCommittedEvent;
 import com.orion.outbox.jpa.entity.OutboxEvent;
 import com.orion.outbox.jpa.repository.OutboxEventRepository;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
@@ -44,17 +42,17 @@ public class DomainEventBatchProcessor implements DomainEventBatchPublisher {
     private final OutboxEventRepository outboxRepository;
     private final OutboxEventFactory outboxEventFactory;
     private final IntegrationEventConversionManager integrationEventConversionManager;
-    private final ApplicationEventPublisher applicationEventPublisher;
+    private final TransactionCommittedEventPublisher transactionCommittedEventPublisher;
 
     public DomainEventBatchProcessor(
             OutboxEventRepository outboxRepository,
             OutboxEventFactory outboxEventFactory,
             IntegrationEventConversionManager integrationEventConversionManager,
-            ApplicationEventPublisher applicationEventPublisher) {
+            TransactionCommittedEventPublisher transactionCommittedEventPublisher) {
         this.outboxRepository = outboxRepository;
         this.outboxEventFactory = outboxEventFactory;
         this.integrationEventConversionManager = integrationEventConversionManager;
-        this.applicationEventPublisher = applicationEventPublisher;
+        this.transactionCommittedEventPublisher = transactionCommittedEventPublisher;
     }
 
     /**
@@ -98,18 +96,20 @@ public class DomainEventBatchProcessor implements DomainEventBatchPublisher {
      * 在事务内发布事件
      *
      * <p>此方法必须在活动事务内调用，以便 @TransactionalEventListener 能够正确注册和触发。</p>
+     *
+     * <p>GA-0b：发布动作经 {@link TransactionCommittedEventPublisher} 端口委托给 orion-spring 适配器
+     * （{@code DefaultTransactionCommittedEventPublisher}），断开本模块对 orion-spring 的编译依赖
+     * （解 {@code core→outbox→spring→core} 包循环）。事件类型 / payload / 发布时机不变。</p>
      */
     private void publishInTransaction(List<GenericDomainEventData<?>> domainEvents,
                                       List<GenericIntegrationEventData<?>> integrationEvents) {
         if (!domainEvents.isEmpty()) {
-            applicationEventPublisher.publishEvent(
-                    new DomainEventTransactionCommittedEvent(this, domainEvents));
+            transactionCommittedEventPublisher.publishDomainEvents(domainEvents);
             log.trace("Published {} domain events in transaction", domainEvents.size());
         }
 
         if (!integrationEvents.isEmpty()) {
-            applicationEventPublisher.publishEvent(
-                    new IntegrationEventTransactionCommittedEvent(this, integrationEvents));
+            transactionCommittedEventPublisher.publishIntegrationEvents(integrationEvents);
             log.trace("Published {} integration events in transaction", integrationEvents.size());
         }
     }
