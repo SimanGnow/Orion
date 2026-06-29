@@ -69,7 +69,7 @@
 | P3-1a-2 类型合并 + N1 收口 + handler 链 fail-fast + ArchUnit | ✅ 已验收（review 已 followup ×2） | [p3-1a-2-type-hierarchy-merge.md](./p3-1a-2-type-hierarchy-merge.md) | `04e63c1` + `3eac0b1` + `cb21a38` + `6b5b273` |
 | P3-1a-3 `IntegrationEventConverter` 降级 + 回归 IT + 套件门禁 | ✅ 已验收（review 已 followup ×2） | [p3-1a-3-converter-deprecation.md](./p3-1a-3-converter-deprecation.md) | `2c4f03e` + `b8f91c5` + `fa849bd` |
 | GA-0a 修 #9 `EventUpgradeIT` 扫描污染（轻，可先落地） | ✅ 已验收 | [ga-0a-scan-pollution.md](./ga-0a-scan-pollution.md) | `cc06760` |
-| GA-0b 修 #8 `PackageCycleTest` 包循环（非破坏性解环 · GA-4 发布前强制门禁） | ✅ 已验收 | [ga-0b-package-cycle-break.md](./ga-0b-package-cycle-break.md) | （本提交） |
+| GA-0b 修 #8 `PackageCycleTest` 包循环（非破坏性解环 · GA-4 发布前强制门禁） | ✅ 已验收 | [ga-0b-package-cycle-break.md](./ga-0b-package-cycle-break.md) | `43e1388` |
 
 ## 跨任务通用遗留
 

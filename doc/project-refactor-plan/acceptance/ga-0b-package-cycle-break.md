@@ -179,6 +179,7 @@ ArchUnit `FreezingArchRule` 按行匹配 frozen 违规与当前违规。解环�
 
 ## Refs
 
+- 主 commit：`43e1388 fix(arch): GA-0b 修 #8 PackageCycleTest 包循环 — 端口+适配器非破坏性解环`
 - 计划章节：[09-GA §GA-0b](../09-execution-plan-ga.md)
 - 跨任务遗留：[#8 `PackageCycleTest` 包循环](./README.md)（本任务清零）
 - 前置任务：[GA-0a](./ga-0a-scan-pollution.md)（#9 已清零）
