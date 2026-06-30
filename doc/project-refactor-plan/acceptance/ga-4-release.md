@@ -19,6 +19,7 @@ GA-4 是 2.0-GA 收尾的发布门禁任务，完成：① 文档齐全度核验
 - `f1df798 docs(ga): GA-4 验收文档回填主 commit hash 7a56642`
 - `a4e747d docs(ga): GA-4 验收收口 — 回填 backfill commit hash f1df798`
 - `4eca807 docs(ga): GA-4 验收复核 — 发布门禁状态校正`
+- review followup commit（本次）：`{pending}` 修 OutboxConcurrencyIT deadlock + starter-all 聚合壳 POM 隔离断言
 
 ### 1. 文档齐全度核验（05 §2「文档」8 项）
 
@@ -38,7 +39,8 @@ GA-4 是 2.0-GA 收尾的发布门禁任务，完成：① 文档齐全度核验
 | 类别 | IT | 验证内容 | 结果 |
 | --- | --- | --- | --- |
 | (a) deprecated converter 装配 | [`EventE2EPublishChainIT`](../../orion-integration-test/src/test/java/com/orion/it/event/EventE2EPublishChainIT.java) | test-only `IntegrationEventConverter` 装配不报错 + converter 兼容路径端到端（OrderCreatedEvent → 转换 → integration outbox → Redis stream → markSucceed） | ✅ 2/2 绿 |
-| (b) starter-all 聚合壳 | [`StarterAllAggregationShellIT`](../../orion-integration-test/src/test/java/com/orion/it/starter/StarterAllAggregationShellIT.java)（**新增**） | ExampleApp + MySQL + Redis 全栈启动，4 bean 断言：EventBus（starter-core）+ OutboxEventRepository（starter-jpa）+ IntegrationEventBus=RedisEventBus（starter-redis）+ RedisStreamProperties（starter-redis） | ✅ 1/1 绿 |
+| (b) starter-all 聚合壳（运行期） | [`StarterAllAggregationShellIT`](../../orion-integration-test/src/test/java/com/orion/it/starter/StarterAllAggregationShellIT.java)（**新增**） | ExampleApp + MySQL + Redis 全栈启动，4 bean 断言：EventBus（starter-core）+ OutboxEventRepository（starter-jpa）+ IntegrationEventBus=RedisEventBus（starter-redis）+ RedisStreamProperties（starter-redis） | ✅ 1/1 绿 |
+| (b+) starter-all 聚合壳（POM 隔离断言 · review followup） | [`StarterAllAggregationShellPomIT`](../../orion-integration-test/src/test/java/com/orion/it/starter/StarterAllAggregationShellPomIT.java)（**新增**） | 直接解析 `orion-spring-boot-starter/pom.xml`，断言三个子 starter（core/jpa/redis）是直接 compile-scope、非 optional 依赖。补强 (b) 的假绿风险——ExampleApp 自身已直接依赖 starter-jpa/starter-redis，单纯启动 IT 无法证明聚合壳 POM 完整性 | ✅ 1/1 绿 |
 | (c) 外部 api.IntegrationEvent 实现 | [`ExternalApiIntegrationEventIT`](../../orion-integration-test/src/test/java/com/orion/it/event/ExternalApiIntegrationEventIT.java)（**新增**） | 内部类 `ExternalIntegrationEvent implements com.orion.api.event.IntegrationEvent` 仅实现 getId/getRaisedAt/getTopic，依赖 default getArId/getVersion 兜底 → 编译通过 + default 返回 null + 发布到 Redis stream 成功 | ✅ 2/2 绿 |
 | (d) 历史事件 event_type 反序列化 | [`HistoricalEventDeserializationIT`](../../orion-integration-test/src/test/java/com/orion/it/outbox/HistoricalEventDeserializationIT.java)（**新增**） | 历史 outbox 行（event_kind=INTEGRATION, event_type=NULL, event_class=FQCN）经 JpaOutboxEventMapper（registry=null → event_class 回退）反序列化 → IntegrationEventData + payload 是 TestRecoveredIntegrationEvent + topic="test.recovered" | ✅ 1/1 绿 |
 
@@ -87,7 +89,7 @@ mvn -pl orion-integration-test -am test \
 | ④ | 发布说明明确双总线定位 + 总线合并 2.x 后置 + 门禁声明 | ✅ 见 [`2.0-ga-release.md`](../migration/2.0-ga-release.md) §① |
 | ⑤ | release mechanics 五项就绪（合并策略/版本定版/tag 命令/发布命令/回滚预案），版本号去 SNAPSHOT | ✅ 见 §3 + §5；tag 待门禁后创建/推送 |
 | ⑥ | GA-0b（#8 包循环）已绿——PackageCycleTest 绿是发布前置硬门禁 | ✅ [GA-0b 验收](./ga-0b-package-cycle-break.md) |
-| ⑦ | P0-9 + P2-9 + GA 新增套件连跑 5 次零 flaky | ⏳ 发布前执行（见 runbook §③ 5x 命令）。2026-07-01 已单跑 GA-4 相关 7 用例 + `clean install`，未替代 5x 门禁 |
+| ⑦ | P0-9 + P2-9 + GA 新增套件连跑 5 次零 flaky | ⏳ 发布前执行（见 runbook §③ 5x 命令）。2026-07-01 已单跑 GA-4 相关 7 用例 + `clean install`，未替代 5x 门禁；review followup 修 OutboxConcurrencyIT deadlock 后单跑该 IT 8 次全绿，但全量 5x 仍未跑 |
 | ⑧ | 性能基线（GA-1）数值已归档，达标或已签发 release waiver | ✅ 达标（见 [GA-1 验收](./ga-1-performance-baseline.md)） |
 
 ## 测试结果
@@ -155,10 +157,30 @@ mvn -DskipTests clean install
 
 **处置**：发布说明头部改为「发布日期：待业务方预发确认 + 5x 零 flaky 门禁通过后填写 · tag：v2.0.0（待创建/推送）」；runbook §3 补充 tag 创建时机，明确门禁通过后再创建/推送 tag。
 
+### ⑤ OutboxConcurrencyIT deadlock（review followup · P1）
+
+**偏差**：主 commit 落地后，业务方在全量 `mvn -pl orion-integration-test -am test` 时复现 `Tests run: 219, Failures: 0, Errors: 1`——`OutboxConcurrencyIT.concurrentClaimAndSucceedPerEventProcessedExactlyOnce` 在并发 `service.claim(...)` 时触发 MySQL InnoDB deadlock，最终在 `Future#get()` 抛 `CannotAcquireLockException`。Runbook §③ 发布门禁表「测试零红 ✅」与实际状态不符，且 5x 零 flaky 必然不能放行。
+
+**根因**：MySQL InnoDB 默认 `REPEATABLE_READ` + Outbox 表的非唯一二级索引（`idx_outbox_state_*`）触发 next-key lock。两个 worker 并发 `UPDATE outbox_event SET state='PROCESSING' WHERE event_id=? AND state IN (INIT, FAILED)` 时，虽然 `event_id` 走唯一索引定位单行，但状态字段更新会修改 `idx_outbox_state_*` 索引条目，next-key lock 跨相邻索引区间可形成循环等待 → deadlock。属 MySQL 经典「非唯一二级索引热点更新 deadlock」类。本地单跑 5 次未复现（flaky），但业务方观察是事实。
+
+**处置**：
+1. [`JpaOutboxEventService`](../../orion-outbox/orion-outbox-jpa/src/main/java/com/orion/outbox/jpa/service/JpaOutboxEventService.java) 5 个状态推进方法（claim × 2 / markSucceed / markFailed / recoverStaleProcessing）的 `@Transactional` 显式声明 `isolation = Isolation.READ_COMMITTED`。READ_COMMITTED 在非唯一二级索引上仅用 record lock（无 gap lock / next-key lock），消除该 deadlock 类。状态推进方法均为单语句条件 UPDATE，不依赖 repeatable read 语义，切换无副作用。
+2. Runbook §③ 门禁表「测试零红」状态改为「✅ 修复后单跑 219/0/0；5x 零 flaky 仍未坐实，发布前必须连跑 5 次」。
+
+**影响**：`JpaOutboxEventService` 隔离级别从 DEFAULT（MySQL InnoDB = REPEATABLE_READ）改为 READ_COMMITTED。所有状态推进方法均为单语句 UPDATE，不依赖事务内多读一致性，故隔离级别收紧不影响业务正确性。本偏差不改变兼容承诺。
+
+### ⑥ StarterAllAggregationShellIT 假绿风险（review followup · P2）
+
+**偏差**：原 (b) IT 用 `ExampleApp` 启动验证聚合壳装配，但 `example-bootstrap/pom.xml` 本身已直接依赖 `orion-spring-boot-starter-jpa` + `orion-spring-boot-starter-redis`，且 `orion-integration-test/pom.xml` 还直接依赖 `orion-spring-boot-starter-core`。即使聚合壳 pom 丢了三个子 starter 依赖，运行期 classpath 也会被其他路径补齐，IT 假绿——无法严格证明「仅切旧 artifactId 即启动」。
+
+**处置**：新增 [`StarterAllAggregationShellPomIT`](../../orion-integration-test/src/test/java/com/orion/it/starter/StarterAllAggregationShellPomIT.java)，直接用 JDK 原生 XML parser 解析 `orion-spring-boot-starter/pom.xml`，断言三个子 starter（core/jpa/redis）都是直接 compile-scope、非 optional 依赖。这是「POM 模型层」的静态断言，与运行期 classpath 解析路径正交——任何一条路径断裂都会被捕获。
+
+**影响**：新增 1 个 IT（1 用例，0.05s），无新依赖（与 `MavenReactorCycleTest` 同体例的 `javax.xml.parsers`）。补强 (b) 的隔离性，不替代运行期 IT。
+
 ## 已知遗留
 
 1. **GA 触发条件待坐实**：业务方预发环境跑通反馈未归档——发布前须确认并归档于 [`2.0-ga-release.md`](../migration/2.0-ga-release.md) §④。本仓内部不阻塞，但 `git push origin v2.0.0` 须待本项确认。
-2. **5x 零 flaky 待执行**：发布前须按 runbook §③ 命令连跑 5 次全量 IT，确认零 flaky。机器方差导致的偶发失败须修复后重跑。
+2. **5x 零 flaky 待执行**：发布前须按 runbook §③ 命令连跑 5 次全量 IT，确认零 flaky。机器方差导致的偶发失败须修复后重跑。OutboxConcurrencyIT deadlock 已修（review followup ⑤），单跑 8 次全绿，但全量 5x 仍须发布前执行。
 3. **`v2.0.0` tag 尚未创建/推送**：待业务方预发确认 + 5x 零 flaky 通过后执行 runbook §②.3/§②.4。
 4. **`mvn deploy` 未配置**：仓库未配置 `distributionManagement`，发布命令仅限 `git push`。若需发布到 Maven 仓库，须另立 infra 配置任务。
 
