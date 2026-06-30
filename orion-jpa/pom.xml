@@ -4,7 +4,7 @@
     <parent>
         <groupId>com.orion</groupId>
         <artifactId>Orion</artifactId>
-        <version>1.0-SNAPSHOT</version>
+        <version>2.0.0</version>
     </parent>
 
     <artifactId>orion-jpa</artifactId>
@@ -20,14 +20,14 @@
         <dependency>
             <groupId>com.orion</groupId>
             <artifactId>orion-core</artifactId>
-            <version>1.0-SNAPSHOT</version>
+            <version>2.0.0</version>
         </dependency>
 
         <!-- 依赖 orion-outbox-jpa 模块 (Outbox 实现) -->
         <dependency>
             <groupId>com.orion</groupId>
             <artifactId>orion-outbox-jpa</artifactId>
-            <version>1.0-SNAPSHOT</version>
+            <version>2.0.0</version>
         </dependency>
 
         <!-- P1-5: orion-query-jpa（旧 extension.ReadDb / QueryDslHelper 转发壳依赖目标） -->

@@ -5,7 +5,7 @@
     <!-- BOM 模块独立，不设置 parent -->
     <groupId>com.orion</groupId>
     <artifactId>orion-bom</artifactId>
-    <version>1.0-SNAPSHOT</version>
+    <version>2.0.0</version>
     <packaging>pom</packaging>
     <description>Orion 项目统一依赖管理 BOM</description>
 
@@ -289,102 +289,109 @@
             <dependency>
                 <groupId>com.orion</groupId>
                 <artifactId>orion-api</artifactId>
-                <version>1.0-SNAPSHOT</version>
+                <version>2.0.0</version>
             </dependency>
             <dependency>
                 <groupId>com.orion</groupId>
                 <artifactId>orion-event-core</artifactId>
-                <version>1.0-SNAPSHOT</version>
+                <version>2.0.0</version>
             </dependency>
             <dependency>
                 <groupId>com.orion</groupId>
                 <artifactId>orion-spring</artifactId>
-                <version>1.0-SNAPSHOT</version>
+                <version>2.0.0</version>
             </dependency>
             <dependency>
                 <groupId>com.orion</groupId>
                 <artifactId>orion-spring-boot-starter-core</artifactId>
-                <version>1.0-SNAPSHOT</version>
+                <version>2.0.0</version>
             </dependency>
             <dependency>
                 <groupId>com.orion</groupId>
                 <artifactId>orion-spring-boot-starter-jpa</artifactId>
-                <version>1.0-SNAPSHOT</version>
+                <version>2.0.0</version>
             </dependency>
             <dependency>
                 <groupId>com.orion</groupId>
                 <artifactId>orion-spring-boot-starter-redis</artifactId>
-                <version>1.0-SNAPSHOT</version>
+                <version>2.0.0</version>
+            </dependency>
+            <!-- GA-4 ②(b)：聚合壳 starter-all（旧 artifactId 保留），与 starter-core/jpa/redis 等价管理，
+                 便于业务方经 BOM 引用「仅切 artifactId」升级路径。 -->
+            <dependency>
+                <groupId>com.orion</groupId>
+                <artifactId>orion-spring-boot-starter</artifactId>
+                <version>2.0.0</version>
             </dependency>
             <dependency>
                 <groupId>com.orion</groupId>
                 <artifactId>orion-lock-core</artifactId>
-                <version>1.0-SNAPSHOT</version>
+                <version>2.0.0</version>
             </dependency>
             <dependency>
                 <groupId>com.orion</groupId>
                 <artifactId>orion-core</artifactId>
-                <version>1.0-SNAPSHOT</version>
+                <version>2.0.0</version>
             </dependency>
             <dependency>
                 <groupId>com.orion</groupId>
                 <artifactId>orion-infrastructure</artifactId>
-                <version>1.0-SNAPSHOT</version>
+                <version>2.0.0</version>
             </dependency>
             <dependency>
                 <groupId>com.orion</groupId>
                 <artifactId>orion-event-bus-inmemory</artifactId>
-                <version>1.0-SNAPSHOT</version>
+                <version>2.0.0</version>
             </dependency>
             <dependency>
                 <groupId>com.orion</groupId>
                 <artifactId>orion-jpa</artifactId>
-                <version>1.0-SNAPSHOT</version>
+                <version>2.0.0</version>
             </dependency>
             <dependency>
                 <groupId>com.orion</groupId>
                 <artifactId>orion-redis</artifactId>
-                <version>1.0-SNAPSHOT</version>
+                <version>2.0.0</version>
             </dependency>
             <dependency>
                 <groupId>com.orion</groupId>
                 <artifactId>orion-lock-redis</artifactId>
-                <version>1.0-SNAPSHOT</version>
+                <version>2.0.0</version>
             </dependency>
             <dependency>
                 <groupId>com.orion</groupId>
                 <artifactId>orion-event-bus-redis</artifactId>
-                <version>1.0-SNAPSHOT</version>
+                <version>2.0.0</version>
             </dependency>
             <dependency>
                 <groupId>com.orion</groupId>
                 <artifactId>orion-outbox-core</artifactId>
-                <version>1.0-SNAPSHOT</version>
+                <version>2.0.0</version>
             </dependency>
             <dependency>
                 <groupId>com.orion</groupId>
                 <artifactId>orion-query-mongo</artifactId>
-                <version>1.0-SNAPSHOT</version>
+                <version>2.0.0</version>
             </dependency>
             <dependency>
                 <groupId>com.orion</groupId>
                 <artifactId>orion-query-jpa</artifactId>
-                <version>1.0-SNAPSHOT</version>
+                <version>2.0.0</version>
             </dependency>
             <dependency>
                 <groupId>com.orion</groupId>
                 <artifactId>orion-outbox-jpa</artifactId>
-                <version>1.0-SNAPSHOT</version>
+                <version>2.0.0</version>
             </dependency>
             <dependency>
                 <groupId>com.orion</groupId>
                 <artifactId>orion-test-support-core</artifactId>
-                <version>1.0-SNAPSHOT</version>
+                <version>2.0.0</version>
             </dependency>
             <dependency>
                 <groupId>com.orion</groupId>
                 <artifactId>orion-test-support-jpa</artifactId>
-                <version>1.0-SNAPSHOT</version>
+                <version>2.0.0</version>
             </dependency>
         </dependencies>
     </dependencyManagement>
