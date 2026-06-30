@@ -72,7 +72,7 @@
 | GA-0b 修 #8 `PackageCycleTest` 包循环（非破坏性解环 · GA-4 发布前强制门禁） | ✅ 已验收 | [ga-0b-package-cycle-break.md](./ga-0b-package-cycle-break.md) | `43e1388` |
 | GA-1 性能基线 harness（AFTER_COMMIT < 50ms + Outbox 补偿 1 万条 < 5s） | ✅ 已验收 | [ga-1-performance-baseline.md](./ga-1-performance-baseline.md) | `99fe637` |
 | GA-2 迁移指南（1.x → 2.0-GA：starter 切换 + Outbox 迁移 + @Deprecated 退役清单 + 事件类型合并） | ✅ 已验收 | [ga-2-migration-guide.md](./ga-2-migration-guide.md) | `5c3f990` |
-| GA-3 配置参考 + Lint 报错排查（orion.* 配置全表 + 启动校验 + enforcer/ArchUnit 排查） | ✅ 已验收 | [ga-3-config-reference.md](./ga-3-config-reference.md) | `12c29e4` |
+| GA-3 配置参考 + Lint 报错排查（orion.* 配置全表 + 启动校验 + enforcer/ArchUnit 排查） | ✅ 已验收（验收收口） | [ga-3-config-reference.md](./ga-3-config-reference.md) | `12c29e4` + `65ab431` |
 
 ## 跨任务通用遗留
 

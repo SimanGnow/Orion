@@ -16,6 +16,7 @@
 
 主 commit：`12c29e4 docs(ga): GA-3 配置参考 + Lint 报错排查手册`
 验收回填 commit：`b3f9525 docs(ga): GA-3 验收文档回填主 commit hash 12c29e4`
+验收收口 commit：`65ab431 docs(ga): GA-3 验收收口 — 配置类计数与测试数校正`
 
 ### 1. 文档落点：`migration/2.0-ga-config-reference.md`（与 GA-2 迁移指南同目录）
 
