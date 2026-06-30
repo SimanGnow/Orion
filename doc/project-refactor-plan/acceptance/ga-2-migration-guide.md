@@ -86,7 +86,7 @@ grep -A2 'spring.flyway.enabled' orion-spring-boot-starter-jpa/src/main/java/com
 
 ## 已知遗留
 
-1. **GA-3 配置参考未落地**——指南 §升级动作清单第 4 步原引用 `[GA-3 配置参考](./ga-3-config-reference.md)` 为前向 markdown 链接（悬挂引用，破坏"业务方可独立阅读"验收口径）。已改为链接到 [09-execution-plan-ga.md §GA-3](../09-execution-plan-ga.md) 计划段 + GA-0a 验收的 `PublishedEventContractValidatorIT` 作为落地前 fallback 参考。GA-3 落地后可替换为正式配置参考链接。
+1. **GA-3 配置参考已落地**——指南 §升级动作清单第 4 步原为前向链接（GA-3 未落地时改为链接到 09 计划段 + GA-0a fallback）。GA-3 落地后已回填为正式链接 [`配置参考 §② 启动校验`](../migration/2.0-ga-config-reference.md#②-启动校验)，本遗留项闭合。
 2. **2.x 退役时点未定**——§③ 全部 `@Deprecated` shim 标注「退役版本：2.x」，但 2.x 发布时点未在 05 路线图钉死。本指南仅承诺「2.0-GA 期间全部保留」，2.x 升级时再按「退役动作清单」清理。
 3. **空库纯 Flyway 全量推迟**——§② 延后项，需 baseline CREATE 脚本 + 全应用 `ddl-auto=validate/none`，非 2.0-GA 范围（承 [P2-4 §设计偏差](./p2-4-event-type-registry-flyway.md)）。
 
