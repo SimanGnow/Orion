@@ -50,7 +50,7 @@
 
 | 测试套件 | 类型 | 数量 | 状态 |
 | --- | --- | --- | --- |
-| `PublishedEventContractRulesTest`（ArchUnit 规则对拍，验收①②⑦，review followup 补 AggregateRoot 子类型 / root-domain / LOCAL 豁免） | ArchUnit | 11 | ✅ |
+| `PublishedEventContractRulesTest`（ArchUnit 规则对拍，验收①②⑦，review followup 补 AggregateRoot 子类型 / root-domain / LOCAL 豁免） | ArchUnit | 10 | ✅ |
 | `PublishedEventContractValidatorIT`（启动校验器，验收②③④⑤，review followup 补 AutoConfigurationPackage 回退验证） | ApplicationContextRunner slice | 6 | ✅ |
 | `CoreModulesBoundaryTest`（event-core + api 纯度 ArchUnit 回归） | ArchUnit | 3 | ✅ |
 | `ShimInterfaceCompatTest`（TopicRegistryCompat 等回归） | ArchUnit | 9 | ✅ |

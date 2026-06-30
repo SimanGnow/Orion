@@ -8,11 +8,14 @@
 
 ## 任务摘要
 
-产出面向业务方的 **`orion.*` 配置参考全表** + **常见启动/构建报错排查手册**。覆盖：① 三件套对外属性全表（8 个 `@ConfigurationProperties` 类 + Flyway 默认值） ② 启动校验（`PublishedEventContractValidator` 3 条 fail-fast 规则 + `EventHandlerInvoker` 集成事件 handler 链 fail-fast） ③ Lint（Maven enforcer allow-list + ArchUnit 14 个测试类 + `FreezingArchRule` 冻结基线） ④ 7 类常见报错的症状-根因-处置。
+产出面向业务方的 **`orion.*` 配置参考全表** + **常见启动/构建报错排查手册**。覆盖：① 三件套对外属性全表（7 个 `@ConfigurationProperties` 源类 + 1 个旧 Redis `Properties` 转发壳 + Flyway 默认值） ② 启动校验（`PublishedEventContractValidator` 3 条 fail-fast 规则 + `EventHandlerInvoker` 集成事件 handler 链 fail-fast） ③ Lint（Maven enforcer allow-list + ArchUnit 14 个测试类 + `FreezingArchRule` 冻结基线） ④ 7 类常见报错的症状-根因-处置。
 
 **红线**：纯文档整合，不改任何配置默认值/校验行为。
 
 ## 实现摘要
+
+主 commit：`12c29e4 docs(ga): GA-3 配置参考 + Lint 报错排查手册`
+验收回填 commit：`b3f9525 docs(ga): GA-3 验收文档回填主 commit hash 12c29e4`
 
 ### 1. 文档落点：`migration/2.0-ga-config-reference.md`（与 GA-2 迁移指南同目录）
 
@@ -23,12 +26,12 @@
 | 节 | 内容 | 来源 |
 | --- | --- | --- |
 | TL;DR | 4 行总结（配置项/启动校验/Lint/易踩坑） | 聚合 |
-| ① 配置参考全表 | 8 个 `@ConfigurationProperties` 类逐项（属性/类型/默认值/说明）+ Flyway 默认值 + ExampleApp 示例 | 源码直查 |
+| ① 配置参考全表 | 7 个 `@ConfigurationProperties` 源类逐项（属性/类型/默认值/说明）+ 1 个旧 Redis `Properties` 转发壳说明 + Flyway 默认值 + ExampleApp 示例 | 源码直查 |
 | ② 启动校验 | `PublishedEventContractValidator`（3 条规则 + 扫描范围 fallback 语义 + 可复用 ArchUnit 规则）+ `EventHandlerInvoker`（集成事件 handler 链 fail-fast） | [P3-2b](./p3-2b-contract-validation.md) + [P3-1a-2](./p3-1a-2-type-hierarchy-merge.md) |
 | ③ Lint / 构建报错排查 | Maven enforcer（bannedDependencies allow-list + 12 模块级配置）+ ArchUnit（14 测试类 + `FreezingArchRule` 冻结基线 + 更新步骤） | 源码 + [GA-0b](./ga-0b-package-cycle-break.md) |
 | ④ 常见报错排查 | 7 类（scan-packages 递归 / domain-repository 属性名 / flyway.enabled 默认 / H2 JSON 双重编码 / @ConditionalOnMissingBean 不退让 / FreezingArchRule 基线更新 / DomainEventHandler<集成事件> 被拒）症状-根因-处置 | [GA-0a](./ga-0a-scan-pollution.md) / [跨任务 #1](./README.md) / [GA-2](./ga-2-migration-guide.md) / [GA-1](./ga-1-performance-baseline.md) / [GA-0b](./ga-0b-package-cycle-break.md) / [P3-1a-2](./p3-1a-2-type-hierarchy-merge.md) |
 
-### 3. 配置项全表覆盖（8 个 `@ConfigurationProperties` + 1 个 EnvironmentPostProcessor）
+### 3. 配置项全表覆盖（7 个 `@ConfigurationProperties` 源类 + 1 个 Redis 兼容壳 + 1 个 EnvironmentPostProcessor）
 
 | Prefix | 类 | 暴露模块 | 属性数 |
 | --- | --- | --- | --- |
@@ -39,6 +42,7 @@
 | `orion.jpa` | `OrionJpaProperties` | starter-jpa（经 orion-jpa） | 2（enabled + domain-repository） |
 | `orion.outbox.scheduler` | `OutboxSchedulerProperties` | starter-jpa（经 orion-outbox-jpa） | 8 |
 | `orion.redis.stream` | `RedisStreamProperties` | starter-redis（经 orion-event-bus-redis） | 11（含 recovery.* 子节） |
+| `orion.redis.stream` | `com.orion.redis.config.properties.RedisStreamProperties`（`@Deprecated` 转发壳） | 旧 `orion-redis` 聚合壳 | 0 新属性（从新 primary bean 复制同一组配置） |
 | `spring.flyway.*` | `OrionFlywayDefaultsEnvironmentPostProcessor` | starter-jpa | 3（enabled / baseline-on-migrate / baseline-version） |
 
 ### 4. 易踩坑三项专门澄清
@@ -55,7 +59,7 @@
 
 | 验收项 | 状态 | 验证 |
 | --- | --- | --- |
-| ① `orion.*` 配置项全表覆盖 starter-core/jpa/redis 三件套对外属性，默认值与 `*Properties` 源码一致 | ✅ | 指南 §① 含 8 个 `@ConfigurationProperties` 类 + 1 个 EnvironmentPostProcessor，逐项列属性/类型/默认值/说明。默认值全部源自源码字段初始化器（如 `OrionEventProperties.scanPackages = new ArrayList<>()`、`OutboxSchedulerProperties.fixedDelay = 30000`、`RedisStreamProperties.streamKeyPrefix = "event:stream:"`、`OrionFlywayDefaultsEnvironmentPostProcessor` 三项 `addLast` 默认值） |
+| ① `orion.*` 配置项全表覆盖 starter-core/jpa/redis 三件套对外属性，默认值与 `*Properties` 源码一致 | ✅ | 指南 §① 含 7 个 `@ConfigurationProperties` 源类 + 1 个旧 Redis `Properties` 转发壳 + 1 个 EnvironmentPostProcessor，逐项列属性/类型/默认值/说明。默认值全部源自源码字段初始化器（如 `OrionEventProperties.scanPackages = new ArrayList<>()`、`OutboxSchedulerProperties.fixedDelay = 30000`、`RedisStreamProperties.streamKeyPrefix = "event:stream:"`、`OrionFlywayDefaultsEnvironmentPostProcessor` 三项 `addLast` 默认值） |
 | ② 易踩坑三项（scan-packages 空 / domain-repository 属性名 / flyway.enabled）有专门澄清 | ✅ | 指南 §1.1 `⚠️ 易踩坑`（scan-packages 递归扫子包）+ §1.2 `⚠️ 易踩坑`（domain-repository 属性名 + flyway.enabled opt-in）+ §④ 6.1/6.2/6.3 三类报错排查专项。额外澄清 `aurora.event.async` legacy typo（§1.1） |
 | ③ Lint 排查手册覆盖至少启动校验器/handler 链/enforcer/ArchUnit 四类报错的症状-根因-处置 | ✅ | 指南 §③ Maven enforcer（§3.1 症状-根因-处置）+ ArchUnit（§3.2 边界违规 + §3.3 FreezingArchRule 基线更新）+ §④ 7 类报错排查（含启动校验器 §6.1/6.7 + handler 链 §6.7 + enforcer §3.1 + ArchUnit §6.6）。四类全覆盖 + 额外 3 类（flyway/H2 JSON/@ConditionalOnMissingBean） |
 | ④ 报错示例与各 acceptance 记录一致、无悬挂引用 | ✅ | 指南 §④ 7 类报错全部链接到对应验收（GA-0a / 跨任务 #1 / GA-2 / GA-1 / GA-0b / P3-1a-2）+ Refs 段列全部素材来源。无悬挂 markdown 链接——配置参考 §Refs 的 `ga-3-config-reference.md` 自指（本文件已存在），GA-2 迁移指南的前向链接已在 GA-3 落地后回填为正式链接 |
