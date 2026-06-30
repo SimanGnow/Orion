@@ -19,7 +19,7 @@ GA-4 是 2.0-GA 收尾的发布门禁任务，完成：① 文档齐全度核验
 - `f1df798 docs(ga): GA-4 验收文档回填主 commit hash 7a56642`
 - `a4e747d docs(ga): GA-4 验收收口 — 回填 backfill commit hash f1df798`
 - `4eca807 docs(ga): GA-4 验收复核 — 发布门禁状态校正`
-- review followup commit（本次）：`{pending}` 修 OutboxConcurrencyIT deadlock + starter-all 聚合壳 POM 隔离断言
+- review followup commit（本次）：`b6d3f30 fix(ga): GA-4 review followup — OutboxConcurrencyIT deadlock 修复 + starter-all 聚合壳 POM 隔离断言`
 
 ### 1. 文档齐全度核验（05 §2「文档」8 项）
 
