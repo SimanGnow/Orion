@@ -71,7 +71,7 @@
 | GA-0a 修 #9 `EventUpgradeIT` 扫描污染（轻，可先落地） | ✅ 已验收 | [ga-0a-scan-pollution.md](./ga-0a-scan-pollution.md) | `cc06760` |
 | GA-0b 修 #8 `PackageCycleTest` 包循环（非破坏性解环 · GA-4 发布前强制门禁） | ✅ 已验收 | [ga-0b-package-cycle-break.md](./ga-0b-package-cycle-break.md) | `43e1388` |
 | GA-1 性能基线 harness（AFTER_COMMIT < 50ms + Outbox 补偿 1 万条 < 5s） | ✅ 已验收 | [ga-1-performance-baseline.md](./ga-1-performance-baseline.md) | `99fe637` |
-| GA-2 迁移指南（1.x → 2.0-GA：starter 切换 + Outbox 迁移 + @Deprecated 退役清单 + 事件类型合并） | ✅ 已验收 | [ga-2-migration-guide.md](./ga-2-migration-guide.md) | _见验收文档_ |
+| GA-2 迁移指南（1.x → 2.0-GA：starter 切换 + Outbox 迁移 + @Deprecated 退役清单 + 事件类型合并） | ✅ 已验收 | [ga-2-migration-guide.md](./ga-2-migration-guide.md) | `5c3f990` |
 
 ## 跨任务通用遗留
 
