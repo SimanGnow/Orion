@@ -146,6 +146,13 @@
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
+        <!-- GA-1：H2 驱动，供性能基线 harness（OutboxCompensationThroughputBenchmark）以 H2 内存库度量补偿吞吐；
+             outbox-jpa 的 H2 是 test scope 不传递，此处显式声明。 -->
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
@@ -175,6 +182,34 @@
             <properties>
                 <skip.testcontainers>false</skip.testcontainers>
             </properties>
+        </profile>
+        <!--
+          GA-1 性能基线 harness（承 P0-9 §已知遗留 1 + 09-GA §GA-1）：
+          独立 benchmark profile，默认不随 `mvn test` 运行（harness 独立于 CI 回归套件、
+          50ms/5s 不作 CI 硬绿线——机器方差，承 P0-9 / ADR-0004 §7）。
+          运行方式：`mvn -pl orion-integration-test -am test -Pbenchmark -Dtest='*' -q`
+          或指定单个 Benchmark：`-Dtest=OutboxCompensationThroughputBenchmark`
+        -->
+        <profile>
+            <id>benchmark</id>
+            <properties>
+                <skip.testcontainers>false</skip.testcontainers>
+            </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <skip>${skip.testcontainers}</skip>
+                            <useModulePath>false</useModulePath>
+                            <includes>
+                                <include>**/*Benchmark.java</include>
+                            </includes>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
         </profile>
     </profiles>
 </project>
