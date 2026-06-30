@@ -46,10 +46,10 @@
 | 验收项 | 状态 | 验证 |
 | --- | --- | --- |
 | ① starter artifactId 切换路径完整、覆盖 `orion-spring-boot-starter` 聚合壳（starter-all 角色）与拆分三件套 | ✅ | 指南 §① 含：旧 artifactId 聚合壳（无 `-all` 后缀，[orion-spring-boot-starter/pom.xml](../../orion-spring-boot-starter/pom.xml) 印证）+ 选项 A（保持旧 artifactId）/ 选项 B（拆分三件套）Maven 片段 + autoconfig 装配位置表 |
-| ② Outbox 迁移段落与 P2-4 验收口径一致（既有库升级 Option 1 + baseline 默认值 + `flyway.enabled` 开关），无悬挂引用 | ✅ | 指南 §② 含：Flyway opt-in 默认值表（`enabled=false` / `baseline-on-migrate=true` / `baseline-version=2.0.0.040`，源自 `OrionFlywayDefaultsEnvironmentPostProcessor`）+ 050–053 增量 ALTER 脚本清单（路径 + 内容摘要，与 P2-4/P2-6/P2-7 验收一致）+ 升级步骤（Option 1）+ 已有 `flyway_schema_history` 库的处理 + 不迁移影响 + 延后项（空库纯 Flyway 全量推迟） |
+| ② Outbox 迁移段落与 P2-4 验收口径一致（既有库升级 Option 1 + baseline 默认值 + `flyway.enabled` 开关），无悬挂引用 | ✅ | 指南 §② 含：Flyway opt-in 默认值表（`enabled=false` / `baseline-on-migrate=true` / `baseline-version=2.0.0.040`，源自 `OrionFlywayDefaultsEnvironmentPostProcessor`）+ 050–053 增量 ALTER 脚本清单（路径 + 内容摘要，与 P2-4/P2-6/P2-7 验收一致）+ 升级步骤（Option 1）+ 已有 `flyway_schema_history` 库的处理 + 「不启用 Flyway 的风险」（明确既有库使用 JPA 事件链时 Flyway opt-in 是必要迁移路径——`V2_0_0_050` 的 RENAME COLUMN 不被 `ddl-auto=update` 执行，历史行 `event_kind=null` 致 `JpaOutboxEventMapper` 抛"事件种类不能为空"；`ddl-auto=validate/none` 直接启动失败）+ 延后项（空库纯 Flyway 全量推迟） |
 | ③ `@Deprecated` 退役清单逐项标注退役版本（2.x），与各 acceptance 一致 | ✅ | 指南 §③ 7 子节（3.1–3.7）逐项含：旧类型 → 新位置映射 + 来源验收 + 退役版本（全部 2.x）。覆盖：3.1 orion-redis 转发壳（P1-6）/ 3.2 core.event.data 别名（P1-4）/ 3.3 core.outbox shim（P1-3/P1-4，跨任务遗留 #7/#8）/ 3.4 IntegrationEventConverter/Manager（P3-1a-3）/ 3.5 generateTopic/getTopic（P3-1b）/ 3.6 OutboxEventEntity.getEventType（P2-4）/ 3.7 其他别名集群。末尾附「退役动作清单（2.x 升级时）」4 步 |
 | ④ 事件类型合并迁移说明覆盖编译破坏 + default 缓解 + 语义（链接或纳入 P3-1a-3 产出） | ✅ | 指南 §④ 含：变更（sibling → subtype 代码片段）+ 编译破坏（受控半破坏）+ default 兜底缓解 + null 语义表 + 「是否需要显式实现？」决策表 + 链接到 P3-1a-3 §迁移说明（含 4 步升级清单 + converter 降级影响）——链接而非重写 |
-| ⑤ 指南可被业务方独立阅读、不依赖内部 acceptance 上下文 | ✅ | 指南自包含：TL;DR 表 + 最小迁移路径 + 每节含背景/变更/业务需做什么 + 升级动作清单 6 步推荐顺序。验收链接放每节末尾「> 来源」行，业务方可选读。无「见某某内部 ticket」「承某某 P0-x」等内部黑话作为必需上下文 |
+| ⑤ 指南可被业务方独立阅读、不依赖内部 acceptance 上下文、无悬挂引用 | ✅ | 指南自包含：TL;DR 表 + 最小迁移路径 + 每节含背景/变更/业务需做什么 + 升级动作清单 6 步推荐顺序。验收链接放每节末尾「> 来源」行，业务方可选读。无「见某某内部 ticket」「承某某 P0-x」等内部黑话作为必需上下文。无悬挂 markdown 链接——原 §升级动作清单第 4 步的前向链接 `ga-3-config-reference.md`（GA-3 未落地）已改为链接到 [09-execution-plan-ga.md §GA-3](../09-execution-plan-ga.md) 计划段 + GA-0a fallback |
 | ⑥ 0 DB 迁移、0 代码变更、0 兼容期裁决改动（红线） | ✅ | 本任务仅新增 2 个文档文件（`migration/2.0-ga-upgrade.md` + 本验收文档）+ 更新 README 索引。无 .java / .sql / .xml（除 README.md）改动。`git diff --stat` 印证 |
 
 ## 验证
@@ -86,7 +86,7 @@ grep -A2 'spring.flyway.enabled' orion-spring-boot-starter-jpa/src/main/java/com
 
 ## 已知遗留
 
-1. **GA-3 配置参考未落地**——指南 §升级动作清单第 4 步引用 `[GA-3 配置参考](./ga-3-config-reference.md)` 为 GA-3 交付物，当前为前向链接（GA-3 推进后回填）。`PublishedEventContractValidator` 启动校验规则（`@Published(DISTRIBUTED)` 事件须有 topic + `@RegisteredEvent`）在 GA-3 落地前可参考 [GA-0a 验收](./ga-0a-scan-pollution.md) 的 `PublishedEventContractValidatorIT`。
+1. **GA-3 配置参考未落地**——指南 §升级动作清单第 4 步原引用 `[GA-3 配置参考](./ga-3-config-reference.md)` 为前向 markdown 链接（悬挂引用，破坏"业务方可独立阅读"验收口径）。已改为链接到 [09-execution-plan-ga.md §GA-3](../09-execution-plan-ga.md) 计划段 + GA-0a 验收的 `PublishedEventContractValidatorIT` 作为落地前 fallback 参考。GA-3 落地后可替换为正式配置参考链接。
 2. **2.x 退役时点未定**——§③ 全部 `@Deprecated` shim 标注「退役版本：2.x」，但 2.x 发布时点未在 05 路线图钉死。本指南仅承诺「2.0-GA 期间全部保留」，2.x 升级时再按「退役动作清单」清理。
 3. **空库纯 Flyway 全量推迟**——§② 延后项，需 baseline CREATE 脚本 + 全应用 `ddl-auto=validate/none`，非 2.0-GA 范围（承 [P2-4 §设计偏差](./p2-4-event-type-registry-flyway.md)）。
 
