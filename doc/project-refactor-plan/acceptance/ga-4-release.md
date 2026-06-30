@@ -1,6 +1,6 @@
 # GA-4 文档齐全度核验 + 对外发布 2.0-GA
 
-> 分支：`main`（沿袭 GA-0a/0b/1/2/3 链式累加口径） · 状态：✅ 已验收（工程动作完成，发布待业务方预发确认）
+> 分支：`main`（沿袭 GA-0a/0b/1/2/3 链式累加口径） · 状态：⚠️ 部分验收（工程动作完成；发布门禁待业务方预发确认 + 5x 零 flaky）
 > 计划章节：[`../09-execution-plan-ga.md`](../09-execution-plan-ga.md) §GA-4
 > 前置：[GA-1](./ga-1-performance-baseline.md) / [GA-2](./ga-2-migration-guide.md) / [GA-3](./ga-3-config-reference.md) / [GA-0b](./ga-0b-package-cycle-break.md) 全部 ✅
 > 交付物：[`../migration/2.0-ga-release.md`](../migration/2.0-ga-release.md)（发布说明 + release mechanics runbook）+ 3 个专项兼容 IT + 版本 bump `2.0.0`
@@ -10,7 +10,7 @@
 
 GA-4 是 2.0-GA 收尾的发布门禁任务，完成：① 文档齐全度核验（05 §2「文档」8 项逐项核对） ② 4 类专项兼容 IT 全绿（converter 装配 / starter-all 聚合壳 / 外部 api.IntegrationEvent 实现 / 历史事件 event_type 反序列化） ③ release mechanics runbook 成文（合并策略 / 版本定版 / tag / 发布命令 / 回滚预案） ④ 发布说明明确双总线定位 + ADR-0002 §5 门禁声明 ⑤ 版本号 `1.0-SNAPSHOT` → `2.0.0`（根 pom + orion-bom 共 55 处）。
 
-**门禁状态**：工程动作全部完成；`git push origin v2.0.0` 待业务方预发跑通确认后执行（见 runbook §④）。
+**门禁状态**：工程动作全部完成；`git push origin v2.0.0` 待业务方预发跑通确认 + 5x 零 flaky 后执行（见 runbook §③/§④）。当前本地尚未创建 `v2.0.0` tag，避免在发布门禁未闭环前形成已发布信号。
 
 ## 实现摘要
 
@@ -55,7 +55,7 @@ mvn -pl orion-integration-test -am test \
 | --- | --- | --- |
 | 1 | 合并策略 | `refactor/p*` 链直接在 main 推进，发布前确认 main tip 是 GA-4 最终 commit |
 | 2 | 版本定版 | `1.0-SNAPSHOT` → `2.0.0`（根 pom + orion-bom 共 55 处 `1.0-SNAPSHOT` 替换） |
-| 3 | 打 tag | `v2.0.0` annotated tag，含发布说明摘要 |
+| 3 | 打 tag | `v2.0.0` annotated tag 命令已成文；tag 待业务方预发确认 + 5x 零 flaky 后创建/推送 |
 | 4 | 发布命令 | `git push origin main && git push origin v2.0.0`（+ 可选 `mvn deploy`） |
 | 5 | 失败回滚预案 | 删 tag + revert 版本 bump commit + 修复后重发升 `2.0.1` |
 
@@ -82,9 +82,9 @@ mvn -pl orion-integration-test -am test \
 | ② | 专项兼容 IT 四类全绿 | ✅ 见 §2（4 类 6 用例全绿） |
 | ③ | GA 触发条件「预发跑通」由业务方反馈确认归档 | ⏳ 待业务方确认（不阻塞工程动作，阻塞 `git push v2.0.0`） |
 | ④ | 发布说明明确双总线定位 + 总线合并 2.x 后置 + 门禁声明 | ✅ 见 [`2.0-ga-release.md`](../migration/2.0-ga-release.md) §① |
-| ⑤ | release mechanics 五项就绪（合并策略/版本定版/tag/发布命令/回滚预案），版本号去 SNAPSHOT | ✅ 见 §3 + §5 |
+| ⑤ | release mechanics 五项就绪（合并策略/版本定版/tag 命令/发布命令/回滚预案），版本号去 SNAPSHOT | ✅ 见 §3 + §5；tag 待门禁后创建/推送 |
 | ⑥ | GA-0b（#8 包循环）已绿——PackageCycleTest 绿是发布前置硬门禁 | ✅ [GA-0b 验收](./ga-0b-package-cycle-break.md) |
-| ⑦ | P0-9 + P2-9 + GA 新增套件连跑 5 次零 flaky | ⏳ 发布前执行（见 runbook §③ 5x 命令） |
+| ⑦ | P0-9 + P2-9 + GA 新增套件连跑 5 次零 flaky | ⏳ 发布前执行（见 runbook §③ 5x 命令）。2026-07-01 已单跑 GA-4 相关 7 用例 + `clean install`，未替代 5x 门禁 |
 | ⑧ | 性能基线（GA-1）数值已归档，达标或已签发 release waiver | ✅ 达标（见 [GA-1 验收](./ga-1-performance-baseline.md)） |
 
 ## 测试结果
@@ -104,6 +104,20 @@ mvn -pl orion-integration-test -am test \
 ```
 [INFO] mvn -DskipTests clean install
 [INFO] BUILD SUCCESS（全 27 模块编译通过，版本 2.0.0）
+```
+
+### 2026-07-01 复验
+
+```bash
+mvn -pl orion-integration-test -am test \
+  -Dtest=StarterAllAggregationShellIT,ExternalApiIntegrationEventIT,HistoricalEventDeserializationIT,EventE2EPublishChainIT,PackageCycleTest \
+  -Dsurefire.failIfNoSpecifiedTests=false -Dskip.testcontainers=false
+# Tests run: 7, Failures: 0, Errors: 0, Skipped: 0
+# BUILD SUCCESS
+
+mvn -DskipTests clean install
+# Reactor Summary for Orion 2.0.0: 30/30 SUCCESS
+# BUILD SUCCESS
 ```
 
 ## 设计偏差
@@ -130,13 +144,20 @@ mvn -pl orion-integration-test -am test \
 
 **偏差**：验收清单 ③（业务方预发跑通）和 ⑦（5x 零 flaky）标 ⏳ 而非 ✅。
 
-**处置**：③ 是发布阻塞项但非工程动作——本仓内部 GA-4 工程动作（IT/文档/版本/tag）已全部完成，`git push origin v2.0.0` 须待业务方预发确认。⑦ 的 5x 零 flaky 连跑命令已在 runbook §③ 成文，发布前执行。两项不阻塞 GA-4 任务标 ✅（工程动作完成），仅阻塞实际发布动作。
+**处置**：③ 是发布阻塞项但非工程动作——本仓内部 GA-4 工程动作（IT/文档/版本 bump/tag runbook）已全部完成，`v2.0.0` tag 创建与 `git push origin v2.0.0` 须待业务方预发确认 + 5x 零 flaky。⑦ 的 5x 零 flaky 连跑命令已在 runbook §③ 成文，发布前执行。两项使 GA-4 保持「部分验收」，仅工程侧可判定完成。
+
+### ④ 发布日期 / tag 只可在发布门禁闭环后落定
+
+**偏差**：发布说明头部原写 `发布日期：2026-06-30 · tag：v2.0.0`，但当前仓库没有本地 `v2.0.0` tag，且 §④ 预发确认 / §③ 5x 零 flaky 均未闭环。该写法会误导读者认为 2.0.0 已完成发布。
+
+**处置**：发布说明头部改为「发布日期：待业务方预发确认 + 5x 零 flaky 门禁通过后填写 · tag：v2.0.0（待创建/推送）」；runbook §3 补充 tag 创建时机，明确门禁通过后再创建/推送 tag。
 
 ## 已知遗留
 
 1. **GA 触发条件待坐实**：业务方预发环境跑通反馈未归档——发布前须确认并归档于 [`2.0-ga-release.md`](../migration/2.0-ga-release.md) §④。本仓内部不阻塞，但 `git push origin v2.0.0` 须待本项确认。
 2. **5x 零 flaky 待执行**：发布前须按 runbook §③ 命令连跑 5 次全量 IT，确认零 flaky。机器方差导致的偶发失败须修复后重跑。
-3. **`mvn deploy` 未配置**：仓库未配置 `distributionManagement`，发布命令仅限 `git push`。若需发布到 Maven 仓库，须另立 infra 配置任务。
+3. **`v2.0.0` tag 尚未创建/推送**：待业务方预发确认 + 5x 零 flaky 通过后执行 runbook §②.3/§②.4。
+4. **`mvn deploy` 未配置**：仓库未配置 `distributionManagement`，发布命令仅限 `git push`。若需发布到 Maven 仓库，须另立 infra 配置任务。
 
 ## Refs
 
