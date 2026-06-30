@@ -187,8 +187,11 @@
           GA-1 性能基线 harness（承 P0-9 §已知遗留 1 + 09-GA §GA-1）：
           独立 benchmark profile，默认不随 `mvn test` 运行（harness 独立于 CI 回归套件、
           50ms/5s 不作 CI 硬绿线——机器方差，承 P0-9 / ADR-0004 §7）。
-          运行方式：`mvn -pl orion-integration-test -am test -Pbenchmark -Dtest='*' -q`
-          或指定单个 Benchmark：`-Dtest=OutboxCompensationThroughputBenchmark`
+          运行方式（surefire <includes> 已限定 **/*Benchmark.java，无需 -Dtest）：
+            mvn -pl orion-integration-test -am test -Pbenchmark
+          或指定单个 Benchmark（-Dtest 会覆盖 includes，须显式写 *Benchmark 类名）：
+            mvn -pl orion-integration-test -am test -Pbenchmark -Dtest=OutboxCompensationThroughputBenchmark
+          注意：不要用 -Dtest='*'——会覆盖 includes 把默认 *Test/*IT 一起带进来，污染隔离。
         -->
         <profile>
             <id>benchmark</id>

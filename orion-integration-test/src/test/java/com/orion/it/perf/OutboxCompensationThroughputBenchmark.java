@@ -43,8 +43,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * GA-1 性能基线 harness ②：Outbox 补偿吞吐基线（H2）。
  *
- * <p>目标（[05-roadmap.md §2](../../doc/project-refactor-plan/05-roadmap.md)）：补偿 1 万条 INIT 行 < 5s（H2）。
+ * <p>目标（[05-roadmap.md §2](../../doc/project-refactor-plan/05-roadmap.md)）：补偿 1 万条 FAILED 行 < 5s（H2）。
  * 兑现 [P0-9 §已知遗留 1](../../doc/project-refactor-plan/acceptance/p0-9-fault-injection-it-suite.md) 延后项。
+ * （05 §2 原文为 INIT 行；harness 改用 FAILED 行——@CreationTimestamp 致 INIT lookBackSeconds 窗口
+ * 紧贴插入不可靠，详见下方「度量口径」。FAILED 与 INIT 共用同一 compensate() 模板，吞吐度量等效。）
  *
  * <p><b>度量口径</b>：预插入 1 万条 FAILED 行（FAILED 无 lookBackSeconds 窗口约束，立即可补偿——
  * INIT 行受 {@code @CreationTimestamp} 的 {@code timestamp} 列约束，{@code timestamp < now - lookBackSeconds}
