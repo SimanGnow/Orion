@@ -14,7 +14,7 @@ GA-4 是 2.0-GA 收尾的发布门禁任务，完成：① 文档齐全度核验
 
 ## 实现摘要
 
-主 commit：`{主 commit hash}`（本验收文档回填）
+主 commit：`7a56642 feat(ga): GA-4 文档齐全度核验 + 4 类兼容 IT + release mechanics + 版本 bump 2.0.0`
 验收回填 commit：`{回填 commit hash}`
 
 ### 1. 文档齐全度核验（05 §2「文档」8 项）
