@@ -73,7 +73,7 @@
 | GA-1 性能基线 harness（AFTER_COMMIT < 50ms + Outbox 补偿 1 万条 < 5s） | ✅ 已验收 | [ga-1-performance-baseline.md](./ga-1-performance-baseline.md) | `99fe637` |
 | GA-2 迁移指南（1.x → 2.0-GA：starter 切换 + Outbox 迁移 + @Deprecated 退役清单 + 事件类型合并） | ✅ 已验收 | [ga-2-migration-guide.md](./ga-2-migration-guide.md) | `5c3f990` |
 | GA-3 配置参考 + Lint 报错排查（orion.* 配置全表 + 启动校验 + enforcer/ArchUnit 排查） | ✅ 已验收（验收收口） | [ga-3-config-reference.md](./ga-3-config-reference.md) | `12c29e4` + `65ab431` |
-| GA-4 文档齐全度核验 + 对外发布 2.0-GA（4 类兼容 IT + release mechanics + 版本 bump 2.0.0） | ⚠️ 部分验收（工程动作完成；发布门禁待业务方预发确认 + 5x 零 flaky） | [ga-4-release.md](./ga-4-release.md) | `7a56642` |
+| GA-4 文档齐全度核验 + 对外发布 2.0-GA（4 类兼容 IT + release mechanics + 版本 bump 2.0.0） | ⚠️ 部分验收（工程动作完成；发布门禁待业务方预发确认 + 5x 零 flaky） | [ga-4-release.md](./ga-4-release.md) | `7a56642` + `f1df798` + `a4e747d` + `4eca807` |
 
 ## 跨任务通用遗留
 
