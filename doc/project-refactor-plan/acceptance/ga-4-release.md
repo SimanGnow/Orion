@@ -165,7 +165,7 @@ mvn -DskipTests clean install
 
 **处置**：
 1. [`JpaOutboxEventService`](../../orion-outbox/orion-outbox-jpa/src/main/java/com/orion/outbox/jpa/service/JpaOutboxEventService.java) 5 个状态推进方法（claim × 2 / markSucceed / markFailed / recoverStaleProcessing）的 `@Transactional` 显式声明 `isolation = Isolation.READ_COMMITTED`。READ_COMMITTED 在非唯一二级索引上仅用 record lock（无 gap lock / next-key lock），消除该 deadlock 类。状态推进方法均为单语句条件 UPDATE，不依赖 repeatable read 语义，切换无副作用。
-2. Runbook §③ 门禁表「测试零红」状态改为「✅ 修复后单跑 219/0/0；5x 零 flaky 仍未坐实，发布前必须连跑 5 次」。
+2. Runbook §③ 门禁表「测试零红」状态改为「✅ 修复后 `mvn -pl orion-integration-test -am test` 实测 220/0/0；5x 零 flaky 仍未坐实，发布前必须连跑 5 次」。（220 含新增的 `StarterAllAggregationShellPomIT` 1 用例；用户复现时为 219 = 220 − 1，未含本 followup 新增 IT）
 
 **影响**：`JpaOutboxEventService` 隔离级别从 DEFAULT（MySQL InnoDB = REPEATABLE_READ）改为 READ_COMMITTED。所有状态推进方法均为单语句 UPDATE，不依赖事务内多读一致性，故隔离级别收紧不影响业务正确性。本偏差不改变兼容承诺。
 
