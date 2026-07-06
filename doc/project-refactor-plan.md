@@ -55,7 +55,8 @@
 | 2.1 | `orion-compiler`（APT 生成 `META-INF/orion-metadata.json`） | 当前规模反射扫描成本可接受；先用稳定的 EventTypeRegistry 解决类名耦合即可 |
 | 2.1 | `NamedAggregate` 四元组 + 多租户路由 | Orion 现无多 BC / 多租户场景，提前引入会拖累简单业务 |
 | 2.1 | `DomainEventStream` 原子事件流 | 当前业务事件多为「一次命令一个事件」，原子流收益不显著；2.0 用 `stream_id + sequence_no` 元数据预留扩展位 |
-| 2.1 | `orion-event-bus-kafka` / `-rabbitmq` | 业务尚未提需求；SPI 准备好即可 |
+| 2.1（在建） | `orion-event-bus-kafka` | 已由 [ADR-0005](./project-refactor-plan/adr/0005-kafka-event-bus-adapter.md) Accepted 作 2.1 技术验证立项（技术验证 ≠ 真实需求，见 ADR-0005 §2.2） |
+| 2.1+ | `orion-event-bus-rabbitmq` | 业务尚未真实提需求；SPI 准备好即可 |
 | 2.1 | `orion-reactive-*` 适配模块 | 2.0 基础 API 保持同步签名，避免 Reactor 成为强依赖 |
 | 2.1 | `OutboxSourceReader` / `OutboxCursorStore` / `LeaderElection` 抽象 | 2.0 仅交付 AFTER_COMMIT 模式，不暴露 CDC/Polling 接口；2.1+ 立项 `orion-outbox-publisher-pipeline` 时再定义 |
 | 2.2 | 独立 CDC 进程（`orion-outbox-cdc-service`） | 仅大规模生产需要；2.0 默认 AFTER_COMMIT + 补偿调度 |
