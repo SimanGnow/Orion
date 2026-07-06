@@ -1,4 +1,4 @@
-# 09-2.1 · 实施计划（2.1 版本立项草案 · 触发式演进开局）
+# 09-2.1 · 实施计划（2.1 版本立项 · 主线已确认 · 触发式演进开局）
 
 > 上级文档：[`../project-refactor-plan.md`](../project-refactor-plan.md) · 同级：[`09-execution-plan.md`](./09-execution-plan.md)（P0/P1）· [`09-execution-plan-p2.md`](./09-execution-plan-p2.md)（P2）· [`09-execution-plan-p3.md`](./09-execution-plan-p3.md)（P3 窗口期）· [`09-execution-plan-p3-1a.md`](./09-execution-plan-p3-1a.md)（受控类型合并）
 > 驱动文档：[`08-future-evolution.md`](./08-future-evolution.md) §2.1 · [`05-roadmap.md`](./05-roadmap.md) §1（2.1+ 演进）· [`adr/0002-unified-event-bus-design.md`](./adr/0002-unified-event-bus-design.md) §4（末行 2.1+ 触发式）/ §5（门禁）· [`02-architecture.md`](./02-architecture.md) §1.1（2.1+ 预留模块）
@@ -22,7 +22,7 @@
 
 ---
 
-## 1. 2.1 主线决策矩阵（本草案核心待裁决点）
+## 1. 2.1 主线决策矩阵（已裁决：A · `orion-event-bus-kafka`，2026-07-06）
 
 08 §2.1 列出 8 项 2.1 演进候选（其中 6/8 标注「前置条件」，Saga/CQRS 两项无前置条件）。按「就绪度 × 风险 × 战略价值」筛出 4 个可立即立项的主线：
 
@@ -37,9 +37,9 @@
 
 1. **就绪度最高、风险最低**：`orion-event-bus-redis` 是逐类对齐的现成模板（§2）；SPI 面（`IntegrationEventBus` / `EventJsonCodec` / `IntegrationEventConsumer` / `TopicResolver` / `IntegrationEventTypeResolver` / `IntegrationEventTopicProvider`）自 P1/P2 冻结后稳定，Kafka adapter 只实现同一组端口，**零 `orion-event-core`/`orion-api` SPI 改动、零 DB 迁移、零核心行为变更**。暂接受 `orion-event-bus-kafka` 依赖 `orion-core`（与 Redis adapter 口径一致，因 `IntegrationEventHandlerInvoker` 仍将 payload 下转 `core.IntegrationEvent`）——此为已知泄漏点，P3-1a 明确保留 core 抽象基类不变（见 09-p3-1a §2.1.1/§8#10），当前无可执行排期，非本 adapter 引入的新问题。
 2. **战略上解锁后续**：ADR-0002 §5 门禁**触发信号 #1 = 「第二个 broker 接入」（如 Kafka）**。Kafka adapter 落地后由 ADR-0005 **独立裁决**是否将该 adapter 视为触发信号——当前无业务使用框架，Kafka adapter 更接近技术验证，不等同于已出现真实多 broker 需求。即使裁决成立，是否顺势启动破坏性总线合并（B）也转为**用户可控的显式裁决**，而非现在无触发信号硬上。ADR-0002 §4 末行明确把「Kafka adapter（验证 SPI 收敛收益）」列为 2.1+ 项。
-3. **验证 SPI 收敛论**：整个 P1-P3 的模块切分/端口抽象，其收益假设就是「换 broker 只写 adapter、不动核心 API 与 SPI」。Kafka adapter 是这一论断的**第一个外部 broker adapter 证明**（注：`orion-event-bus-inmemory` 的 `InMemoryEventBus` 实现的是 `DomainEventBus` 端口、非 `IntegrationEventBus`，仅依赖 `orion-api`+`orion-event-core`、不依赖 `orion-core`——证明 *domain* 总线路径可 orion-core-free；但 *integration* 消费路径的 orion-core 泄漏在 `IntegrationEventHandlerInvoker`，inmemory 未覆盖，故非本 adapter 的 1:1 模板，见 §2）；若能 1:1 复刻 redis adapter 结构而不新增 `orion-event-core` / `orion-api` SPI 改动，SPI 设计即被进一步验证；已知的 `orion-core` 依赖（`IntegrationHandler` 类型绑定到 `core.IntegrationEvent`）为既有泄漏点，P3-1a 明确保留 core 抽象基类，当前无可执行排期，不因本 adapter 降级验证结论。
+3. **验证 SPI 收敛论**：整个 P1-P3 的模块切分/端口抽象，其收益假设就是「换 broker 只写 adapter、不动核心 API 与 SPI」。Kafka adapter 是这一论断的**第二个外部 broker adapter 验证**（Redis 为第一个——即 ADR-0002 §5 门禁信号 #1 所指）（注：`orion-event-bus-inmemory` 的 `InMemoryEventBus` 实现的是 `DomainEventBus` 端口、非 `IntegrationEventBus`，仅依赖 `orion-api`+`orion-event-core`、不依赖 `orion-core`——证明 *domain* 总线路径可 orion-core-free；但 *integration* 消费路径的 orion-core 泄漏在 `IntegrationEventHandlerInvoker`，inmemory 未覆盖，故非本 adapter 的 1:1 模板，见 §2）；若能 1:1 复刻 redis adapter 结构而不新增 `orion-event-core` / `orion-api` SPI 改动，SPI 设计即被进一步验证；已知的 `orion-core` 依赖（`IntegrationHandler` 类型绑定到 `core.IntegrationEvent`）为既有泄漏点，P3-1a 明确保留 core 抽象基类，当前无可执行排期，不因本 adapter 降级验证结论。
 
-> **推荐即默认，非锁定**：本草案 §3 起按 A 展开。B/C/D 若被选中，各自需单独立 ADR + 执行计划文件（沿袭 09-p2/p3 分文件惯例）。
+> **主线已确认 = A**：本文 §3 起按 A 展开 K0~K6（[ADR-0005](./adr/0005-kafka-event-bus-adapter.md) Accepted 承接）。B/C/D 若改选，各自需单独立 ADR + 执行计划文件（沿袭 09-p2/p3 分文件惯例）。
 
 ---
 
@@ -209,10 +209,10 @@ Kafka adapter 落地 = **技术上具备第二 broker 接入能力**。**是否�
 
 ## 8. 决策记录
 
-1. **2.1 主线 = 推荐 Kafka adapter（A），待用户确认**。理由：就绪度最高（redis 1:1 模板 + SPI 冻结）、风险最低（additive/零迁移/零 SPI 改动）、战略价值最高（验证 SPI 收敛 + 建立第二 broker 技术能力）。（本草案裁决，待用户确认）
+1. **2.1 主线已确认 = Kafka adapter（A）**（2026-07-06 裁决，[ADR-0005](./adr/0005-kafka-event-bus-adapter.md) Accepted 承接）。理由：就绪度最高（redis 1:1 模板 + SPI 冻结）、风险最低（additive/零迁移/零 SPI 改动）、战略价值最高（验证 SPI 收敛 + 建立第二 broker 技术能力）。
 2. **Kafka adapter ≠ 真实多 broker 需求 ≠ 自动启动总线合并**。ADR-0005 独立裁决门禁信号是否成立；即使成立，执行破坏性合并也为独立显式裁决（§7.1）。
 3. **零 SPI 改动红线**：Kafka adapter 只实现既有 SPI 端口，不改 `orion-event-core` / `orion-api` SPI。`orion-core` 依赖（`IntegrationHandler` 类型绑定到 `core.IntegrationEvent`）为已知泄漏点，P3-1a 明确保留 core 抽象基类不变，当前无可执行排期，Redis adapter 同口径。发现必须改 SPI 即暴露新泄漏点，回退补 03 再继续（skill Step 3）。
 4. **接口复用、实现自持**：`EventJsonCodec` 接口复用（P2-8），Kafka adapter 自持 `GsonEventJsonCodec` 实现（与 Redis 共享接口但独立装配）；幂等（P2-7 `IntegrationEventHandlerInvoker`，类在 `orion-spring`，Bean 由 `starter-jpa` 装配）/ upgrade-on-read（P2-11 `decodeToLatest` 接口，deserializer dual-path 自实现并与 redis 对拍）/ topic 解析（P3-1b `TopicResolver`）全部基于既有资产；Kafka 只补 broker 特有的 send/listen/DLT/error-handler/topic-admin。
 5. **Kafka vs Redis 语义差异记录（ADR-0005）**：顺序（分区 by `partitionKey`）/ 恢复（offset + `DefaultErrorHandler` 替 PEL）/ ack（`MANUAL_IMMEDIATE` 替不-ACK-保留-PEL）/ topic 创建（`KafkaAdmin` + `NewTopic`，**默认 `autoCreate=false`**，Testcontainers/开发显式打开，生产可预创建或显式置 true）。
 6. **双 broker 默认二选一**：classpath 单 starter 即选择；`starter-redis` + `starter-kafka` 同时在场 → K5 `@PostConstruct` 守卫 fail-fast 报明确错误（ADR-0005 记录）；**不引入 `orion.eventbus.broker` 属性**——并存仲裁若需要，由 ADR-0005 单列引入（届时 redis 侧同步加 `@ConditionalOnProperty`）。`starter-kafka` 单独引入 = 仅发布，消费幂等需同时引入 `starter-jpa`。
-7. **文档形态 = 独立 `09-execution-plan-2.1.md`**（沿袭 P2/P3 分文件惯例）；本草案只新增本文件，确认主线后再回写导航/roadmap（§落地前动作）。
+7. **文档形态 = 独立 `09-execution-plan-2.1.md`**（沿袭 P2/P3 分文件惯例）；主线已确认，导航/roadmap 回写由 K0 承接（见 §落地前动作）。

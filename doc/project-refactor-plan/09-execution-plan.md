@@ -14,6 +14,8 @@
 - **不**包含具体 commit 步骤、TDD 单步指令——实施时由开发者自行采用 TDD。
 - P2+ 仅保留里程碑级别描述，待业务信号确认后再细化。
 
+> **2.1 主线（已确认）**：Kafka adapter（A）——任务清单 K0~K6 见 [`09-execution-plan-2.1.md`](./09-execution-plan-2.1.md)，承接 [`adr/0005-kafka-event-bus-adapter.md`](./adr/0005-kafka-event-bus-adapter.md) Accepted。
+
 ---
 
 ## Chunk 1: P0 测试骨架 + 可靠性止血（~5 周，2026-06-01 起）

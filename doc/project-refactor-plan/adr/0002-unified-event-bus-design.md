@@ -161,6 +161,8 @@ redis 通道消息到达
 
 > **2026-06-28 回写**：阶段一·半破坏类型合并已细化 → [ADR-0004](./0004-event-type-hierarchy-merge.md) **Accepted** + [`09-execution-plan-p3-1a.md`](../09-execution-plan-p3-1a.md) 4 任务（P3-1a-0/-1/-2/-3）可落地。本 ADR 整体仍 Proposed——破坏性阶段三/四未裁决前不转 Accepted。
 
+> **2026-07-06 回写**：§4 末行「2.1+ Kafka adapter（验证 SPI 收敛收益）」由 [ADR-0005](./0005-kafka-event-bus-adapter.md) **Accepted** 承接（[`09-execution-plan-2.1.md`](../09-execution-plan-2.1.md) K0~K6 落地中）；§5 门禁信号 #1「第二个 broker 接入」经 ADR-0005 §2.2 裁决**当前不足以触发**（Kafka adapter 为技术验证 ≠ 真实多 broker 需求），待真实业务采用 Kafka 后另起 ADR 复裁。本 ADR 仍维持 Proposed。
+
 | 阶段 | 内容 | 依赖 / 关系 |
 | --- | --- | --- |
 | **P2（不动）** | Filter 链 / event_type / Registry / Upgrader / Codec / 消费幂等——全部是本设计地基 | ADR-0001 冻结有效 |

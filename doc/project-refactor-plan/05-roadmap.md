@@ -64,6 +64,8 @@ gantt
     orion-compensation-dashboard                            :2027-04-01, 30d
 ```
 
+> **2.1 进展**：`orion-event-bus-kafka` 已立项（[ADR-0005](./adr/0005-kafka-event-bus-adapter.md) Accepted，2.1 主线 A），任务清单见 [`09-execution-plan-2.1.md`](./09-execution-plan-2.1.md)；gantt 日期为初版预估，以实际执行为准。
+
 ### 阶段交付物
 
 - **P0（测试骨架 + 可靠性止血）**：交付 `orion-test-support` + `orion-integration-test` 骨架，先有回归保护再修 Outbox/Redis/Lock。仅修 bug、补索引、修锁释放，**不影响业务依赖**；可在 1.x 小版本发布。

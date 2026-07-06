@@ -85,7 +85,7 @@ Orion 2.0
 ├── orion-compiler                  APT 生成 META-INF/orion-metadata.json
 ├── orion-aggregate-naming          NamedAggregate + 多租户路由
 ├── orion-event-stream              完整 DomainEventStream + atomic batch
-├── orion-event-bus-kafka           Kafka EventBus
+├── orion-event-bus-kafka           Kafka EventBus（2.1 在建，见 ADR-0005）
 ├── orion-event-bus-rabbitmq        RabbitMQ EventBus
 ├── orion-outbox-mongo              Mongo Outbox 适配
 ├── orion-persistence-mongo         Mongo 聚合仓储 + DomainEventStore（Mongo 版本）
@@ -96,6 +96,8 @@ Orion 2.0
 ├── orion-outbox-cdc-service        独立 CDC 进程（参考实现）
 └── orion-compensation-dashboard    补偿可视化前端
 ```
+
+> **2.1 进展**：`orion-event-bus-kafka` 已从「预留」转「2.1 在建」——[ADR-0005](./adr/0005-kafka-event-bus-adapter.md) Accepted，任务清单见 [`09-execution-plan-2.1.md`](./09-execution-plan-2.1.md)。
 
 ---
 
