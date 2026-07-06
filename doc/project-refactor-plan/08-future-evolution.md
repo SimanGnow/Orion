@@ -123,7 +123,7 @@ orion:
 2. **`orion-aggregate-naming`（NamedAggregate）**：四元组聚合标识 + 多租户路由；前置条件为存在 ≥2 个 BC 或多租户业务接入。
 3. **`orion-event-stream`（完整 DomainEventStream）**：原子事件流 + 批量发布；前置条件为业务需要"一次命令多个事件原子可见"语义。
 4. **`orion-reactive-*` 适配模块**：基于 2.0 同步 SPI 的 Reactor 包装，提供 `Mono`/`Flux` API；前置条件为业务侧引入 WebFlux。
-5. **`orion-event-bus-kafka` / `-rabbitmq`**：基于 2.0 EventBus SPI 增加适配；前置条件为业务侧需要 Kafka/RabbitMQ。**`-kafka` 已立项**（[ADR-0005](./adr/0005-kafka-event-bus-adapter.md) Accepted，2.1 主线 A，任务清单 [`09-execution-plan-2.1.md`](./09-execution-plan-2.1.md)）；`-rabbitmq` 仍 2.1+ 待真实需求。
+5. **`orion-event-bus-kafka` / `-rabbitmq`**：基于 2.0 EventBus SPI 增加适配。**`-kafka` 已由 [ADR-0005](./adr/0005-kafka-event-bus-adapter.md) Accepted 作为 2.1 技术验证立项**（2.1 主线 A，任务清单 [`09-execution-plan-2.1.md`](./09-execution-plan-2.1.md)；技术验证 ≠ 真实多 broker 需求，见 ADR-0005 §2.2）；`-rabbitmq` 仍 2.1+，前置条件为业务侧真实需要 RabbitMQ。
 6. **`OpenTelemetry` 接入**：Filter 链自动埋点；前置条件为运维要求统一可观测平台。
 7. **`Saga` 模块**：参考 Wow 的 `StatelessSagaDispatcher`，新增 `orion-saga` 支持长事务编排。
 8. **`CQRS 投影`**：抽象 `Projection` + `ProjectionStore`，与 `orion-query-*` 配套。

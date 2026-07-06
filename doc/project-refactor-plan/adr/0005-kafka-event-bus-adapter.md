@@ -21,7 +21,7 @@
 
 ### 1.3 SPI 收敛论的现实校准
 
-`IntegrationEventBus` 端口（`com.orion.event.bus`）现有实现：`RedisEventBus`（redis）与 `NoOpIntegrationEventBus`（兜底）。Kafka adapter 是该端口的**第二个外部 broker adapter**（Redis 为第一个——即 [ADR-0002](./0002-unified-event-bus-design.md) §5 门禁信号 #1「第二个 broker 接入」所指）。`orion-event-bus-inmemory` 的 `InMemoryEventBus` 实现的是 `DomainEventBus`（**不同端口**），非本 adapter 的 1:1 模板；但其仅依赖 `orion-api`+`orion-event-core`、不依赖 `orion-core`，证明 *domain* 总线路径可 orion-core-free（*integration* 消费路径的 orion-core 泄漏另见 §2.7）。
+`IntegrationEventBus` 端口（`com.orion.event.bus`）现有实现：`RedisEventBus`（redis）与 `NoOpIntegrationEventBus`（兜底）。Kafka adapter 是该端口的**第二个外部 broker adapter**（Redis 为第一个；Kafka 作为第二个外部 broker，即 [ADR-0002](./0002-unified-event-bus-design.md) §5 门禁信号 #1「第二个 broker 接入」所指——但本 ADR §2.2 裁决当前不足以触发）。`orion-event-bus-inmemory` 的 `InMemoryEventBus` 实现的是 `DomainEventBus`（**不同端口**），非本 adapter 的 1:1 模板；但其仅依赖 `orion-api`+`orion-event-core`、不依赖 `orion-core`，证明 *domain* 总线路径可 orion-core-free（*integration* 消费路径的 orion-core 泄漏另见 §2.7）。
 
 ---
 

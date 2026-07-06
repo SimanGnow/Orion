@@ -489,7 +489,7 @@
 - `orion-aggregate-naming`（NamedAggregate + 多租户路由）—— 触发：存在 ≥2 个 BC 或多租户业务接入。
 - `orion-event-stream`（完整 DomainEventStream + 原子批发布）—— 触发：业务需要「一次命令多个事件原子可见」语义。
 - `orion-reactive-*`（Mono/Flux 适配）—— 触发：业务侧引入 WebFlux。
-- `orion-event-bus-kafka` / `-rabbitmq` —— 触发：业务需要 Kafka/RabbitMQ。
+- `orion-event-bus-kafka` / `-rabbitmq` —— `-kafka` 已由 [ADR-0005](./adr/0005-kafka-event-bus-adapter.md) Accepted 作为 2.1 技术验证立项（见 [`09-execution-plan-2.1.md`](./09-execution-plan-2.1.md)）；`-rabbitmq` 触发：业务侧真实需要 RabbitMQ。
 - `orion-outbox-publisher-pipeline` + `orion-leader-election`（Polling 发布）—— 触发：应用部署窗口期间需持续发布。
 - `orion-persistence-mongo` + `starter-mongo` —— 触发：业务方明确使用 Mongo 持久化聚合。
 
