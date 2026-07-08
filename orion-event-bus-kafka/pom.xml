@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.orion</groupId>
+        <artifactId>Orion</artifactId>
+        <version>2.0.0</version>
+    </parent>
+
+    <artifactId>orion-event-bus-kafka</artifactId>
+    <packaging>jar</packaging>
+    <description>Orion EventBus Kafka - Kafka 集成事件总线（2.1-K1 新建，redis adapter 1:1 镜像，additive）</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-event-core</artifactId>
+        </dependency>
+        <!-- ADR-0005 §2.7：orion-core 依赖为既有泄漏点（IntegrationEventHandlerInvoker 将 payload 下转
+             core.IntegrationEvent，IntegrationHandler 类型绑定到 core），与 Redis adapter 口径一致；
+             P3-1a 明确保留 core 抽象基类不变，当前无可执行排期，非本 adapter 引入。 -->
+        <dependency>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-api</artifactId>
+        </dependency>
+        <!-- ADR-0005 §2.3：Kafka adapter 自持 Gson（GsonEventJsonCodec，K2 落地），与 Redis 共享
+             EventJsonCodec 接口但独立装配，避免跨 adapter 耦合序列化库版本 / 依赖 starter-redis 引入无关 lettuce/Redisson。 -->
+        <dependency>
+            <groupId>com.google.code.gson</groupId>
+            <artifactId>gson</artifactId>
+        </dependency>
+        <!-- @ConfigurationProperties / @EnableConfigurationProperties 所在（spring-kafka 不传递 spring-boot，故显式声明；
+             版本经 orion-bom 统一管理）。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot</artifactId>
+        </dependency>
+        <!-- Kafka（仅总线侧；不引 Redisson / lettuce，保证「仅引 bus 无锁/无 Redis」跨界隔离）。
+             版本经 orion-bom 统一管理（${spring-kafka.version}=3.2.5）。 -->
+        <dependency>
+            <groupId>org.springframework.kafka</groupId>
+            <artifactId>spring-kafka</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <scope>provided</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!-- 2.1-K1: enforcer allow-list - 仅 Kafka 总线依赖；禁止 Redis / Redisson / lock 等跨界引入
+                 （镜像 enforce-event-bus-redis-deps：searchTransitive=false、exclude *:* 后 include-list 放行）。 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>enforce-event-bus-kafka-deps</id>
+                        <goals><goal>enforce</goal></goals>
+                        <phase>verify</phase>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <searchTransitive>false</searchTransitive>
+                                    <excludes>
+                                        <exclude>*:*:*:*:*</exclude>
+                                    </excludes>
+                                    <includes>
+                                        <include>com.orion:orion-event-core</include>
+                                        <include>com.orion:orion-core</include>
+                                        <include>com.orion:orion-api</include>
+                                        <include>com.google.code.gson:gson</include>
+                                        <include>org.springframework.boot:spring-boot</include>
+                                        <include>org.springframework.kafka:spring-kafka</include>
+                                        <include>org.projectlombok:lombok</include>
+                                    </includes>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

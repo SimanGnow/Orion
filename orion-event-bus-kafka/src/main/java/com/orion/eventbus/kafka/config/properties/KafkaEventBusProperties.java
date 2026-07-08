@@ -1,0 +1,119 @@
+package com.orion.eventbus.kafka.config.properties;
+
+import lombok.Data;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+
+/**
+ * Kafka EventBus 配置属性（prefix = {@code orion.kafka}）。
+ *
+ * <p>2.1-K1：仅落骨架字段面（对齐 {@code RedisStreamProperties}），发布/消费/死信逻辑分 K2/K3/K4。
+ * Kafka vs Redis Stream 语义差异见
+ * [ADR-0005](../../../../../../../../doc/project-refactor-plan/adr/0005-kafka-event-bus-adapter.md) §2.6：
+ * 分区保序（{@code partitionKey}）/ consumer group offset + {@code DefaultErrorHandler} 恢复（替 PEL）/
+ * {@code MANUAL_IMMEDIATE} ack（替不-ACK-保留-PEL）/ 死信 topic（替 {@code .dlq} stream）/
+ * {@code KafkaAdmin} + {@code NewTopic}（默认 {@code autoCreate=false}，替 Redis Stream 自动建流）。
+ *
+ * <p>配置示例：
+ * <pre>
+ * orion:
+ *   kafka:
+ *     bootstrap-servers: localhost:9092
+ *     consumer-group: ${spring.application.name}
+ *     topic-prefix: ""
+ *     topic:
+ *       auto-create: false        # 保守默认；Testcontainers / 开发样例显式 true 打开
+ *       partitions: 3
+ *       replication-factor: 1
+ *     dlt-suffix: ".dlt"
+ *     max-attempts: 5             # 对齐 redis max-delivery-count=5 / Kafka DefaultErrorHandler
+ *     ack-mode: MANUAL_IMMEDIATE  # 消费成功才 commit offset，失败不 commit
+ * </pre>
+ */
+@Data
+@ConfigurationProperties(prefix = "orion.kafka")
+public class KafkaEventBusProperties {
+
+    /**
+     * Kafka bootstrap servers。
+     * <p>未配置时回退 Spring Boot 标准 {@code spring.kafka.bootstrap-servers} / Kafka 客户端默认。
+     */
+    private String bootstrapServers;
+
+    /**
+     * 消费者组名称。
+     * <p>默认使用 {@code spring.application.name}；未配置则回退 {@code "default-service"}
+     * （对齐 redis {@code getConsumerGroupOrDefault}）。
+     */
+    private String consumerGroup;
+
+    /**
+     * Topic 前缀，构建完整 topic 名 = {@code {topicPrefix}{topic}}（对齐 redis {@code streamKeyPrefix}）。
+     */
+    private String topicPrefix = "";
+
+    /**
+     * DLT 死信 topic 后缀，实际死信 topic = {@code {topicPrefix}{topic}{dltSuffix}}
+     * （对齐 redis {@code .dlq} stream；K4 {@code DeadLetterPublishingRecoverer} 读取）。
+     */
+    private String dltSuffix = ".dlt";
+
+    /**
+     * 消费失败重试上限；超过则投递死信 topic。
+     * <p>对齐 redis {@code maxDeliveryCount=5}（语义等价、机制不同：Kafka 由 {@code DefaultErrorHandler}
+     * + {@code FixedBackOff} 承载，非 Redis PEL {@code max-delivery-count}）。
+     */
+    private int maxAttempts = 5;
+
+    /**
+     * 消费 ack 模式；默认 {@code MANUAL_IMMEDIATE}--消费成功才 commit offset、失败不 commit
+     * （等价 redis「不 ACK 保留 PEL」，见 ADR-0005 §2.6 ack 行）。
+     */
+    private String ackMode = "MANUAL_IMMEDIATE";
+
+    /**
+     * Topic 创建策略 + 分区/副本（K4 {@code KafkaAdmin} + {@code NewTopic} 装配读取）。
+     */
+    private Topic topic = new Topic();
+
+    /**
+     * 消费者组名称，未配置返回默认值（对齐 redis {@code getConsumerGroupOrDefault}）。
+     */
+    public String getConsumerGroupOrDefault() {
+        return consumerGroup != null && !consumerGroup.isEmpty()
+            ? consumerGroup
+            : "default-service";
+    }
+
+    /**
+     * 构建完整 topic 名 = {@code {topicPrefix}{name}}。
+     */
+    public String buildTopic(String name) {
+        return topicPrefix + name;
+    }
+
+    /**
+     * K4：构建死信 topic 名 = {@code {topicPrefix}{name}{dltSuffix}}。
+     */
+    public String buildDltTopic(String name) {
+        return buildTopic(name) + dltSuffix;
+    }
+
+    /**
+     * Topic 创建策略（ADR-0005 §2.6 topic 创建行）。
+     *
+     * <p>{@code autoCreate} 默认 {@code false}（保守默认）--{@code NewTopic} 经 {@code KafkaAdmin}
+     * 显式创建 ≠ broker {@code auto.create.topics.enable}，生产默认建 topic 风险偏高；Testcontainers /
+     * 开发样例显式 {@code true} 打开，生产可预创建 topic 或显式置 true（ADR-0005 + 本类 Javadoc 均声明此语义）。
+     */
+    @Data
+    public static class Topic {
+        /** 是否经 {@code KafkaAdmin} 自动创建业务 topic + DLT topic；默认 {@code false}（保守）。 */
+        private boolean autoCreate = false;
+
+        /** 新建 topic 分区数；默认 3。 */
+        private int partitions = 3;
+
+        /** 新建 topic 副本因子；默认 1（单 broker / Testcontainers 场景）。 */
+        private int replicationFactor = 1;
+    }
+}

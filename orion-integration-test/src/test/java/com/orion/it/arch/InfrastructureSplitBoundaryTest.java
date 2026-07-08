@@ -52,6 +52,13 @@ class InfrastructureSplitBoundaryTest {
     }
 
     @Test
+    @DisplayName("orion-event-bus-kafka: 仅 Kafka 总线依赖，禁止 Redis/Redisson/lock（2.1-K1）")
+    void eventBusKafkaOnlyAllowedDeps() {
+        ArchitectureRules.eventBusKafkaOnlyAllowedDeps()
+                .check(IMPORTER.importPackages("com.orion.eventbus.kafka"));
+    }
+
+    @Test
     @DisplayName("orion-spring: 禁止依赖 Boot / JPA / Redis 具体实现")
     void springAdapterNoConcreteInfraDeps() {
         ArchitectureRules.springAdapterNoConcreteInfraDeps()

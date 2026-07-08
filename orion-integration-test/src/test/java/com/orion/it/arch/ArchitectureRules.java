@@ -179,6 +179,46 @@ public final class ArchitectureRules {
             "org.springframework.lang.."
     };
 
+    /**
+     * orion-event-bus-kafka 仅允许 Kafka 总线相关依赖（2.1-K1 硬性规则），禁止 Redis / Redisson / lock。
+     *
+     * <p>镜像 {@link #EVENT_BUS_REDIS_ALLOWED_PACKAGES} 结构，按 Kafka 适配器实际落点做两处收窄/替换：
+     * <ul>
+     *   <li>{@code org.springframework.data..}（redis 的 spring-data-redis）-> {@code org.springframework.kafka..}
+     *       （KafkaTemplate / ConcurrentMessageListenerContainer / DefaultErrorHandler /
+     *       DeadLetterPublishingRecoverer / KafkaAdmin / NewTopic）+ {@code org.apache.kafka..}
+     *       （spring-kafka {@code MessageListener} 暴露的原生 {@code ConsumerRecord} / {@code Headers}；
+     *       redis 经 spring-data 抽象不触 lettuce，故无对应项）。</li>
+     *   <li>kafka 实现 real SPI {@code com.orion.event.bus.IntegrationEventBus}（ADR-0005 §2 SPI 表），
+     *       不经 redis 历史的 {@code com.orion.core.event.bus} 弃用 shim，故 allow-list 不含
+     *       {@code com.orion.core.event.bus..}；唯一 orion-core 表面为 {@code com.orion.core.event.integration..}
+     *       （{@code IntegrationEvent} 基类型，ADR-0005 §2.7 已知泄漏，P3-1a 保留 core 抽象基类）。</li>
+     * </ul>
+     *
+     * <p>本任务（K1）模块仅含 {@code KafkaEventBusProperties} + {@code KafkaEventBus} 存根，依赖面 =
+     * lombok + spring-boot context-properties + real SPI + orion-api，全部在白名单内。K2~K4 落地发布/消费/死信
+     * 时 {@code org.springframework.kafka..} / {@code org.apache.kafka..} / {@code com.google.gson..} /
+     * {@code com.orion.core.event.integration..} 项被实际使用。
+     */
+    public static final String[] EVENT_BUS_KAFKA_ALLOWED_PACKAGES = {
+            "com.orion.eventbus.kafka..",
+            "com.orion.api..",
+            "com.orion.event..",
+            "com.orion.core.event.integration..",
+            "com.google.gson..",
+            "java..",
+            "org.slf4j..",
+            "lombok..",
+            "org.springframework.kafka..",
+            "org.apache.kafka..",
+            "org.springframework.scheduling..",
+            "org.springframework.boot..",
+            "org.springframework.context..",
+            "org.springframework.beans..",
+            "org.springframework.core..",
+            "org.springframework.lang.."
+    };
+
     /** orion-spring 仅允许 Spring Framework 适配层依赖，禁止 Boot / JPA / Redis 具体实现。 */
     public static final String[] SPRING_ADAPTER_ALLOWED_PACKAGES = {
             "com.orion.spring..",
@@ -323,6 +363,12 @@ public final class ArchitectureRules {
     public static ArchRule eventBusRedisOnlyAllowedDeps() {
         return onlyAllowedDeps(EVENT_BUS_REDIS_ALLOWED_PACKAGES,
                 "orion-event-bus-redis must only depend on event-core + Spring Data Redis, not Redisson/lock");
+    }
+
+    /** orion-event-bus-kafka: 仅 Kafka 总线依赖，禁止 Redis / Redisson / lock（与 redis 总线 / 锁模块解耦）。 */
+    public static ArchRule eventBusKafkaOnlyAllowedDeps() {
+        return onlyAllowedDeps(EVENT_BUS_KAFKA_ALLOWED_PACKAGES,
+                "orion-event-bus-kafka must only depend on event-core + Spring Kafka, not Redis/Redisson/lock");
     }
 
     /** orion-spring: Spring Framework 适配层，不依赖 Boot / JPA / Redis 具体实现。 */

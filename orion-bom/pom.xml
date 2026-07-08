@@ -41,6 +41,9 @@
         <gson.version>2.10.1</gson.version>
         <lettuce.version>6.4.0.RELEASE</lettuce.version>
         <jedis.version>5.2.0</jedis.version>
+        <!-- 2.1-K1: spring-kafka：Orion BOM 未 import spring-boot-dependencies，无 curated 版本可复用；
+             按 redisson/lettuce 风格显式 pin。3.2.5 = Spring Boot 3.3.6 管理版本（与 spring-framework 6.1.15 对齐）。 -->
+        <spring-kafka.version>3.2.5</spring-kafka.version>
         <mongodb-driver.version>5.2.1</mongodb-driver.version>
         <bson.version>5.2.1</bson.version>
         <slf4j.version>2.0.16</slf4j.version>
@@ -115,6 +118,13 @@
             </dependency>
 
             <!-- ========== Spring Boot ========== -->
+            <!-- 2.1-K1: spring-boot 核心（@ConfigurationProperties / @EnableConfigurationProperties 所在）；
+                 orion-event-bus-kafka 直接依赖（spring-kafka 不传递 spring-boot，故显式声明）。 -->
+            <dependency>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot</artifactId>
+                <version>${spring-boot.version}</version>
+            </dependency>
             <dependency>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-autoconfigure</artifactId>
@@ -177,6 +187,16 @@
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-starter-data-mongodb</artifactId>
                 <version>${spring-boot.version}</version>
+            </dependency>
+
+            <!-- ========== Spring Kafka ========== -->
+            <!-- 2.1-K1: orion-event-bus-kafka 依赖（KafkaTemplate / ConcurrentMessageListenerContainer /
+                 DefaultErrorHandler / DeadLetterPublishingRecoverer / KafkaAdmin / NewTopic）。
+                 版本经 BOM 统一管理（${spring-kafka.version}=3.2.5，Spring Boot 3.3.6 对齐），无局部覆盖。 -->
+            <dependency>
+                <groupId>org.springframework.kafka</groupId>
+                <artifactId>spring-kafka</artifactId>
+                <version>${spring-kafka.version}</version>
             </dependency>
 
             <!-- ========== Jakarta EE ========== -->
@@ -361,6 +381,11 @@
             <dependency>
                 <groupId>com.orion</groupId>
                 <artifactId>orion-event-bus-redis</artifactId>
+                <version>2.0.0</version>
+            </dependency>
+            <dependency>
+                <groupId>com.orion</groupId>
+                <artifactId>orion-event-bus-kafka</artifactId>
                 <version>2.0.0</version>
             </dependency>
             <dependency>

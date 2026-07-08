@@ -21,6 +21,7 @@
         <module>orion-outbox</module>
         <module>orion-jpa</module>
         <module>orion-event-bus-redis</module>
+        <module>orion-event-bus-kafka</module>
         <module>orion-lock-redis</module>
         <module>orion-redis</module>
         <module>orion-spring</module>
