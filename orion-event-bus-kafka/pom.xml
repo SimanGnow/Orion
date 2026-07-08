@@ -40,6 +40,12 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot</artifactId>
         </dependency>
+        <!-- 2.1-K2：@AutoConfiguration / @ConditionalOnMissingBean / @AutoConfigureBefore 所在
+            （OrionEventBusKafkaAutoConfig 装配；spring-boot 不传递 autoconfigure，故显式声明）。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-autoconfigure</artifactId>
+        </dependency>
         <!-- Kafka（仅总线侧；不引 Redisson / lettuce，保证「仅引 bus 无锁/无 Redis」跨界隔离）。
              版本经 orion-bom 统一管理（${spring-kafka.version}=3.2.5）。 -->
         <dependency>
@@ -78,6 +84,7 @@
                                         <include>com.orion:orion-api</include>
                                         <include>com.google.code.gson:gson</include>
                                         <include>org.springframework.boot:spring-boot</include>
+                                        <include>org.springframework.boot:spring-boot-autoconfigure</include>
                                         <include>org.springframework.kafka:spring-kafka</include>
                                         <include>org.projectlombok:lombok</include>
                                     </includes>
