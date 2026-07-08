@@ -104,6 +104,25 @@ class StarterJpaAutoConfigurationTest {
     }
 
     @Test
+    @DisplayName("2.1-K1：consumer_id 桥接 orion.kafka.consumer-group（Kafka group 落不同 consumer_id）")
+    void consumerIdBridgesKafkaConsumerGroupProperty() {
+        runner.withBean(ReceivedEventRepository.class, () -> mock(ReceivedEventRepository.class))
+                .withPropertyValues("orion.kafka.consumer-group=consumer-K")
+                .run(context -> assertThat(context.getBean(IntegrationEventHandlerInvoker.class).getConsumerId())
+                        .isEqualTo("consumer-K"));
+    }
+
+    @Test
+    @DisplayName("2.1-K1：kafka consumer-group 先于 redis（链序固定，两者同设取 kafka）")
+    void consumerIdPrefersKafkaConsumerGroupOverRedisWhenBothSet() {
+        runner.withBean(ReceivedEventRepository.class, () -> mock(ReceivedEventRepository.class))
+                .withPropertyValues("orion.kafka.consumer-group=consumer-K",
+                        "orion.redis.stream.consumer-group=consumer-B")
+                .run(context -> assertThat(context.getBean(IntegrationEventHandlerInvoker.class).getConsumerId())
+                        .isEqualTo("consumer-K"));
+    }
+
+    @Test
     @DisplayName("orion.event.consumer-id 显式覆盖优先于 redis consumer-group")
     void consumerIdPrefersExplicitOrionEventProperty() {
         runner.withBean(ReceivedEventRepository.class, () -> mock(ReceivedEventRepository.class))
