@@ -111,15 +111,26 @@ public class KafkaEventBus implements IntegrationEventBus {
     }
 
     /**
-     * partitionKey = {@code arId} -> 回退 {@code event_id}（对齐 P2-6 / P3-2a；{@code event_id} 非 null）。
-     * Kafka 同 partitionKey 落同分区保序，partitionKey 非 null 是状态机正确性前提。
+     * partitionKey = {@code arId} -> 回退 {@code event_id}（对齐 P2-6 / P3-2a +
+     * {@code MetadataResolver.derivePartitionKey} 口径）。
+     * <p>arId 判定用 {@code !isBlank()}（非 {@code isEmpty()}）--空白 arId（"   "）回退 event_id，与
+     * {@code MetadataResolver} 一致（2.1-K2 review P2）；partitionKey 非 null 是 Kafka 同分区保序 / 状态机正确性前提。
+     * arId 与 event_id 均空白时 fail-fast（抛异常，publish 捕获转 failedFuture），避免 Kafka key 静默变 null 破坏保序。
      */
     private String resolvePartitionKey(IntegrationEventData<?> event) {
         String arId = event.getPayload().getArId();
-        if (arId != null && !arId.isEmpty()) {
+        if (arId != null && !arId.isBlank()) {
             return arId;
         }
-        return event.getEventId();
+        String eventId = event.getEventId();
+        if (eventId == null || eventId.isBlank()) {
+            // partitionKey 非 null 是 Kafka 同分区保序 / 状态机正确性前提（2.1-K2 / P2-6 口径）；
+            // arId 与 event_id 均空白时 fail-fast（publish 捕获转 failedFuture），避免 Kafka key 静默变 null 破坏保序。
+            throw new IllegalStateException(
+                    "Kafka partitionKey 无法解析：arId 与 event_id 均为空白--partitionKey 非 null 是同分区保序前提"
+                            + "（2.1-K2 / P2-6 口径）");
+        }
+        return eventId;
     }
 
     /**

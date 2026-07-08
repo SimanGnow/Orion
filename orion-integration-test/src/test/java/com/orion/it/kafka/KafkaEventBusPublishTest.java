@@ -21,6 +21,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
@@ -30,6 +32,7 @@ import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.mock;
@@ -49,6 +52,9 @@ import static org.mockito.Mockito.when;
  */
 @DisplayName("2.1-K2 KafkaEventBus 发布路径")
 @ExtendWith(MockitoExtension.class)
+// LENIENT：@BeforeEach 的 kafkaTemplate.send / RecordMetadata stub 为多数用例共享；
+// ④b fail-fast 用例 publish 在 send 前抛异常、不触 send，故共享 stub 在该用例未用，LENIENT 容忍。
+@MockitoSettings(strictness = Strictness.LENIENT)
 class KafkaEventBusPublishTest {
 
     /** stub resolver 固定返回值--区别于任何 fixture 自身 topic（@Published="order.published" / @Subscribe="api.subscribe.topic"）。 */
@@ -160,6 +166,21 @@ class KafkaEventBusPublishTest {
         assertThat(publishAndCapture(bus, agg, "eid-agg").key())
                 .isEqualTo(agg.getArId())
                 .isNotNull();
+        // arId 空白（"   "）-> 回退 event_id（对齐 MetadataResolver !isBlank() 口径，2.1-K2 review P2）
+        assertThat(publishAndCapture(bus, new BlankArIdEvent(), "eid-blank-arid").key())
+                .isEqualTo("eid-blank-arid");
+    }
+
+    // ---------- ④b arId 与 event_id 均空白 -> fail-fast（K2 review P2，避免 Kafka key 静默 null） ----------
+    @Test
+    @DisplayName("④b arId 缺失 + event_id 空白 -> publish 返回 failedFuture（fail-fast，不静默发 null key）")
+    void partitionKeyFailFastWhenEventIdBlank() {
+        CompletableFuture<String> result = bus.publish(
+                new StubEventData("   ", new PublishedDistributedEvent(), Instant.now()));
+        assertThat(result).isCompletedExceptionally();
+        assertThatThrownBy(result::join)
+                .hasCauseInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("partitionKey");
     }
 
     // ---------- ⑤ 序列化经 EventJsonCodec，payload 与 redis 路径字节等价（同 codec） ----------
@@ -201,6 +222,14 @@ class KafkaEventBusPublishTest {
         @Override
         public String getArId() {
             return "agg-id-123";
+        }
+    }
+
+    /** fixture：arId 为空白（"   "），供 ④ arId 空白回退 event_id 验证（2.1-K2 review P2）。 */
+    static class BlankArIdEvent extends IntegrationEvent {
+        @Override
+        public String getArId() {
+            return "   ";
         }
     }
 
