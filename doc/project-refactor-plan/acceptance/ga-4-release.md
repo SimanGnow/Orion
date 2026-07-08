@@ -1,6 +1,6 @@
 # GA-4 文档齐全度核验 + 对外发布 2.0-GA
 
-> 分支：`main`（沿袭 GA-0a/0b/1/2/3 链式累加口径） · 状态：⚠️ 部分验收（工程动作完成 + 5x 零 flaky 已通过；发布待业务方预发确认）
+> 分支：`main`（沿袭 GA-0a/0b/1/2/3 链式累加口径） · 状态：✅ 已验收（5x 零 flaky 已通过；业务预发 N/A release waiver）
 > 计划章节：[`../09-execution-plan-ga.md`](../09-execution-plan-ga.md) §GA-4
 > 前置：[GA-1](./ga-1-performance-baseline.md) / [GA-2](./ga-2-migration-guide.md) / [GA-3](./ga-3-config-reference.md) / [GA-0b](./ga-0b-package-cycle-break.md) 全部 ✅
 > 交付物：[`../migration/2.0-ga-release.md`](../migration/2.0-ga-release.md)（发布说明 + release mechanics runbook）+ 3 个专项兼容 IT + 版本 bump `2.0.0`
@@ -10,7 +10,7 @@
 
 GA-4 是 2.0-GA 收尾的发布门禁任务，完成：① 文档齐全度核验（05 §2「文档」8 项逐项核对） ② 4 类专项兼容 IT 全绿（converter 装配 / starter-all 聚合壳 / 外部 api.IntegrationEvent 实现 / 历史事件 event_type 反序列化） ③ release mechanics runbook 成文（合并策略 / 版本定版 / tag / 发布命令 / 回滚预案） ④ 发布说明明确双总线定位 + ADR-0002 §5 门禁声明 ⑤ 版本号 `1.0-SNAPSHOT` → `2.0.0`（根 pom + orion-bom 共 55 处）。
 
-**门禁状态**：工程动作全部完成 + 5x 零 flaky 已于 2026-07-01 通过（5 轮全 220/0/0）；`git push origin v2.0.0` 待业务方预发跑通确认后执行（见 runbook §③/§④）。当前本地尚未创建 `v2.0.0` tag，避免在发布门禁未闭环前形成已发布信号。
+**门禁状态**：工程动作全部完成 + 5x 零 flaky 已于 2026-07-01 通过（5 轮全 220/0/0）；当前暂无业务使用方，业务预发门禁按 N/A release waiver 处理，以内部 `example-bootstrap` 全栈启动、GA-4 兼容 IT 与 5x 全量 IT 作为替代发布验证。当前本地尚未创建 `v2.0.0` tag，tag 创建/推送按 runbook §② 执行。
 
 ## 实现摘要
 
@@ -20,6 +20,7 @@ GA-4 是 2.0-GA 收尾的发布门禁任务，完成：① 文档齐全度核验
 - `a4e747d docs(ga): GA-4 验收收口 — 回填 backfill commit hash f1df798`
 - `4eca807 docs(ga): GA-4 验收复核 — 发布门禁状态校正`
 - review followup commit（本次）：`b6d3f30 fix(ga): GA-4 review followup — OutboxConcurrencyIT deadlock 修复 + starter-all 聚合壳 POM 隔离断言`
+- `5fa0549 docs(ga): GA-4 5x 零 flaky 门禁通过 — 5 轮全 220/0/0 + runbook 命令修正`
 
 ### 1. 文档齐全度核验（05 §2「文档」8 项）
 
@@ -60,7 +61,7 @@ mvn -pl orion-integration-test -am test \
 | --- | --- | --- |
 | 1 | 合并策略 | `refactor/p*` 链直接在 main 推进，发布前确认 main tip 是 GA-4 最终 commit |
 | 2 | 版本定版 | `1.0-SNAPSHOT` → `2.0.0`（根 pom + orion-bom 共 55 处 `1.0-SNAPSHOT` 替换） |
-| 3 | 打 tag | `v2.0.0` annotated tag 命令已成文；tag 待业务方预发确认 + 5x 零 flaky 后创建/推送 |
+| 3 | 打 tag | `v2.0.0` annotated tag 命令已成文；5x 零 flaky 已通过、业务预发 N/A，tag 可按 runbook 创建/推送 |
 | 4 | 发布命令 | `git push origin main && git push origin v2.0.0`（+ 可选 `mvn deploy`） |
 | 5 | 失败回滚预案 | 删 tag + revert 版本 bump commit + 修复后重发升 `2.0.1` |
 
@@ -85,11 +86,11 @@ mvn -pl orion-integration-test -am test \
 | --- | --- | --- |
 | ① | 05 §2「文档」8 项逐项核对齐全、有链接 | ✅ 见 §1 |
 | ② | 专项兼容 IT 四类全绿 | ✅ 见 §2（4 类 6 用例全绿） |
-| ③ | GA 触发条件「预发跑通」由业务方反馈确认归档 | ⏳ 待业务方确认（不阻塞工程动作，阻塞 `git push v2.0.0`） |
+| ③ | GA 触发条件「预发跑通」由业务方反馈确认归档 | ✅ N/A release waiver：当前暂无业务使用方，替代验证为内部 example 全栈启动 + 兼容 IT + 5x 全量 IT |
 | ④ | 发布说明明确双总线定位 + 总线合并 2.x 后置 + 门禁声明 | ✅ 见 [`2.0-ga-release.md`](../migration/2.0-ga-release.md) §① |
-| ⑤ | release mechanics 五项就绪（合并策略/版本定版/tag 命令/发布命令/回滚预案），版本号去 SNAPSHOT | ✅ 见 §3 + §5；tag 待门禁后创建/推送 |
+| ⑤ | release mechanics 五项就绪（合并策略/版本定版/tag 命令/发布命令/回滚预案），版本号去 SNAPSHOT | ✅ 见 §3 + §5；tag 尚未创建/推送，按 runbook 执行 |
 | ⑥ | GA-0b（#8 包循环）已绿——PackageCycleTest 绿是发布前置硬门禁 | ✅ [GA-0b 验收](./ga-0b-package-cycle-break.md) |
-| ⑦ | P0-9 + P2-9 + GA 新增套件连跑 5 次零 flaky | ✅ 2026-07-01 执行 5 轮全 220/0/0（需 `-DargLine="-Dnet.bytebuddy.experimental=true"` 绕过 JDK 25 + Byte Buddy，见已知遗留 4） |
+| ⑦ | P0-9 + P2-9 + GA 新增套件连跑 5 次零 flaky | ✅ 2026-07-01 执行 5 轮全 220/0/0（需 `-DargLine="-Dnet.bytebuddy.experimental=true"` 绕过 JDK 25 + Byte Buddy，见已知遗留 3） |
 | ⑧ | 性能基线（GA-1）数值已归档，达标或已签发 release waiver | ✅ 达标（见 [GA-1 验收](./ga-1-performance-baseline.md)） |
 
 ## 测试结果
@@ -145,17 +146,17 @@ mvn -DskipTests clean install
 
 **影响**：BOM 多管理一个 artifact（聚合壳），业务方经 BOM 引用聚合壳时无需显式指定 version。无行为变更。
 
-### ③ GA 触发条件 ⏳ + 5x 零 flaky ✅（5x 已于 2026-07-01 执行通过）
+### ③ GA 触发条件 N/A release waiver + 5x 零 flaky ✅
 
-**偏差**：验收清单 ③（业务方预发跑通）标 ⏳，⑦（5x 零 flaky）原标 ⏳ 现已 ✅。
+**偏差**：验收清单 ③ 原要求「业务方预发跑通」归档，但当前 Orion 尚无业务使用方，不存在可确认的外部预发对象；⑦（5x 零 flaky）原标 ⏳ 现已 ✅。
 
-**处置**：③ 是发布阻塞项但非工程动作——本仓内部 GA-4 工程动作（IT/文档/版本 bump/tag runbook）已全部完成，`v2.0.0` tag 创建与 `git push origin v2.0.0` 须待业务方预发确认。⑦ 的 5x 零 flaky 已于 2026-07-01 执行：5 轮全 220/0/0，需 `-DargLine="-Dnet.bytebuddy.experimental=true"` 绕过 JDK 25 + Byte Buddy 兼容（见已知遗留 5）。GA-4 仍保持「部分验收」，仅工程侧可判定完成，发布待业务方预发确认。
+**处置**：③ 按 N/A release waiver 处理：暂无业务使用方，本门禁不适用，不写成“业务方预发已通过”。替代发布验证为内部 `example-bootstrap` 全栈启动、GA-4 四类兼容 IT、`PackageCycleTest`、性能基线与 2026-07-01 5x 全量 IT。⑦ 的 5x 零 flaky 已执行：5 轮全 220/0/0，需 `-DargLine="-Dnet.bytebuddy.experimental=true"` 绕过 JDK 25 + Byte Buddy 兼容（见已知遗留 3）。GA-4 工程侧可判定完成。
 
 ### ④ 发布日期 / tag 只可在发布门禁闭环后落定
 
-**偏差**：发布说明头部原写 `发布日期：2026-06-30 · tag：v2.0.0`，但当前仓库没有本地 `v2.0.0` tag，且 §④ 预发确认 / §③ 5x 零 flaky 均未闭环。该写法会误导读者认为 2.0.0 已完成发布。
+**偏差**：发布说明头部原写 `发布日期：2026-06-30 · tag：v2.0.0`，但当前仓库没有本地 `v2.0.0` tag。该写法会误导读者认为 2.0.0 已完成发布。
 
-**处置**：发布说明头部改为「发布日期：待业务方预发确认 + 5x 零 flaky 门禁通过后填写 · tag：v2.0.0（待创建/推送）」；runbook §3 补充 tag 创建时机，明确门禁通过后再创建/推送 tag。
+**处置**：发布说明头部改为「发布日期：待 tag 创建时填写 · tag：v2.0.0（待创建/推送）」；runbook §3 补充 tag 创建时机，明确 5x 通过 + 业务预发 N/A waiver 后可创建/推送 tag。
 
 ### ⑤ OutboxConcurrencyIT deadlock（review followup · P1）
 
@@ -165,7 +166,7 @@ mvn -DskipTests clean install
 
 **处置**：
 1. [`JpaOutboxEventService`](../../orion-outbox/orion-outbox-jpa/src/main/java/com/orion/outbox/jpa/service/JpaOutboxEventService.java) 5 个状态推进方法（claim × 2 / markSucceed / markFailed / recoverStaleProcessing）的 `@Transactional` 显式声明 `isolation = Isolation.READ_COMMITTED`。READ_COMMITTED 在非唯一二级索引上仅用 record lock（无 gap lock / next-key lock），消除该 deadlock 类。状态推进方法均为单语句条件 UPDATE，不依赖 repeatable read 语义，切换无副作用。
-2. Runbook §③ 门禁表「测试零红」状态改为「✅ 修复后 `mvn -pl orion-integration-test -am test` 实测 220/0/0；5x 零 flaky 仍未坐实，发布前必须连跑 5 次」。（220 含新增的 `StarterAllAggregationShellPomIT` 1 用例；用户复现时为 219 = 220 − 1，未含本 followup 新增 IT）
+2. Runbook §③ 门禁表「测试零红」状态改为「✅ 修复后 `mvn -pl orion-integration-test -am test` 实测 220/0/0」；随后 2026-07-01 又完成 5x 全量 IT，5 轮均为 220/0/0。（220 含新增的 `StarterAllAggregationShellPomIT` 1 用例；用户复现时为 219 = 220 − 1，未含本 followup 新增 IT）
 
 **影响**：`JpaOutboxEventService` 隔离级别从 DEFAULT（MySQL InnoDB = REPEATABLE_READ）改为 READ_COMMITTED。所有状态推进方法均为单语句 UPDATE，不依赖事务内多读一致性，故隔离级别收紧不影响业务正确性。本偏差不改变兼容承诺。
 
@@ -179,10 +180,9 @@ mvn -DskipTests clean install
 
 ## 已知遗留
 
-1. **GA 触发条件待坐实**：业务方预发环境跑通反馈未归档——发布前须确认并归档于 [`2.0-ga-release.md`](../migration/2.0-ga-release.md) §④。本仓内部不阻塞，但 `git push origin v2.0.0` 须待本项确认。
-2. **`v2.0.0` tag 尚未创建/推送**：待业务方预发确认后执行 runbook §②.3/§②.4。5x 零 flaky 已于 2026-07-01 通过。
-3. **`mvn deploy` 未配置**：仓库未配置 `distributionManagement`，发布命令仅限 `git push`。若需发布到 Maven 仓库，须另立 infra 配置任务。
-4. **JDK 25 + Byte Buddy 兼容（跨任务遗留 #4 升级）**：`StarterJpaAutoConfigurationTest` 在 JDK 25 下因 Byte Buddy（仅支持到 JDK 24）+ Mockito inline mock 硬失败（9 测试 4F+3E）。5x 门禁命令需加 `-DargLine="-Dnet.bytebuddy.experimental=true"` 绕过。根本修复：升级 Byte Buddy 版本或 CI 固定 JDK 21/24。属环境问题，非 GA-4 引入。
+1. **`v2.0.0` tag 尚未创建/推送**：GA-4 发布前置门禁已完成（业务预发 N/A waiver + 5x 零 flaky ✅），tag 创建/推送按 runbook §②.3/§②.4 执行。
+2. **`mvn deploy` 未配置**：仓库未配置 `distributionManagement`，发布命令仅限 `git push`。若需发布到 Maven 仓库，须另立 infra 配置任务。
+3. **JDK 25 + Byte Buddy 兼容（跨任务遗留 #4 升级）**：`StarterJpaAutoConfigurationTest` 在 JDK 25 下因 Byte Buddy（仅支持到 JDK 24）+ Mockito inline mock 硬失败（9 测试 4F+3E）。5x 门禁命令需加 `-DargLine="-Dnet.bytebuddy.experimental=true"` 绕过。根本修复：升级 Byte Buddy 版本或 CI 固定 JDK 21/24。属环境问题，非 GA-4 引入。
 
 ## Refs
 
