@@ -6,6 +6,7 @@ import com.orion.eventbus.kafka.config.properties.KafkaEventBusProperties;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.kafka.core.ConsumerFactory;
+import org.springframework.kafka.listener.CommonErrorHandler;
 import org.springframework.kafka.listener.ConcurrentMessageListenerContainer;
 import org.springframework.kafka.listener.ContainerProperties;
 
@@ -17,11 +18,13 @@ import java.util.Locale;
 /**
  * 按业务 topic 注册并管理 Kafka listener container。
  *
- * <p>每个 topic 独立容器，共享 consumer factory/listener；K4 可在统一创建点挂 error handler。
+ * <p>每个 topic 独立容器，共享 consumer factory/listener；K4 构造器接可选 {@link CommonErrorHandler}，
+ * 非 null 时挂到每个容器接管未 commit 的失败（重试 -> DLT + {@code commitRecovered} 推进 offset）。
  */
 public class KafkaConsumerEndpointRegistrar implements SmartLifecycle {
 
     private final List<ConcurrentMessageListenerContainer<String, String>> containers;
+    private final CommonErrorHandler errorHandler;
     private volatile boolean running;
 
     public KafkaConsumerEndpointRegistrar(
@@ -29,6 +32,21 @@ public class KafkaConsumerEndpointRegistrar implements SmartLifecycle {
             IntegrationEventTopicProvider topicProvider,
             KafkaIntegrationEventListener listener,
             KafkaEventBusProperties properties) {
+        this(consumerFactory, topicProvider, listener, properties, null);
+    }
+
+    /**
+     * K4 全参构造器：注入可选 {@link CommonErrorHandler}（{@code DefaultErrorHandler} + DLT recoverer）。
+     * 非 null 时挂到每个容器接管未 commit 的失败（重试 -> DLT + {@code commitRecovered} 推进 offset）；
+     * null 时容器回退 Spring Kafka 隐式默认（K3 IT 路径，无 {@code KafkaTemplate} -> 无 error handler bean）。
+     */
+    public KafkaConsumerEndpointRegistrar(
+            ConsumerFactory<String, String> consumerFactory,
+            IntegrationEventTopicProvider topicProvider,
+            KafkaIntegrationEventListener listener,
+            KafkaEventBusProperties properties,
+            CommonErrorHandler errorHandler) {
+        this.errorHandler = errorHandler;
         ContainerProperties.AckMode ackMode = resolveAckMode(properties);
         List<ConcurrentMessageListenerContainer<String, String>> registered = new ArrayList<>();
         if (topicProvider.getTopics() != null) {
@@ -37,7 +55,7 @@ public class KafkaConsumerEndpointRegistrar implements SmartLifecycle {
                     .distinct()
                     .sorted()
                     .forEach(topic -> registered.add(createContainer(
-                            consumerFactory, listener, properties, ackMode, topic)));
+                            consumerFactory, listener, properties, ackMode, topic, errorHandler)));
         }
         this.containers = Collections.unmodifiableList(registered);
     }
@@ -100,7 +118,8 @@ public class KafkaConsumerEndpointRegistrar implements SmartLifecycle {
             KafkaIntegrationEventListener listener,
             KafkaEventBusProperties properties,
             ContainerProperties.AckMode ackMode,
-            String logicalTopic) {
+            String logicalTopic,
+            CommonErrorHandler errorHandler) {
         String topic = properties.buildTopic(logicalTopic);
         ContainerProperties containerProperties = new ContainerProperties(topic);
         containerProperties.setGroupId(resolveGroupId(consumerFactory, properties));
@@ -110,6 +129,10 @@ public class KafkaConsumerEndpointRegistrar implements SmartLifecycle {
         ConcurrentMessageListenerContainer<String, String> container =
                 new ConcurrentMessageListenerContainer<>(consumerFactory, containerProperties);
         container.setBeanName("orion-kafka-" + topic);
+        // K4：在 start 前挂 error handler（接管未 commit 的失败：重试 -> DLT + commitRecovered 推进 offset）。
+        if (errorHandler != null) {
+            container.setCommonErrorHandler(errorHandler);
+        }
         return container;
     }
 

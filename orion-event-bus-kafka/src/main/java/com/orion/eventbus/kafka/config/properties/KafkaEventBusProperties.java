@@ -26,6 +26,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *       replication-factor: 1
  *     dlt-suffix: ".dlt"
  *     max-attempts: 5             # 对齐 redis max-delivery-count=5 / Kafka DefaultErrorHandler
+ *     retry-interval-ms: 0        # FixedBackOff 重试间隔（ms），默认 0 无间隔
  *     ack-mode: MANUAL_IMMEDIATE  # 消费成功才 commit offset，失败不 commit
  *     auto-offset-reset: earliest # 缺省 earliest；显式设置覆盖 spring.kafka.consumer.auto-offset-reset
  * </pre>
@@ -64,6 +65,13 @@ public class KafkaEventBusProperties {
      * + {@code FixedBackOff} 承载，非 Redis PEL {@code max-delivery-count}）。
      */
     private int maxAttempts = 5;
+
+    /**
+     * 重试间隔（毫秒），喂 {@code FixedBackOff(interval, maxAttempts-1)}。
+     * <p>默认 {@code 0}（无间隔，对齐 K3 前隐式 {@code FixedBackOff(0,9)}）；可配非零做同步退避。
+     * 仅在 listener 抛异常后的重试之间生效，不影响首次投递。
+     */
+    private long retryIntervalMs = 0;
 
     /**
      * 消费 ack 模式；默认 {@code MANUAL_IMMEDIATE}--消费成功才 commit offset、失败不 commit

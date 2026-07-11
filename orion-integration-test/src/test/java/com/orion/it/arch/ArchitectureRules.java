@@ -198,7 +198,8 @@ public final class ArchitectureRules {
      * <p>本任务（K1）模块仅含 {@code KafkaEventBusProperties} + {@code KafkaEventBus} 存根，依赖面 =
      * lombok + spring-boot context-properties + real SPI + orion-api，全部在白名单内。K2~K4 落地发布/消费/死信
      * 时 {@code org.springframework.kafka..} / {@code org.apache.kafka..} / {@code com.google.gson..} /
-     * {@code com.orion.core.event.integration..} 项被实际使用。
+     * {@code com.orion.core.event.integration..} 项被实际使用；K4 {@code DefaultErrorHandler} 重试用
+     * {@code org.springframework.util.backoff.FixedBackOff}（spring-core），故含 {@code org.springframework.util..}。
      */
     public static final String[] EVENT_BUS_KAFKA_ALLOWED_PACKAGES = {
             "com.orion.eventbus.kafka..",
@@ -216,6 +217,7 @@ public final class ArchitectureRules {
             "org.springframework.context..",
             "org.springframework.beans..",
             "org.springframework.core..",
+            "org.springframework.util..",
             "org.springframework.lang.."
     };
 

@@ -8,12 +8,15 @@ import com.orion.eventbus.kafka.KafkaIntegrationEventListener;
 import com.orion.eventbus.kafka.codec.KafkaIntegrationEventDeserializer;
 import com.orion.eventbus.kafka.config.properties.KafkaEventBusProperties;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.ssl.SslBundles;
@@ -21,13 +24,21 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.core.env.Environment;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
+import org.springframework.kafka.core.KafkaAdmin;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.listener.CommonErrorHandler;
+import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
+import org.springframework.kafka.listener.DefaultErrorHandler;
+import org.springframework.util.backoff.FixedBackOff;
 
 import java.util.Map;
+import java.util.function.BiFunction;
 
 /**
- * Kafka 消费侧自动配置（2.1-K3）。
+ * Kafka 消费侧自动配置（2.1-K3 typed decode / 手动 ACK / per-topic container；2.1-K4 重试 + DLT error handler）。
  *
- * <p>仅负责 typed decode、手动 ACK 与 per-topic container；重试、DLT 和 topic admin 由 K4 补齐。
+ * <p>负责 typed decode、手动 ACK、per-topic container（K3）+ {@link DefaultErrorHandler} + {@link DeadLetterPublishingRecoverer}
+ * 重试/死信闭环（K4）；topic 自动创建由 {@link KafkaTopicProvisioner} + {@code KafkaAdmin} 补（K4）。
  *
  * <p><b>装配时序（followup#2）</b>：类级 {@code @ConditionalOnBean(IntegrationEventConsumer)} 只能看到「已处理」的
  * bean 定义，而生产 {@code IntegrationEventConsumer}（{@code IntegrationEventHandlerInvoker}）由 starter-jpa 的
@@ -93,8 +104,93 @@ public class KafkaConsumerAutoConfig {
             @Qualifier("orionKafkaConsumerFactory") ConsumerFactory<String, String> consumerFactory,
             IntegrationEventTopicProvider topicProvider,
             KafkaIntegrationEventListener listener,
+            KafkaEventBusProperties properties,
+            ObjectProvider<CommonErrorHandler> errorHandlerProvider) {
+        // K4：error handler 仅在 KafkaTemplate 在场时装配（@ConditionalOnBean，见下）；缺席时 getIfAvailable()=null
+        // -> registrar 不挂 error handler，容器回退 Spring Kafka 隐式默认（K3 IT 无 KafkaTemplate 路径）。
+        return new KafkaConsumerEndpointRegistrar(
+                consumerFactory, topicProvider, listener, properties, errorHandlerProvider.getIfAvailable());
+    }
+
+    /**
+     * K4 失败语义闭环：{@link DefaultErrorHandler} + {@link DeadLetterPublishingRecoverer}（投死信 topic）
+     * + {@link FixedBackOff}（读 {@code max-attempts}，对齐 redis {@code maxDeliveryCount=5}）。
+     *
+     * <p>{@code @ConditionalOnBean(KafkaTemplate.class)}：DLT recoverer 需 {@code KafkaTemplate} 投死信 topic；
+     * K3 IT 仅 {@code @ImportAutoConfiguration(KafkaConsumerAutoConfig.class)} 不引 Boot KafkaAutoConfig -> 上下文无
+     * KafkaTemplate -> 本 bean 跳过 -> K3 行为（隐式默认 error handler）不变。生产 starter-kafka（Boot 提供 KafkaTemplate）-> 生效。
+     *
+     * <p>{@code commitRecovered=true}：MANUAL_IMMEDIATE + listener-成功才-ack 下，已恢复（DLT）record 必须 commit
+     * 推进 offset，否则无限重投 DLT（KafkaDltRecoveryIT 钉死）。
+     */
+    @Bean
+    @ConditionalOnBean(KafkaTemplate.class)
+    @ConditionalOnMissingBean(CommonErrorHandler.class)
+    public CommonErrorHandler kafkaErrorHandler(
+            KafkaTemplate<String, String> kafkaTemplate,
             KafkaEventBusProperties properties) {
-        return new KafkaConsumerEndpointRegistrar(consumerFactory, topicProvider, listener, properties);
+        return buildErrorHandler(kafkaTemplate, properties);
+    }
+
+    /**
+     * 构建 {@link DefaultErrorHandler}（DLT + 重试）。包私有以便单测直接断言装配（commitRecovered 等）；
+     * broker 行为（重试次数 off-by-one / DLT 内容 / offset 推进）由 {@code KafkaDltRecoveryIT} 验证。
+     */
+    static DefaultErrorHandler buildErrorHandler(KafkaTemplate<String, String> kafkaTemplate, KafkaEventBusProperties properties) {
+        DeadLetterPublishingRecoverer recoverer =
+                new DeadLetterPublishingRecoverer(kafkaTemplate, dltDestinationResolver(properties));
+        // FixedBackOff(interval, maxAttempts-1) -> 总投递次数 = maxAttempts（对齐 redis max-delivery-count）；
+        // off-by-one 由 KafkaDltRecoveryIT 计数钉死，若实际 maxAttempts±1 则调 N 并记设计偏差。
+        FixedBackOff backOff = new FixedBackOff(
+                properties.getRetryIntervalMs(), Math.max(0, properties.getMaxAttempts() - 1));
+        DefaultErrorHandler errorHandler = new DefaultErrorHandler(recoverer, backOff);
+        // MANUAL_IMMEDIATE + DLT：已恢复 record 必须 commitRecovered 推进 offset，否则无限重投 DLT（IT 钉死）。
+        errorHandler.setCommitRecovered(true);
+        return errorHandler;
+    }
+
+    /**
+     * DLT 目标解析：物理 topic（{@code record.topic()}，已含 {@code topicPrefix}）+ {@code dltSuffix}
+     * = {@code {topicPrefix}{logical}{dltSuffix}} = {@code buildDltTopic(logical)}（对齐 redis {@code .dlq}）。
+     * 分区沿用原 record 分区（同分区保序口径）。
+     */
+    static BiFunction<ConsumerRecord<?, ?>, Exception, TopicPartition> dltDestinationResolver(KafkaEventBusProperties properties) {
+        String dltSuffix = properties.getDltSuffix();
+        return (record, ex) -> new TopicPartition(record.topic() + dltSuffix, record.partition());
+    }
+
+    /**
+     * K4 topic 自动创建的 {@link KafkaAdmin}（仅 {@code autoCreate=true} 装配）。
+     * {@code @ConditionalOnMissingBean} 让 Boot {@code KafkaAutoConfiguration} 的 admin（生产，{@code spring.kafka.*}）优先；
+     * Orion 的作 K4 IT（不引 Boot KafkaAutoConfig）兜底。bootstrap 解析镜像 consumer factory
+     *（{@code orion.kafka.bootstrap-servers} 覆盖 -> 否则 {@code spring.kafka.*} 经 {@code buildAdminProperties}）。
+     */
+    @Bean
+    @ConditionalOnProperty(prefix = "orion.kafka.topic", name = "auto-create", havingValue = "true")
+    @ConditionalOnMissingBean(KafkaAdmin.class)
+    public KafkaAdmin kafkaAdmin(
+            KafkaEventBusProperties properties,
+            KafkaProperties springKafkaProperties,
+            ObjectProvider<SslBundles> sslBundles) {
+        Map<String, Object> adminProperties =
+                springKafkaProperties.buildAdminProperties(sslBundles.getIfAvailable());
+        if (properties.getBootstrapServers() != null && !properties.getBootstrapServers().isBlank()) {
+            adminProperties.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, properties.getBootstrapServers());
+        }
+        return new KafkaAdmin(adminProperties);
+    }
+
+    /**
+     * K4 topic provisoner：{@code autoCreate=true} 时上下文刷新后建业务 + DLT topic（见 {@link KafkaTopicProvisioner}）。
+     * {@link ObjectProvider} 惰性解析 {@link KafkaAdmin}，避开同类 {@code @ConditionalOnBean} 时序（K3 followup#2 同型坑）。
+     */
+    @Bean
+    @ConditionalOnProperty(prefix = "orion.kafka.topic", name = "auto-create", havingValue = "true")
+    public KafkaTopicProvisioner kafkaTopicProvisioner(
+            ObjectProvider<KafkaAdmin> kafkaAdminProvider,
+            IntegrationEventTopicProvider topicProvider,
+            KafkaEventBusProperties properties) {
+        return new KafkaTopicProvisioner(kafkaAdminProvider, topicProvider, properties);
     }
 
     private static String resolveConsumerGroup(

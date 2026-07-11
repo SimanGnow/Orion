@@ -17,8 +17,10 @@ import org.springframework.boot.ssl.SslStoreBundle;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.kafka.core.ConsumerFactory;
+import org.springframework.kafka.listener.CommonErrorHandler;
 import org.springframework.kafka.listener.ConcurrentMessageListenerContainer;
 import org.springframework.kafka.listener.ContainerProperties;
+import org.springframework.kafka.listener.DefaultErrorHandler;
 
 import java.util.Map;
 import java.util.Set;
@@ -151,6 +153,29 @@ class KafkaConsumerEndpointRegistrarTest {
     }
 
     @Test
+    void noErrorHandlerAttachedWhenAbsent() {
+        KafkaEventBusProperties properties = properties();
+        ConsumerFactory<String, String> factory = consumerFactory(properties);
+
+        // K4：未提供 error handler -> 各容器不挂 CommonErrorHandler（回退 Spring Kafka 隐式默认，K3 IT 路径）。
+        assertThat(new TestingRegistrar(factory, () -> Set.of("orders"), listener(), properties)
+                .getContainers().getFirst().getCommonErrorHandler()).isNull();
+    }
+
+    @Test
+    void errorHandlerAttachedToEveryContainerWhenProvided() {
+        KafkaEventBusProperties properties = properties();
+        ConsumerFactory<String, String> factory = consumerFactory(properties);
+        CommonErrorHandler errorHandler = new DefaultErrorHandler();
+
+        TestingRegistrar registrar = new TestingRegistrar(
+                factory, () -> Set.of("orders", "payments"), listener(), properties, errorHandler);
+
+        assertThat(registrar.getContainers())
+                .allSatisfy(container -> assertThat(container.getCommonErrorHandler()).isSameAs(errorHandler));
+    }
+
+    @Test
     void configuredSslBundleIsResolvedThroughProvidedSslBundles() {
         KafkaEventBusProperties properties = properties();
         KafkaProperties springKafkaProperties = new KafkaProperties();
@@ -223,6 +248,15 @@ class KafkaConsumerEndpointRegistrarTest {
                 KafkaIntegrationEventListener listener,
                 KafkaEventBusProperties properties) {
             super(consumerFactory, topicProvider, listener, properties);
+        }
+
+        TestingRegistrar(
+                ConsumerFactory<String, String> consumerFactory,
+                com.orion.event.core.integration.IntegrationEventTopicProvider topicProvider,
+                KafkaIntegrationEventListener listener,
+                KafkaEventBusProperties properties,
+                CommonErrorHandler errorHandler) {
+            super(consumerFactory, topicProvider, listener, properties, errorHandler);
         }
 
         @Override

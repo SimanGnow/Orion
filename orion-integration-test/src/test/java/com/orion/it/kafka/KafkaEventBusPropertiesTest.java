@@ -36,6 +36,7 @@ class KafkaEventBusPropertiesTest {
         env.setProperty("orion.kafka.topic-prefix", "orion-");
         env.setProperty("orion.kafka.dlt-suffix", ".DLT");
         env.setProperty("orion.kafka.max-attempts", "7");
+        env.setProperty("orion.kafka.retry-interval-ms", "1500");
         env.setProperty("orion.kafka.ack-mode", "MANUAL");
 
         KafkaEventBusProperties props = bind(env);
@@ -45,6 +46,7 @@ class KafkaEventBusPropertiesTest {
         assertThat(props.getTopicPrefix()).isEqualTo("orion-");
         assertThat(props.getDltSuffix()).isEqualTo(".DLT");
         assertThat(props.getMaxAttempts()).isEqualTo(7);
+        assertThat(props.getRetryIntervalMs()).isEqualTo(1500);
         assertThat(props.getAckMode()).isEqualTo("MANUAL");
     }
 
@@ -72,6 +74,7 @@ class KafkaEventBusPropertiesTest {
         assertThat(defaults.getTopic().getPartitions()).isEqualTo(3);
         assertThat(defaults.getTopic().getReplicationFactor()).isEqualTo(1);
         assertThat(defaults.getMaxAttempts()).isEqualTo(5);
+        assertThat(defaults.getRetryIntervalMs()).isZero();
         assertThat(defaults.getAckMode()).isEqualTo("MANUAL_IMMEDIATE");
         assertThat(defaults.getDltSuffix()).isEqualTo(".dlt");
         assertThat(defaults.getTopicPrefix()).isEqualTo("");
