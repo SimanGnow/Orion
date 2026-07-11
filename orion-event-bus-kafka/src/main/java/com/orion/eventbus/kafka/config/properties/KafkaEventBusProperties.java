@@ -27,6 +27,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *     dlt-suffix: ".dlt"
  *     max-attempts: 5             # 对齐 redis max-delivery-count=5 / Kafka DefaultErrorHandler
  *     ack-mode: MANUAL_IMMEDIATE  # 消费成功才 commit offset，失败不 commit
+ *     auto-offset-reset: earliest # 缺省 earliest；显式设置覆盖 spring.kafka.consumer.auto-offset-reset
  * </pre>
  */
 @Data
@@ -69,6 +70,14 @@ public class KafkaEventBusProperties {
      * （等价 redis「不 ACK 保留 PEL」，见 ADR-0005 §2.6 ack 行）。
      */
     private String ackMode = "MANUAL_IMMEDIATE";
+
+    /**
+     * 消费起始 offset 策略（{@code auto.offset.reset}：earliest / latest / none）。
+     * <p>优先级：本属性显式设置 → 业务 {@code spring.kafka.consumer.auto-offset-reset} → 兜底 {@code earliest}。
+     * 兜底 earliest：消费侧晚于发布侧上线时，新 consumer group 首启回放 topic 留存历史、配合 received_event
+     * 幂等不重复处理，避免漏事件；注意与 redis 新 group 从 {@code $}（latest）起读语义不同（ADR-0005 §2.6）。
+     */
+    private String autoOffsetReset;
 
     /**
      * Topic 创建策略 + 分区/副本（K4 {@code KafkaAdmin} + {@code NewTopic} 装配读取）。

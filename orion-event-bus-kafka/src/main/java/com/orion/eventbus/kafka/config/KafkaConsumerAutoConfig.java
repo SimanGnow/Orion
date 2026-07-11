@@ -16,6 +16,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.ssl.SslBundles;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.env.Environment;
 import org.springframework.kafka.core.ConsumerFactory;
@@ -38,8 +39,12 @@ public class KafkaConsumerAutoConfig {
     public ConsumerFactory<String, String> kafkaConsumerFactory(
             KafkaEventBusProperties properties,
             KafkaProperties springKafkaProperties,
-            Environment environment) {
-        Map<String, Object> consumerProperties = springKafkaProperties.buildConsumerProperties(null);
+            Environment environment,
+            ObjectProvider<SslBundles> sslBundles) {
+        // SslBundles 经 ObjectProvider 透传（镜像 Boot KafkaAutoConfiguration）：传 null 时
+        // spring.kafka.ssl.bundle / spring.kafka.consumer.ssl.bundle 会在 Ssl.buildProperties 处 NPE（Boot 3.3.6 无 null 防护）。
+        Map<String, Object> consumerProperties =
+                springKafkaProperties.buildConsumerProperties(sslBundles.getIfAvailable());
         if (properties.getBootstrapServers() != null && !properties.getBootstrapServers().isBlank()) {
             consumerProperties.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, properties.getBootstrapServers());
         }
@@ -50,7 +55,7 @@ public class KafkaConsumerAutoConfig {
         consumerProperties.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
         consumerProperties.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false);
         consumerProperties.put(ConsumerConfig.ALLOW_AUTO_CREATE_TOPICS_CONFIG, false);
-        consumerProperties.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
+        applyAutoOffsetReset(consumerProperties, properties);
         return new DefaultKafkaConsumerFactory<>(consumerProperties);
     }
 
@@ -96,5 +101,21 @@ public class KafkaConsumerAutoConfig {
             return springKafkaProperties.getConsumer().getGroupId();
         }
         return environment.getProperty("spring.application.name", properties.getConsumerGroupOrDefault());
+    }
+
+    /**
+     * auto.offset.reset 优先级：显式 {@code orion.kafka.auto-offset-reset} 覆盖 → 否则尊重业务
+     * {@code spring.kafka.consumer.auto-offset-reset}（{@code buildConsumerProperties} 已拷入）→ 二者皆缺省时兜底
+     * {@code earliest}。缺省 earliest 保证 K2 已发布到新消费组时不漏历史事件，但与 Redis 新组从 latest 起
+     * 语义不同（P2 review followup：原硬编码 earliest 会静默吞掉用户 =latest 配置）。
+     */
+    private static void applyAutoOffsetReset(
+            Map<String, Object> consumerProperties, KafkaEventBusProperties properties) {
+        String configured = properties.getAutoOffsetReset();
+        if (configured != null && !configured.isBlank()) {
+            consumerProperties.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, configured.trim());
+            return;
+        }
+        consumerProperties.putIfAbsent(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
     }
 }

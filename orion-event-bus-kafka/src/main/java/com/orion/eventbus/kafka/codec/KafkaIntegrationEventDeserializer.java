@@ -17,7 +17,7 @@ import java.time.Instant;
  * Kafka record -> typed 集成事件反序列化器。
  *
  * <p>版本化 record 通过 Kafka header 携带 eventType/schemaVersion，并经
- * {@link EventJsonCodec#decodeToLatest} upgrade-on-read；无完整版本 header 的 legacy record
+ * {@link EventJsonCodec#decodeToLatest} upgrade-on-read；无完整版本 header（header 缺失或值为 null）的 legacy record
  * 通过 Kafka topic -> {@link IntegrationEventTypeResolver} 解码。版本化解码失败不会退化到
  * legacy，避免升级链异常时 silent data downgrade。
  */
@@ -75,8 +75,10 @@ public final class KafkaIntegrationEventDeserializer {
 
         Header eventTypeHeader = record.headers().lastHeader(EVENT_TYPE_HEADER);
         Header schemaVersionHeader = record.headers().lastHeader(SCHEMA_VERSION_HEADER);
-        if (eventTypeHeader != null && schemaVersionHeader != null) {
-            decodeVersioned(record, payload, eventTypeHeader, schemaVersionHeader, data);
+        String eventType = headerValue(eventTypeHeader);
+        String schemaVersion = headerValue(schemaVersionHeader);
+        if (eventType != null && schemaVersion != null) {
+            decodeVersioned(record, payload, eventType, schemaVersion, data);
             return data;
         }
 
@@ -87,11 +89,9 @@ public final class KafkaIntegrationEventDeserializer {
     private void decodeVersioned(
             ConsumerRecord<String, String> record,
             JsonObject payload,
-            Header eventTypeHeader,
-            Header schemaVersionHeader,
+            String eventType,
+            String schemaVersion,
             KafkaReceivedIntegrationEventData data) {
-        String eventType = headerValue(eventTypeHeader);
-        String schemaVersion = headerValue(schemaVersionHeader);
         try {
             Object upgraded = codec.decodeToLatest(payload.toString(), eventType, Integer.parseInt(schemaVersion));
             data.setPayload((IntegrationEvent) upgraded);
@@ -111,12 +111,18 @@ public final class KafkaIntegrationEventDeserializer {
         }
 
         Class<? extends com.orion.api.event.IntegrationEvent> apiClass = resolver.resolveType(data.getTopic());
-        @SuppressWarnings("unchecked")
-        Class<? extends IntegrationEvent> eventClass = (Class<? extends IntegrationEvent>) apiClass;
-        if (eventClass == null) {
+        if (apiClass == null) {
             log.warn("Kafka topic 未在 TypeResolver 注册 topic={} eventId={}", record.topic(), data.getEventId());
             return;
         }
+        if (!IntegrationEvent.class.isAssignableFrom(apiClass)) {
+            // resolver 合法返回仅实现 api 契约、未继承 core IntegrationEvent 的类；codec.decode 目标类型绑定 core，
+            // 直接 decode 会 CCE 且被误标为「反序列化失败」。此处提前判定并给出准确诊断（P2 review followup）。
+            log.warn("Kafka topic 解析类型未继承 core IntegrationEvent，跳过 legacy 解码 topic={} type={} eventId={}",
+                    record.topic(), apiClass.getName(), data.getEventId());
+            return;
+        }
+        Class<? extends IntegrationEvent> eventClass = apiClass.asSubclass(IntegrationEvent.class);
 
         try {
             data.setPayload(codec.decode(payload.toString(), eventClass));
@@ -139,7 +145,11 @@ public final class KafkaIntegrationEventDeserializer {
         }
     }
 
+    /** Kafka header 值可合法为 null（{@code RecordHeader} 仅校验 key）；null 视同 header 缺失走 legacy 分支。 */
     private static String headerValue(Header header) {
+        if (header == null || header.value() == null) {
+            return null;
+        }
         return new String(header.value(), StandardCharsets.UTF_8);
     }
 

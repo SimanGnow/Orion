@@ -3,6 +3,7 @@ package com.orion.eventbus.kafka.config;
 import com.orion.event.core.integration.IntegrationEventTopicProvider;
 import com.orion.eventbus.kafka.KafkaIntegrationEventListener;
 import com.orion.eventbus.kafka.config.properties.KafkaEventBusProperties;
+import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.listener.ConcurrentMessageListenerContainer;
@@ -102,7 +103,7 @@ public class KafkaConsumerEndpointRegistrar implements SmartLifecycle {
             String logicalTopic) {
         String topic = properties.buildTopic(logicalTopic);
         ContainerProperties containerProperties = new ContainerProperties(topic);
-        containerProperties.setGroupId(properties.getConsumerGroupOrDefault());
+        containerProperties.setGroupId(resolveGroupId(consumerFactory, properties));
         containerProperties.setAckMode(ackMode);
         containerProperties.setMessageListener(listener);
 
@@ -110,6 +111,24 @@ public class KafkaConsumerEndpointRegistrar implements SmartLifecycle {
                 new ConcurrentMessageListenerContainer<>(consumerFactory, containerProperties);
         container.setBeanName("orion-kafka-" + topic);
         return container;
+    }
+
+    /**
+     * 容器 groupId 复用工厂已解析的 {@code group.id}（{@code KafkaConsumerAutoConfig.resolveConsumerGroup} 的完整链：
+     * orion.kafka.consumer-group → spring.kafka.consumer.group-id → spring.application.name → default-service），
+     * 而非二次调用短链 {@code getConsumerGroupOrDefault}。Spring Kafka 中非 null 的 {@code ContainerProperties.groupId}
+     * 会覆盖工厂 {@code group.id}，两处解析分裂会让工厂的 spring.kafka/application-name 兜底成为死代码
+     * （P2 review followup：消费组 split-brain）。
+     */
+    private static String resolveGroupId(
+            ConsumerFactory<String, String> consumerFactory,
+            KafkaEventBusProperties properties) {
+        Object factoryGroup = consumerFactory.getConfigurationProperties()
+                .get(ConsumerConfig.GROUP_ID_CONFIG);
+        if (factoryGroup instanceof String group && !group.isBlank()) {
+            return group;
+        }
+        return properties.getConsumerGroupOrDefault();
     }
 
     private static ContainerProperties.AckMode resolveAckMode(KafkaEventBusProperties properties) {

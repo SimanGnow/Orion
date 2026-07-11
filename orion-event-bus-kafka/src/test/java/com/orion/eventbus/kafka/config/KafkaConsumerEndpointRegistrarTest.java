@@ -8,12 +8,19 @@ import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
+import org.springframework.boot.ssl.DefaultSslBundleRegistry;
+import org.springframework.boot.ssl.SslBundle;
+import org.springframework.boot.ssl.SslBundles;
+import org.springframework.boot.ssl.SslStoreBundle;
+import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.listener.ConcurrentMessageListenerContainer;
 import org.springframework.kafka.listener.ContainerProperties;
 
+import java.util.Map;
 import java.util.Set;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -72,16 +79,88 @@ class KafkaConsumerEndpointRegistrarTest {
         springKafkaProperties.getProperties().put("security.protocol", "SASL_SSL");
         ConsumerFactory<String, String> factory =
                 new KafkaConsumerAutoConfig().kafkaConsumerFactory(
-                        properties, springKafkaProperties, environment);
+                        properties, springKafkaProperties, environment, sslBundles(null));
 
         assertThat(factory.getConfigurationProperties())
                 .containsEntry(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, "broker:9092")
                 .containsEntry(ConsumerConfig.GROUP_ID_CONFIG, "order-service")
                 .containsEntry(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false)
                 .containsEntry(ConsumerConfig.ALLOW_AUTO_CREATE_TOPICS_CONFIG, false)
+                .containsEntry(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest")
                 .containsEntry("security.protocol", "SASL_SSL")
                 .containsEntry(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class)
                 .containsEntry(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
+    }
+
+    @Test
+    void springKafkaConsumerGroupIsUsedByContainersWhenOrionGroupIsMissing() {
+        KafkaEventBusProperties properties = new KafkaEventBusProperties();
+        properties.setBootstrapServers("broker:9092");
+        KafkaProperties springKafkaProperties = new KafkaProperties();
+        springKafkaProperties.getConsumer().setGroupId("spring-group");
+        ConsumerFactory<String, String> factory = new KafkaConsumerAutoConfig()
+                .kafkaConsumerFactory(properties, springKafkaProperties, new StandardEnvironment(), sslBundles(null));
+
+        TestingRegistrar registrar =
+                new TestingRegistrar(factory, () -> Set.of("orders"), listener(), properties);
+
+        assertThat(registrar.getContainers().getFirst().getContainerProperties().getGroupId())
+                .isEqualTo("spring-group");
+    }
+
+    @Test
+    void springApplicationNameIsUsedByContainersWhenNoExplicitGroup() {
+        KafkaEventBusProperties properties = new KafkaEventBusProperties();
+        properties.setBootstrapServers("broker:9092");
+        StandardEnvironment environment = new StandardEnvironment();
+        environment.getPropertySources().addFirst(
+                new MapPropertySource("test", Map.of("spring.application.name", "app-service")));
+        ConsumerFactory<String, String> factory = new KafkaConsumerAutoConfig()
+                .kafkaConsumerFactory(properties, new KafkaProperties(), environment, sslBundles(null));
+
+        TestingRegistrar registrar =
+                new TestingRegistrar(factory, () -> Set.of("orders"), listener(), properties);
+
+        assertThat(registrar.getContainers().getFirst().getContainerProperties().getGroupId())
+                .isEqualTo("app-service");
+    }
+
+    @Test
+    void userSpringAutoOffsetResetIsRespectedWhenOrionPropertyMissing() {
+        KafkaEventBusProperties properties = properties();
+        KafkaProperties springKafkaProperties = new KafkaProperties();
+        springKafkaProperties.getConsumer().setAutoOffsetReset("latest");
+        ConsumerFactory<String, String> factory = new KafkaConsumerAutoConfig()
+                .kafkaConsumerFactory(properties, springKafkaProperties, new StandardEnvironment(), sslBundles(null));
+
+        assertThat(factory.getConfigurationProperties())
+                .containsEntry(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "latest");
+    }
+
+    @Test
+    void orionAutoOffsetResetOverridesSpringKafkaConfig() {
+        KafkaEventBusProperties properties = properties();
+        properties.setAutoOffsetReset("none");
+        KafkaProperties springKafkaProperties = new KafkaProperties();
+        springKafkaProperties.getConsumer().setAutoOffsetReset("latest");
+        ConsumerFactory<String, String> factory = new KafkaConsumerAutoConfig()
+                .kafkaConsumerFactory(properties, springKafkaProperties, new StandardEnvironment(), sslBundles(null));
+
+        assertThat(factory.getConfigurationProperties())
+                .containsEntry(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "none");
+    }
+
+    @Test
+    void configuredSslBundleIsResolvedThroughProvidedSslBundles() {
+        KafkaEventBusProperties properties = properties();
+        KafkaProperties springKafkaProperties = new KafkaProperties();
+        springKafkaProperties.getSsl().setBundle("kafka-bundle");
+        SslBundles registry = new DefaultSslBundleRegistry("kafka-bundle", SslBundle.of(SslStoreBundle.NONE));
+
+        ConsumerFactory<String, String> factory = new KafkaConsumerAutoConfig()
+                .kafkaConsumerFactory(properties, springKafkaProperties, new StandardEnvironment(), sslBundles(registry));
+
+        assertThat(factory.getConfigurationProperties()).containsKey(SslBundle.class.getName());
     }
 
     private static KafkaIntegrationEventListener listenerInstance;
@@ -96,7 +175,34 @@ class KafkaConsumerEndpointRegistrarTest {
 
     private static ConsumerFactory<String, String> consumerFactory(KafkaEventBusProperties properties) {
         return new KafkaConsumerAutoConfig()
-                .kafkaConsumerFactory(properties, new KafkaProperties(), new StandardEnvironment());
+                .kafkaConsumerFactory(properties, new KafkaProperties(), new StandardEnvironment(), sslBundles(null));
+    }
+
+    private static ObjectProvider<SslBundles> sslBundles(SslBundles bundles) {
+        return new ObjectProvider<>() {
+            @Override
+            public SslBundles getObject() {
+                if (bundles == null) {
+                    throw new IllegalStateException("SslBundles 不可用");
+                }
+                return bundles;
+            }
+
+            @Override
+            public SslBundles getObject(Object... args) {
+                return getObject();
+            }
+
+            @Override
+            public SslBundles getIfAvailable() {
+                return bundles;
+            }
+
+            @Override
+            public SslBundles getIfUnique() {
+                return bundles;
+            }
+        };
     }
 
     private static KafkaEventBusProperties properties() {

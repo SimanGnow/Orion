@@ -127,6 +127,31 @@ class KafkaIntegrationEventDeserializerTest {
         assertThat(resolverCalls).hasValue(1);
     }
 
+    @Test
+    void nullValuedVersionHeaderFallsBackToLegacyWithoutNpe() {
+        TestEvent decoded = new TestEvent();
+        codec.decodedPayload = decoded;
+        ConsumerRecord<String, String> record = record(ENVELOPE);
+        record.headers().add(EVENT_TYPE_HEADER, null);
+        addHeader(record, SCHEMA_VERSION_HEADER, "1");
+
+        KafkaReceivedIntegrationEventData data = deserializer.deserialize(record, typeResolver);
+
+        assertThat(data.getPayload()).isSameAs(decoded);
+        assertThat(codec.decodeCalls).isEqualTo(1);
+        assertThat(codec.upgradeCalls).isZero();
+    }
+
+    @Test
+    void resolverReturningNonCoreEventClassLogsAndYieldsNullPayloadWithoutDecoding() {
+        IntegrationEventTypeResolver apiOnlyResolver = topic -> ApiOnlyEvent.class;
+
+        KafkaReceivedIntegrationEventData data = deserializer.deserialize(record(ENVELOPE), apiOnlyResolver);
+
+        assertThat(data.getPayload()).isNull();
+        assertThat(codec.decodeCalls).isZero();
+    }
+
     private static ConsumerRecord<String, String> record(String value) {
         return new ConsumerRecord<>(TOPIC, 0, 42L, "key", value);
     }
@@ -134,6 +159,9 @@ class KafkaIntegrationEventDeserializerTest {
     private static void addHeader(ConsumerRecord<String, String> record, String name, String value) {
         record.headers().add(name, value.getBytes(StandardCharsets.UTF_8));
     }
+
+    static final String EVENT_TYPE_HEADER = "eventType";
+    static final String SCHEMA_VERSION_HEADER = "schemaVersion";
 
     static final class RecordingCodec implements EventJsonCodec {
         Object decodedPayload;
@@ -179,5 +207,23 @@ class KafkaIntegrationEventDeserializerTest {
     }
 
     static final class TestEvent extends IntegrationEvent {
+    }
+
+    /** 仅实现 api 契约、不继承 core {@code IntegrationEvent} 的事件——自定义 resolver 可合法返回此类。 */
+    static final class ApiOnlyEvent implements com.orion.api.event.IntegrationEvent {
+        @Override
+        public String getTopic() {
+            return TOPIC;
+        }
+
+        @Override
+        public String getId() {
+            return "api-only";
+        }
+
+        @Override
+        public Instant getRaisedAt() {
+            return Instant.EPOCH;
+        }
     }
 }
