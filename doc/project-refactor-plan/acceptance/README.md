@@ -77,7 +77,7 @@
 | 2.1-K0 立 ADR-0005（Kafka adapter 多 broker 能力验证）+ 回写 02/05/08/ADR-0002/导航（ADR，非编码） | ✅ 已验收（review 已 followup） | [2.1-k0-adr-0005-kafka-adapter.md](./2.1-k0-adr-0005-kafka-adapter.md) | `3d6ceb3` + `a9a84cb` + `5be2d3b` + `1917592` |
 | 2.1-K1 新建 orion-event-bus-kafka 模块骨架 + 版本/依赖/边界守卫接线 | ✅ 已验收（review 已 followup） | [2.1-k1-module-skeleton.md](./2.1-k1-module-skeleton.md) | `b63bc33` + `c1a8b2e` |
 | 2.1-K2 `KafkaEventBus` 发布路径（topic 惰性解析 + partitionKey 保序 + version header + KafkaTemplate.send） | ✅ 已验收（review 已 followup） | [2.1-k2-kafka-eventbus-publish.md](./2.1-k2-kafka-eventbus-publish.md) | `4f823cd` + `ca12760` |
-| 2.1-K3 Kafka 消费容器 + upgrade-on-read + 手动 ACK 委托幂等 | ✅ 已验收（review 已 followup） | [2.1-k3-kafka-consumer.md](./2.1-k3-kafka-consumer.md) | `7b9a29b` + `a0454ab` |
+| 2.1-K3 Kafka 消费容器 + upgrade-on-read + 手动 ACK 委托幂等 | ✅ 已验收（review 已 followup ×2） | [2.1-k3-kafka-consumer.md](./2.1-k3-kafka-consumer.md) | `7b9a29b` + `a0454ab` + `4e1ab4d` |
 
 ## 跨任务通用遗留
 
@@ -134,3 +134,8 @@
 12. **`EventJsonCodec` 测试 fake 重复 ×4**（2.1-K3 review 暴露）
    - kafka 模块 `RecordingCodec`/`FixedPayloadCodec`/`NoOpCodec` + integration-test 既有 `RecordingCodec`，对 `decodeToLatest` 覆写不一致；接口演进时漏改的 fake 会静默编译到 stale default。`orion-test-support-core` 现有 `FakeEventJsonCodec` 为 Map-based API、非 drop-in。
    - **触发清理**：下次 `orion-test-support-core` 演进任务收敛为单一可配置 double。
+
+13. **Redis 消费自动配置存在同型时序风险**（2.1-K3 review followup #2 暴露）
+   - `RedisStreamConsumerAutoConfig` 与 `OrionEventBusRedisAutoConfig.redisStreamListener` 使用 `@ConditionalOnBean(IntegrationEventConsumer.class)`，但未声明晚于提供该 bean 的 `OrionJpaStarterAutoConfig`；生产 imports 同时注册时，可能因自动配置排序过早求值而静默跳过 Redis 消费组件。
+   - 与 K3 无强绑定：Kafka 侧已由 `4e1ab4d` 增加 `afterName` 和真实 starter 组合测试；Redis 属已发布 GA 链路，本任务仅登记，不跨 adapter 修改。
+   - **触发清理**：下次触碰 Redis 消费自动配置时补 `afterName` 与 starter-jpa 组合装配回归测试；最迟在下一次 Redis adapter 发布前清理。
