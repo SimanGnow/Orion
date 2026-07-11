@@ -78,6 +78,7 @@
 | 2.1-K1 新建 orion-event-bus-kafka 模块骨架 + 版本/依赖/边界守卫接线 | ✅ 已验收（review 已 followup） | [2.1-k1-module-skeleton.md](./2.1-k1-module-skeleton.md) | `b63bc33` + `c1a8b2e` |
 | 2.1-K2 `KafkaEventBus` 发布路径（topic 惰性解析 + partitionKey 保序 + version header + KafkaTemplate.send） | ✅ 已验收（review 已 followup） | [2.1-k2-kafka-eventbus-publish.md](./2.1-k2-kafka-eventbus-publish.md) | `4f823cd` + `ca12760` |
 | 2.1-K3 Kafka 消费容器 + upgrade-on-read + 手动 ACK 委托幂等 | ✅ 已验收（review 已 followup ×2） | [2.1-k3-kafka-consumer.md](./2.1-k3-kafka-consumer.md) | `7b9a29b` + `a0454ab` + `4e1ab4d` |
+| 2.1-K4 Kafka DLT 死信 topic + DefaultErrorHandler 重试恢复 + topic admin | ✅ 已验收 | [2.1-k4-kafka-dlt-recovery.md](./2.1-k4-kafka-dlt-recovery.md) | `6f7660c` |
 
 ## 跨任务通用遗留
 
@@ -139,3 +140,8 @@
    - `RedisStreamConsumerAutoConfig` 与 `OrionEventBusRedisAutoConfig.redisStreamListener` 使用 `@ConditionalOnBean(IntegrationEventConsumer.class)`，但未声明晚于提供该 bean 的 `OrionJpaStarterAutoConfig`；生产 imports 同时注册时，可能因自动配置排序过早求值而静默跳过 Redis 消费组件。
    - 与 K3 无强绑定：Kafka 侧已由 `4e1ab4d` 增加 `afterName` 和真实 starter 组合测试；Redis 属已发布 GA 链路，本任务仅登记，不跨 adapter 修改。
    - **触发清理**：下次触碰 Redis 消费自动配置时补 `afterName` 与 starter-jpa 组合装配回归测试；最迟在下一次 Redis adapter 发布前清理。
+
+14. **Kafka bootstrap-servers consumer-only 覆盖口径**（2.1-K4 暴露）
+   - `orion.kafka.bootstrap-servers` 仅 consumer factory 覆盖（K3 既有）；publisher（Boot `KafkaTemplate`）/ DLT recoverer（同 `KafkaTemplate`）/ `KafkaAdmin` 读 `spring.kafka.bootstrap-servers`。若用户仅设 `orion.kafka.bootstrap-servers` 且与 `spring.kafka.*` 分叉，DLT 投递 / topic 创建走 spring.kafka 侧 broker，与消费侧不一致。
+   - 与 K4 无强绑定：K3 引入 consumer-only 覆盖；规范配置设 `spring.kafka.bootstrap-servers` 即一致（K4 IT 验证）。K4 仅登记，未改 K3 既有口径。
+   - **触发清理**：2.1-K5 starter-kafka 装配或下次触碰 kafka bootstrap 的任务统一口径（consumer 亦回退 `spring.kafka.*`，或 DLT/admin 读 `orion.kafka.*`）。
