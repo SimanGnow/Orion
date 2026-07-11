@@ -77,7 +77,7 @@
 | 2.1-K0 立 ADR-0005（Kafka adapter 多 broker 能力验证）+ 回写 02/05/08/ADR-0002/导航（ADR，非编码） | ✅ 已验收（review 已 followup） | [2.1-k0-adr-0005-kafka-adapter.md](./2.1-k0-adr-0005-kafka-adapter.md) | `3d6ceb3` + `a9a84cb` + `5be2d3b` + `1917592` |
 | 2.1-K1 新建 orion-event-bus-kafka 模块骨架 + 版本/依赖/边界守卫接线 | ✅ 已验收（review 已 followup） | [2.1-k1-module-skeleton.md](./2.1-k1-module-skeleton.md) | `b63bc33` + `c1a8b2e` |
 | 2.1-K2 `KafkaEventBus` 发布路径（topic 惰性解析 + partitionKey 保序 + version header + KafkaTemplate.send） | ✅ 已验收（review 已 followup） | [2.1-k2-kafka-eventbus-publish.md](./2.1-k2-kafka-eventbus-publish.md) | `4f823cd` + `ca12760` |
-| 2.1-K3 Kafka 消费容器 + upgrade-on-read + 手动 ACK 委托幂等 | ✅ 已验收 | [2.1-k3-kafka-consumer.md](./2.1-k3-kafka-consumer.md) | `7b9a29b` |
+| 2.1-K3 Kafka 消费容器 + upgrade-on-read + 手动 ACK 委托幂等 | ✅ 已验收（review 已 followup） | [2.1-k3-kafka-consumer.md](./2.1-k3-kafka-consumer.md) | `7b9a29b` + `a0454ab` |
 
 ## 跨任务通用遗留
 
@@ -121,3 +121,16 @@
    - 根因：`EventUpgradeIT` 的 `@SpringBootTest(classes=TestApp, properties="orion.event.scan-packages=com.orion.it.event")` 扫描了 `com.orion.it.event` 包下所有类，包括 `MetadataResolverTest` 的合成 fixture（`DistributedNoTopicEvent` 等带 `@Published(DISTRIBUTED)` 但缺 topic/@RegisteredEvent），触发 `PublishedEventContractValidator` 启动期 fail-fast（7 项违例）。
    - 修复（GA-0a）：把 4 个违例 fixture 迁到**兄弟包** `com.orion.it.violation`（非子包——`ClassPathScanningCandidateComponentProvider` 递归扫描子包，子包选址无效，已实测）；`PublishedEventContractValidatorIT` 违例测试显式扫描 `com.orion.it.violation` 仍 fail-fast，违例素材仅隔离未删除。纯测试 fixture/配置隔离，0 产品码/Validator 行为变更。
    - 5 用例全绿 + `MetadataResolverTest`(10) / `PublishedEventContractValidatorIT`(6) / `TopicResolverTest`(11) / `EventTypeRegistryTest`(16) + 2 Redis IT(4) 全绿。详见 [ga-0a 验收](./ga-0a-scan-pollution.md)。
+
+10. **双 adapter deserializer payload 双重解析**（2.1-K3 review 暴露，Kafka/Redis 同款）
+   - `JsonParser.parseString` 已得 payload `JsonObject`，随后 `payload.toString()` 重新序列化、`codec.decode/decodeToLatest` 再次全量解析——每条消费 record 多付一次序列化 + 一次解析 + O(payload) String 分配；legacy 路径无升级器，round-trip 完全可省。
+   - 与 K3 无强绑定：消除需 `EventJsonCodec` 增 `JsonElement` 入参重载（event-core SPI 变更，K3 设计红线禁止本任务内改 event-core）；Redis `IntegrationEventDeserializer` 同款成本。
+   - **触发清理**：2.1-K6 性能基线如不达标则必须修复；否则下次 event-core SPI 演进一并处理（双 adapter 同步改）。
+
+11. **Redis `IntegrationEventDeserializer` legacy 路径 unchecked cast CCE 误标**（2.1-K3 review 暴露的同款存量问题）
+   - K3 followup（`a0454ab`）已修 Kafka 侧：`isAssignableFrom` 预校验 + `asSubclass`，resolver 返回仅实现 api 契约的类时给出准确 warn。Redis 侧同模式未修，双 adapter 诊断行为暂不一致。
+   - **触发清理**：2.1-K6 dual-path 对拍前对齐（或下次触碰 redis codec 的任务）。
+
+12. **`EventJsonCodec` 测试 fake 重复 ×4**（2.1-K3 review 暴露）
+   - kafka 模块 `RecordingCodec`/`FixedPayloadCodec`/`NoOpCodec` + integration-test 既有 `RecordingCodec`，对 `decodeToLatest` 覆写不一致；接口演进时漏改的 fake 会静默编译到 stale default。`orion-test-support-core` 现有 `FakeEventJsonCodec` 为 Map-based API、非 drop-in。
+   - **触发清理**：下次 `orion-test-support-core` 演进任务收敛为单一可配置 double。
