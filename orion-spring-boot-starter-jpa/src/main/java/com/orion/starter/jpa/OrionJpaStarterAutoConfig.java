@@ -35,20 +35,25 @@ import org.springframework.context.annotation.Bean;
 public class OrionJpaStarterAutoConfig {
 
     /**
-     * P2-7 / 2.1-K1 review：consumer_id 解析顺序 {@code orion.event.consumer-id} → {@code orion.kafka.consumer-group}
+     * P2-7 / 2.1-K1 review / 2.1-K3 followup#2：consumer_id 解析顺序 {@code orion.event.consumer-id}
+     * → {@code orion.kafka.consumer-group} → {@code spring.kafka.consumer.group-id}
      * → {@code orion.redis.stream.consumer-group} → {@code spring.application.name} → {@code __default__}。
      * <p>桥接 kafka / redis 消费组属性（纯 SpEL，不耦合 {@code KafkaEventBusProperties} / {@code RedisStreamProperties}）：
      * 不同 broker consumer-group 落不同 consumer_id，避免多 group 共用 (consumer_id, event_id) 幂等键互相误判重复。
      * <p>2.1-K1 review P1：Kafka 引入后若仅配 {@code orion.kafka.consumer-group} 而链中无此项，回退 app name / {@code __default__}，
      * 两 Kafka group 互相幂等跳过（同型 P2-7 Redis followup），故随 K1 补入链。kafka 先于 redis：双 broker 由 ADR-0005 §2.5
      * K5 守卫 fail-fast，正常仅一项配置；两者同设取 kafka（链序固定）。业务可用 orion.event.consumer-id 覆盖。
+     * <p>2.1-K3 followup#2 P1：K3 消费组工厂链允许 {@code spring.kafka.consumer.group-id} 决定实际 Kafka group
+     * （orion.kafka.consumer-group → spring.kafka.consumer.group-id → spring.application.name），本链须含同项且
+     * 同序（紧随 orion.kafka.consumer-group，kafka 家族内、redis 项之前），否则仅用标准 Spring 配置的不同消费组
+     * 共享 app-name/{@code __default__} consumer_id，跨组事件被误判重（幂等跳过 = 静默丢事件）。
      */
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnBean(ReceivedEventRepository.class)
     public IntegrationEventHandlerInvoker integrationEventHandlerInvoker(
             ReceivedEventRepository receivedEventRepository,
-            @Value("${orion.event.consumer-id:${orion.kafka.consumer-group:${orion.redis.stream.consumer-group:${spring.application.name:__default__}}}}") String consumerId) {
+            @Value("${orion.event.consumer-id:${orion.kafka.consumer-group:${spring.kafka.consumer.group-id:${orion.redis.stream.consumer-group:${spring.application.name:__default__}}}}}") String consumerId) {
         return new IntegrationEventHandlerInvoker(receivedEventRepository, consumerId);
     }
 

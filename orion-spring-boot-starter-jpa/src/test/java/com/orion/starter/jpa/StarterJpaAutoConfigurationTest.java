@@ -113,6 +113,35 @@ class StarterJpaAutoConfigurationTest {
     }
 
     @Test
+    @DisplayName("2.1-K3 followup#2：consumer_id 桥接 spring.kafka.consumer.group-id（标准 Spring 配置身份一致）")
+    void consumerIdBridgesSpringKafkaGroupIdProperty() {
+        runner.withBean(ReceivedEventRepository.class, () -> mock(ReceivedEventRepository.class))
+                .withPropertyValues("spring.kafka.consumer.group-id=std-group")
+                .run(context -> assertThat(context.getBean(IntegrationEventHandlerInvoker.class).getConsumerId())
+                        .isEqualTo("std-group"));
+    }
+
+    @Test
+    @DisplayName("2.1-K3 followup#2：orion.kafka.consumer-group 优先于 spring.kafka.consumer.group-id（对齐工厂 group 链序）")
+    void consumerIdPrefersOrionKafkaGroupOverSpringKafkaGroupId() {
+        runner.withBean(ReceivedEventRepository.class, () -> mock(ReceivedEventRepository.class))
+                .withPropertyValues("orion.kafka.consumer-group=consumer-K",
+                        "spring.kafka.consumer.group-id=std-group")
+                .run(context -> assertThat(context.getBean(IntegrationEventHandlerInvoker.class).getConsumerId())
+                        .isEqualTo("consumer-K"));
+    }
+
+    @Test
+    @DisplayName("2.1-K3 followup#2：spring.kafka.consumer.group-id 先于 orion.redis.stream.consumer-group（kafka 家族链序）")
+    void consumerIdPrefersSpringKafkaGroupIdOverRedisConsumerGroup() {
+        runner.withBean(ReceivedEventRepository.class, () -> mock(ReceivedEventRepository.class))
+                .withPropertyValues("spring.kafka.consumer.group-id=std-group",
+                        "orion.redis.stream.consumer-group=consumer-B")
+                .run(context -> assertThat(context.getBean(IntegrationEventHandlerInvoker.class).getConsumerId())
+                        .isEqualTo("std-group"));
+    }
+
+    @Test
     @DisplayName("2.1-K1：kafka consumer-group 先于 redis（链序固定，两者同设取 kafka）")
     void consumerIdPrefersKafkaConsumerGroupOverRedisWhenBothSet() {
         runner.withBean(ReceivedEventRepository.class, () -> mock(ReceivedEventRepository.class))

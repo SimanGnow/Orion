@@ -28,8 +28,16 @@ import java.util.Map;
  * Kafka 消费侧自动配置（2.1-K3）。
  *
  * <p>仅负责 typed decode、手动 ACK 与 per-topic container；重试、DLT 和 topic admin 由 K4 补齐。
+ *
+ * <p><b>装配时序（followup#2）</b>：类级 {@code @ConditionalOnBean(IntegrationEventConsumer)} 只能看到「已处理」的
+ * bean 定义，而生产 {@code IntegrationEventConsumer}（{@code IntegrationEventHandlerInvoker}）由 starter-jpa 的
+ * {@code OrionJpaStarterAutoConfig} 装配。故须 {@code afterName} 声明晚于它（字符串引用，不引入 starter-jpa 模块依赖）——
+ * 否则 K5 经 imports 同时注册两 auto-config 时，本类按 FQCN 字母序先于 starter-jpa 求值，条件不满足，
+ * 应用正常启动但消费翼整体静默跳过。{@code OrionEventBusKafkaAutoConfig} 保留在 after 中以复用其 codec。
  */
-@AutoConfiguration(after = OrionEventBusKafkaAutoConfig.class)
+@AutoConfiguration(
+        after = OrionEventBusKafkaAutoConfig.class,
+        afterName = "com.orion.starter.jpa.OrionJpaStarterAutoConfig")
 @ConditionalOnBean(IntegrationEventConsumer.class)
 @EnableConfigurationProperties({KafkaEventBusProperties.class, KafkaProperties.class})
 public class KafkaConsumerAutoConfig {
