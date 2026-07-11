@@ -18,7 +18,7 @@
 - Modify: `orion-event-bus-kafka/pom.xml`
 - Create: `orion-event-bus-kafka/src/test/java/com/orion/eventbus/kafka/codec/KafkaIntegrationEventDeserializerTest.java`
 
-- [ ] **Step 1: Add module test dependencies and write failing tests**
+- [x] **Step 1: Add module test dependencies and write failing tests**
 
 Add JUnit, AssertJ, and Mockito as test dependencies and enforcer allowances. Cover:
 
@@ -30,7 +30,7 @@ Add JUnit, AssertJ, and Mockito as test dependencies and enforcer allowances. Co
 @Test void metadataComesFromEnvelopeAndKafkaTopic() { }
 ```
 
-- [ ] **Step 2: Run the test and verify RED**
+- [x] **Step 2: Run the test and verify RED**
 
 ```bash
 mvn -pl orion-event-bus-kafka -am -Dtest=KafkaIntegrationEventDeserializerTest -Dsurefire.failIfNoSpecifiedTests=false test
@@ -38,7 +38,7 @@ mvn -pl orion-event-bus-kafka -am -Dtest=KafkaIntegrationEventDeserializerTest -
 
 Expected: compilation fails because the codec classes do not exist.
 
-- [ ] **Step 3: Implement the minimal codec**
+- [x] **Step 3: Implement the minimal codec**
 
 ```java
 public final class KafkaIntegrationEventDeserializer {
@@ -51,7 +51,7 @@ public final class KafkaIntegrationEventDeserializer {
 
 `KafkaReceivedIntegrationEventData` implements `IntegrationEventData<IntegrationEvent>`. Parse metadata from the K2 JSON envelope and topic from `record.topic()`. A complete last-header pair `eventType/schemaVersion` calls `decodeToLatest`; versioned failure leaves payload null and never falls back. Otherwise resolve the record topic and call `decode`.
 
-- [ ] **Step 4: Re-run Task 1 tests and verify GREEN**
+- [x] **Step 4: Re-run Task 1 tests and verify GREEN**
 
 Expected: five tests pass.
 
@@ -62,7 +62,7 @@ Expected: five tests pass.
 - Create: `orion-event-bus-kafka/src/main/java/com/orion/eventbus/kafka/KafkaIntegrationEventConsumptionException.java`
 - Create: `orion-event-bus-kafka/src/test/java/com/orion/eventbus/kafka/KafkaIntegrationEventListenerTest.java`
 
-- [ ] **Step 1: Write failing listener tests**
+- [x] **Step 1: Write failing listener tests**
 
 ```java
 @Test void successfulConsumeAcknowledgesExactlyOnce() { }
@@ -70,13 +70,13 @@ Expected: five tests pass.
 @Test void consumerFailurePropagatesAndDoesNotAcknowledge() { }
 ```
 
-- [ ] **Step 2: Run the listener test and verify RED**
+- [x] **Step 2: Run the listener test and verify RED**
 
 ```bash
 mvn -pl orion-event-bus-kafka -am -Dtest=KafkaIntegrationEventListenerTest -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 
-- [ ] **Step 3: Implement consume-then-ack**
+- [x] **Step 3: Implement consume-then-ack**
 
 ```java
 KafkaReceivedIntegrationEventData data = deserializer.deserialize(record, typeResolver);
@@ -89,7 +89,7 @@ acknowledgment.acknowledge();
 
 Do not catch codec/consumer exceptions and do not acknowledge in `finally`.
 
-- [ ] **Step 4: Run codec and listener tests and verify GREEN**
+- [x] **Step 4: Run codec and listener tests and verify GREEN**
 
 ```bash
 mvn -pl orion-event-bus-kafka -am -Dtest='KafkaIntegrationEventDeserializerTest,KafkaIntegrationEventListenerTest' -Dsurefire.failIfNoSpecifiedTests=false test
@@ -102,7 +102,7 @@ mvn -pl orion-event-bus-kafka -am -Dtest='KafkaIntegrationEventDeserializerTest,
 - Create: `orion-event-bus-kafka/src/main/java/com/orion/eventbus/kafka/config/KafkaConsumerAutoConfig.java`
 - Create: `orion-event-bus-kafka/src/test/java/com/orion/eventbus/kafka/config/KafkaConsumerEndpointRegistrarTest.java`
 
-- [ ] **Step 1: Write failing registrar tests**
+- [x] **Step 1: Write failing registrar tests**
 
 ```java
 @Test void createsOneManualImmediateContainerPerPrefixedTopic() { }
@@ -110,13 +110,13 @@ mvn -pl orion-event-bus-kafka -am -Dtest='KafkaIntegrationEventDeserializerTest,
 @Test void consumerConfigurationDisablesAutoCommitAndUsesConfiguredGroup() { }
 ```
 
-- [ ] **Step 2: Run the registrar test and verify RED**
+- [x] **Step 2: Run the registrar test and verify RED**
 
 ```bash
 mvn -pl orion-event-bus-kafka -am -Dtest=KafkaConsumerEndpointRegistrarTest -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 
-- [ ] **Step 3: Implement registrar and auto-configuration**
+- [x] **Step 3: Implement registrar and auto-configuration**
 
 For each logical topic create:
 
@@ -130,7 +130,7 @@ var container = new ConcurrentMessageListenerContainer<String, String>(consumerF
 
 The registrar implements idempotent `SmartLifecycle.start/stop`. Auto-config is after publisher auto-config and conditional on `IntegrationEventConsumer`. Consumer properties include string deserializers, configured bootstrap servers/group, and `enable.auto.commit=false`. Do not add K4 error handlers or topic administration.
 
-- [ ] **Step 4: Run all Kafka module tests and verify GREEN**
+- [x] **Step 4: Run all Kafka module tests and verify GREEN**
 
 ```bash
 mvn -pl orion-event-bus-kafka -am test
@@ -144,7 +144,7 @@ mvn -pl orion-event-bus-kafka -am test
 - Create: `orion-integration-test/src/test/java/com/orion/it/kafka/KafkaConsumerManualAckIT.java`
 - Create: `orion-integration-test/src/test/java/com/orion/it/kafka/KafkaRedisDeserializerParityTest.java`
 
-- [ ] **Step 1: Add `testcontainers-kafka` and write the failing IT**
+- [x] **Step 1: Add `testcontainers-kafka` and write the failing IT**
 
 Use a static `@Container`, explicit topic creation, K3 auto-config, a real `IntegrationEventHandlerInvoker`, and a repository fake that throws `DataIntegrityViolationException` for a duplicate `(consumerId,eventId)`.
 
@@ -161,17 +161,17 @@ The parity test builds the Kafka and Redis deserializers with equivalent real co
 @Test void legacyKafkaRecordAndRedisEnvelopeDecodeToEquivalentPayloads() { }
 ```
 
-- [ ] **Step 2: Run the IT and verify RED**
+- [x] **Step 2: Run the IT and verify RED**
 
 ```bash
 mvn -pl orion-integration-test -am -Dtest='KafkaConsumerManualAckIT,KafkaRedisDeserializerParityTest' -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 
-- [ ] **Step 3: Correct only K3 lifecycle/group/serialization wiring exposed by the broker**
+- [x] **Step 3: Correct only K3 lifecycle/group/serialization wiring exposed by the broker**
 
 Do not add `DefaultErrorHandler`, retries, DLT, `KafkaAdmin`, or `NewTopic`.
 
-- [ ] **Step 4: Re-run the tests and verify three broker tests plus two parity tests GREEN**
+- [x] **Step 4: Re-run the tests and verify three broker tests plus two parity tests GREEN**
 
 ### Task 5: Boundaries, reactor gate, and acceptance
 
@@ -180,24 +180,24 @@ Do not add `DefaultErrorHandler`, retries, DLT, `KafkaAdmin`, or `NewTopic`.
 - Create: `doc/project-refactor-plan/acceptance/2.1-k3-kafka-consumer.md`
 - Modify: `doc/project-refactor-plan/acceptance/README.md`
 
-- [ ] **Step 1: Run focused boundary and module verification**
+- [x] **Step 1: Run focused boundary and module verification**
 
 ```bash
 mvn -pl orion-integration-test -am -Dtest='InfrastructureSplitBoundaryTest,KafkaConsumerManualAckIT,KafkaRedisDeserializerParityTest,ReceivedEventIdempotencyIT' -Dsurefire.failIfNoSpecifiedTests=false test
 mvn -pl orion-event-bus-kafka -am verify
 ```
 
-- [ ] **Step 2: Run full reactor compilation**
+- [x] **Step 2: Run full reactor compilation**
 
 ```bash
 mvn clean install -DskipTests
 ```
 
-- [ ] **Step 3: Write K3 acceptance documentation**
+- [x] **Step 3: Write K3 acceptance documentation**
 
 Map all six K3 criteria to concrete tests and results. Record K4 retry/DLT and K6 full cross-adapter fidelity as downstream scope, then add K3 to the acceptance index.
 
-- [ ] **Step 4: Verify final diff**
+- [x] **Step 4: Verify final diff**
 
 ```bash
 git diff --check

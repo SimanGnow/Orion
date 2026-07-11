@@ -77,6 +77,7 @@
 | 2.1-K0 立 ADR-0005（Kafka adapter 多 broker 能力验证）+ 回写 02/05/08/ADR-0002/导航（ADR，非编码） | ✅ 已验收（review 已 followup） | [2.1-k0-adr-0005-kafka-adapter.md](./2.1-k0-adr-0005-kafka-adapter.md) | `3d6ceb3` + `a9a84cb` + `5be2d3b` + `1917592` |
 | 2.1-K1 新建 orion-event-bus-kafka 模块骨架 + 版本/依赖/边界守卫接线 | ✅ 已验收（review 已 followup） | [2.1-k1-module-skeleton.md](./2.1-k1-module-skeleton.md) | `b63bc33` + `c1a8b2e` |
 | 2.1-K2 `KafkaEventBus` 发布路径（topic 惰性解析 + partitionKey 保序 + version header + KafkaTemplate.send） | ✅ 已验收（review 已 followup） | [2.1-k2-kafka-eventbus-publish.md](./2.1-k2-kafka-eventbus-publish.md) | `4f823cd` + `ca12760` |
+| 2.1-K3 Kafka 消费容器 + upgrade-on-read + 手动 ACK 委托幂等 | ✅ 已验收 | [2.1-k3-kafka-consumer.md](./2.1-k3-kafka-consumer.md) | `7b9a29b` |
 
 ## 跨任务通用遗留
 
