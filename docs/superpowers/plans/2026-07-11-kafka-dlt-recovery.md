@@ -1,9 +1,9 @@
-# Kafka DLT + 错误恢复 K4 实施计划（待批准）
+# Kafka DLT + 错误恢复 K4 实施计划（已批准，已落地）
 
 > 驱动：[`doc/project-refactor-plan/09-execution-plan-2.1.md`](../../doc/project-refactor-plan/09-execution-plan-2.1.md) §2.1-K4
 > ADR：[`doc/project-refactor-plan/adr/0005-kafka-event-bus-adapter.md`](../../doc/project-refactor-plan/adr/0005-kafka-event-bus-adapter.md) §2.6 / §5(K4)
 > 上游：K3 验收 [`2.1-k3-kafka-consumer.md`](../../doc/project-refactor-plan/acceptance/2.1-k3-kafka-consumer.md) 已知遗留 #1（K4 触发）
-> 状态：**设计阶段，待用户批准**（orion-refactor-workflow skill 要求：设计未批准不写生产代码）
+> 状态：**已批准，已落地**（含 review followup，见 acceptance §Review followup）
 
 ## 1. 目标与范围
 

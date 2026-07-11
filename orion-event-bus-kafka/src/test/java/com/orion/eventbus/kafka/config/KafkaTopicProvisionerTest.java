@@ -4,7 +4,6 @@ import com.orion.eventbus.kafka.config.properties.KafkaEventBusProperties;
 import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.kafka.core.KafkaAdmin;
 
 import java.util.ArrayList;
@@ -14,13 +13,15 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * 2.1-K4 {@link KafkaTopicProvisioner} 单测（验收⑤ topic 创建策略）。
  *
  * <p>{@code autoCreate=true} -> 每个逻辑 topic 产生业务 {@link NewTopic} + DLT {@link NewTopic}（partitions /
- * replicationFactor 取 properties，对齐 {@code buildTopic}/{@code buildDltTopic}）；{@code autoCreate=false} -> 空集、
- * 不调 {@code KafkaAdmin.createOrModifyTopics}。真 broker 端到端由 {@code KafkaDltRecoveryIT} 验证。
+ * replicationFactor 取 properties，对齐 {@code buildTopic}/{@code buildDltTopic}）；{@code autoCreate=false} 或无
+ * topicProvider（publisher-only）-> 空集、不调 {@code KafkaAdmin.createOrModifyTopics}。配置 fail-fast
+ * （review followup#5：partitions<1 / replicationFactor∉[1,Short.MAX] 抛异常）。真 broker 端到端由 {@code KafkaTopicProvisionerIT} 验证。
  */
 class KafkaTopicProvisionerTest {
 
@@ -28,7 +29,7 @@ class KafkaTopicProvisionerTest {
     void buildTopicsCreatesBusinessAndDltPerLogicalTopicWhenAutoCreateTrue() {
         KafkaEventBusProperties properties = properties(true);
         KafkaTopicProvisioner provisioner = new KafkaTopicProvisioner(
-                kafkaAdminProvider(null), () -> Set.of("orders", "payments"), properties);
+                new RecordingKafkaAdmin(), () -> Set.of("orders", "payments"), properties);
 
         List<NewTopic> topics = Arrays.asList(provisioner.buildTopics());
 
@@ -44,7 +45,16 @@ class KafkaTopicProvisionerTest {
     void buildTopicsEmptyWhenAutoCreateFalse() {
         KafkaEventBusProperties properties = properties(false);
         KafkaTopicProvisioner provisioner = new KafkaTopicProvisioner(
-                kafkaAdminProvider(null), () -> Set.of("orders"), properties);
+                new RecordingKafkaAdmin(), () -> Set.of("orders"), properties);
+
+        assertThat(provisioner.buildTopics()).isEmpty();
+    }
+
+    @Test
+    void buildTopicsEmptyWhenTopicProviderAbsent() {
+        // review followup#1：publisher-only 无 topicProvider -> no-op（不 NPE）
+        KafkaTopicProvisioner provisioner = new KafkaTopicProvisioner(
+                new RecordingKafkaAdmin(), null, properties(true));
 
         assertThat(provisioner.buildTopics()).isEmpty();
     }
@@ -53,8 +63,7 @@ class KafkaTopicProvisionerTest {
     void afterSingletonsInstantiatedCreatesTopicsViaAdminWhenAutoCreateTrue() {
         KafkaEventBusProperties properties = properties(true);
         RecordingKafkaAdmin admin = new RecordingKafkaAdmin();
-        KafkaTopicProvisioner provisioner = new KafkaTopicProvisioner(
-                kafkaAdminProvider(admin), () -> Set.of("orders"), properties);
+        KafkaTopicProvisioner provisioner = new KafkaTopicProvisioner(admin, () -> Set.of("orders"), properties);
 
         provisioner.afterSingletonsInstantiated();
 
@@ -66,12 +75,37 @@ class KafkaTopicProvisionerTest {
     void afterSingletonsInstantiatedNoOpsWhenAutoCreateFalse() {
         KafkaEventBusProperties properties = properties(false);
         RecordingKafkaAdmin admin = new RecordingKafkaAdmin();
-        KafkaTopicProvisioner provisioner = new KafkaTopicProvisioner(
-                kafkaAdminProvider(admin), () -> Set.of("orders"), properties);
+        KafkaTopicProvisioner provisioner = new KafkaTopicProvisioner(admin, () -> Set.of("orders"), properties);
 
         provisioner.afterSingletonsInstantiated();
 
         assertThat(admin.created).isEmpty();
+    }
+
+    @Test
+    void buildTopicsFailsFastWhenPartitionsBelowOne() {
+        KafkaEventBusProperties properties = properties(true);
+        properties.getTopic().setPartitions(0);
+
+        KafkaTopicProvisioner provisioner = new KafkaTopicProvisioner(
+                new RecordingKafkaAdmin(), () -> Set.of("orders"), properties);
+
+        assertThatThrownBy(provisioner::buildTopics)
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("partitions");
+    }
+
+    @Test
+    void buildTopicsFailsFastWhenReplicationFactorOutOfRange() {
+        KafkaEventBusProperties properties = properties(true);
+        properties.getTopic().setReplicationFactor(0);
+
+        KafkaTopicProvisioner provisioner = new KafkaTopicProvisioner(
+                new RecordingKafkaAdmin(), () -> Set.of("orders"), properties);
+
+        assertThatThrownBy(provisioner::buildTopics)
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("replication-factor");
     }
 
     private static KafkaEventBusProperties properties(boolean autoCreate) {
@@ -81,30 +115,6 @@ class KafkaTopicProvisionerTest {
         p.getTopic().setPartitions(3);
         p.getTopic().setReplicationFactor(1);
         return p;
-    }
-
-    private static ObjectProvider<KafkaAdmin> kafkaAdminProvider(KafkaAdmin admin) {
-        return new ObjectProvider<>() {
-            @Override
-            public KafkaAdmin getObject() {
-                return getObject();
-            }
-
-            @Override
-            public KafkaAdmin getObject(Object... args) {
-                return admin;
-            }
-
-            @Override
-            public KafkaAdmin getIfAvailable() {
-                return admin;
-            }
-
-            @Override
-            public KafkaAdmin getIfUnique() {
-                return admin;
-            }
-        };
     }
 
     static final class RecordingKafkaAdmin extends KafkaAdmin {

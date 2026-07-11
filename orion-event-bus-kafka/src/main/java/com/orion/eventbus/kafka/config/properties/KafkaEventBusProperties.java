@@ -28,6 +28,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *     max-attempts: 5             # 对齐 redis max-delivery-count=5 / Kafka DefaultErrorHandler
  *     retry-interval-ms: 0        # FixedBackOff 重试间隔（ms），默认 0 无间隔
  *     ack-mode: MANUAL_IMMEDIATE  # 消费成功才 commit offset，失败不 commit
+ *     dlt-enabled: true           # DLT 死信 + 重试 error handler（默认 true；false 回退 K3 隐式默认）
  *     auto-offset-reset: earliest # 缺省 earliest；显式设置覆盖 spring.kafka.consumer.auto-offset-reset
  * </pre>
  */
@@ -78,6 +79,14 @@ public class KafkaEventBusProperties {
      * （等价 redis「不 ACK 保留 PEL」，见 ADR-0005 §2.6 ack 行）。
      */
     private String ackMode = "MANUAL_IMMEDIATE";
+
+    /**
+     * 是否启用 DLT 死信 + 重试 error handler（K4）。默认 {@code true}--消费翼装配时挂
+     * {@code DefaultErrorHandler} + {@code DeadLetterPublishingRecoverer}；{@code false} 回退 Spring Kafka
+     * 隐式默认（无 DLT，K3 行为）。DLT producer 自建（{@code orion.kafka.bootstrap-servers} || {@code spring.kafka.*}），
+     * 不依赖外部 {@code KafkaTemplate} bean，故无 auto-config 排序时序。
+     */
+    private boolean dltEnabled = true;
 
     /**
      * 消费起始 offset 策略（{@code auto.offset.reset}：earliest / latest / none）。

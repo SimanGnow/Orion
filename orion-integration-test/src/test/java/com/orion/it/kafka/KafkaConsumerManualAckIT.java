@@ -75,6 +75,8 @@ class KafkaConsumerManualAckIT {
     static void kafkaProperties(DynamicPropertyRegistry registry) {
         registry.add("orion.kafka.bootstrap-servers", KAFKA::getBootstrapServers);
         registry.add("orion.kafka.consumer-group", () -> GROUP);
+        // K4 review followup#2：error handler 默认 dlt-enabled=true；K3 IT 测「无 DLT、失败重投」语义，显式关闭。
+        registry.add("orion.kafka.dlt-enabled", () -> false);
     }
 
     @SpringBootConfiguration

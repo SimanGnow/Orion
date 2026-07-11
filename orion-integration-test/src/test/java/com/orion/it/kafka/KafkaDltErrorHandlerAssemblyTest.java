@@ -1,0 +1,61 @@
+package com.orion.it.kafka;
+
+import com.orion.event.core.codec.EventJsonCodec;
+import com.orion.event.core.integration.IntegrationEventConsumer;
+import com.orion.event.core.integration.IntegrationEventTopicProvider;
+import com.orion.eventbus.kafka.codec.GsonEventJsonCodec;
+import com.orion.eventbus.kafka.config.KafkaConsumerAutoConfig;
+import com.orion.eventbus.kafka.config.OrionEventBusKafkaAutoConfig;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.kafka.listener.CommonErrorHandler;
+import org.springframework.kafka.listener.DefaultErrorHandler;
+
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * 2.1-K4 review followup#2：Boot {@link KafkaAutoConfiguration} 组合下 error handler 装配测试。
+ *
+ * <p>验证 {@code kafkaErrorHandler}（{@code @ConditionalOnProperty orion.kafka.dlt-enabled}，<b>非</b>
+ * {@code @ConditionalOnBean(KafkaTemplate)}）在 Boot KafkaAutoConfiguration 在场时不因 auto-config 排序被静默跳过：
+ * dlt-enabled=true（默认）-> {@link DefaultErrorHandler} 装配；dlt-enabled=false -> 无 error handler bean。
+ * 空 topic provider（0 容器）确保 SmartLifecycle 启动不触 broker，纯装配断言（同 {@code KafkaConsumerStarterAssemblyTest}）。
+ *
+ * <p>review followup#2 根因消除：error handler 自建 DLT producer（不依赖外部 KafkaTemplate bean），故无 KafkaTemplate
+ * 排序时序；本测试用 {@link AutoConfigurations#of}（与生产 imports 同排序规则）+ Boot KafkaAutoConfiguration 复现生产组合，
+ * 断言 error handler 不被跳过。
+ */
+@DisplayName("2.1-K4 followup#2：Boot KafkaAutoConfiguration 组合下 error handler 装配")
+class KafkaDltErrorHandlerAssemblyTest {
+
+    private final ApplicationContextRunner runner = new ApplicationContextRunner()
+            .withConfiguration(AutoConfigurations.of(
+                    KafkaAutoConfiguration.class, OrionEventBusKafkaAutoConfig.class, KafkaConsumerAutoConfig.class))
+            .withBean(EventJsonCodec.class, GsonEventJsonCodec::new)
+            .withBean(IntegrationEventTopicProvider.class, () -> Set::of)
+            .withBean(IntegrationEventConsumer.class, () -> (IntegrationEventConsumer) eventData -> { });
+
+    @Test
+    @DisplayName("dlt-enabled=true（默认）-> DefaultErrorHandler 装配（Boot KafkaAutoConfiguration 在场不跳过）")
+    void errorHandlerAssemblesUnderBootKafkaAutoConfiguration() {
+        runner.run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context).hasSingleBean(CommonErrorHandler.class);
+            assertThat(context.getBean(CommonErrorHandler.class)).isInstanceOf(DefaultErrorHandler.class);
+        });
+    }
+
+    @Test
+    @DisplayName("dlt-enabled=false -> 无 error handler bean（回退 Spring Kafka 隐式默认）")
+    void errorHandlerAbsentWhenDltDisabled() {
+        runner.withPropertyValues("orion.kafka.dlt-enabled=false").run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context).doesNotHaveBean(CommonErrorHandler.class);
+        });
+    }
+}

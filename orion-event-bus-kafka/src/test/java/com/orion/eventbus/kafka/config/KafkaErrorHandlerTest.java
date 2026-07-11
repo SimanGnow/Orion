@@ -4,8 +4,8 @@ import com.orion.eventbus.kafka.config.properties.KafkaEventBusProperties;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.TopicPartition;
-import org.apache.kafka.common.serialization.StringSerializer;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.DefaultErrorHandler;
@@ -15,18 +15,18 @@ import java.util.Map;
 import java.util.function.BiFunction;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * 2.1-K4 error handler 装配单测。
  *
- * <p>验证 {@code KafkaConsumerAutoConfig} 构建的 DLT 目标解析器与 {@link DefaultErrorHandler}：
- * DLT topic 命名契约（物理 topic + dltSuffix，对齐 redis {@code .dlq}）+ {@code commitRecovered=true}
- * （MANUAL_IMMEDIATE + DLT 下必须 true，否则已恢复 record 无限重投 DLT）。
+ * <p>验证 {@code KafkaConsumerAutoConfig} 构建的 DLT 目标解析器、{@link DefaultErrorHandler}（{@code commitRecovered=true}）、
+ * DLT producer bootstrap 一致性（review followup#3：{@code orion.kafka.*} 覆盖 -> 否则 {@code spring.kafka.*}，与 consumer 同集群）、
+ * 配置 fail-fast（review followup#5：{@code maxAttempts<1} 抛异常）。
  *
  * <p>重试次数（FixedBackOff off-by-one）、DLT payload/header 内容、offset 推进等 broker 语义由
- * {@code KafkaDltRecoveryIT}（Testcontainers 真 broker）权威验证--本测不 mock broker。
- * {@code KafkaTemplate} 用真 {@code DefaultKafkaProducerFactory} 构造（构造期不连 broker；
- * {@code DeadLetterPublishingRecoverer} 仅在 accept() 恢复时才用 template）。
+ * {@code KafkaDltRecoveryIT}（Testcontainers 真 broker）权威验证--本测不 mock broker。DLT producer 经
+ * {@code buildProducerProperties} 构造（构造期不连 broker；{@code DeadLetterPublishingRecoverer} 仅在 accept() 恢复时才用 template）。
  */
 class KafkaErrorHandlerTest {
 
@@ -50,20 +50,67 @@ class KafkaErrorHandlerTest {
 
     @Test
     void buildErrorHandlerReturnsDefaultErrorHandlerWithCommitRecovered() throws Exception {
-        KafkaEventBusProperties properties = new KafkaEventBusProperties();
-        properties.setMaxAttempts(5);
-        properties.setRetryIntervalMs(100);
-        KafkaTemplate<String, String> template = new KafkaTemplate<>(new DefaultKafkaProducerFactory<>(
-                Map.of(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, "localhost:9092",
-                        ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class,
-                        ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class)));
-
-        DefaultErrorHandler handler = KafkaConsumerAutoConfig.buildErrorHandler(template, properties);
+        DefaultErrorHandler handler = buildHandler(properties(5, 100, "orion-broker:9092"), "spring-broker:9092");
 
         assertThat(handler).isInstanceOf(DefaultErrorHandler.class);
         // commitRecovered 无 public 访问器（FailedRecordProcessor protected/private）；白盒反射断言
         // --MANUAL_IMMEDIATE + DLT 下 commitRecovered=false 会让已恢复 record 无限重投 DLT（IT 钉死）。
         assertThat(booleanField(handler, "commitRecovered")).isTrue();
+    }
+
+    @Test
+    void dltProducerUsesOrionBootstrapWhenSet() {
+        // review followup#3：orion.kafka.bootstrap-servers 覆盖 -> DLT producer 与 consumer 同集群（非 spring.kafka.*）
+        KafkaTemplate<String, String> dlt = KafkaConsumerAutoConfig.buildDltKafkaTemplate(
+                springKafka("spring-broker:9092"), properties(5, 0, "orion-broker:9092"), null);
+
+        assertThat(producerConfig(dlt))
+                .containsEntry(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, "orion-broker:9092")
+                .containsEntry(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, org.apache.kafka.common.serialization.StringSerializer.class)
+                .containsEntry(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, org.apache.kafka.common.serialization.StringSerializer.class);
+    }
+
+    @Test
+    void dltProducerFallsBackToSpringBootstrapWhenOrionMissing() {
+        // orion.kafka.bootstrap-servers 未设 -> DLT producer 回退 spring.kafka.*（与 consumer factory 同口径）
+        Map<String, Object> config = producerConfig(KafkaConsumerAutoConfig.buildDltKafkaTemplate(
+                springKafka("spring-broker:9092"), properties(5, 0, null), null));
+        // buildProducerProperties 可能以 List<String> 或 String 存 bootstrap，取 toString 含 spring 地址即可
+        assertThat(String.valueOf(config.get(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG)))
+                .contains("spring-broker:9092");
+    }
+
+    @Test
+    void buildErrorHandlerFailsFastWhenMaxAttemptsBelowOne() {
+        // review followup#5：maxAttempts<1 fail-fast（否则 FixedBackOff 静默成 1 次投递无重试）
+        assertThatThrownBy(() -> buildHandler(properties(0, 0, "orion-broker:9092"), "spring-broker:9092"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("max-attempts");
+    }
+
+    private static DefaultErrorHandler buildHandler(KafkaEventBusProperties properties, String springBootstrap) {
+        return KafkaConsumerAutoConfig.buildErrorHandler(springKafka(springBootstrap), properties, null);
+    }
+
+    private static KafkaProperties springKafka(String bootstrap) {
+        KafkaProperties springKafka = new KafkaProperties();
+        springKafka.setBootstrapServers(java.util.List.of(bootstrap));
+        return springKafka;
+    }
+
+    private static KafkaEventBusProperties properties(int maxAttempts, long retryIntervalMs, String bootstrap) {
+        KafkaEventBusProperties properties = new KafkaEventBusProperties();
+        properties.setMaxAttempts(maxAttempts);
+        properties.setRetryIntervalMs(retryIntervalMs);
+        if (bootstrap != null) {
+            properties.setBootstrapServers(bootstrap);
+        }
+        return properties;
+    }
+
+    private static Map<String, Object> producerConfig(KafkaTemplate<String, String> template) {
+        return ((DefaultKafkaProducerFactory<String, String>) template.getProducerFactory())
+                .getConfigurationProperties();
     }
 
     private static boolean booleanField(Object target, String name) throws Exception {

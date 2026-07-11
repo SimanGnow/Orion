@@ -10,7 +10,6 @@ import com.orion.event.core.integration.IntegrationEventTopicProvider;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
 import com.orion.eventbus.kafka.codec.GsonEventJsonCodec;
 import com.orion.eventbus.kafka.config.KafkaConsumerAutoConfig;
-import com.orion.eventbus.kafka.config.KafkaConsumerEndpointRegistrar;
 import com.orion.eventbus.kafka.config.properties.KafkaEventBusProperties;
 import com.orion.it.fixture.KafkaContainerFixture;
 import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
@@ -39,8 +38,6 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.kafka.core.DefaultKafkaProducerFactory;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -62,15 +59,17 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 2.1-K4 DLT 死信 + 重试恢复 Testcontainers 真 broker IT（验收①②③④⑥）。
+ * 2.1-K4 DLT 死信 + 重试恢复 Testcontainers 真 broker IT（验收①②③④⑥ + DLT 发送失败安全）。
  *
  * <p>真 Kafka（禁 mock broker）：①持续失败达 {@code max-attempts}（=3）-> record 落死信 topic；
- * ②重试内 offset 不推进、重投，末次成功则不触发 DLT；③DLT 保留原 payload + 失败原因 header；
- * ④正常消费不触发 DLT；⑥DLT 后 offset 推进、不无限重投（{@code commitRecovered=true} 钉死）。
+ * ②重试内 offset 不推进（mid-retry 断言）、末次成功不触发 DLT；③DLT 保留原 payload + 原 header + 失败原因 header，且恰好 1 条；
+ * ④正常消费不触发 DLT；⑥DLT 后 offset 推进、不无限重投（{@code commitRecovered=true} 钉死）；
+ * DLT 发送失败（DLT topic 缺失）-> 原 offset 保持未提交、record 重投不丢。
  *
- * <p>本 IT 提供 {@code KafkaTemplate} bean -> 触发 {@code @ConditionalOnBean(KafkaTemplate)} 的 error handler
- * （K3 IT 无 KafkaTemplate -> 无 error handler -> K3 行为，回归不破）。{@code autoCreate=false}（默认），业务 + DLT topic
- * 经 AdminClient 预建（autoCreate=true 由 {@code KafkaTopicProvisionerIT} 验收⑤）。
+ * <p><b>review followup#3</b>：仅设 {@code orion.kafka.bootstrap-servers}（不设 {@code spring.kafka.*}）--consumer + DLT producer
+ * （自建，{@code buildDltKafkaTemplate}）+ admin 同走 orion 地址，覆盖 orion/spring 分叉（DLT 不走 spring 默认/他集群）。
+ * error handler 自建 DLT producer（不依赖外部 KafkaTemplate bean），故 TestApp 不提供 KafkaTemplate。
+ * {@code autoCreate=false}（默认），业务 + DLT topic 经 AdminClient 预建（autoCreate=true 由 {@code KafkaTopicProvisionerIT} 验收⑤）。
  */
 @SpringBootTest(classes = KafkaDltRecoveryIT.TestApp.class)
 @Testcontainers
@@ -79,13 +78,15 @@ class KafkaDltRecoveryIT {
 
     private static final String GROUP = "k4-dlt-recovery";
     private static final int MAX_ATTEMPTS = 3;
+    private static final long RETRY_INTERVAL_MS = 500; // 可观测重试窗口（mid-retry offset 断言）
     private static final String DLT_SUFFIX = ".dlt";
     private static final String NORMAL_TOPIC = "k4.normal";
     private static final String POISON_TOPIC = "k4.poison";
     private static final String RECOVER_TOPIC = "k4.recover";
-    private static final Set<String> TOPICS = Set.of(NORMAL_TOPIC, POISON_TOPIC, RECOVER_TOPIC);
+    private static final String NO_DLT_TOPIC = "k4.nodlt"; // DLT topic 故意不预建（DLT 发送失败安全用例）
+    private static final Set<String> TOPICS = Set.of(NORMAL_TOPIC, POISON_TOPIC, RECOVER_TOPIC, NO_DLT_TOPIC);
     private static final Set<String> DLT_TOPICS = Set.of(
-            NORMAL_TOPIC + DLT_SUFFIX, POISON_TOPIC + DLT_SUFFIX, RECOVER_TOPIC + DLT_SUFFIX);
+            NORMAL_TOPIC + DLT_SUFFIX, POISON_TOPIC + DLT_SUFFIX, RECOVER_TOPIC + DLT_SUFFIX); // 不含 NO_DLT_TOPIC.dlt
     private static final EventJsonCodec ENVELOPE_CODEC = new GsonEventJsonCodec();
 
     @Container
@@ -98,11 +99,12 @@ class KafkaDltRecoveryIT {
 
     @DynamicPropertySource
     static void kafkaProperties(DynamicPropertyRegistry registry) {
+        // review followup#3：仅设 orion.kafka.bootstrap-servers（不设 spring.kafka.*）-> consumer + DLT producer + admin 同走 orion
         registry.add("orion.kafka.bootstrap-servers", KAFKA::getBootstrapServers);
-        registry.add("spring.kafka.bootstrap-servers", KAFKA::getBootstrapServers);
         registry.add("orion.kafka.consumer-group", () -> GROUP);
         registry.add("orion.kafka.max-attempts", () -> MAX_ATTEMPTS);
-        registry.add("orion.kafka.retry-interval-ms", () -> 0);
+        registry.add("orion.kafka.retry-interval-ms", () -> RETRY_INTERVAL_MS);
+        // dlt-enabled 默认 true（error handler 自建 DLT producer，不依赖 KafkaTemplate bean）
     }
 
     @SpringBootConfiguration
@@ -135,17 +137,6 @@ class KafkaDltRecoveryIT {
             return new CountingHandler();
         }
 
-        /** K4：提供 KafkaTemplate -> 触发 @ConditionalOnBean(KafkaTemplate) 的 DLT error handler。 */
-        @Bean
-        KafkaTemplate<String, String> kafkaTemplate() {
-            DefaultKafkaProducerFactory<String, String> factory = new DefaultKafkaProducerFactory<>(Map.of(
-                    ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers(),
-                    ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class,
-                    ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class,
-                    ProducerConfig.ACKS_CONFIG, "all"));
-            return new KafkaTemplate<>(factory);
-        }
-
         @Bean
         IntegrationEventConsumer integrationEventConsumer(
                 DuplicateRejectingRepository repository,
@@ -166,31 +157,35 @@ class KafkaDltRecoveryIT {
     @Autowired
     private CountingHandler handler;
 
-    @Autowired
-    private KafkaConsumerEndpointRegistrar registrar;
-
-    // ---------- ①③⑥ 持续失败 -> DLT（原 payload + 失败 header），offset 推进不无限重投 ----------
+    // ---------- ①③⑥ 持续失败 -> DLT（原 payload + 原 header + 失败 header），恰好 1 条，offset 推进 ----------
     @Test
-    void persistentFailureSendsRecordToDltWithPayloadAndHeaderAndAdvancesOffset() throws Exception {
+    void persistentFailureSendsRecordToDltWithPayloadAndHeadersAndAdvancesOffset() throws Exception {
         String name = "poison-" + UUID.randomUUID();
         handler.fail(name);
         String envelope = envelope(new DltEvent(name));
-        RecordMetadata metadata = send(POISON_TOPIC, envelope);
+        // review followup#3/③：发送带原 header（traceId）的 record，验证 DLT 保留原 header（不触发 versioned 路径，免 EventTypeRegistry）
+        String traceId = "trace-" + name;
+        RecordMetadata metadata = sendWithHeader(POISON_TOPIC, envelope, traceId);
 
-        // ① 持续失败达 max-attempts（FixedBackOff(0, maxAttempts-1) -> 总投递 = maxAttempts）后落 DLT
+        // ① 持续失败达 max-attempts 后落 DLT
         Awaitility.await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() -> assertThat(handler.attempts(name)).isEqualTo(MAX_ATTEMPTS));
-
-        // ⑥ DLT 后 offset 推进（commitRecovered=true），不无限重投；attempts 稳定在 max-attempts
+        // ⑥ DLT 后 offset 推进（commitRecovered=true），不无限重投
         Awaitility.await().atMost(Duration.ofSeconds(10))
                 .untilAsserted(() -> assertThat(committedOffset(POISON_TOPIC))
                         .isGreaterThan(metadata.offset()));
 
-        ConsumerRecord<String, String> dlt = consumeFirst(POISON_TOPIC + DLT_SUFFIX, Duration.ofSeconds(10));
-        assertThat(dlt).as("① 死信 topic 应收到失败 record").isNotNull();
-        // ③ DLT 保留原 payload（DeadLetterPublishingRecoverer 默认透传原 record value）
+        List<ConsumerRecord<String, String>> dltRecords = consumeAll(POISON_TOPIC + DLT_SUFFIX, Duration.ofSeconds(5));
+        // ⑥ DLT 恰好 1 条（不无限重投）
+        assertThat(dltRecords).as("⑥ DLT 恰好 1 条").hasSize(1);
+        ConsumerRecord<String, String> dlt = dltRecords.get(0);
+        // ③ DLT 保留原 payload
         assertThat(dlt.value()).isEqualTo(envelope);
-        // ③ DLT 含失败原因 header（DeadLetterPublishingRecoverer 默认加 exception header；键名跨版本取 contains + 值含异常类）
+        // ③ DLT 保留原 header（traceId）
+        Header eventType = dlt.headers().lastHeader("traceId");
+        assertThat(eventType).as("③ DLT 保留原 traceId header").isNotNull();
+        assertThat(new String(eventType.value(), StandardCharsets.UTF_8)).isEqualTo(traceId);
+        // ③ DLT 含失败原因 header（exception 类）
         boolean hasFailureHeader = false;
         for (Header h : dlt.headers()) {
             if (h.key().contains("exception") && h.value() != null
@@ -199,32 +194,36 @@ class KafkaDltRecoveryIT {
                 break;
             }
         }
-        assertThat(hasFailureHeader).as("③ DLT 应含失败原因 header（IllegalStateException）").isTrue();
-        // ⑥ DLT 恰好 1 条（不无限重投）
-        assertThat(handler.attempts(name)).as("⑥ 不无限重投：attempts 稳定在 max-attempts").isEqualTo(MAX_ATTEMPTS);
+        assertThat(hasFailureHeader).as("③ DLT 含失败原因 header（IllegalStateException）").isTrue();
+        // ⑥ 不无限重投：attempts 稳定在 max-attempts
+        assertThat(handler.attempts(name)).as("⑥ 不无限重投").isEqualTo(MAX_ATTEMPTS);
     }
 
-    // ---------- ② 重试内 offset 不推进、重投；末次成功不触发 DLT ----------
+    // ---------- ② 重试内 offset 不推进（mid-retry 断言）；末次成功不触发 DLT ----------
     @Test
-    void withinRetryLimitRedeliveredThenSucceedsWithoutDlt() throws Exception {
+    void withinRetryLimitOffsetNotAdvancedDuringRetriesThenSucceedsWithoutDlt() throws Exception {
         String name = "recover-" + UUID.randomUUID();
-        // 失败前 2 次，第 3 次（== max-attempts 末次）成功 -> 重试机制生效、不触发 DLT
+        // 失败前 maxAttempts-1 次，第 maxAttempts 次成功 -> 重试机制生效、不触发 DLT
         handler.failFirst(name, MAX_ATTEMPTS - 1);
         RecordMetadata metadata = send(RECOVER_TOPIC, envelope(new DltEvent(name)));
 
-        // 重试内重投：attempts 达到 max-attempts（第 3 次成功）
+        // ② mid-retry：首次失败后、成功前，offset 未推进（重试内不 commit）
+        Awaitility.await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(() -> assertThat(handler.attempts(name)).isGreaterThanOrEqualTo(1));
+        assertThat(committedOffset(RECOVER_TOPIC)).as("② 重试内 offset 不推进")
+                .isLessThanOrEqualTo(metadata.offset());
+
+        // 末次成功 -> ack -> offset 推进
         Awaitility.await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() -> assertThat(handler.attempts(name)).isEqualTo(MAX_ATTEMPTS));
         assertThat(handler.successes(name)).as("末次成功后 handler.successes==1").isEqualTo(1);
-
-        // 末次成功 -> ack -> offset 推进
         Awaitility.await().atMost(Duration.ofSeconds(10))
                 .untilAsserted(() -> assertThat(committedOffset(RECOVER_TOPIC))
                         .isGreaterThan(metadata.offset()));
 
         // 不触发 DLT：RECOVER DLT topic 无消息
-        ConsumerRecord<String, String> dlt = consumeFirst(RECOVER_TOPIC + DLT_SUFFIX, Duration.ofSeconds(3));
-        assertThat(dlt).as("② 重试内成功不应触发 DLT").isNull();
+        assertThat(consumeAll(RECOVER_TOPIC + DLT_SUFFIX, Duration.ofSeconds(2)))
+                .as("② 重试内成功不应触发 DLT").isEmpty();
     }
 
     // ---------- ④ 正常消费不触发 DLT ----------
@@ -236,8 +235,29 @@ class KafkaDltRecoveryIT {
         Awaitility.await().atMost(Duration.ofSeconds(10))
                 .untilAsserted(() -> assertThat(handler.successes(name)).isEqualTo(1));
 
-        ConsumerRecord<String, String> dlt = consumeFirst(NORMAL_TOPIC + DLT_SUFFIX, Duration.ofSeconds(3));
-        assertThat(dlt).as("④ 正常消费不应触发 DLT").isNull();
+        assertThat(consumeAll(NORMAL_TOPIC + DLT_SUFFIX, Duration.ofSeconds(2)))
+                .as("④ 正常消费不应触发 DLT").isEmpty();
+    }
+
+    // ---------- DLT 发送失败（DLT topic 缺失）-> 原 offset 未提交、record 不丢（不静默 recover）----------
+    @Test
+    void dltTopicMissingKeepsOffsetUncommittedAndRecordNotLost() throws Exception {
+        String name = "nodlt-" + UUID.randomUUID();
+        handler.fail(name);
+        RecordMetadata metadata = send(NO_DLT_TOPIC, envelope(new DltEvent(name)));
+
+        // record 经 max-attempts 重试后，DLT 发送（target topic 缺失）失败
+        Awaitility.await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(handler.attempts(name)).isGreaterThanOrEqualTo(MAX_ATTEMPTS));
+
+        // DLT topic 未被创建（发送未成功；broker auto-create 已关，recoverer 不自建）
+        assertThat(listTopics()).as("DLT topic 缺失未被创建").doesNotContain(NO_DLT_TOPIC + DLT_SUFFIX);
+        // review followup#3（DLT 发送失败安全）：原 offset 保持未提交（committedOffset<=sentOffset，未推进），
+        // record 未被静默 recover（commitRecovered 仅对成功恢复生效；setFailIfSendResultIsError + setWaitForSendResultTimeout
+        // 让 DLT 发送失败抛异常 -> 不 commit）。record 不丢（uncommitted -> 保留于 topic，重启再处理）。
+        assertThat(committedOffset(NO_DLT_TOPIC)).as("DLT 发送失败时原 offset 未提交")
+                .isLessThanOrEqualTo(metadata.offset());
+        // 不调 registrar.stop()：NO_DLT_TOPIC 容器独立线程，不影响其他 topic 容器（避免测试间顺序耦合）
     }
 
     private static void createTopics() {
@@ -246,7 +266,7 @@ class KafkaDltRecoveryIT {
         try (AdminClient admin = AdminClient.create(properties)) {
             List<NewTopic> topics = new ArrayList<>();
             TOPICS.forEach(t -> topics.add(new NewTopic(t, 1, (short) 1)));
-            DLT_TOPICS.forEach(t -> topics.add(new NewTopic(t, 1, (short) 1)));
+            DLT_TOPICS.forEach(t -> topics.add(new NewTopic(t, 1, (short) 1))); // 不含 NO_DLT_TOPIC.dlt
             admin.createTopics(topics).all().get();
         } catch (Exception exception) {
             throw new IllegalStateException("无法创建 K4 Kafka 测试 topic", exception);
@@ -254,13 +274,22 @@ class KafkaDltRecoveryIT {
     }
 
     private static RecordMetadata send(String topic, String envelope) throws Exception {
+        return sendWithHeader(topic, envelope, null);
+    }
+
+    private static RecordMetadata sendWithHeader(String topic, String envelope, String traceId) throws Exception {
         Properties properties = new Properties();
         properties.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers());
         properties.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
         properties.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
         properties.put(ProducerConfig.ACKS_CONFIG, "all");
         try (KafkaProducer<String, String> producer = new KafkaProducer<>(properties)) {
-            return producer.send(new ProducerRecord<>(topic, "aggregate-1", envelope)).get();
+            ProducerRecord<String, String> record = new ProducerRecord<>(topic, null, "aggregate-1", envelope);
+            if (traceId != null) {
+                // 自定义 header（非 eventType/schemaVersion，不触发 deserializer versioned 路径），验证 DLT 保留原 header
+                record.headers().add("traceId", traceId.getBytes(StandardCharsets.UTF_8));
+            }
+            return producer.send(record).get();
         }
     }
 
@@ -280,8 +309,16 @@ class KafkaDltRecoveryIT {
         }
     }
 
-    /** 消费 topic 分区 0 的第一条消息（seek-to-beginning）；超时无消息返回 null（用于「DLT 空」断言）。 */
-    private static ConsumerRecord<String, String> consumeFirst(String topic, Duration timeout) {
+    private static java.util.Set<String> listTopics() throws Exception {
+        Properties properties = new Properties();
+        properties.put(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers());
+        try (AdminClient admin = AdminClient.create(properties)) {
+            return admin.listTopics().names().get();
+        }
+    }
+
+    /** 消费 topic 分区 0 的全部消息（seek-to-beginning，poll 至无新消息）；用于 DLT 计数 / 空断言。 */
+    private static List<ConsumerRecord<String, String>> consumeAll(String topic, Duration idleTimeout) {
         Properties properties = new Properties();
         properties.put(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers());
         properties.put(ConsumerConfig.GROUP_ID_CONFIG, "k4-dlt-reader-" + UUID.randomUUID());
@@ -290,17 +327,20 @@ class KafkaDltRecoveryIT {
         properties.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false);
         properties.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
         TopicPartition partition = new TopicPartition(topic, 0);
+        List<ConsumerRecord<String, String>> all = new ArrayList<>();
         try (KafkaConsumer<String, String> consumer = new KafkaConsumer<>(properties)) {
             consumer.assign(List.of(partition));
             consumer.seekToBeginning(List.of(partition));
-            long deadline = System.currentTimeMillis() + timeout.toMillis();
-            while (System.currentTimeMillis() < deadline) {
+            long deadline = System.currentTimeMillis() + idleTimeout.toMillis() + 2000;
+            long lastReceived = System.currentTimeMillis();
+            while (System.currentTimeMillis() < deadline && System.currentTimeMillis() - lastReceived < idleTimeout.toMillis()) {
                 ConsumerRecords<String, String> records = consumer.poll(Duration.ofMillis(500));
                 if (!records.isEmpty()) {
-                    return records.iterator().next();
+                    records.forEach(all::add);
+                    lastReceived = System.currentTimeMillis();
                 }
             }
-            return null;
+            return all;
         }
     }
 
@@ -330,12 +370,10 @@ class KafkaDltRecoveryIT {
             attempts.computeIfAbsent(name, ignored -> new AtomicInteger()).incrementAndGet();
         }
 
-        /** 永久失败（poison）-> DLT。 */
         void fail(String name) {
             permanentFailures.add(name);
         }
 
-        /** 前 n 次失败、第 n+1 次成功（重试内恢复，不触发 DLT）。 */
         void failFirst(String name, int n) {
             failFirst.put(name, n);
         }
@@ -343,7 +381,6 @@ class KafkaDltRecoveryIT {
         boolean shouldFail(String name) {
             Integer n = failFirst.get(name);
             if (n != null) {
-                // attempts 含本次：<= n 失败，> n（第 n+1 次）成功
                 return attempts(name) <= n;
             }
             return permanentFailures.contains(name);
