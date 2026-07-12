@@ -26,9 +26,11 @@ import java.util.Map;
  * <p><b>规则</b>：仅当 {@code orion.kafka.bootstrap-servers} 非空<b>且</b> {@code spring.kafka.bootstrap-servers}
  * 缺省（null/空白）时复制。两者都设且不同 -> 尊重显式 spring 值（用户显式分叉），不覆盖。
  *
- * <p><b>注册</b>：{@code META-INF/spring/org.springframework.boot.env.EnvironmentPostProcessor.imports}（或ion-event-bus-kafka
- * 在场即激活，与 publisher 同模块）。post-processor 早于 auto-config / 属性绑定执行，确保 Boot
- * {@code KafkaProperties} 绑定到 harmonized 值。
+ * <p><b>注册</b>：{@code META-INF/spring.factories}（或ion-event-bus-kafka 在场即激活，与 publisher 同模块）。
+ * Boot 3.3.6 的 {@code EnvironmentPostProcessorsFactory.fromSpringFactories()} 经 {@code SpringFactoriesLoader.loadFactoryNames}
+ * 读 {@code spring.factories}（**非** {@code ...EnvironmentPostProcessor.imports}--后者 Boot 3.3.6 不读），镜像
+ * {@code orion-spring-boot-starter-jpa} 的 {@code OrionFlywayDefaultsEnvironmentPostProcessor} 注册方式。post-processor
+ * 早于 auto-config / 属性绑定执行，确保 Boot {@code KafkaProperties} 绑定到 harmonized 值。
  */
 public class KafkaBootstrapHarmonizer implements EnvironmentPostProcessor {
 

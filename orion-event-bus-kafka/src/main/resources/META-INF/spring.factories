@@ -1,0 +1,6 @@
+# 2.1-K5 KafkaBootstrapHarmonizer（EnvironmentPostProcessor）注册。
+# Boot 3.3.6 EnvironmentPostProcessorsFactory.fromSpringFactories() 经
+# SpringFactoriesLoader.loadFactoryNames 读 META-INF/spring.factories（非 ...EnvironmentPostProcessor.imports，
+# 后者 Boot 3.3.6 不读）。镜像 orion-spring-boot-starter-jpa 的 OrionFlywayDefaultsEnvironmentPostProcessor 注册方式。
+org.springframework.boot.env.EnvironmentPostProcessor=\
+com.orion.eventbus.kafka.config.KafkaBootstrapHarmonizer

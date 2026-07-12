@@ -61,7 +61,7 @@ Kafka adapter 落地 = **技术上具备第二 broker 接入能力**。但：
 ### 2.5 裁决五 · 双 broker 默认二选一（classpath fail-fast）
 
 - **默认二选一**：业务选一个 broker starter（`starter-redis` 或 `starter-kafka`）。
-- **双 starter 同时在场 = 非法**：`OrionEventBusKafkaAutoConfig` 的 `@PostConstruct` 守卫 `ClassUtils.isPresent("com.orion.eventbus.redis.RedisEventBus")` 命中即 throw `IllegalStateException` 报明确错误（非静默二选一、非依赖两 candidate 出现）。守卫**不带类级 `@ConditionalOnProperty`**——starter-kafka 在场即跑，避免属性未设时漏检双 starter。
+- **双 starter 同时在场 = 非法**：`OrionEventBusKafkaAutoConfig` 的 `@Bean` 守卫（`kafkaBrokerExclusivityGuard` 实例化期 throw）`ClassUtils.isPresent("com.orion.eventbus.redis.RedisEventBus")` 命中即 throw `IllegalStateException` 报明确错误（非静默二选一、非依赖两 candidate 出现）。守卫**不带类级 `@ConditionalOnProperty`**——starter-kafka 在场即跑，避免属性未设时漏检双 starter。
 - **不引入 `orion.eventbus.broker` 属性**：classpath = 选择器。并存仲裁（property-gated coexistence）若需要，单列后续 ADR 引入（届时 redis 侧同步加 `@ConditionalOnProperty`，属破坏性变更）。
 - `kafkaEventBus` bean 用 `@ConditionalOnMissingBean(IntegrationEventBus.class)` + `@AutoConfigureBefore(OrionAutoConfig)` 抢先 `NoOpIntegrationEventBus` 兜底（守卫保证 redis 不在场，唯一竞争者为 NoOp，无竞态）。
 - **`orion-spring-boot-starter`（starter-all 聚合壳）传递包含 `starter-redis`**（聚合 starter-core + starter-jpa + starter-redis），故 `starter-all` + `starter-kafka` 同样属非法双 broker classpath——这是使用方最易踩到的入口；fail-fast 守卫同样拦截（`RedisEventBus` class 在场即触发）。迁移说明须显式点明：从 `starter-all` 切到 `starter-kafka` 时须先移除 `starter-all`（或显式排除 `starter-redis` 传递依赖）。
@@ -76,7 +76,7 @@ Kafka adapter 落地 = **技术上具备第二 broker 接入能力**。但：
 | **死信** | `.dlq` stream + `DeadLetterPublisher` | 死信 topic + `DeadLetterPublishingRecoverer` |
 | **topic 创建** | Redis Stream 自动 | `KafkaAdmin` + `NewTopic`，**默认 `autoCreate=false`**（保守默认；`NewTopic` 经 admin 显式创建 ≠ broker `auto.create.topics.enable`，生产默认建 topic 风险偏高）；Testcontainers / 开发显式 `true` 打开，生产可预创建或显式置 true |
 
-**publisher bootstrap 统一属性源（2.1-K5 收口 K4 跨任务遗留#14）**：publisher（`KafkaEventBus`）注入 Boot `KafkaTemplate`，读 `spring.kafka.bootstrap-servers`（保留 Boot 全部 customizers/observation/事务，主发布链路）；consumer / DLT / admin 读 `orion.kafka.*||spring.kafka.*`（`KafkaEventBusProperties.bootstrapServers` 覆盖，否则 `spring.kafka.*`）。用户只设 `orion.kafka.bootstrap-servers` 时 publisher 落 Boot 默认 `localhost:9092` -> publish/consume 错集群（脚枪）。**裁决**：不「自建 producer」--会重蹈 K4 followup#3 bean 污染覆辙（Orion `KafkaTemplate`/`ProducerFactory` 经 `@ConditionalOnMissingBean` 退让 Boot 主链路 customizers）；改「统一属性源」--`KafkaBootstrapHarmonizer`（`EnvironmentPostProcessor`，`META-INF/spring/...EnvironmentPostProcessor.imports` 注册）在 Boot 属性绑定前把 `orion.kafka.bootstrap-servers` 复制到 `spring.kafka.bootstrap-servers`（后者缺省时），单一属性源杀脚枪、publisher 仍用 Boot KafkaTemplate、零 bean 污染。两者都设且不同 -> 尊重显式 spring 值（用户显式分叉），不覆盖。
+**publisher bootstrap 统一属性源（2.1-K5 收口 K4 跨任务遗留#14）**：publisher（`KafkaEventBus`）注入 Boot `KafkaTemplate`，读 `spring.kafka.bootstrap-servers`（保留 Boot 全部 customizers/observation/事务，主发布链路）；consumer / DLT / admin 读 `orion.kafka.*||spring.kafka.*`（`KafkaEventBusProperties.bootstrapServers` 覆盖，否则 `spring.kafka.*`）。用户只设 `orion.kafka.bootstrap-servers` 时 publisher 落 Boot 默认 `localhost:9092` -> publish/consume 错集群（脚枪）。**裁决**：不「自建 producer」--会重蹈 K4 followup#3 bean 污染覆辙（Orion `KafkaTemplate`/`ProducerFactory` 经 `@ConditionalOnMissingBean` 退让 Boot 主链路 customizers）；改「统一属性源」--`KafkaBootstrapHarmonizer`（`EnvironmentPostProcessor`，`META-INF/spring.factories` 注册，Boot 3.3.6 经 `SpringFactoriesLoader.loadFactoryNames` 读 `spring.factories` 非 `...EnvironmentPostProcessor.imports`）在 Boot 属性绑定前把 `orion.kafka.bootstrap-servers` 复制到 `spring.kafka.bootstrap-servers`（后者缺省时），单一属性源杀脚枪、publisher 仍用 Boot KafkaTemplate、零 bean 污染。两者都设且不同 -> 尊重显式 spring 值（用户显式分叉），不覆盖。
 
 ### 2.7 裁决七 · orion-core 依赖泄漏口径
 
@@ -117,7 +117,7 @@ Kafka adapter 落地 = **技术上具备第二 broker 接入能力**。但：
 - **K2**（`KafkaEventBus` 发布路径）：`ObjectProvider<TopicResolver>` 惰性 + `@RegisteredEvent` version header + `partitionKey`（`arId`→`event_id`）保序。
 - **K3**（消费容器 + deserializer + 幂等）：dual-path 自实现 + 与 redis 对拍；幂等注入 `IntegrationEventConsumer`。
 - **K4**（DLT + 恢复）：`DefaultErrorHandler` + `DeadLetterPublishingRecoverer` + `KafkaAdmin` / `NewTopic`（`autoCreate=false` 默认）。
-- **K5**（starter-kafka 聚合壳）：双 starter `@PostConstruct` fail-fast 守卫；`@ConditionalOnMissingBean` 抢先 NoOp；裁剪 lock-redis（与 starter-redis 三项依赖的差异）。
+- **K5**（starter-kafka 聚合壳）：双 starter `@Bean` fail-fast 守卫（`@PostConstruct` 实测不触发，改 `@Bean` 载体）；`@ConditionalOnMissingBean` 抢先 NoOp；裁剪 lock-redis（与 starter-redis 三项依赖的差异）；publisher bootstrap 统一属性源 `KafkaBootstrapHarmonizer`（`META-INF/spring.factories` 注册）收口遗留#14。
 - **K6**（Fidelity IT + 5x 门禁）：Testcontainers 真容器端到端 5 项 + dual-path 对拍 + partitionKey 保序 + 性能参考区间（Testcontainers p99 < 500ms sanity，非 CI 硬门禁）；并入 5x 零 flaky。
 
 任务实施中若发现「现有架构表达不出需求」，应先回写本 ADR 或 [`ADR-0002`](./0002-unified-event-bus-design.md)，**不得**绕过 ADR 层硬塞实现。
