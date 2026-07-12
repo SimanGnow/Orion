@@ -163,7 +163,7 @@ public class KafkaConsumerAutoConfig {
      * <p>配置 fail-fast（review followup#5 / #2#3）：{@code maxAttempts<1} / {@code retryIntervalMs<0} / {@code dltSuffix}
      * 空白（DLT 目标=原 topic 致毒消息无限回灌）抛 {@link IllegalArgumentException}。
      */
-    static DefaultErrorHandler buildErrorHandler(
+    public static DefaultErrorHandler buildErrorHandler(
             KafkaTemplate<String, String> dltKafkaTemplate,
             KafkaEventBusProperties properties) {
         int maxAttempts = properties.getMaxAttempts();
@@ -211,6 +211,9 @@ public class KafkaConsumerAutoConfig {
         }
         producerProperties.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
         producerProperties.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+        // review followup#4：max.block.ms 直接设（非依赖 spring.kafka.producer.max-block-ms 绑定）--DLT 发送到缺失
+        // topic 时 send() 的 metadata 阻塞受此控，使失败路径确定（IT 置小值，生产默认 10s）。
+        producerProperties.put(ProducerConfig.MAX_BLOCK_MS_CONFIG, properties.getDltMaxBlockMs());
         return producerProperties;
     }
 

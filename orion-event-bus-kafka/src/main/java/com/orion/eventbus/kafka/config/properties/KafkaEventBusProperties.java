@@ -89,6 +89,13 @@ public class KafkaEventBusProperties {
     private boolean dltEnabled = true;
 
     /**
+     * DLT producer 的 {@code max.block.ms}（ms，review followup#4）。DLT 发送到缺失 topic 时 {@code KafkaProducer.send()}
+     * 阻塞等待 topic metadata，受此控（<b>非</b> recoverer 的 {@code waitForSendResultTimeout}，后者仅在 send() 返回 future 后生效）。
+     * 默认 10000（10s）--生产 DLT topic 应存在，缺失时 10s 失败而非默认 60s；IT 显式置小值（如 2000）使失败路径确定。
+     */
+    private long dltMaxBlockMs = 10000;
+
+    /**
      * 消费起始 offset 策略（{@code auto.offset.reset}：earliest / latest / none）。
      * <p>优先级：本属性显式设置 → 业务 {@code spring.kafka.consumer.auto-offset-reset} → 兜底 {@code earliest}。
      * 兜底 earliest：消费侧晚于发布侧上线时，新 consumer group 首启回放 topic 留存历史、配合 received_event

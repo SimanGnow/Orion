@@ -10,6 +10,7 @@ import com.orion.event.core.integration.IntegrationEventTopicProvider;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
 import com.orion.eventbus.kafka.codec.GsonEventJsonCodec;
 import com.orion.eventbus.kafka.config.KafkaConsumerAutoConfig;
+import com.orion.eventbus.kafka.config.KafkaDltProducerHolder;
 import com.orion.eventbus.kafka.config.properties.KafkaEventBusProperties;
 import com.orion.it.fixture.KafkaContainerFixture;
 import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
@@ -32,12 +33,16 @@ import org.apache.kafka.common.serialization.StringSerializer;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.kafka.listener.CommonErrorHandler;
+import org.springframework.kafka.listener.DefaultErrorHandler;
+import org.springframework.kafka.listener.RetryListener;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -105,6 +110,10 @@ class KafkaDltRecoveryIT {
         registry.add("orion.kafka.consumer-group", () -> GROUP);
         registry.add("orion.kafka.max-attempts", () -> MAX_ATTEMPTS);
         registry.add("orion.kafka.retry-interval-ms", () -> RETRY_INTERVAL_MS);
+        // review followup#4：DLT producer max.block.ms 小值（默认 60s）--DLT 发送到缺失 topic 的 metadata 阻塞受此控，
+        // 非 recoverer 的 waitForSendResultTimeout（5s 仅在 send() 返回 future 后生效）。直接经 orion.kafka.dlt-max-block-ms
+        // 设 DLT producer 配置（非 spring.kafka.producer.max-block-ms 绑定），使失败路径确定。
+        registry.add("orion.kafka.dlt-max-block-ms", () -> "2000");
         // dlt-enabled 默认 true（error handler 自建 DLT producer，不依赖 KafkaTemplate bean）
     }
 
@@ -157,6 +166,28 @@ class KafkaDltRecoveryIT {
                 }
                 invoker.consume(eventData);
             };
+        }
+
+        /**
+         * review followup#4：覆盖 Orion kafkaErrorHandler（@ConditionalOnMissingBean 让位），复用生产 {@code buildErrorHandler}
+         * + 记录 {@link RetryListener#recoveryFailed} 作 DLT 发送失败的<b>明确信号</b>（非定时猜测）。
+         */
+        @Bean
+        CommonErrorHandler kafkaErrorHandler(
+                @Qualifier("orionDltProducerHolder") KafkaDltProducerHolder holder,
+                KafkaEventBusProperties properties,
+                CountingHandler handler) {
+            DefaultErrorHandler eh = KafkaConsumerAutoConfig.buildErrorHandler(holder.getKafkaTemplate(), properties);
+            eh.setRetryListeners(new RetryListener() {
+                @Override
+                public void failedDelivery(ConsumerRecord<?, ?> record, Exception ex, int deliveryAttempt) { }
+
+                @Override
+                public void recoveryFailed(ConsumerRecord<?, ?> record, Exception ex, Exception recoveryEx) {
+                    handler.recordRecoveryFailure();
+                }
+            });
+            return eh;
         }
     }
 
@@ -260,13 +291,19 @@ class KafkaDltRecoveryIT {
         Awaitility.await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() -> assertThat(handler.attempts(name)).isGreaterThanOrEqualTo(MAX_ATTEMPTS));
 
-        // review followup#3（DLT 发送失败安全）：pollDelay(6s) > DLT 发送超时（5s），首评在 DLT 发送完成后的终态。
-        // setFailIfSendResultIsError + setWaitForSendResultTimeout(5s) 让 DLT 发送失败/超时抛 KafkaException
-        // -> 不 commitRecovered -> offset 不推进。若配置失效（静默吞 -> commitRecovered 推进 offset = 静默丢失），
-        // offset 会在 5s DLT 发送窗口内推进 -> pollDelay(6s) 后断言 offset<=sentOffset 失败（检测出静默丢失）。
-        Awaitility.await().pollDelay(Duration.ofSeconds(6)).atMost(Duration.ofSeconds(15))
+        // review followup#4：等待<b>明确的 recovery-failure 信号</b>（RetryListener.recoveryFailed），
+        // 非 max-block-ms 定时猜测。max-block-ms=2s 使 send() metadata 阻塞确定地快速失败 ->
+        // verifySendResult(future=null) 抛 KafkaException -> FailedRecordTracker.recovered 调 recoveryFailed。
+        Awaitility.await().atMost(Duration.ofSeconds(15))
+                .untilAsserted(() -> assertThat(handler.recoveryFailures())
+                        .as("DLT 发送失败触发 recoveryFailed 明确信号").isGreaterThanOrEqualTo(1));
+
+        // recovery-failure 已触发 -> 不 commitRecovered。稳定窗口断言 offset 未推进（record 不丢，不静默 recover）。
+        // 若配置失效（静默吞 -> commitRecovered 推进 offset = 静默丢失），recoveryFailed 不触发 + offset 推进 ->
+        // 上一步 await 超时（信号缺失）检测出。此处再断言 offset<=sentOffset 终态。
+        Awaitility.await().pollDelay(Duration.ofSeconds(2)).atMost(Duration.ofSeconds(8))
                 .untilAsserted(() -> assertThat(committedOffset(NO_DLT_TOPIC))
-                        .as("DLT 发送失败后 offset 稳定未提交（record 不丢，不静默 recover）")
+                        .as("recovery-failure 后 offset 稳定未提交（record 不丢）")
                         .isLessThanOrEqualTo(metadata.offset()));
 
         // DLT topic 未被创建（发送未成功；broker auto-create 已关，recoverer 不自建）
@@ -381,6 +418,15 @@ class KafkaDltRecoveryIT {
         private final Map<String, AtomicInteger> successes = new ConcurrentHashMap<>();
         private final Set<String> permanentFailures = ConcurrentHashMap.newKeySet();
         private final Map<String, Integer> failFirst = new ConcurrentHashMap<>();
+        private final AtomicInteger recoveryFailures = new AtomicInteger();
+
+        void recordRecoveryFailure() {
+            recoveryFailures.incrementAndGet();
+        }
+
+        int recoveryFailures() {
+            return recoveryFailures.get();
+        }
 
         void recordAttempt(String name) {
             attempts.computeIfAbsent(name, ignored -> new AtomicInteger()).incrementAndGet();
