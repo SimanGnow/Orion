@@ -116,6 +116,16 @@ class KafkaErrorHandlerTest {
                 .hasMessageContaining("retry-interval-ms");
     }
 
+    @Test
+    void buildErrorHandlerFailsFastWhenDltMaxBlockMsNegative() {
+        // review followup#5 Minor：dltMaxBlockMs<0 fail-fast（否则延迟到 DLT producer 创建时 Kafka 抛 ConfigException）
+        KafkaEventBusProperties props = properties(5, 0, "orion-broker:9092", ".dlt");
+        props.setDltMaxBlockMs(-1);
+        assertThatThrownBy(() -> buildHandler(props, "spring-broker:9092"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("dlt-max-block-ms");
+    }
+
     private static DefaultErrorHandler buildHandler(KafkaEventBusProperties properties, String springBootstrap) {
         KafkaTemplate<String, String> dltTemplate = new KafkaTemplate<>(new DefaultKafkaProducerFactory<>(
                 KafkaConsumerAutoConfig.buildDltProducerConfig(springKafka(springBootstrap), properties, null)));

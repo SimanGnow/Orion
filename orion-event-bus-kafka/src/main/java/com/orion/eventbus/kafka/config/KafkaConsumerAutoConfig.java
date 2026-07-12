@@ -178,6 +178,10 @@ public class KafkaConsumerAutoConfig {
             throw new IllegalArgumentException(
                     "orion.kafka.dlt-suffix 不得为空白--空白时 DLT 目标=原 topic，毒消息无限回灌");
         }
+        if (properties.getDltMaxBlockMs() < 0) {
+            throw new IllegalArgumentException(
+                    "orion.kafka.dlt-max-block-ms 必须 >= 0，实际=" + properties.getDltMaxBlockMs());
+        }
         DeadLetterPublishingRecoverer recoverer =
                 new DeadLetterPublishingRecoverer(dltKafkaTemplate, dltDestinationResolver(properties));
         // review followup#4：固定异常 header 契约（保留 dlt-exception-fqcn/message/stacktrace）。
