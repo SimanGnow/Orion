@@ -4,7 +4,6 @@ import com.orion.event.core.codec.EventJsonCodec;
 import com.orion.event.core.integration.IntegrationEventTopicProvider;
 import com.orion.eventbus.kafka.codec.GsonEventJsonCodec;
 import com.orion.eventbus.kafka.config.KafkaTopicAdminAutoConfig;
-import com.orion.eventbus.kafka.config.OrionEventBusKafkaAutoConfig;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -30,7 +29,11 @@ class KafkaTopicAdminAssemblyTest {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(
-                    KafkaAutoConfiguration.class, OrionEventBusKafkaAutoConfig.class, KafkaTopicAdminAutoConfig.class))
+                    KafkaAutoConfiguration.class, KafkaTopicAdminAutoConfig.class))
+            // 2.1-K5：不导入 OrionEventBusKafkaAutoConfig--其 @Bean 双 broker 守卫在本模块（redis 在 test
+            // classpath）会 fail-fast。本测试聚焦 KafkaAdmin 装配（在 KafkaTopicAdminAutoConfig），自带 codec
+            // bean，不依赖 publisher auto-config。全 kafka 三 config + Boot 组合由 starter-kafka 模块的
+            // StarterKafkaCoreCompositionTest / StarterKafkaBootIT（redis-free）覆盖。
             .withBean(EventJsonCodec.class, GsonEventJsonCodec::new)
             .withBean(IntegrationEventTopicProvider.class, () -> Set::of);
 

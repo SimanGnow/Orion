@@ -28,6 +28,7 @@
         <module>orion-spring-boot-starter-core</module>
         <module>orion-spring-boot-starter-jpa</module>
         <module>orion-spring-boot-starter-redis</module>
+        <module>orion-spring-boot-starter-kafka</module>
         <module>orion-spring-boot-starter</module>
         <module>orion-example</module>
         <module>orion-integration-test</module>

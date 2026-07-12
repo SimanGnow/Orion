@@ -76,6 +76,8 @@ Kafka adapter 落地 = **技术上具备第二 broker 接入能力**。但：
 | **死信** | `.dlq` stream + `DeadLetterPublisher` | 死信 topic + `DeadLetterPublishingRecoverer` |
 | **topic 创建** | Redis Stream 自动 | `KafkaAdmin` + `NewTopic`，**默认 `autoCreate=false`**（保守默认；`NewTopic` 经 admin 显式创建 ≠ broker `auto.create.topics.enable`，生产默认建 topic 风险偏高）；Testcontainers / 开发显式 `true` 打开，生产可预创建或显式置 true |
 
+**publisher bootstrap 统一属性源（2.1-K5 收口 K4 跨任务遗留#14）**：publisher（`KafkaEventBus`）注入 Boot `KafkaTemplate`，读 `spring.kafka.bootstrap-servers`（保留 Boot 全部 customizers/observation/事务，主发布链路）；consumer / DLT / admin 读 `orion.kafka.*||spring.kafka.*`（`KafkaEventBusProperties.bootstrapServers` 覆盖，否则 `spring.kafka.*`）。用户只设 `orion.kafka.bootstrap-servers` 时 publisher 落 Boot 默认 `localhost:9092` -> publish/consume 错集群（脚枪）。**裁决**：不「自建 producer」--会重蹈 K4 followup#3 bean 污染覆辙（Orion `KafkaTemplate`/`ProducerFactory` 经 `@ConditionalOnMissingBean` 退让 Boot 主链路 customizers）；改「统一属性源」--`KafkaBootstrapHarmonizer`（`EnvironmentPostProcessor`，`META-INF/spring/...EnvironmentPostProcessor.imports` 注册）在 Boot 属性绑定前把 `orion.kafka.bootstrap-servers` 复制到 `spring.kafka.bootstrap-servers`（后者缺省时），单一属性源杀脚枪、publisher 仍用 Boot KafkaTemplate、零 bean 污染。两者都设且不同 -> 尊重显式 spring 值（用户显式分叉），不覆盖。
+
 ### 2.7 裁决七 · orion-core 依赖泄漏口径
 
 `orion-event-bus-kafka` 依赖 `orion-core`（与 redis adapter 口径一致），因 `IntegrationEventHandlerInvoker` 将 payload 下转为 `core.IntegrationEvent`（`IntegrationHandler<E extends core.IntegrationEvent>` 类型绑定）。此为**既有泄漏点**：

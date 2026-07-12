@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.orion</groupId>
+        <artifactId>Orion</artifactId>
+        <version>2.0.0</version>
+    </parent>
+
+    <artifactId>orion-spring-boot-starter-kafka</artifactId>
+    <packaging>jar</packaging>
+    <description>Orion Starter Kafka - 在 starter-core 上叠加 Kafka 总线（2.1-K5）。
+        纯聚合壳（无 src/main/java）：autoconfig 由 orion-event-bus-kafka 自带 AutoConfiguration.imports 自激活。
+        Kafka 无锁职责（裁剪 lock-redis）；消费幂等按需由业务侧引入 starter-jpa（提供 IntegrationEventConsumer /
+        ReceivedEventRepository bean）。单独引入本 starter = 仅发布；消费 + 幂等须同时引入 starter-jpa。</description>
+
+    <properties>
+        <!-- 默认 skip Testcontainers IT（需 Docker）；-Dskip.testcontainers=false 经 testcontainers-it
+             profile 开启 StarterKafkaBootIT。slice *Test 始终运行（无 Docker 依赖）。 -->
+        <skip.testcontainers>true</skip.testcontainers>
+    </properties>
+
+    <dependencies>
+        <!-- 2.1-K5: 聚合 starter-core + Kafka 总线；autoconfig 经 orion-event-bus-kafka 的
+             AutoConfiguration.imports 自激活（OrionEventBusKafkaAutoConfig + KafkaConsumerAutoConfig +
+             KafkaTopicAdminAutoConfig）。不含 lock-redis（Kafka 无锁职责）/ starter-jpa（消费幂等按需引入）。 -->
+        <dependency>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-spring-boot-starter-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-event-bus-kafka</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Testcontainers：StarterKafkaBootIT（真 Kafka 容器）需 kafka testcontainer + junit-jupiter。
+             双 starter fail-fast 守卫使该 boot 测试不能放 orion-integration-test（redis 在其 test classpath
+             会触发 guard），故本聚合壳模块自带 Testcontainers（与 starter-redis 不对称，guard 强制）。 -->
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-kafka</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!-- 2.1-K5: enforcer allow-list - 仅 starter-core + Kafka 总线（裁剪 lock-redis / starter-jpa） -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>enforce-starter-kafka-deps</id>
+                        <goals><goal>enforce</goal></goals>
+                        <phase>verify</phase>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <searchTransitive>false</searchTransitive>
+                                    <excludes>
+                                        <exclude>*:*:*:*:*</exclude>
+                                    </excludes>
+                                    <includes>
+                                        <include>com.orion:orion-spring-boot-starter-core</include>
+                                        <include>com.orion:orion-event-bus-kafka</include>
+                                        <include>org.springframework.boot:spring-boot-starter-test</include>
+                                        <include>org.testcontainers:testcontainers-kafka</include>
+                                        <include>org.testcontainers:testcontainers-junit-jupiter</include>
+                                    </includes>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <!-- surefire：默认仅跑 slice *Test（无 Docker 依赖，随 mvn install 始终绿）；
+                 *IT（Testcontainers）经 testcontainers-it profile 追加 include。 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <useModulePath>false</useModulePath>
+                    <includes>
+                        <include>**/*Test.java</include>
+                        <include>**/*Tests.java</include>
+                    </includes>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+
+    <profiles>
+        <!-- -Dskip.testcontainers=false 激活：追加 *IT（Testcontainers）到 surefire includes。
+             对齐 orion-integration-test 的 skip.testcontainers 语义（默认 true skip，false 开）。 -->
+        <profile>
+            <id>testcontainers-it</id>
+            <activation>
+                <property>
+                    <name>skip.testcontainers</name>
+                    <value>false</value>
+                </property>
+            </activation>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <useModulePath>false</useModulePath>
+                            <includes>
+                                <include>**/*Test.java</include>
+                                <include>**/*Tests.java</include>
+                                <include>**/*IT.java</include>
+                            </includes>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
+</project>

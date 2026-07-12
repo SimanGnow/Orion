@@ -57,5 +57,20 @@ class StarterModulesBoundaryTest {
                         + "StarterModulesBoundaryTest 中补 allow-list 规则后再来移除本断言。")
                 .isEmpty();
     }
+
+    /**
+     * starter-kafka 当前无 main classes（纯聚合壳，autoconfig 委托 orion-event-bus-kafka 的 imports，2.1-K5）。
+     * 本断言钉死该现状：一旦后续加了 src 但没补对应 ArchRule，立即红--避免新增代码"逃过"边界守卫
+     *（验收③：starter-kafka 不 import 其他 starter 内部--无 main classes 即空集满足）。
+     */
+    @Test
+    @DisplayName("starter-kafka: 仍无 main classes（添加 src 时必须同步补 ArchRule）")
+    void starterKafkaHasNoMainClassesYet() {
+        JavaClasses classes = IMPORTER.importPackages("com.orion.starter.kafka");
+        assertThat(classes)
+                .as("starter-kafka 不应有 main src 类。若新增了 main 代码，请在 ArchitectureRules + "
+                        + "StarterModulesBoundaryTest 中补 allow-list 规则后再来移除本断言。")
+                .isEmpty();
+    }
 }
 
