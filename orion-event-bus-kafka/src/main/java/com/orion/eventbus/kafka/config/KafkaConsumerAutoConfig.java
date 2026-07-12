@@ -124,9 +124,9 @@ public class KafkaConsumerAutoConfig {
      * K4 失败语义闭环：{@link DefaultErrorHandler} + {@link DeadLetterPublishingRecoverer}（投死信 topic）
      * + {@link FixedBackOff}（读 {@code max-attempts}，对齐 redis {@code maxDeliveryCount=5}）。
      *
-     * <p>{@code @ConditionalOnProperty(orion.kafka.dlt-enabled, matchIfMissing=true)}（review followup#2）：DLT producer 自建
-     * （{@link #buildDltKafkaTemplate}，不依赖外部 KafkaTemplate bean），故无 auto-config 排序时序。{@code dlt-enabled=false}
-     * 跳过本 bean -> 回退 Spring Kafka 隐式默认（K3 IT 显式置 false 保留 K3 行为）。
+     * <p>{@code @ConditionalOnProperty(orion.kafka.dlt-enabled, matchIfMissing=true)}（review followup#2）：DLT producer
+     * 经 {@link #orionDltKafkaTemplate} bean 注入（Spring 管理，不依赖外部 KafkaTemplate），故无 auto-config 排序时序。
+     * {@code dlt-enabled=false} 跳过本 bean -> 回退 Spring Kafka 隐式默认（K3 IT 显式置 false 保留 K3 行为）。
      *
      * <p>{@code commitRecovered=true}：MANUAL_IMMEDIATE + listener-成功才-ack 下，已恢复（DLT）record 必须 commit
      * 推进 offset，否则无限重投 DLT（KafkaDltRecoveryIT 钉死）。
@@ -135,22 +135,47 @@ public class KafkaConsumerAutoConfig {
     @ConditionalOnProperty(prefix = "orion.kafka", name = "dlt-enabled", matchIfMissing = true)
     @ConditionalOnMissingBean(CommonErrorHandler.class)
     public CommonErrorHandler kafkaErrorHandler(
+            @Qualifier("orionDltKafkaTemplate") KafkaTemplate<String, String> dltKafkaTemplate,
+            KafkaEventBusProperties properties) {
+        return buildErrorHandler(dltKafkaTemplate, properties);
+    }
+
+    /**
+     * DLT 死信 producer factory（review followup#2#2：Spring 管理 bean，context close 经 {@code destroyMethod="destroy"}
+     * 关闭 producer，避免残留网络线程/连接；原 followup 自建非 bean 会泄漏）。bootstrap 镜像 consumer factory
+     *（{@code orion.kafka.*||spring.kafka.*}），保证 DLT 投到 consumer 所在集群（非 Boot KafkaTemplate）。
+     */
+    @Bean(name = "orionDltProducerFactory", destroyMethod = "destroy")
+    @ConditionalOnProperty(prefix = "orion.kafka", name = "dlt-enabled", matchIfMissing = true)
+    public DefaultKafkaProducerFactory<String, String> orionDltProducerFactory(
             KafkaProperties springKafkaProperties,
             KafkaEventBusProperties properties,
             ObjectProvider<SslBundles> sslBundles) {
-        return buildErrorHandler(springKafkaProperties, properties, sslBundles.getIfAvailable());
+        return new DefaultKafkaProducerFactory<>(
+                buildDltProducerConfig(springKafkaProperties, properties, sslBundles.getIfAvailable()));
+    }
+
+    /**
+     * DLT 死信 {@link KafkaTemplate}（包 {@link #orionDltProducerFactory}）；{@link StringSerializer} 对齐消费侧
+     * {@link StringDeserializer}（DLT record value 为原 String payload）。
+     */
+    @Bean("orionDltKafkaTemplate")
+    @ConditionalOnProperty(prefix = "orion.kafka", name = "dlt-enabled", matchIfMissing = true)
+    public KafkaTemplate<String, String> orionDltKafkaTemplate(
+            @Qualifier("orionDltProducerFactory") DefaultKafkaProducerFactory<String, String> producerFactory) {
+        return new KafkaTemplate<>(producerFactory);
     }
 
     /**
      * 构建 {@link DefaultErrorHandler}（DLT + 重试）。包私有以便单测直接断言装配（commitRecovered 等）；
      * broker 行为（重试次数 off-by-one / DLT 内容 / offset 推进）由 {@code KafkaDltRecoveryIT} 验证。
      *
-     * <p>配置 fail-fast（review followup#5）：{@code maxAttempts<1} / {@code retryIntervalMs<0} 抛 {@link IllegalArgumentException}。
+     * <p>配置 fail-fast（review followup#5 / #2#3）：{@code maxAttempts<1} / {@code retryIntervalMs<0} / {@code dltSuffix}
+     * 空白（DLT 目标=原 topic 致毒消息无限回灌）抛 {@link IllegalArgumentException}。
      */
     static DefaultErrorHandler buildErrorHandler(
-            KafkaProperties springKafkaProperties,
-            KafkaEventBusProperties properties,
-            SslBundles sslBundles) {
+            KafkaTemplate<String, String> dltKafkaTemplate,
+            KafkaEventBusProperties properties) {
         int maxAttempts = properties.getMaxAttempts();
         long retryIntervalMs = properties.getRetryIntervalMs();
         if (maxAttempts < 1) {
@@ -159,12 +184,15 @@ public class KafkaConsumerAutoConfig {
         if (retryIntervalMs < 0) {
             throw new IllegalArgumentException("orion.kafka.retry-interval-ms 必须 >= 0，实际=" + retryIntervalMs);
         }
-        DeadLetterPublishingRecoverer recoverer = new DeadLetterPublishingRecoverer(
-                buildDltKafkaTemplate(springKafkaProperties, properties, sslBundles), dltDestinationResolver(properties));
+        if (properties.getDltSuffix() == null || properties.getDltSuffix().isBlank()) {
+            throw new IllegalArgumentException(
+                    "orion.kafka.dlt-suffix 不得为空白--空白时 DLT 目标=原 topic，毒消息无限回灌");
+        }
+        DeadLetterPublishingRecoverer recoverer =
+                new DeadLetterPublishingRecoverer(dltKafkaTemplate, dltDestinationResolver(properties));
         // review followup#4：固定异常 header 契约（保留 dlt-exception-fqcn/message/stacktrace）。
         recoverer.setRetainExceptionHeader(true);
         // review followup#3（DLT 发送失败安全）：等待发送结果 + 失败抛异常 -> error handler 重试、原 offset 不提交（record 不丢）。
-        // 默认 waitForSendResultTimeout=0 不等结果，DLT topic 缺失/发送失败会被静默吞掉（record 已 commit、DLT 丢失）。
         recoverer.setFailIfSendResultIsError(true);
         recoverer.setWaitForSendResultTimeout(Duration.ofSeconds(5));
         // FixedBackOff(interval, maxAttempts-1) -> 总投递次数 = maxAttempts（对齐 redis max-delivery-count，KafkaDltRecoveryIT 计数钉死）。
@@ -173,18 +201,16 @@ public class KafkaConsumerAutoConfig {
         // MANUAL_IMMEDIATE + DLT：已恢复 record 必须 commitRecovered 推进 offset，否则无限重投 DLT（IT 钉死）。
         errorHandler.setCommitRecovered(true);
         // review followup#3（DLT 发送失败安全）：DLT 发送失败（如 DLT topic 缺失）时重置重试状态、重投 record
-        //（不静默吞 -> 原 offset 不提交、record 不丢；resetStateOnRecoveryFailure 默认 false 会停滞不重投）。
+        //（不静默吞 -> 原 offset 不提交、record 不丢）。
         errorHandler.setResetStateOnRecoveryFailure(true);
         return errorHandler;
     }
 
     /**
-     * DLT 死信 producer（review followup#3）：自建 {@link KafkaTemplate}，bootstrap 镜像 consumer factory
-     *（{@code orion.kafka.bootstrap-servers} 覆盖 -> 否则 {@code spring.kafka.*}），保证 DLT 投到 consumer 所在集群
-     *（非 Boot KafkaTemplate，后者走 {@code spring.kafka.*} 可能与 consumer 分叉）。{@link StringSerializer} 对齐消费侧
-     * {@link StringDeserializer}（DLT record value 为原 String payload）。
+     * DLT producer 配置（review followup#3）：{@code orion.kafka.bootstrap-servers} 覆盖 -> 否则 {@code spring.kafka.*}
+     *（镜像 consumer factory），+ {@link StringSerializer}。包私有以便单测断言 bootstrap 一致性。
      */
-    static KafkaTemplate<String, String> buildDltKafkaTemplate(
+    static Map<String, Object> buildDltProducerConfig(
             KafkaProperties springKafkaProperties,
             KafkaEventBusProperties properties,
             SslBundles sslBundles) {
@@ -195,7 +221,7 @@ public class KafkaConsumerAutoConfig {
         }
         producerProperties.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
         producerProperties.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
-        return new KafkaTemplate<>(new DefaultKafkaProducerFactory<>(producerProperties));
+        return producerProperties;
     }
 
     /**

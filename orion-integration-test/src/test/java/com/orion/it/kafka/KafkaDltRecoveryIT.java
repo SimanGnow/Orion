@@ -54,6 +54,7 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -145,6 +146,11 @@ class KafkaDltRecoveryIT {
             invoker.registerHandler(handler);
             return eventData -> {
                 DltEvent event = (DltEvent) eventData.getPayload();
+                // review followup#2#5：② 测试用 latch 卡住第 2 次 attempt（确定性断言 mid-retry offset，去时序竞争）
+                if (handler.attempts(event.name) >= 1) {
+                    handler.signalSubsequentEntered();
+                    handler.awaitRetryGate();
+                }
                 handler.recordAttempt(event.name);
                 if (handler.shouldFail(event.name)) {
                     throw new IllegalStateException("test-induced failure: " + event.name);
@@ -199,21 +205,25 @@ class KafkaDltRecoveryIT {
         assertThat(handler.attempts(name)).as("⑥ 不无限重投").isEqualTo(MAX_ATTEMPTS);
     }
 
-    // ---------- ② 重试内 offset 不推进（mid-retry 断言）；末次成功不触发 DLT ----------
+    // ---------- ② 重试内 offset 不推进（mid-retry 断言，latch 去时序竞争）；末次成功不触发 DLT ----------
     @Test
     void withinRetryLimitOffsetNotAdvancedDuringRetriesThenSucceedsWithoutDlt() throws Exception {
         String name = "recover-" + UUID.randomUUID();
         // 失败前 maxAttempts-1 次，第 maxAttempts 次成功 -> 重试机制生效、不触发 DLT
         handler.failFirst(name, MAX_ATTEMPTS - 1);
+        // review followup#2#5：latch 卡住第 2 次 attempt，确定性断言 mid-retry offset（慢 CI 不再偶发）
+        handler.holdSubsequentAttempts();
         RecordMetadata metadata = send(RECOVER_TOPIC, envelope(new DltEvent(name)));
 
-        // ② mid-retry：首次失败后、成功前，offset 未推进（重试内不 commit）
+        // 首次失败后，第 2 次 attempt 进入 gate 被卡住 -> 此时 offset 必未推进（无时序竞争）
         Awaitility.await().atMost(Duration.ofSeconds(10))
-                .untilAsserted(() -> assertThat(handler.attempts(name)).isGreaterThanOrEqualTo(1));
+                .untilAsserted(() -> assertThat(handler.isSubsequentAttemptEntered())
+                        .as("第 2 次 attempt 已进入 gate 被卡住").isTrue());
         assertThat(committedOffset(RECOVER_TOPIC)).as("② 重试内 offset 不推进")
                 .isLessThanOrEqualTo(metadata.offset());
 
-        // 末次成功 -> ack -> offset 推进
+        // 放行 -> 第 2 次失败、第 maxAttempts 次成功 -> ack -> offset 推进
+        handler.releaseSubsequentAttempts();
         Awaitility.await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() -> assertThat(handler.attempts(name)).isEqualTo(MAX_ATTEMPTS));
         assertThat(handler.successes(name)).as("末次成功后 handler.successes==1").isEqualTo(1);
@@ -376,6 +386,45 @@ class KafkaDltRecoveryIT {
 
         void failFirst(String name, int n) {
             failFirst.put(name, n);
+        }
+
+        // review followup#2#5：latch 卡住第 2 次 attempt（确定性断言 mid-retry offset）
+        private volatile CountDownLatch retryGate;
+        private volatile CountDownLatch subsequentEntered;
+
+        void holdSubsequentAttempts() {
+            retryGate = new CountDownLatch(1);
+            subsequentEntered = new CountDownLatch(1);
+        }
+
+        void releaseSubsequentAttempts() {
+            CountDownLatch gate = retryGate;
+            if (gate != null) {
+                gate.countDown();
+            }
+        }
+
+        boolean isSubsequentAttemptEntered() {
+            CountDownLatch entered = subsequentEntered;
+            return entered != null && entered.getCount() == 0;
+        }
+
+        void signalSubsequentEntered() {
+            CountDownLatch entered = subsequentEntered;
+            if (entered != null) {
+                entered.countDown();
+            }
+        }
+
+        void awaitRetryGate() {
+            CountDownLatch gate = retryGate;
+            if (gate != null) {
+                try {
+                    gate.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
         }
 
         boolean shouldFail(String name) {

@@ -4,7 +4,6 @@ import com.orion.event.core.integration.IntegrationEventTopicProvider;
 import com.orion.eventbus.kafka.config.properties.KafkaEventBusProperties;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -24,17 +23,19 @@ import java.util.Map;
  * 门控（默认 false，保守）。provisioner 经 {@link ObjectProvider} 取 {@link IntegrationEventTopicProvider}，缺省（publisher-only
  * 无订阅 topic 列表）no-op。
  *
- * <p>{@code orionKafkaAdmin} <b>权威</b>（不 {@code @ConditionalOnMissingBean} 退让 Boot {@code KafkaAdmin}）--bootstrap
- * 镜像 consumer factory（{@code orion.kafka.bootstrap-servers} 覆盖 -> 否则 {@code spring.kafka.*}），确保 topic 建在
- * consumer 所在集群（review followup#3：Boot admin 走 {@code spring.kafka.*}，与 consumer 的 {@code orion.kafka.*} 分叉会建错集群）。
- * provisioner 显式注入 {@code orionKafkaAdmin}（qualifier），不触 Boot admin。
+ * <p><b>单 KafkaAdmin 策略（review followup#2#4）</b>：{@code @AutoConfiguration(beforeName = KafkaAutoConfiguration)}
+ * 声明早于 Boot {@code KafkaAutoConfiguration}，{@code orionKafkaAdmin} 加 {@code @ConditionalOnMissingBean(KafkaAdmin.class)}--
+ * Orion admin 先注册，Boot 的 {@code kafkaAdmin}（亦 {@code @ConditionalOnMissingBean(KafkaAdmin.class)}）见之即跳过，
+ * 全局单 KafkaAdmin bean（Orion 的，{@code orion.kafka.*||spring.kafka.*}）。用户自定义 {@code KafkaAdmin} 则 Orion/Boot 均退让。
+ * bootstrap 镜像 consumer factory，确保 topic 建在 consumer 所在集群（followup#3）。provisioner 按类型注入单 bean（无歧义）。
  */
-@AutoConfiguration
+@AutoConfiguration(beforeName = "org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration")
 @ConditionalOnProperty(prefix = "orion.kafka.topic", name = "auto-create", havingValue = "true")
 @EnableConfigurationProperties({KafkaEventBusProperties.class, KafkaProperties.class})
 public class KafkaTopicAdminAutoConfig {
 
     @Bean("orionKafkaAdmin")
+    @ConditionalOnMissingBean(KafkaAdmin.class)
     public KafkaAdmin orionKafkaAdmin(
             KafkaEventBusProperties properties,
             KafkaProperties springKafkaProperties,
@@ -50,7 +51,7 @@ public class KafkaTopicAdminAutoConfig {
     @Bean
     @ConditionalOnMissingBean
     public KafkaTopicProvisioner kafkaTopicProvisioner(
-            @Qualifier("orionKafkaAdmin") KafkaAdmin kafkaAdmin,
+            KafkaAdmin kafkaAdmin,
             ObjectProvider<IntegrationEventTopicProvider> topicProvider,
             KafkaEventBusProperties properties) {
         return new KafkaTopicProvisioner(kafkaAdmin, topicProvider.getIfAvailable(), properties);
