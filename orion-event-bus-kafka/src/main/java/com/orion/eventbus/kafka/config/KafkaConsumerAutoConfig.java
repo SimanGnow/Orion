@@ -26,7 +26,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.core.env.Environment;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
-import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.CommonErrorHandler;
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
@@ -50,7 +49,7 @@ import java.util.function.BiFunction;
  * 应用正常启动但消费翼整体静默跳过。{@code OrionEventBusKafkaAutoConfig} 保留在 after 中以复用其 codec。
  *
  * <p><b>error handler 门控（review followup#2）</b>：{@code @ConditionalOnProperty(orion.kafka.dlt-enabled, matchIfMissing=true)}
- * 非 {@code @ConditionalOnBean(KafkaTemplate)}--DLT producer 自建（{@link #buildDltKafkaTemplate}，{@code orion.kafka.*||spring.kafka.*}），
+ * 非 {@code @ConditionalOnBean(KafkaTemplate)}--DLT producer 自建（{@link KafkaDltProducerHolder}，{@code orion.kafka.*||spring.kafka.*}），
  * 不依赖外部 KafkaTemplate bean，消 auto-config 排序时序（KafkaTemplate 缺场不致 error handler 静默跳过）。{@code dlt-enabled=false}
  * 回退 Spring Kafka 隐式默认（K3 行为，K3 IT 显式置 false）。
  */
@@ -125,7 +124,7 @@ public class KafkaConsumerAutoConfig {
      * + {@link FixedBackOff}（读 {@code max-attempts}，对齐 redis {@code maxDeliveryCount=5}）。
      *
      * <p>{@code @ConditionalOnProperty(orion.kafka.dlt-enabled, matchIfMissing=true)}（review followup#2）：DLT producer
-     * 经 {@link #orionDltKafkaTemplate} bean 注入（Spring 管理，不依赖外部 KafkaTemplate），故无 auto-config 排序时序。
+     * 经 {@link KafkaDltProducerHolder}（Spring 管理，不依赖外部 KafkaTemplate），故无 auto-config 排序时序。
      * {@code dlt-enabled=false} 跳过本 bean -> 回退 Spring Kafka 隐式默认（K3 IT 显式置 false 保留 K3 行为）。
      *
      * <p>{@code commitRecovered=true}：MANUAL_IMMEDIATE + listener-成功才-ack 下，已恢复（DLT）record 必须 commit
@@ -135,35 +134,26 @@ public class KafkaConsumerAutoConfig {
     @ConditionalOnProperty(prefix = "orion.kafka", name = "dlt-enabled", matchIfMissing = true)
     @ConditionalOnMissingBean(CommonErrorHandler.class)
     public CommonErrorHandler kafkaErrorHandler(
-            @Qualifier("orionDltKafkaTemplate") KafkaTemplate<String, String> dltKafkaTemplate,
+            @Qualifier("orionDltProducerHolder") KafkaDltProducerHolder dltProducerHolder,
             KafkaEventBusProperties properties) {
-        return buildErrorHandler(dltKafkaTemplate, properties);
+        return buildErrorHandler(dltProducerHolder.getKafkaTemplate(), properties);
     }
 
     /**
-     * DLT 死信 producer factory（review followup#2#2：Spring 管理 bean，context close 经 {@code destroyMethod="destroy"}
-     * 关闭 producer，避免残留网络线程/连接；原 followup 自建非 bean 会泄漏）。bootstrap 镜像 consumer factory
-     *（{@code orion.kafka.*||spring.kafka.*}），保证 DLT 投到 consumer 所在集群（非 Boot KafkaTemplate）。
+     * DLT 死信 producer 生命周期 holder（review followup#3#1：不暴露 {@code DefaultKafkaProducerFactory}/{@code KafkaTemplate}
+     * bean 类型，避免 Boot {@code @ConditionalOnMissingBean(ProducerFactory/KafkaTemplate)} 退让主链路 bean 致
+     * {@code KafkaEventBus} 错用 DLT template 丢失 Boot customizer/converter/事务/observation）。内部持 producer factory
+     * + template，{@link KafkaDltProducerHolder#destroy()} 关 producer（context close 释放线程/连接，followup#2#2）。
+     * bootstrap 镜像 consumer factory（{@code orion.kafka.*||spring.kafka.*}），保证 DLT 投到 consumer 所在集群。
      */
-    @Bean(name = "orionDltProducerFactory", destroyMethod = "destroy")
+    @Bean("orionDltProducerHolder")
     @ConditionalOnProperty(prefix = "orion.kafka", name = "dlt-enabled", matchIfMissing = true)
-    public DefaultKafkaProducerFactory<String, String> orionDltProducerFactory(
+    public KafkaDltProducerHolder orionDltProducerHolder(
             KafkaProperties springKafkaProperties,
             KafkaEventBusProperties properties,
             ObjectProvider<SslBundles> sslBundles) {
-        return new DefaultKafkaProducerFactory<>(
+        return new KafkaDltProducerHolder(
                 buildDltProducerConfig(springKafkaProperties, properties, sslBundles.getIfAvailable()));
-    }
-
-    /**
-     * DLT 死信 {@link KafkaTemplate}（包 {@link #orionDltProducerFactory}）；{@link StringSerializer} 对齐消费侧
-     * {@link StringDeserializer}（DLT record value 为原 String payload）。
-     */
-    @Bean("orionDltKafkaTemplate")
-    @ConditionalOnProperty(prefix = "orion.kafka", name = "dlt-enabled", matchIfMissing = true)
-    public KafkaTemplate<String, String> orionDltKafkaTemplate(
-            @Qualifier("orionDltProducerFactory") DefaultKafkaProducerFactory<String, String> producerFactory) {
-        return new KafkaTemplate<>(producerFactory);
     }
 
     /**

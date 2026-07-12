@@ -100,6 +100,22 @@ class KafkaErrorHandlerTest {
                 .hasMessageContaining("dlt-suffix");
     }
 
+    @Test
+    void buildErrorHandlerFailsFastWhenDltSuffixNull() {
+        // review followup#3 Minor：dltSuffix=null 同样 fail-fast
+        assertThatThrownBy(() -> buildHandler(properties(5, 0, "orion-broker:9092", null), "spring-broker:9092"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("dlt-suffix");
+    }
+
+    @Test
+    void buildErrorHandlerFailsFastWhenRetryIntervalMsNegative() {
+        // review followup#3 Minor：retryIntervalMs<0 fail-fast
+        assertThatThrownBy(() -> buildHandler(properties(5, -1, "orion-broker:9092", ".dlt"), "spring-broker:9092"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("retry-interval-ms");
+    }
+
     private static DefaultErrorHandler buildHandler(KafkaEventBusProperties properties, String springBootstrap) {
         KafkaTemplate<String, String> dltTemplate = new KafkaTemplate<>(new DefaultKafkaProducerFactory<>(
                 KafkaConsumerAutoConfig.buildDltProducerConfig(springKafka(springBootstrap), properties, null)));

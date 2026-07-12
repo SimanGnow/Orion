@@ -249,25 +249,31 @@ class KafkaDltRecoveryIT {
                 .as("④ 正常消费不应触发 DLT").isEmpty();
     }
 
-    // ---------- DLT 发送失败（DLT topic 缺失）-> 原 offset 未提交、record 不丢（不静默 recover）----------
+    // ---------- DLT 发送失败（DLT topic 缺失）-> 原 offset 稳定未提交、record 不丢（不静默 recover）----------
     @Test
     void dltTopicMissingKeepsOffsetUncommittedAndRecordNotLost() throws Exception {
         String name = "nodlt-" + UUID.randomUUID();
         handler.fail(name);
         RecordMetadata metadata = send(NO_DLT_TOPIC, envelope(new DltEvent(name)));
 
-        // record 经 max-attempts 重试后，DLT 发送（target topic 缺失）失败
+        // record 经 max-attempts 重试后，DLT 发送（target topic 缺失）触发
         Awaitility.await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() -> assertThat(handler.attempts(name)).isGreaterThanOrEqualTo(MAX_ATTEMPTS));
 
+        // review followup#3（DLT 发送失败安全）：pollDelay(6s) > DLT 发送超时（5s），首评在 DLT 发送完成后的终态。
+        // setFailIfSendResultIsError + setWaitForSendResultTimeout(5s) 让 DLT 发送失败/超时抛 KafkaException
+        // -> 不 commitRecovered -> offset 不推进。若配置失效（静默吞 -> commitRecovered 推进 offset = 静默丢失），
+        // offset 会在 5s DLT 发送窗口内推进 -> pollDelay(6s) 后断言 offset<=sentOffset 失败（检测出静默丢失）。
+        Awaitility.await().pollDelay(Duration.ofSeconds(6)).atMost(Duration.ofSeconds(15))
+                .untilAsserted(() -> assertThat(committedOffset(NO_DLT_TOPIC))
+                        .as("DLT 发送失败后 offset 稳定未提交（record 不丢，不静默 recover）")
+                        .isLessThanOrEqualTo(metadata.offset()));
+
         // DLT topic 未被创建（发送未成功；broker auto-create 已关，recoverer 不自建）
         assertThat(listTopics()).as("DLT topic 缺失未被创建").doesNotContain(NO_DLT_TOPIC + DLT_SUFFIX);
-        // review followup#3（DLT 发送失败安全）：原 offset 保持未提交（committedOffset<=sentOffset，未推进），
-        // record 未被静默 recover（commitRecovered 仅对成功恢复生效；setFailIfSendResultIsError + setWaitForSendResultTimeout
-        // 让 DLT 发送失败抛异常 -> 不 commit）。record 不丢（uncommitted -> 保留于 topic，重启再处理）。
-        assertThat(committedOffset(NO_DLT_TOPIC)).as("DLT 发送失败时原 offset 未提交")
-                .isLessThanOrEqualTo(metadata.offset());
-        // 不调 registrar.stop()：NO_DLT_TOPIC 容器独立线程，不影响其他 topic 容器（避免测试间顺序耦合）
+        // 行为注记：DLT 发送失败后 consumer 停滞于该 record（attempts 稳定 max-attempts，无 in-session 重投），
+        // offset 保持未提交 -> record 保留于 topic，重启再投（不丢）。spring-kafka DefaultErrorHandler 在 recovery
+        // failure 下不 in-session 重投（非 resetStateOnRecoveryFailure 可控），停滞+uncommitted 即安全语义。
     }
 
     private static void createTopics() {

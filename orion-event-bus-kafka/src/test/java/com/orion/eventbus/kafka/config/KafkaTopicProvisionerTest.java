@@ -108,6 +108,20 @@ class KafkaTopicProvisionerTest {
                 .hasMessageContaining("replication-factor");
     }
 
+    @Test
+    void buildTopicsFailsFastWhenReplicationFactorExceedsShortMax() {
+        // review followup#3 Minor：replicationFactor > Short.MAX_VALUE fail-fast（避免 int->short 截断溢出）
+        KafkaEventBusProperties properties = properties(true);
+        properties.getTopic().setReplicationFactor(Short.MAX_VALUE + 1);
+
+        KafkaTopicProvisioner provisioner = new KafkaTopicProvisioner(
+                new RecordingKafkaAdmin(), () -> Set.of("orders"), properties);
+
+        assertThatThrownBy(provisioner::buildTopics)
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("replication-factor");
+    }
+
     private static KafkaEventBusProperties properties(boolean autoCreate) {
         KafkaEventBusProperties p = new KafkaEventBusProperties();
         p.setTopicPrefix("orion.");

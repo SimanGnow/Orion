@@ -11,6 +11,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.core.ProducerFactory;
 import org.springframework.kafka.listener.CommonErrorHandler;
 import org.springframework.kafka.listener.DefaultErrorHandler;
 
@@ -56,6 +58,22 @@ class KafkaDltErrorHandlerAssemblyTest {
         runner.withPropertyValues("orion.kafka.dlt-enabled=false").run(context -> {
             assertThat(context).hasNotFailed();
             assertThat(context).doesNotHaveBean(CommonErrorHandler.class);
+        });
+    }
+
+    @Test
+    @DisplayName("review followup#3#1：DLT holder 不污染 Boot 主 KafkaTemplate/ProducerFactory（无 @ConditionalOnMissingBean 退让）")
+    void dltHolderDoesNotPolluteBootMainProducerChain() {
+        runner.run(context -> {
+            assertThat(context).hasNotFailed();
+            // Boot 主 kafkaTemplate / kafkaProducerFactory 仍装配（未被 DLT bean 退让）
+            assertThat(context).hasBean("kafkaTemplate");
+            assertThat(context).hasBean("kafkaProducerFactory");
+            // 主 KafkaTemplate / ProducerFactory 各单 bean（DLT holder 是自定义类型，不暴露这两个类型）
+            assertThat(context).hasSingleBean(KafkaTemplate.class);
+            assertThat(context).hasSingleBean(ProducerFactory.class);
+            // DLT holder 独立装配
+            assertThat(context).hasBean("orionDltProducerHolder");
         });
     }
 }
