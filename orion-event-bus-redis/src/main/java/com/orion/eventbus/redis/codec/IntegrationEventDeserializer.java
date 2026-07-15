@@ -105,12 +105,20 @@ public final class IntegrationEventDeserializer {
             return data;
         }
 
-        // legacy 分支：envelope 无版本字段（旧在途 / 未注解事件）→ topic→TypeResolver→decode（不升级）
+        // legacy 分支：envelope 无版本字段（旧在途 / 未注解事件）-> topic->TypeResolver->decode（不升级）
         if (topic != null && resolver != null && payloadObj != null) {
             Class<? extends com.orion.api.event.IntegrationEvent> apiClass = resolver.resolveType(topic);
-            @SuppressWarnings("unchecked")
-            Class<? extends IntegrationEvent> eventClass = (Class<? extends IntegrationEvent>) apiClass;
-            if (eventClass != null) {
+            if (apiClass == null) {
+                log.warn("topic 未在 TypeResolver 注册，无法 typed dispatch topic={} eventId={}",
+                        topic, data.getEventId());
+            } else if (!IntegrationEvent.class.isAssignableFrom(apiClass)) {
+                // 2.1-K6 D5（对齐 Kafka decodeLegacy，README #11）：resolver 合法返回仅实现 api 契约、未继承
+                // core IntegrationEvent 的类；codec.decode 目标类型绑定 core，直接 decode 会 CCE 且被误标「反序列化失败」。
+                // 提前判定给准确诊断，跳过 decode（与 Kafka 侧等价，无 unchecked CCE 误标）。
+                log.warn("topic 解析类型未继承 core IntegrationEvent，跳过 legacy 解码 topic={} type={} eventId={}",
+                        topic, apiClass.getName(), data.getEventId());
+            } else {
+                Class<? extends IntegrationEvent> eventClass = apiClass.asSubclass(IntegrationEvent.class);
                 try {
                     IntegrationEvent payload = codec.decode(payloadObj.toString(), eventClass);
                     data.setPayload(payload);
@@ -118,9 +126,6 @@ public final class IntegrationEventDeserializer {
                     log.warn("payload 反序列化到 {} 失败 topic={} eventId={}",
                             eventClass.getName(), topic, data.getEventId(), t);
                 }
-            } else {
-                log.warn("topic 未在 TypeResolver 注册，无法 typed dispatch topic={} eventId={}",
-                        topic, data.getEventId());
             }
         }
 

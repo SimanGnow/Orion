@@ -176,6 +176,28 @@ class KafkaConsumerEndpointRegistrarTest {
     }
 
     @Test
+    void containersWireApplicationEventPublisherAndObservation() {
+        // 2.1-K6 D4 Path A：手工 new 的容器须由 registrar 接线 ApplicationEventPublisher（容器事件流向 context）
+        // + ApplicationContext（使容器经 getBeanProvider 查 ObservationRegistry）+ setObservationEnabled(true)。
+        KafkaEventBusProperties properties = properties();
+        TestingRegistrar registrar = new TestingRegistrar(
+                consumerFactory(properties), () -> Set.of("orders"), listener(), properties);
+        org.springframework.context.ApplicationEventPublisher publisher = event -> { };
+        registrar.setApplicationEventPublisher(publisher);
+        registrar.setApplicationContext(new org.springframework.context.support.GenericApplicationContext());
+
+        assertThat(registrar.getContainers())
+                .allSatisfy(container -> {
+                    assertThat(container.getApplicationEventPublisher())
+                            .as("container wired with ApplicationEventPublisher (lifecycle/idle events flow to context)")
+                            .isSameAs(publisher);
+                    assertThat(container.getContainerProperties().isObservationEnabled())
+                            .as("observation enabled (spring.kafka.listener metrics)")
+                            .isTrue();
+                });
+    }
+
+    @Test
     void configuredSslBundleIsResolvedThroughProvidedSslBundles() {
         KafkaEventBusProperties properties = properties();
         KafkaProperties springKafkaProperties = new KafkaProperties();

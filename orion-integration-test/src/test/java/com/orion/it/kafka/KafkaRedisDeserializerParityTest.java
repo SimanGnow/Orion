@@ -2,6 +2,7 @@ package com.orion.it.kafka;
 
 import com.google.gson.JsonParser;
 import com.orion.core.event.integration.IntegrationEvent;
+import com.orion.event.core.codec.EventJsonCodec;
 import com.orion.event.core.registry.DefaultEventTypeRegistry;
 import com.orion.event.core.registry.EventTypeRegistry;
 import com.orion.event.core.registry.EventUpgrader;
@@ -14,6 +15,7 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -72,6 +74,33 @@ class KafkaRedisDeserializerParityTest {
                 .isEqualTo("order-1");
     }
 
+    /**
+     * 2.1-K6 D5（README #11）：resolver 返回仅实现 api 契约、未继承 core {@link IntegrationEvent} 的类时，
+     * Kafka/Redis 两侧均应 isAssignableFrom 预校验 -> 准确 warn + null payload（跳过 decode），**无 unchecked CCE 误标**。
+     *
+     * <p>RED：Redis 侧当前 legacy 路径 unchecked cast 后直接 decode -> decode 被调用（CCE 被 catch 误标「反序列化失败」）。
+     * GREEN：Redis 侧对齐 Kafka {@code decodeLegacy}（isAssignableFrom + asSubclass）-> 跳过 decode。
+     */
+    @Test
+    void illegalResolverTypeBothSidesSkipDecodeWithoutCceMislabel() {
+        RecordingCodec kafkaCodec = new RecordingCodec();
+        RecordingCodec redisCodec = new RecordingCodec();
+        KafkaIntegrationEventDeserializer kafka = new KafkaIntegrationEventDeserializer(kafkaCodec);
+        IntegrationEventDeserializer redis = new IntegrationEventDeserializer(redisCodec);
+
+        KafkaReceivedIntegrationEventData kafkaData =
+                kafka.deserialize(record(envelope(PAYLOAD)), topic -> ApiOnlyEvent.class);
+        ReceivedIntegrationEventData redisData =
+                redis.deserialize(envelope(PAYLOAD), topic -> ApiOnlyEvent.class);
+
+        assertThat(kafkaData.getPayload()).isNull();
+        assertThat(redisData.getPayload()).isNull();
+        assertThat(kafkaCodec.decodeCalls)
+                .as("Kafka skips decode for non-core class (isAssignableFrom precheck)").isZero();
+        assertThat(redisCodec.decodeCalls)
+                .as("Redis skips decode for non-core class (no unchecked CCE mislabel)").isZero();
+    }
+
     private static EventTypeRegistry registry(EventUpgraderFactory upgraders) {
         EventTypeRegistry registry = new DefaultEventTypeRegistry(List.of(), upgraders);
         registry.register(EVENT_TYPE, 1, OrderV1.class);
@@ -110,5 +139,36 @@ class KafkaRedisDeserializerParityTest {
 
     static class PlainOrder extends IntegrationEvent {
         String orderId;
+    }
+
+    /** 仅实现 api 契约、不继承 core {@link IntegrationEvent} 的事件--自定义 resolver 可合法返回此类（镜像 Kafka 侧 fixture）。 */
+    static final class ApiOnlyEvent implements com.orion.api.event.IntegrationEvent {
+        @Override public String getTopic() { return TOPIC; }
+        @Override public String getId() { return "api-only"; }
+        @Override public Instant getRaisedAt() { return Instant.EPOCH; }
+    }
+
+    /** 记录 decode 调用次数（断言「跳过 decode」的 isAssignableFrom 预校验）。 */
+    static final class RecordingCodec implements EventJsonCodec {
+        int decodeCalls;
+
+        @Override public String encode(Object event) { throw new UnsupportedOperationException(); }
+
+        @Override
+        @SuppressWarnings("unchecked")
+        public <T> T decode(String json, Class<T> type) {
+            decodeCalls++;
+            return null;
+        }
+
+        @Override
+        public Object decodeWithUpgrade(String json, String eventType, int fromVersion, int toVersion) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Object decodeToLatest(String json, String eventType, int fromVersion) {
+            throw new UnsupportedOperationException();
+        }
     }
 }

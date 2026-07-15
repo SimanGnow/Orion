@@ -80,6 +80,7 @@
 | 2.1-K3 Kafka 消费容器 + upgrade-on-read + 手动 ACK 委托幂等 | ✅ 已验收（review 已 followup ×2） | [2.1-k3-kafka-consumer.md](./2.1-k3-kafka-consumer.md) | `7b9a29b` + `a0454ab` + `4e1ab4d` |
 | 2.1-K4 Kafka DLT 死信 topic + DefaultErrorHandler 重试恢复 + topic admin | ✅ 已验收（review 已 followup ×5，闭环） | [2.1-k4-kafka-dlt-recovery.md](./2.1-k4-kafka-dlt-recovery.md) | `6f7660c` + `444dd0c` + `1d62151` + `634f9b2` + `39b1574` + `72da652` |
 | 2.1-K5 `orion-spring-boot-starter-kafka` 聚合壳 + 自动装配兜让 + 双 broker 守卫 + publisher bootstrap 统一属性源 | ✅ 已验收（review 已 followup ×3） | [2.1-k5-starter-kafka-shell.md](./2.1-k5-starter-kafka-shell.md) | `165d910` + `0d9538a` + `d7b4a11` + `8cd229a` |
+| 2.1-K6 Kafka Fidelity IT（真容器端到端）+ 5x 零 flaky 门禁 | ⏳ 实现完成（5x 门禁待跑） | [2.1-k6-kafka-fidelity.md](./2.1-k6-kafka-fidelity.md) | 未提交 |
 
 ## 跨任务通用遗留
 
@@ -131,7 +132,7 @@
 
 11. **Redis `IntegrationEventDeserializer` legacy 路径 unchecked cast CCE 误标**（2.1-K3 review 暴露的同款存量问题）
    - K3 followup（`a0454ab`）已修 Kafka 侧：`isAssignableFrom` 预校验 + `asSubclass`，resolver 返回仅实现 api 契约的类时给出准确 warn。Redis 侧同模式未修，双 adapter 诊断行为暂不一致。
-   - **触发清理**：2.1-K6 dual-path 对拍前对齐（或下次触碰 redis codec 的任务）。
+   - **触发清理**：2.1-K6 dual-path 对拍的前置修复；须先写非法 resolver 类型回归 RED，再对齐 Kafka 侧 `isAssignableFrom`/`asSubclass` 诊断，K6 不再允许延后到未定的 redis codec 任务。
 
 12. **`EventJsonCodec` 测试 fake 重复 ×4**（2.1-K3 review 暴露）
    - kafka 模块 `RecordingCodec`/`FixedPayloadCodec`/`NoOpCodec` + integration-test 既有 `RecordingCodec`，对 `decodeToLatest` 覆写不一致；接口演进时漏改的 fake 会静默编译到 stale default。`orion-test-support-core` 现有 `FakeEventJsonCodec` 为 Map-based API、非 drop-in。
@@ -146,3 +147,9 @@
    - 2.1-K4 review followup#3 已修 DLT/admin 一致：DLT recoverer 自建 producer + `orionKafkaAdmin` 权威，均走 `orion.kafka.*||spring.kafka.*`（与 consumer 同集群，失败闭环不破）。**残留**：publisher（`KafkaEventBus` 用 Boot `KafkaTemplate`）仍读 `spring.kafka.*`，与 consumer（`orion.kafka.*` 覆盖）可能分叉--非失败闭环路径（publisher/consumer 分叉致 publish/consume 错集群，非 DLT 掩埋）。
    - 与 K4 无强绑定：K2 既有（publisher 用 Boot KafkaTemplate）。规范配置设 `spring.kafka.bootstrap-servers` 即一致。
    - **触发清理**：2.1-K5 starter-kafka 装配时评估 publisher bootstrap 统一（自建 producer 或统一属性源）。✅ **2.1-K5 收口**：选「统一属性源」`KafkaBootstrapHarmonizer`（EnvironmentPostProcessor）把 `orion.kafka.bootstrap-servers` 复制到 `spring.kafka.bootstrap-servers`（后者缺省时），publisher 仍用 Boot KafkaTemplate 保留全部 customizers、零 bean 污染（排除「自建 producer」--重蹈 followup#3 覆辙）。ADR-0005 §2.6 补记。
+
+15. **Kafka listener-container 专属健康指示器缺失**（2.1-K6 口径修正登记）
+   - K3/K4 遗留 #3 原述「actuator 健康」对 Orion 既不可用也无对应物：Orion 全仓无 `spring-boot-actuator` 依赖（已核实），Boot 3.3.6 无 Kafka **listener-container** 健康指示器（仅 broker `KafkaHealthIndicator`，registry 无关，且需 actuator 在场）。
+   - 2.1-K6 **Path A 闭合**了 listener 运行态信号：容器事件（`setApplicationEventPublisher`）+ `spring.kafka.listener` observation 指标（`setApplicationContext`+`setObservationEnabled`，registrar 手工容器经 context 查 `ObservationRegistry`），不重写 `KafkaListenerEndpointRegistry`。
+   - **残留**：若业务接入 `spring-boot-actuator` 后需 per-container 健康端点（`/actuator/health` 暴露 listener 容器状态），须自定义 `HealthIndicator` 遍历 `KafkaConsumerEndpointRegistrar` 容器（手工容器不在 `KafkaListenerEndpointRegistry`，Boot 无内建指示器）。
+   - **触发清理**：业务首次接入 actuator 并需 listener 健康端点时单独立任务（非 K6 隐式遗留；K6 已闭合观测面事件+指标）。ADR-0005 §2.6 / K3/K4 acceptance #3 口径已修正。

@@ -21,11 +21,15 @@ import java.util.Locale;
  * <p>每个 topic 独立容器，共享 consumer factory/listener；K4 构造器接可选 {@link CommonErrorHandler}，
  * 非 null 时挂到每个容器接管未 commit 的失败（重试 -> DLT + {@code commitRecovered} 推进 offset）。
  */
-public class KafkaConsumerEndpointRegistrar implements SmartLifecycle {
+public class KafkaConsumerEndpointRegistrar implements SmartLifecycle,
+        org.springframework.context.ApplicationEventPublisherAware,
+        org.springframework.context.ApplicationContextAware {
 
     private final List<ConcurrentMessageListenerContainer<String, String>> containers;
     private final CommonErrorHandler errorHandler;
     private volatile boolean running;
+    private org.springframework.context.ApplicationEventPublisher applicationEventPublisher;
+    private org.springframework.context.ApplicationContext applicationContext;
 
     public KafkaConsumerEndpointRegistrar(
             ConsumerFactory<String, String> consumerFactory,
@@ -58,6 +62,37 @@ public class KafkaConsumerEndpointRegistrar implements SmartLifecycle {
                             consumerFactory, listener, properties, ackMode, topic, errorHandler)));
         }
         this.containers = Collections.unmodifiableList(registered);
+    }
+
+    @Override
+    public void setApplicationEventPublisher(
+            org.springframework.context.ApplicationEventPublisher applicationEventPublisher) {
+        this.applicationEventPublisher = applicationEventPublisher;
+        wireObservationSurface();
+    }
+
+    @Override
+    public void setApplicationContext(
+            org.springframework.context.ApplicationContext applicationContext) {
+        this.applicationContext = applicationContext;
+        wireObservationSurface();
+    }
+
+    /**
+     * 2.1-K6 D4 Path A：容器在构造期创建（早于 *Aware 注入），故在 setter 注入后回补接线。手工 new 的容器须显式接线
+     * ApplicationEventPublisher（容器事件流向 context）+ ApplicationContext（使容器经 getApplicationContext().getBeanProvider
+     * 查 ObservationRegistry，否则 NOOP）+ setObservationEnabled(true)（开 spring.kafka.listener observation）。
+     */
+    private void wireObservationSurface() {
+        for (ConcurrentMessageListenerContainer<String, String> container : containers) {
+            if (applicationEventPublisher != null) {
+                container.setApplicationEventPublisher(applicationEventPublisher);
+            }
+            if (applicationContext != null) {
+                container.setApplicationContext(applicationContext);
+                container.getContainerProperties().setObservationEnabled(true);
+            }
+        }
     }
 
     public List<ConcurrentMessageListenerContainer<String, String>> getContainers() {
@@ -113,7 +148,7 @@ public class KafkaConsumerEndpointRegistrar implements SmartLifecycle {
         container.stop();
     }
 
-    private static ConcurrentMessageListenerContainer<String, String> createContainer(
+    private ConcurrentMessageListenerContainer<String, String> createContainer(
             ConsumerFactory<String, String> consumerFactory,
             KafkaIntegrationEventListener listener,
             KafkaEventBusProperties properties,

@@ -44,6 +44,10 @@
         <!-- 2.1-K1: spring-kafka：Orion BOM 未 import spring-boot-dependencies，无 curated 版本可复用；
              按 redisson/lettuce 风格显式 pin。3.2.5 = Spring Boot 3.3.6 管理版本（与 spring-framework 6.1.15 对齐）。 -->
         <spring-kafka.version>3.2.5</spring-kafka.version>
+        <!-- 2.1-K6 D4/D8: micrometer 版本治理。spring-kafka 3.2.5 传递 micrometer-observation 1.13.7（compile），
+             micrometer-core 1.13.7 为 optional 不传递；Orion BOM 未管理 micrometer，故显式 pin core 与传递 observation 同链。
+             用于 starter-kafka 测试（SimpleMeterRegistry + DefaultMeterObservationHandler，spring.kafka.listener 指标断言）。 -->
+        <micrometer.version>1.13.7</micrometer.version>
         <mongodb-driver.version>5.2.1</mongodb-driver.version>
         <bson.version>5.2.1</bson.version>
         <slf4j.version>2.0.16</slf4j.version>
@@ -197,6 +201,16 @@
                 <groupId>org.springframework.kafka</groupId>
                 <artifactId>spring-kafka</artifactId>
                 <version>${spring-kafka.version}</version>
+            </dependency>
+
+            <!-- ========== Micrometer（2.1-K6 D4/D8） ========== -->
+            <!-- micrometer-core（SimpleMeterRegistry + DefaultMeterObservationHandler）：spring-kafka 中 optional 不传递，
+                 Orion BOM 显式 pin ${micrometer.version}=1.13.7（与 spring-kafka 传递的 micrometer-observation 同链）。
+                 test-scope 用于 starter-kafka 的 spring.kafka.listener 指标断言。micrometer-observation 复用 spring-kafka 传递。 -->
+            <dependency>
+                <groupId>io.micrometer</groupId>
+                <artifactId>micrometer-core</artifactId>
+                <version>${micrometer.version}</version>
             </dependency>
 
             <!-- ========== Jakarta EE ========== -->

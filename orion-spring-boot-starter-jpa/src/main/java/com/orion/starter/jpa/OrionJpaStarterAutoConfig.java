@@ -16,6 +16,7 @@ import com.orion.spring.event.DefaultTransactionCommittedEventPublisher;
 import com.orion.spring.event.EventPublisherListener;
 import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
 import com.orion.starter.autoconfigure.OrionAutoConfig;
+import com.orion.jpa.config.OrionJpaAutoConfig;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -31,7 +32,7 @@ import org.springframework.context.annotation.Bean;
  * <p>{@code integrationEventHandlerInvoker} 加 {@code @ConditionalOnBean(ReceivedEventRepository)}：
  * 无 JPA 持久化时不装配（与 starter-core 的 ObjectProvider 协作）。</p>
  */
-@AutoConfiguration(after = OrionAutoConfig.class)
+@AutoConfiguration(after = {OrionAutoConfig.class, OrionJpaAutoConfig.class})
 public class OrionJpaStarterAutoConfig {
 
     /**

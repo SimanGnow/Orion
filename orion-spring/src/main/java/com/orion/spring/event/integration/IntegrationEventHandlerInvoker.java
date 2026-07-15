@@ -84,12 +84,25 @@ public class IntegrationEventHandlerInvoker implements IntegrationEventConsumer,
             return;
         }
 
+        // 2.1-K6 D2：exists() 预检（已提交重复的 fast-path）。持久化键 = payload.getId()（ReceivedEvent L58），
+        // 非 envelope eventId（二者可独立，mismatch 时用 eventData.getEventId() 预检会失效）。预检命中已提交行
+        // -> 直接返回，事务内无 INSERT -> 干净提交 -> ACK。无预检时 IDENTITY INSERT 冲突标记事务 rollback-only，
+        // catch-and-return 提交抛 UnexpectedRollbackException（ReceivedEventIdempotencyTransactionIT 实证）。
+        // 并发仲裁仍由 uk_received_consumer_event 唯一约束承担（exists 未命中的并发 race 见下 catch）。
+        if (receivedEventRepository.exists(consumerId, eventData.getPayload().getId())) {
+            log.info("集成事件已被消费，幂等跳过（exists 预检）consumerId: {} eventId: {}",
+                    consumerId, eventData.getPayload().getId());
+            return;
+        }
+
         // 幂等性检查：通过 ReceivedEventRepository 按 (consumerId, eventId) 保存事件记录
         try {
             receivedEventRepository.save(eventData, consumerId);
         } catch (DataIntegrityViolationException e) {
-            // 复合唯一约束 (consumer_id, event_id) 冲突 → 该 consumer 已消费过，幂等跳过
-            log.info("集成事件已被消费，幂等跳过 consumerId: {} eventId: {}", consumerId, eventData.getEventId());
+            // 并发 race（exists 预检未命中但 INSERT 冲突，rare）-> 幂等跳过。冲突 INSERT 已标记事务
+            // rollback-only，catch-and-return 提交仍抛 UnexpectedRollbackException（listener 重投 -> exists 命中 ACK）。
+            log.info("集成事件已被消费，幂等跳过（唯一约束冲突）consumerId: {} eventId: {}",
+                    consumerId, eventData.getPayload().getId());
             return;
         }
 
