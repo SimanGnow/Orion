@@ -26,7 +26,7 @@
 
 08 §2.1 列出 8 项 2.1 演进候选（其中 6/8 标注「前置条件」，Saga/CQRS 两项无前置条件）。按「就绪度 × 风险 × 战略价值」筛出 4 个可立即立项的主线：
 
-> **平行主线补注（2026-07-16）**：无前置条件的 **CQRS 投影**（08 §2.1(8)）已作为**与本文 Kafka adapter 平行的 2.1 additive 主线**独立立项——[ADR-0006](./adr/0006-cqrs-projection-abstraction.md) Accepted + [`09-execution-plan-2.1-cqrs.md`](./09-execution-plan-2.1-cqrs.md)（C0~C6，各自独立 ADR + 执行计划，沿袭分文件惯例）。两条主线不冲突：Kafka adapter 走发布/消费 SPI 第二 broker 验证，CQRS 投影走读模型投影抽象验证；下表决策矩阵仅就「破坏性 vs additive、就绪度」比较，CQRS 投影同属 additive 低风险象限。
+> **平行主线补注（2026-07-16）**：无前置条件的 **CQRS 投影**（08 §2.1(8)）已作为**与本文 Kafka adapter 平行的 2.1 additive 主线**独立立项——[ADR-0006](./adr/0006-cqrs-projection-abstraction.md) Accepted + [`09-execution-plan-2.1-cqrs.md`](./09-execution-plan-2.1-cqrs.md)（C0~C6b，各自独立 ADR + 执行计划，沿袭分文件惯例）。两条主线不冲突：Kafka adapter 走发布/消费 SPI 第二 broker 验证，CQRS 投影走读模型投影抽象验证；下表决策矩阵仅就「破坏性 vs additive、就绪度」比较，CQRS 投影同属 additive 低风险象限。
 
 | 候选主线 | 出处 | 性质 | 就绪度 | 风险 | 战略价值 |
 | --- | --- | --- | --- | --- | --- |

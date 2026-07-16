@@ -2,11 +2,11 @@
 
 > 状态：**已接受（Accepted）** · 起草日期：2026-07-16 · 阶段：2.1 主线之一（与 K 系列平行）
 > 前置 ADR：[ADR-0002](./0002-unified-event-bus-design.md)（统一事件总线，维持 Proposed · §4 阶段三/四 + §5 门禁）· [ADR-0004](./0004-event-type-hierarchy-merge.md)（受控类型合并，只合 api 不合 core）· [ADR-0005](./0005-kafka-event-bus-adapter.md)（Kafka adapter，additive 技术验证）
-> 驱动任务：[`../09-execution-plan-2.1-cqrs.md`](../09-execution-plan-2.1-cqrs.md) §3 C0~C6
+> 驱动任务：[`../09-execution-plan-2.1-cqrs.md`](../09-execution-plan-2.1-cqrs.md) §3 C0~C6bb
 > 驱动文档：[`../08-future-evolution.md`](../08-future-evolution.md) §2.1(8)（`CQRS 投影`：抽象 `Projection` + `ProjectionStore`，与 `orion-query-*` 配套）· [`../10-event-model-comparison.md`](../10-event-model-comparison.md) §3.1（Wow `ProjectionHandler` 订阅同一总线）
 > 相关：[`../01-references.md`](../01-references.md) §29（「Orion 当前不是强 ES」）· [`../02-architecture.md`](../02-architecture.md) §1.1（2.1+ 预留模块）· [`../03-abstractions.md`](../03-abstractions.md)
 
-本 ADR 是 C0 非编码任务，目的：把 2.1 主线之一「CQRS 投影抽象」的 **additive 技术验证定位、SPI 面（`Projection` / `ProjectionStore` / `ProjectionCheckpoint`）、双通道参考实现边界、不做 rebuild 的硬约束、幂等/进度职责分层、单总线前向兼容红线** 写死，作为 C1~C6 编码任务的范围基线。一旦接受，后续任务不得在未另起 ADR 的情况下扩大到「引入 event store」「破坏性总线合并」「读侧另造查询抽象」——这三项分别归未来 ES 立项、[ADR-0002](./0002-unified-event-bus-design.md) §4 阶段三/四、以及既有 `Query`/`QueryHandler` 面。
+本 ADR 是 C0 非编码任务，目的：把 2.1 主线之一「CQRS 投影抽象」的 **additive 技术验证定位、SPI 面（`Projection` / `ProjectionStore` / `ProjectionCheckpoint`）、双通道参考实现边界、不做 rebuild 的硬约束、幂等/进度职责分层、单总线前向兼容红线** 写死，作为 C1~C6b 编码任务的范围基线。一旦接受，后续任务不得在未另起 ADR 的情况下扩大到「引入 event store」「破坏性总线合并」「读侧另造查询抽象」——这三项分别归未来 ES 立项、[ADR-0002](./0002-unified-event-bus-design.md) §4 阶段三/四、以及既有 `Query`/`QueryHandler` 面。
 
 ---
 
@@ -63,7 +63,7 @@ Orion 无 event store；outbox 是 AFTER_COMMIT「发布即走」+ **仅失败�
 | --- | --- | --- |
 | **`Projection`** | 声明「某类事件 → 读模型变更」的处理单元 | 通道无关；不感知事件来自进程内派发还是 broker 消费 |
 | **`ProjectionStore`** | 读模型写入的持久化端口 | 两种持久化契约：**同事务写**（无 checkpoint）与**异步写 + checkpoint 提交**（§2.6 一致性轴决定走哪种） |
-| **`ProjectionCheckpoint`** | 异步投影的进度位点（position-based resume） | **正交于**消费去重（§2.7）；同步强一致通道不使用 |
+| **`ProjectionCheckpoint`** | 异步投影的进度位点（position-based resume，**分片维度** `(projection_name, shard)`，§2.7 回写） | **正交于**消费去重（§2.7）；同步强一致通道不使用 |
 
 **SPI 红线（单总线前向兼容，见 §2.8）**：`Projection` / `ProjectionStore` / `ProjectionCheckpoint` **不得引用** `DomainEventBus` / `IntegrationEventBus` 这两个会被 [ADR-0002](./0002-unified-event-bus-design.md) P3-3 删除的类型，也不得引用 `EventHandlerInvoker` / `IntegrationEventHandlerInvoker` 具体类。订阅缝锚到「事件类型 → 投影处理」的中性入口，投递差异由 delivery 语义（§2.6）表达。
 
@@ -101,10 +101,12 @@ Orion 无 event store；outbox 是 AFTER_COMMIT「发布即走」+ **仅失败�
 
 | 语义 | delivery 对齐 | 行为 | 今日实现 |
 | --- | --- | --- | --- |
-| **同事务强一致** | `delivery=LOCAL` + `local.durable` | 投影写与写模型同事务，命令提交即读模型可见；投影失败回滚写模型 | 进程内同步投影在命令事务内执行（对齐 `DomainProjectionRegistrar` 同步语义，明确事务边界） |
-| **AFTER_COMMIT 最终一致** | `LOCAL_FIRST` / `DISTRIBUTED` | 写模型提交后派发投影；投影失败不影响写模型，读模型有瞬时滞后 | 进程内 AFTER_COMMIT 派发 / 跨进程 broker 消费 |
+| **同事务强一致** | `delivery=LOCAL` + `local.durable` | 投影写与写模型同事务，命令提交即读模型可见；投影失败回滚写模型 | **新增命令事务内派发缝**（C2 显式 opt-in 适配器）——今日**无此路径**：现状进程内投影经 `EventPublisherListener` `@TransactionalEventListener`（默认 AFTER_COMMIT）+ `REQUIRES_NEW` 在**提交后新事务**执行，`EventProcessingMode.SYNC` 是同线程同步派发 ≠ 同事务 |
+| **AFTER_COMMIT 最终一致** | `LOCAL_FIRST` / `DISTRIBUTED` | 写模型提交后派发投影；投影失败不影响写模型，读模型有瞬时滞后 | 进程内 AFTER_COMMIT 派发 / 跨进程 broker 消费——**即现状 `@ProjectionProcess` 全部投影的实际语义**（C2 向后兼容保留，零行为变更） |
 
-**前向兼容意义**（§2.8）：这两种语义在今日双总线下用现有派发时机实现；[ADR-0002](./0002-unified-event-bus-design.md) P3-3/P3-4 单总线落地后，二者自动继承 §2.3/§7.4.2 的 delivery 元数据路由（`delivery` 默认 `LOCAL`、`orion.event.local.durable` 开关），**投影器代码不动**。CQRS 抽象不定义自己的一致性 enum，避免与 delivery 轴二义。
+> **2026-07-16 回写（review followup #1）**：原表「同事务强一致 · 今日实现」误写为「进程内同步投影在命令事务内执行（对齐 `DomainProjectionRegistrar` 同步语义）」——经代码核实（`EventPublisherListener.java:35/45`），`DomainProjectionRegistrar` 注册的处理器由 `@TransactionalEventListener`（AFTER_COMMIT）+ `REQUIRES_NEW` 在提交后触发，「同步」（SYNC，同线程）不等于「同事务」。修正口径：**既有 `@ProjectionProcess` 投影保留 AFTER_COMMIT 语义零行为变更（C2 向后兼容红线）；同事务强一致是 C2 新增的显式 opt-in 派发缝（命令事务内调用投影），非「对齐现状」**。否则「零行为变更」与「同事务强一致」不可能同时成立。
+
+**前向兼容意义**（§2.8）：这两种语义在今日双总线下实现——AFTER_COMMIT 最终一致复用现有派发时机，同事务强一致经 C2 新增派发缝；[ADR-0002](./0002-unified-event-bus-design.md) P3-3/P3-4 单总线落地后，二者自动继承 §2.3/§7.4.2 的 delivery 元数据路由（`delivery` 默认 `LOCAL`、`orion.event.local.durable` 开关），**投影器代码不动**。CQRS 抽象不定义自己的一致性 enum，避免与 delivery 轴二义。
 
 ### 2.7 裁决七 · checkpoint 与消费去重正交（职责三分层）
 
@@ -114,9 +116,11 @@ Orion 无 event store；outbox 是 AFTER_COMMIT「发布即走」+ **仅失败�
 | --- | --- | --- | --- |
 | **发布侧可靠性** | outbox（未来 per-channel 行，P3-3） | 事件可靠发出 | `orion-outbox-*` |
 | **消费侧去重** | `received_event` 的 `(consumer_id, event_id)` 唯一约束（P2-7）；未来叠加 P3-4 双层去重 | 同一事件不被重复消费 | `IntegrationEventHandlerInvoker` |
-| **投影进度** | `projection_checkpoint`（`projection_name` + `last_processed_position`） | 投影断点续传、进度可观测 | 本 ADR 新增 |
+| **投影进度** | `projection_checkpoint`（复合键 `(projection_name, shard)` + `last_processed_position`；`shard` = Kafka `topic-partition` / Redis stream key——**分片维度位点**，非全局标量） | 投影断点续传、进度可观测 | 本 ADR 新增 |
 
 **红线**：投影**不自造第四层去重**——消费 exactly-once 复用既有 `received_event`（异步投影作为一个 `consumer_id` 接入 `IntegrationEventHandlerInvoker`）；未来 P3-4 双层去重落地后投影**接入而非旁路**。checkpoint 仅记「处理到哪」，不承担「是否重复」。
+
+> **2026-07-16 回写（review followup #1）**：原表位点模型为 `projection_name` 单键 + 全局标量 `last_processed_position`——该模型表达不了 Kafka 多 partition / 多 stream 的恢复位点（保序仅在分片内成立（§2.10 `partitionKey`），跨分片无全序，全局标量恢复会跳过其他分片未处理事件）。修正为**分片维度复合键** `(projection_name, shard)`。**并发更新语义**：同一 shard 任一时刻仅一个消费者持有（Kafka partition assignment / Redis Stream 单消费者），无跨写者竞争；实现须加**单调推进守卫**（新位点 ≤ 已记录位点时拒绝回退写）。**位点权威边界**：消费恢复的第一权威是 broker 位点（Kafka consumer group offset / Redis PEL），checkpoint 承担投影侧进度可观测与读存储重放判据，**不替代 broker 位点**——C3a design 阶段须明确两者在「停-投-续」场景下的协作次序。
 
 ### 2.8 裁决八 · 单总线前向兼容（三红线 + 两风险）
 
@@ -173,7 +177,7 @@ Orion 无 event store；outbox 是 AFTER_COMMIT「发布即走」+ **仅失败�
 
 | 文档 | 同步点 |
 | --- | --- |
-| [`08-future-evolution.md`](../08-future-evolution.md) §2.1(8) | `CQRS 投影` 从「候选」标注「立项（ADR-0006 Accepted 承接，C0~C6）」。 |
+| [`08-future-evolution.md`](../08-future-evolution.md) §2.1(8) | `CQRS 投影` 从「候选」标注「立项（ADR-0006 Accepted 承接，C0~C6b）」。 |
 | [`02-architecture.md`](../02-architecture.md) §1.1 | `orion-projection-core` / `orion-projection-jpa` 从「预留/未列」转「2.1 在建（ADR-0006 Accepted）」。 |
 | [`05-roadmap.md`](../05-roadmap.md) §1 | gantt「2.1+ 演进」补 CQRS 投影主线 + 本文链接。 |
 | [`../../project-refactor-plan.md`](../../project-refactor-plan.md) §1 | 导航行补 2.1 CQRS 指针（`09-execution-plan-2.1-cqrs`）。 |
@@ -186,11 +190,15 @@ Orion 无 event store；outbox 是 AFTER_COMMIT「发布即走」+ **仅失败�
 本 ADR 接受后，以下任务**范围基线**冻结（[`../09-execution-plan-2.1-cqrs.md`](../09-execution-plan-2.1-cqrs.md) §3）：
 
 - **C1**（`orion-projection-core` 骨架 + SPI + 边界守卫）：三抽象定义 + 中性订阅缝 + 依赖边界镜像 outbox-core；SPI 不引用双总线类型（§2.2/§2.8 红线 1）。
-- **C2**（同步参考实现）：`@ProjectionProcess` 重构为 `Projection` 适配器（向后兼容 `on(Event)`，§2.4）+ `orion-projection-jpa` 同库 `ProjectionStore` + 同事务强一致语义（§2.6）。
-- **C3**（异步参考实现）：接入 `IntegrationEventConsumer` + `projection_checkpoint` 表（§2.7）+ 聚合内有序（§2.10）+ JPA 异库 / Mongo 读存储。
+- **C2**（同步参考实现）：`@ProjectionProcess` 重构为 `Projection` 适配器（向后兼容 `on(Event)`，§2.4，**保留 AFTER_COMMIT 语义零行为变更**）+ `orion-projection-jpa` 同库 `ProjectionStore` + 同事务强一致语义（§2.6，**经新增 opt-in 派发缝**，2026-07-16 回写）。
+- **C3a**（异步参考实现·上）：接入 `IntegrationEventConsumer` + `projection_checkpoint` 表（§2.7，分片位点复合键，2026-07-16 回写）+ 断点续传 + JPA 异库 `ProjectionStore`。
+- **C3b**（异步参考实现·下）：聚合内有序（§2.10）+ Mongo 读存储路径 + 异步通道集成测试收口。
 - **C4**（一致性 + 读侧打通）：两种一致性语义下沉 delivery 轴（§2.6）+ 读侧经 `QueryHandler` 查读模型端到端（§2.9）。
 - **C5**（starter + 自动装配）：分层原则（§2.11）落地；独立 starter vs 并入 starter-jpa 由本任务 design 裁决。
-- **C6**（Fidelity IT + 5x 门禁）：双通道真容器端到端（同步同事务 / 异步 checkpoint 续传 / 聚合内保序 / 幂等复用 `received_event`），并入 5x 零 flaky。
+- **C6a**（Fidelity design 门禁，非编码）：经批准的独立 design，冻结双通道场景清单与禁止项。
+- **C6b**（Fidelity IT + 5x 门禁）：双通道真容器端到端（同步同事务（C2 opt-in 缝）/ 异步 checkpoint 分片续传 / 聚合内保序 / 幂等复用 `received_event`），并入 5x 零 flaky。
+
+> **2026-07-16 回写（review followup #1）**：原 C3/C6 超 1–3 天任务粒度，拆为 C3a/C3b、C6a/C6b（执行计划 §3 同步）；任务依赖统一为 C3a←C1、C4←C2+C3b（原「C3 依赖 C2」与依赖图矛盾，已修正）。
 
 任务实施中若发现「现有架构表达不出需求」（如必须引入 event store 才能满足某场景、或 SPI 必须引用双总线类型），应先回写本 ADR 或 [ADR-0002](./0002-unified-event-bus-design.md)，**不得**绕过 ADR 层硬塞实现。
 
@@ -199,7 +207,7 @@ Orion 无 event store；outbox 是 AFTER_COMMIT「发布即走」+ **仅失败�
 ## 6. Refs
 
 - 上游裁决：[ADR-0002](./0002-unified-event-bus-design.md)（路径 B / §5 门禁）· [ADR-0004](./0004-event-type-hierarchy-merge.md)（类型合并守卫）· [ADR-0005](./0005-kafka-event-bus-adapter.md)（additive 技术验证口径）
-- 驱动任务：[`../09-execution-plan-2.1-cqrs.md`](../09-execution-plan-2.1-cqrs.md) §3 C0~C6
+- 驱动任务：[`../09-execution-plan-2.1-cqrs.md`](../09-execution-plan-2.1-cqrs.md) §3 C0~C6b
 - 驱动文档：[`../08-future-evolution.md`](../08-future-evolution.md) §2.1(8) · [`../10-event-model-comparison.md`](../10-event-model-comparison.md) §3.1（Wow `ProjectionHandler`）
 - 定位红线：[`../01-references.md`](../01-references.md) §29（Orion 非强 ES）
 - 复用点：`@ProjectionProcess` / `DomainProjectionRegistrar`（进程内投影雏形）· `IntegrationEventHandlerInvoker`（P2-7 消费幂等）· `Query`/`QueryHandler`/`Mediator`（读侧）· `QuerydslWrapper`（P1-5）/ `MongoQueryExecutor`（读存储）

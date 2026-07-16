@@ -3,7 +3,7 @@
 > 上级文档：[`../project-refactor-plan.md`](../project-refactor-plan.md) · 同级：[`09-execution-plan.md`](./09-execution-plan.md)（P0/P1）· [`09-execution-plan-p2.md`](./09-execution-plan-p2.md)（P2）· [`09-execution-plan-p3.md`](./09-execution-plan-p3.md)（P3 窗口期）· [`09-execution-plan-2.1.md`](./09-execution-plan-2.1.md)（2.1 主线 A · Kafka adapter）
 > 驱动文档：[`08-future-evolution.md`](./08-future-evolution.md) §2.1(8)（`CQRS 投影`）· [`10-event-model-comparison.md`](./10-event-model-comparison.md) §3.1（Wow `ProjectionHandler`）· [`adr/0006-cqrs-projection-abstraction.md`](./adr/0006-cqrs-projection-abstraction.md) **Accepted**（承接）
 >
-> **状态：立项已确认（CQRS 投影抽象，additive 技术验证），C0 起执行。** 与 2.1 主线 A（Kafka adapter，K0~K6）**平行**——两者各自独立 ADR + 执行计划文件（沿袭 09-p2/p3/2.1 分文件惯例）。本文 §3 起 C0→C6 任务级展开。
+> **状态：立项已确认（CQRS 投影抽象，additive 技术验证），C0 起执行。** 与 2.1 主线 A（Kafka adapter，K0~K6）**平行**——两者各自独立 ADR + 执行计划文件（沿袭 09-p2/p3/2.1 分文件惯例）。本文 §3 起 C0→C6b 任务级展开。
 >
 > **落地前动作（立项已确认，由 C0 承接）**：① [`../project-refactor-plan.md`](../project-refactor-plan.md) §1 导航行补 2.1-CQRS 指针；② [`05-roadmap.md`](./05-roadmap.md) §1 gantt「2.1+ 演进」段落补本文链接；③ [`09-execution-plan-2.1.md`](./09-execution-plan-2.1.md) §1 决策矩阵补注（CQRS 投影为与 Kafka adapter 平行的 additive 主线）。三项均归 C0 影响文件（见 §3 C0）。
 
@@ -30,16 +30,16 @@
 
 | # | 裁决 | 对任务的约束 |
 | --- | --- | --- |
-| 一 | additive 技术验证定位 | 零破坏迁移、零 SPI 破坏、opt-in（C1~C6 范围红线） |
+| 一 | additive 技术验证定位 | 零破坏迁移、零 SPI 破坏、opt-in（C1~C6b 范围红线） |
 | 二 | 三个新增 SPI（`Projection` / `ProjectionStore` / `ProjectionCheckpoint`） | 落 `orion-projection-core`（C1） |
-| 三 | 双通道各一个参考实现 | 同步（重构 `@ProjectionProcess`，C2）+ 异步（接入 `IntegrationEventConsumer`，C3） |
+| 三 | 双通道各一个参考实现 | 同步（重构 `@ProjectionProcess`，C2）+ 异步（接入 `IntegrationEventConsumer`，C3a/C3b） |
 | 四 | `@ProjectionProcess` 重构为适配器（向后兼容） | C2 保 `on(Event)` 零改动可用，不删注解 |
-| 五 | **不做 rebuild** | 抽象面不预留 `rebuild(from)`，能力边界 = 向前不丢不重 + 断点续传（C3） |
+| 五 | **不做 rebuild** | 抽象面不预留 `rebuild(from)`，能力边界 = 向前不丢不重 + 断点续传（C3a） |
 | 六 | 一致性下沉 delivery 轴（可配两种） | 不自造一致性 enum，对齐 `LOCAL`/`LOCAL_FIRST`（C4） |
-| 七 | checkpoint 与消费去重正交（三层职责） | 新增 `projection_checkpoint` 表，不造第四层去重（C3） |
+| 七 | checkpoint 与消费去重正交（三层职责） | 新增 `projection_checkpoint` 表（分片位点，§2.7 回写），不造第四层去重（C3a） |
 | 八 | 单总线前向兼容（三红线 + 两风险） | SPI 不引用双总线类型；反向耦合 + 投递轴不消失如实记录（C1 贯穿） |
 | 九 | 读侧走既有 `QueryHandler`（不另造） | C4 读侧经 `Mediator` 查读模型，不建 `ProjectionRepository` |
-| 十 | 仅聚合内有序 | 复用 `partitionKey=arId→event_id`，不做版本检测重排（C3） |
+| 十 | 仅聚合内有序 | 复用 `partitionKey=arId→event_id`，不做版本检测重排（C3b） |
 | 十一 | 新建 projection 模块组 | `orion-projection-core` + `orion-projection-jpa`；Mongo 复用 `orion-query-mongo`；starter 分层原则（C5） |
 
 ---
@@ -59,7 +59,7 @@
 | `Query` / `QueryHandler` | `com.orion.api.command` / `com.orion.api.annotation` | 读侧查询（C4，不另造） |
 | `Mediator` | `com.orion.core.application.mediator.impl` | 读侧分发（C4） |
 | `QuerydslWrapper` | `com.orion.query.jpa` | JPA 读模型查询（C4） |
-| `MongoQueryExecutor` | `com.orion.query.mongo` | 异构读存储查询（C3 异步 Mongo 读存储） |
+| `MongoQueryExecutor` | `com.orion.query.mongo` | 异构读存储查询（C3b 异步 Mongo 读存储） |
 
 **新建 SPI（`orion-projection-core`，C1）**：
 
@@ -67,20 +67,20 @@
 | --- | --- | --- |
 | `Projection` | 事件 → 读模型变更处理单元 | 通道无关；**不引用** `DomainEventBus`/`IntegrationEventBus`/`EventHandlerInvoker`/`IntegrationEventHandlerInvoker` |
 | `ProjectionStore` | 读模型持久化端口 | 两契约：同事务写（无 checkpoint）/ 异步写 + checkpoint 提交 |
-| `ProjectionCheckpoint` | 异步投影位点（position-based resume） | 正交于消费去重；同步强一致通道不用 |
+| `ProjectionCheckpoint` | 异步投影位点（position-based resume，**分片维度**，ADR-0006 §2.7 回写） | 正交于消费去重；同步强一致通道不用 |
 
-**新建表（`orion-projection-jpa`，C3，additive）**：
+**新建表（`orion-projection-jpa`，C3a，additive）**：
 
 | 表 | 列 | 语义 |
 | --- | --- | --- |
-| `projection_checkpoint` | `projection_name`（PK）+ `last_processed_position` + 审计列 | 投影断点续传、进度可观测；**不承担去重**（去重复用 `received_event`，P2-7） |
+| `projection_checkpoint` | 复合键 `(projection_name, shard)`（`shard` = Kafka `topic-partition` / Redis stream key）+ `last_processed_position` + 审计列 | 投影断点续传、进度可观测；分片维度位点（全局标量在多 partition 下会跳过未处理事件，ADR-0006 §2.7 回写）；单调推进守卫；**不承担去重**（去重复用 `received_event`，P2-7） |
 
 **delivery 轴对齐（前向兼容，ADR-0006 §2.6）**：
 
 | 一致性语义 | delivery 对齐（路径 B，ADR-0002 §2.3/§7.4.2） | 今日实现 |
 | --- | --- | --- |
-| 同事务强一致 | `LOCAL` + `local.durable` | 进程内同步投影在命令事务内执行 |
-| AFTER_COMMIT 最终一致 | `LOCAL_FIRST` / `DISTRIBUTED` | AFTER_COMMIT 派发 / broker 消费 |
+| 同事务强一致 | `LOCAL` + `local.durable` | **C2 新增**命令事务内派发缝（opt-in）——现状 `@ProjectionProcess` 为 AFTER_COMMIT + `REQUIRES_NEW`，无此路径（ADR-0006 §2.6 回写） |
+| AFTER_COMMIT 最终一致 | `LOCAL_FIRST` / `DISTRIBUTED` | AFTER_COMMIT 派发 / broker 消费（= 现状全部投影的实际语义） |
 
 ---
 
@@ -98,7 +98,7 @@
 
 ### 2.1-C1 新建 `orion-projection-core` 模块骨架 + 三 SPI + 中性订阅缝 + 边界守卫
 
-- **范围**：新建 `orion-projection-core` Maven 模块（package `com.orion.projection`），落三个新增 SPI 与中性订阅缝抽象。① root `pom.xml` `<modules>` 补 `orion-projection-core`；② `orion-bom` `<dependencyManagement>` 补 `orion-projection-core` 内部坐标；③ 模块 `pom.xml` 依赖 = `orion-event-core` + `orion-api` + lombok(provided)，**不依赖 `orion-core`**（对齐 `orion-outbox-core` 口径；若消费适配必须触 `IntegrationEventConsumer`，依赖收敛在 `orion-event-core` 端口，不引 `orion-core` 内部实现），配 `enforce-projection-core-deps` maven-enforcer `bannedDependencies`（镜像 outbox-core 白名单）；④ 定义 `Projection`（事件类型 → 读模型变更处理单元）、`ProjectionStore`（读模型持久化端口，两契约：同事务写 / 异步写 + checkpoint 提交）、`ProjectionCheckpoint`（position-based resume 位点）；⑤ **中性订阅缝**：定义「事件类型 → 投影处理」的中性注册入口（不引用 `DomainEventBus`/`IntegrationEventBus`/`EventHandlerInvoker`/`IntegrationEventHandlerInvoker`，ADR-0006 §2.2/§2.8 红线 1），绑定层由 C2/C3 在各通道提供。**本任务只落 SPI + 中性缝骨架，不实现具体通道**（分 C2/C3）。
+- **范围**：新建 `orion-projection-core` Maven 模块（package `com.orion.projection`），落三个新增 SPI 与中性订阅缝抽象。① root `pom.xml` `<modules>` 补 `orion-projection-core`；② `orion-bom` `<dependencyManagement>` 补 `orion-projection-core` 内部坐标；③ 模块 `pom.xml` 依赖 = `orion-event-core` + `orion-api` + lombok(provided)，**不依赖 `orion-core`**（对齐 `orion-outbox-core` 口径；若消费适配必须触 `IntegrationEventConsumer`，依赖收敛在 `orion-event-core` 端口，不引 `orion-core` 内部实现），配 `enforce-projection-core-deps` maven-enforcer `bannedDependencies`（镜像 outbox-core 白名单）；④ 定义 `Projection`（事件类型 → 读模型变更处理单元）、`ProjectionStore`（读模型持久化端口，两契约：同事务写 / 异步写 + checkpoint 提交）、`ProjectionCheckpoint`（position-based resume 位点）；⑤ **中性订阅缝**：定义「事件类型 → 投影处理」的中性注册入口（不引用 `DomainEventBus`/`IntegrationEventBus`/`EventHandlerInvoker`/`IntegrationEventHandlerInvoker`，ADR-0006 §2.2/§2.8 红线 1），绑定层由 C2/C3a 在各通道提供。**本任务只落 SPI + 中性缝骨架，不实现具体通道**（分 C2/C3a/C3b）。
 - **影响文件**：`pom.xml`（root modules）；`orion-bom/pom.xml`（dependencyManagement）；新增 `orion-projection-core/pom.xml`（依赖 + enforcer）；`orion-projection-core/src/main/java/com/orion/projection/Projection.java` / `ProjectionStore.java` / `ProjectionCheckpoint.java` / 中性订阅缝接口（如 `ProjectionRegistrar`）；`orion-integration-test/src/test/java/com/orion/it/arch/ArchitectureRules.java`（新增 `PROJECTION_CORE_ALLOWED_PACKAGES` 常量 + 工厂，镜像 `OUTBOX_CORE_ALLOWED_PACKAGES`）；`orion-integration-test/.../arch/InfrastructureSplitBoundaryTest.java`（新增 `@Test` import `com.orion.projection`）。
 - **验收标准**：①`mvn -pl orion-projection-core -am install` 通过；②`enforce-projection-core-deps` 生效——引入白名单外依赖即 fail；③**ArchUnit 断言 SPI 不引用双总线类型**（`Projection`/`ProjectionStore`/`ProjectionCheckpoint` 的字节码不 import `DomainEventBus`/`IntegrationEventBus`/`EventHandlerInvoker`/`IntegrationEventHandlerInvoker`——ADR-0006 §2.8 红线 1 钉死为守卫，防后续任务破红线）；④`orion-projection-core` 不依赖 `orion-core`（边界守卫绿，镜像 outbox-core）；⑤SPI Javadoc 声明前向兼容红线 + 两风险（反向耦合 / 投递轴不消失）。
 - **依赖**：2.1-C0。
@@ -106,26 +106,36 @@
 
 ### 2.1-C2 同步参考实现：`@ProjectionProcess` 重构为 `Projection` 适配器 + `orion-projection-jpa` 同库 ProjectionStore
 
-- **范围**：实现同步（进程内）通道参考实现。① 新建 `orion-projection-jpa` 模块（package `com.orion.projection.jpa`），依赖 `orion-projection-core` + `orion-query-jpa`；② **`@ProjectionProcess` + `DomainProjectionRegistrar` 重构为 `Projection` SPI 适配器**——`DomainProjectionRegistrar` 扫描的 `on(DomainEvent)` 方法映射到中性订阅缝（C1），由绑定层在今日双总线下路由到 `EventHandlerInvoker`；**向后兼容红线**：现有 `on(Event)` 写法零改动继续可用（沿袭 P1-2/ADR-0004 兼容期手法），**不删 `@ProjectionProcess`**；③ 保留集成事件排除守卫（`DomainProjectionRegistrar` 站点 #1，`!IntegrationEvent.isAssignableFrom(paramType)`）+ 继承 `EventHandlerInvoker` 注册期 fail-fast（站点 #6）——同步领域投影仅注册领域事件；④ `orion-projection-jpa` 提供 JPA `ProjectionStore` 同库实现（**同事务写契约**：投影写与写模型同事务，读模型表由使用方业务定义，框架不预置具体表）。**本任务只落同步通道 + 同事务强一致语义**（AFTER_COMMIT 最终一致 + 异步归 C3/C4）。
+- **范围**：实现同步（进程内）通道参考实现。① 新建 `orion-projection-jpa` 模块（package `com.orion.projection.jpa`），依赖 `orion-projection-core` + `orion-query-jpa`；② **`@ProjectionProcess` + `DomainProjectionRegistrar` 重构为 `Projection` SPI 适配器**——`DomainProjectionRegistrar` 扫描的 `on(DomainEvent)` 方法映射到中性订阅缝（C1），由绑定层在今日双总线下路由到 `EventHandlerInvoker`；**向后兼容红线**：现有 `on(Event)` 写法零改动继续可用（沿袭 P1-2/ADR-0004 兼容期手法），**不删 `@ProjectionProcess`**；③ 保留集成事件排除守卫（`DomainProjectionRegistrar` 站点 #1，`!IntegrationEvent.isAssignableFrom(paramType)`）+ 继承 `EventHandlerInvoker` 注册期 fail-fast（站点 #6）——同步领域投影仅注册领域事件；④ `orion-projection-jpa` 提供 JPA `ProjectionStore` 同库实现（**同事务写契约**：投影写与写模型同事务，读模型表由使用方业务定义，框架不预置具体表）；⑤ **同事务强一致经新增 opt-in 派发缝**（ADR-0006 §2.6 回写）——现状 `@ProjectionProcess` 投影经 `EventPublisherListener`（AFTER_COMMIT + `REQUIRES_NEW`）在提交后执行，**不存在**命令事务内路径；C2 新增显式命令事务内派发点承载同事务语义，**既有 `@ProjectionProcess` 保留 AFTER_COMMIT 语义零行为变更**（否则与向后兼容红线冲突）。**本任务只落同步通道 + 同事务强一致语义**（AFTER_COMMIT 最终一致归 C4，异步通道归 C3a/C3b）。
 - **影响文件**：新增 `orion-projection-jpa/pom.xml`；`orion-projection-jpa/src/main/java/com/orion/projection/jpa/JpaProjectionStore.java`（同库同事务实现）；改 `orion-spring/.../event/domain/DomainProjectionRegistrar.java`（重构为中性订阅缝适配层，保留守卫）；改 `orion-core/.../event/annotation/ProjectionProcess.java`（若需补 SPI 关联 Javadoc，注解本身不动语义）；`pom.xml`（root modules）；`orion-bom/pom.xml`；`orion-integration-test/.../arch/StarterModulesBoundaryTest.java`（projection 模块边界用例，若适用）；`orion-projection-jpa/src/test/...`（同步投影切片/集成测试）。
-- **验收标准**：①现有 `@ProjectionProcess` 的 `on(DomainEvent)` 写法**零改动仍工作**（向后兼容回归——取一个既有投影样例，重构后行为等价）；②新 `Projection` SPI 与 `@ProjectionProcess` 适配器双入口都能注册进程内投影；③集成事件排除守卫仍生效（`on(IntegrationEvent子类)` 不被注册为领域投影，站点 #1）+ `EventHandlerInvoker` 注册期 fail-fast 仍拦截（站点 #6）；④同事务强一致：命令事务内投影写入，投影失败回滚写模型（Testcontainers MySQL 验证事务边界——命令回滚时读模型无脏写）；⑤`orion-projection-jpa` 不引用双总线类型（边界守卫绿）。
+- **验收标准**：①现有 `@ProjectionProcess` 的 `on(DomainEvent)` 写法**零改动仍工作且保留 AFTER_COMMIT 语义**（向后兼容回归——取一个既有投影样例，重构后行为等价，含派发时机不变）；②新 `Projection` SPI 与 `@ProjectionProcess` 适配器双入口都能注册进程内投影；③集成事件排除守卫仍生效（`on(IntegrationEvent子类)` 不被注册为领域投影，站点 #1）+ `EventHandlerInvoker` 注册期 fail-fast 仍拦截（站点 #6）；④同事务强一致（**经新增 opt-in 派发缝，非既有 AFTER_COMMIT 路径**）：命令事务内投影写入，投影失败回滚写模型（Testcontainers MySQL 验证事务边界——命令回滚时读模型无脏写）；⑤`orion-projection-jpa` 不引用双总线类型（边界守卫绿）。
 - **依赖**：2.1-C1。
 - **引用**：`@ProjectionProcess` / `DomainProjectionRegistrar`；`EventHandlerInvoker`（ADR-0004 §2.6 站点 #6）；ADR-0004 §2.4 站点 #1；`QuerydslWrapper`（P1-5）；ADR-0006 §2.3/§2.4/§2.6。
 
-### 2.1-C3 异步参考实现：接入 `IntegrationEventConsumer` + `projection_checkpoint` 表 + 聚合内有序
+### 2.1-C3a 异步参考实现（上）：接入 `IntegrationEventConsumer` + `projection_checkpoint` 表 + 断点续传
 
-- **范围**：实现异步（跨进程）通道参考实现。① 异步投影作为一个 `IntegrationEventConsumer` 消费者**接入既有集成消费链**（`IntegrationEventHandlerInvoker` 承载 `(consumer_id,event_id)` 幂等，P2-7）——**不碰 `received_event`、不自造第四层去重**（ADR-0006 §2.7 三层职责）；② 新增 `projection_checkpoint` 表（additive，`projection_name` PK + `last_processed_position` + 审计列）承载**投影进度/断点续传**，与消费去重正交；③ **聚合内有序**（ADR-0006 §2.10）：复用 `partitionKey=arId→event_id` 口径（P2-6/P3-2a/ADR-0005 §2.6），投影器保证同一聚合按序处理，跨聚合不保序、不做版本检测重排；④ 异构读存储参考：`orion-projection-jpa` 异库 `ProjectionStore`（异步写 + checkpoint 提交契约）+ 复用 `orion-query-mongo` 的 Mongo 读存储路径（**不新建 `orion-projection-mongo`**，ADR-0006 §2.11）。**本任务落异步通道向前消费能力**（不丢不重 + 断点续传），**不做 rebuild-from-scratch**（ADR-0006 §2.5 硬约束——无 event store，抽象面不预留 `rebuild(from)`）。
-- **影响文件**：`orion-projection-core/.../` 异步消费适配（`IntegrationEventConsumer` 接入 + checkpoint 提交编排）；`orion-projection-jpa/.../JpaProjectionCheckpointStore.java` + `projection_checkpoint` 建表迁移（Flyway，additive 新表）；`orion-projection-jpa/.../` 异库 `ProjectionStore` 实现；Mongo 读存储样例经 `orion-query-mongo`；`orion-bom/pom.xml`（如需 mongo 测试依赖）；`orion-projection-jpa/src/test/...` + `orion-integration-test/.../projection/`（异步投影 + checkpoint 续传 + 聚合内保序测试）。
-- **验收标准**：①异步投影消费集成事件写异构读存储，同一 `(consumer_id,event_id)` 重复投递仅生效一次（**复用** `IntegrationEventHandlerInvoker` 幂等，非自造）；②`projection_checkpoint` 记录进度，投影重启后从 `last_processed_position` 续传（Testcontainers 验证：停-投-续，不重复处理已 checkpoint 事件）；③checkpoint 与 `received_event` 正交（checkpoint 表不含去重职责、`received_event` 不含进度职责——职责分层断言）；④同一 `partitionKey`（`arId`）事件按序投影，跨聚合乱序不影响正确性（Testcontainers Kafka/Redis 验证聚合内保序）；⑤**抽象面无 `rebuild(from)` 接口**（ADR-0006 §2.5 断言——SPI 不含全量重建方法）；⑥异步 `ProjectionStore` 不引用双总线类型（边界守卫绿）。
-- **依赖**：2.1-C2。
-- **引用**：`IntegrationEventConsumer` / `IntegrationEventHandlerInvoker`（P2-7 幂等）；`partitionKey` 口径（P2-6/P3-2a/ADR-0005 §2.6）；`MongoQueryExecutor`（读存储）；ADR-0006 §2.5/§2.7/§2.10。
+> **review followup #1 拆分**：原 C3 同时含消费接入、建表迁移、checkpoint、JPA/Mongo 双存储、保序与 IT，超 1–3 天粒度约束——拆为 C3a（消费接入 + checkpoint + 续传）/ C3b（保序 + Mongo 路径 + 异步通道 IT 收口）。原「依赖：2.1-C2」与依赖图 `C1 --> C3`、并行段「C2/C3 可并行」三处矛盾，统一修正为 **C3a 依赖 C1**（异步通道不依赖同步通道产物）。
+
+- **范围**：实现异步（跨进程）通道核心链路。① 异步投影作为一个 `IntegrationEventConsumer` 消费者**接入既有集成消费链**（`IntegrationEventHandlerInvoker` 承载 `(consumer_id,event_id)` 幂等，P2-7）——**不碰 `received_event`、不自造第四层去重**（ADR-0006 §2.7 三层职责）；② 新增 `projection_checkpoint` 表（additive，**复合键 `(projection_name, shard)`** + `last_processed_position` + 审计列，`shard` = Kafka `topic-partition` / Redis stream key，单调推进守卫——ADR-0006 §2.7 回写：全局标量位点在多 partition 下会跳过未处理事件）承载**投影进度/断点续传**，与消费去重正交；③ 异库 `ProjectionStore`（异步写 + checkpoint 提交契约）JPA 实现。**C3a design 阶段须明确 broker 位点（consumer group offset / PEL）与 checkpoint 在「停-投-续」场景的协作次序**（ADR-0006 §2.7 回写：broker 位点是消费恢复第一权威）。**不做 rebuild-from-scratch**（ADR-0006 §2.5 硬约束——无 event store，抽象面不预留 `rebuild(from)`）。
+- **影响文件**：`orion-projection-core/.../` 异步消费适配（`IntegrationEventConsumer` 接入 + checkpoint 提交编排）；`orion-projection-jpa/.../JpaProjectionCheckpointStore.java` + `projection_checkpoint` 建表迁移（Flyway，additive 新表，复合键）；`orion-projection-jpa/.../` 异库 `ProjectionStore` 实现；`orion-projection-jpa/src/test/...`（消费接入 + checkpoint 续传测试）。
+- **验收标准**：①异步投影消费集成事件写读存储，同一 `(consumer_id,event_id)` 重复投递仅生效一次（**复用** `IntegrationEventHandlerInvoker` 幂等，非自造）；②`projection_checkpoint` 按 `(projection_name, shard)` 记录进度，投影重启后按分片位点续传（Testcontainers 验证：停-投-续，不重复处理已 checkpoint 事件；多 partition 场景各分片独立续传，无跳过）；③位点单调推进守卫（回退写拒绝）；④checkpoint 与 `received_event` 正交（checkpoint 表不含去重职责、`received_event` 不含进度职责——职责分层断言）；⑤**抽象面无 `rebuild(from)` 接口**（ADR-0006 §2.5 断言）；⑥异步 `ProjectionStore` 不引用双总线类型（边界守卫绿）。
+- **依赖**：2.1-C1。
+- **引用**：`IntegrationEventConsumer` / `IntegrationEventHandlerInvoker`（P2-7 幂等）；ADR-0006 §2.5/§2.7（回写后口径）。
+
+### 2.1-C3b 异步参考实现（下）：聚合内有序 + Mongo 异构读存储路径
+
+- **范围**：① **聚合内有序**（ADR-0006 §2.10）：复用 `partitionKey=arId→event_id` 口径（P2-6/P3-2a/ADR-0005 §2.6），投影器保证同一聚合按序处理，跨聚合不保序、不做版本检测重排；② 异构读存储参考：复用 `orion-query-mongo` 的 Mongo 读存储路径（**不新建 `orion-projection-mongo`**，ADR-0006 §2.11）；③ 异步通道集成测试收口（`orion-integration-test/.../projection/`）。
+- **影响文件**：`orion-projection-jpa/.../`（保序编排，如适用）；Mongo 读存储样例经 `orion-query-mongo`；`orion-bom/pom.xml`（如需 mongo 测试依赖）；`orion-integration-test/.../projection/`（异步投影 + checkpoint 续传 + 聚合内保序集成测试）。
+- **验收标准**：①同一 `partitionKey`（`arId`）事件按序投影，跨聚合乱序不影响正确性（Testcontainers Kafka/Redis 验证聚合内保序）；②Mongo 异构读存储路径端到端可用（经 `MongoQueryExecutor`，零新查询抽象）；③C3a 验收项在集成测试层复验（消费 + 续传 + 正交）。
+- **依赖**：2.1-C3a。
+- **引用**：`partitionKey` 口径（P2-6/P3-2a/ADR-0005 §2.6）；`MongoQueryExecutor`（读存储）；ADR-0006 §2.10/§2.11。
 
 ### 2.1-C4 一致性语义下沉 delivery 轴（可配两种）+ 读侧经 QueryHandler 打通
 
-- **范围**：① **一致性语义下沉 delivery 轴**（ADR-0006 §2.6，不自造一致性 enum）：同步「同事务强一致」对齐 `delivery=LOCAL`+`local.durable`，「AFTER_COMMIT 最终一致」对齐 `LOCAL_FIRST`/`DISTRIBUTED`；今日双总线下用现有派发时机实现两种语义，**代码结构对齐路径 B 的 delivery 元数据轴**（前向兼容：P3-3/P3-4 落地后自动继承元数据路由，投影器不动）；② **读侧打通**（ADR-0006 §2.9）：投影写入读模型后，经既有 `Query`/`QueryHandler`/`Mediator`（配 `QuerydslWrapper`/`MongoQueryExecutor`）端到端读回，投影侧只写、**query 面不引新抽象**（不建 `ProjectionRepository`）；③ 前向兼容锚点在代码注释/文档中标注引用 ADR-0002 路径 B 的 delivery 模型（Proposed），记录反向耦合风险。
+- **范围**：① **一致性语义下沉 delivery 轴**（ADR-0006 §2.6，不自造一致性 enum）：同步「同事务强一致」对齐 `delivery=LOCAL`+`local.durable`，「AFTER_COMMIT 最终一致」对齐 `LOCAL_FIRST`/`DISTRIBUTED`；今日双总线下——**AFTER_COMMIT 最终一致复用现有派发时机，同事务强一致经 C2 新增的 opt-in 派发缝**（ADR-0006 §2.6 回写：现状 `@ProjectionProcess` 无命令事务内路径），**代码结构对齐路径 B 的 delivery 元数据轴**（前向兼容：P3-3/P3-4 落地后自动继承元数据路由，投影器不动）；② **读侧打通**（ADR-0006 §2.9）：投影写入读模型后，经既有 `Query`/`QueryHandler`/`Mediator`（配 `QuerydslWrapper`/`MongoQueryExecutor`）端到端读回，投影侧只写、**query 面不引新抽象**（不建 `ProjectionRepository`）；③ 前向兼容锚点在代码注释/文档中标注引用 ADR-0002 路径 B 的 delivery 模型（Proposed），记录反向耦合风险。
 - **影响文件**：`orion-projection-core/.../` 一致性语义配置面（delivery 轴对齐，非新 enum）；`orion-projection-jpa/.../`（两种一致性落地）；`orion-integration-test/.../projection/`（端到端：命令 → 投影 → `QueryHandler` 读回，两种一致性各一条）；相关 Javadoc/acceptance 记录前向耦合锚点。
 - **验收标准**：①同事务强一致：命令提交即 `QueryHandler` 读到读模型更新（同事务，无滞后）；②AFTER_COMMIT 最终一致：命令提交后读模型经短暂滞后可见，投影失败不回滚写模型（两种语义行为差异经 IT 验证）；③一致性语义**由 delivery 语义决定、无独立一致性 enum**（代码断言——配置项对齐 `delivery`/`local.durable`，非自造开关）；④读侧全程经 `Mediator`+`QueryHandler`，无新增查询抽象（`orion-query-*` 复用）；⑤前向兼容锚点如实标注 ADR-0002 路径 B 引用 + 反向耦合风险（文档核对）。
-- **依赖**：2.1-C3。
+- **依赖**：2.1-C2、2.1-C3b（一致性轴覆盖同步/异步两通道，需两通道产物齐备）。
 - **引用**：ADR-0002 §2.3/§7.4.2（delivery 元数据 / `local.durable`）；`Query`/`QueryHandler`/`Mediator`；`QuerydslWrapper`；ADR-0006 §2.6/§2.8/§2.9。
 
 ### 2.1-C5 `orion-spring-boot-starter-projection`（或并入 starter-jpa）+ 自动装配分层
@@ -135,15 +145,25 @@
 - **范围**：按 design 裁决落地投影自动装配。**分层原则**（ADR-0006 §2.11，无论哪种封装均须满足）：① 投影自动装配 **opt-in**，2.0-GA / 现有应用形态不受影响；② `@ConditionalOnMissingBean` 兜让（投影 bean 不覆盖用户自定义）；③ **消费侧 `@ConditionalOnBean(IntegrationEventConsumer.class)`**——无 `starter-jpa`（即无 `IntegrationEventConsumer`/`ReceivedEventRepository`）则异步投影通道不激活，仅同步通道可用（镜像 ADR-0005 §2.4 消费能力边界）；④ 若独立 `starter-projection`，配 `enforce-starter-projection-deps` 白名单 + `META-INF/spring/...AutoConfiguration.imports` 注册投影自动装配类。
 - **影响文件**：按 design——新增 `orion-spring-boot-starter-projection/pom.xml` + `AutoConfiguration.imports`（独立方案）**或** 改 `orion-spring-boot-starter-jpa/.../OrionJpaStarterAutoConfig.java` + imports（并入方案）；`orion-projection-*/.../config/OrionProjectionAutoConfig.java`（条件装配）；`pom.xml`（root modules，若新 starter）；`orion-bom/pom.xml`；`orion-integration-test/.../arch/StarterModulesBoundaryTest.java`（starter 边界用例）；新增 `docs/superpowers/specs/YYYY-MM-DD-cqrs-projection-starter-design.md`（封装裁决 design）。
 - **验收标准**：①经批准的 starter design 无 TBD（封装形态裁决 + 依据）；②投影 opt-in 生效——不引入投影 starter/装配的现有应用零行为变更；③消费侧 `@ConditionalOnBean(IntegrationEventConsumer)`：无 starter-jpa 时异步通道不激活、同步通道仍可用（切片测试）；④`@ConditionalOnMissingBean` 兜让（用户自定义 `ProjectionStore` 优先）；⑤starter 边界守卫绿。
-- **依赖**：2.1-C2、2.1-C3、2.1-C4。
+- **依赖**：2.1-C2、2.1-C3b、2.1-C4。
 - **引用**：ADR-0005 §2.4（消费能力边界镜像）；`OrionJpaStarterAutoConfig`（并入方案基线）；starter-redis/kafka 聚合壳模式（独立方案基线）；ADR-0006 §2.11。
 
-### 2.1-C6 CQRS 投影 Fidelity IT（Testcontainers 真容器双通道端到端）+ 并入 5x 零 flaky 门禁
+### 2.1-C6a CQRS 投影 Fidelity design（brainstorming + 经批准的独立 design，非编码门禁）
 
-- **范围**：**实现前置门禁**：先完成 C6 brainstorming，形成并经用户批准的独立 design（执行计划/ADR 冻结范围不代替设计批准），覆盖双通道测试边界、同事务 vs 最终一致验证、checkpoint 续传时序、聚合内保序、幂等复用真实性；随后按 TDD 逐项取得可复核 RED。双通道 Fidelity IT 使用 `@SpringBootTest` + Testcontainers（MySQL 承载同库读模型 + `projection_checkpoint` + `received_event` 复合唯一约束；Kafka/Redis 承载异步事件——禁止 H2 或内存 fake 代替幂等/事务数据库语义），经生产自动装配（C5）端到端验证：**同步通道** ①命令 → 进程内投影 → `QueryHandler` 读回（同事务强一致，命令回滚读模型无脏写）；**异步通道** ②集成事件 → 异步投影 → 异构读存储 → `QueryHandler` 读回（最终一致）；③同一 `(consumer_id,event_id)` 重复投递投影仅生效一次（**经真实 `IntegrationEventHandlerInvoker` + 真 MySQL 唯一约束**，非手工 `new`、非 fake）；④`projection_checkpoint` 断点续传（停-投-续不重复处理）；⑤同一 `partitionKey` 保序；⑥读侧全程经 `Mediator`+`QueryHandler`。**不做 rebuild 的边界须有显式断言**（SPI 无 `rebuild(from)`，ADR-0006 §2.5）。禁止 mock 事件 broker / checkpoint / MySQL 唯一约束语义。
-- **影响文件**：新增 `docs/superpowers/specs/YYYY-MM-DD-cqrs-projection-fidelity-design.md`；新增 `orion-projection-jpa/src/test/java/.../ProjectionFidelityIT.java`（或 starter 模块，按 C5 落点）+ TestApp/fixture；相关 `pom.xml`（test-scope starter-jpa、MySQL driver、`testcontainers-mysql`/`testcontainers-kafka`、enforcer 测试白名单，`testcontainers-it` profile）；`orion-bom/pom.xml`（如需测试依赖受管）；新增 `acceptance/2.1-c6-cqrs-projection-fidelity.md` 并更新 acceptance 索引。
-- **验收标准**：①经批准的 C6 design 无 TBD，每项新增/修复行为均有断言式 RED → GREEN 证据；②双通道 6 项真容器场景全绿，其中幂等场景必须经 `starter-jpa` 真实事务 `IntegrationEventHandlerInvoker`（Spring bean，`@Transactional` 生效）+ 真实 `ReceivedEventRepository` + 数据库唯一约束，禁止 fake；③同事务强一致（命令回滚读模型无脏写）与最终一致（投影失败不回滚写模型）行为差异经 IT 区分；④`projection_checkpoint` 续传 + 聚合内保序真容器验证；⑤读侧全程经 `QueryHandler`（无绕过）；⑥**不做 rebuild 边界显式断言**（SPI 无 `rebuild(from)` 方法，防未来误加）；⑦CQRS 投影 Fidelity + P0-9 + P2-9 + GA 回归集合单次全绿并连续 5 次零 flaky（固定精确命令、测试数与每轮结果；JDK 21 优先，其他 JDK 记录 Byte Buddy `argLine`）；⑧全量 reactor 编译 + 全套 IT 零红，验收文档与索引闭环。
+> **review followup #1 拆分**：原 C6 同时含 design、TDD、Fidelity IT、全量回归与 5x 门禁，超 1–3 天粒度——拆为 C6a（design 门禁，非编码）/ C6b（Fidelity IT + 门禁执行）。镜像 K6 的实际执行形态（design r1~r5 为独立批准门禁，先于实现）。
+
+- **范围**：**实现前置门禁**：完成 C6 brainstorming，形成并经用户批准的独立 design（执行计划/ADR 冻结范围不代替设计批准），覆盖：双通道测试边界、同事务（**经 C2 opt-in 派发缝**）vs 最终一致验证、checkpoint 分片位点续传时序（含 broker 位点协作次序，ADR-0006 §2.7 回写）、聚合内保序、幂等复用真实性、测试落点（`orion-projection-jpa` vs starter 模块，按 C5 裁决）。design 无 TBD、固定单一方案后方可进入 C6b。
+- **影响文件**：新增 `docs/superpowers/specs/YYYY-MM-DD-cqrs-projection-fidelity-design.md`。
+- **验收标准**：①经批准的 design 无 TBD，每项待验证行为有明确 RED 断言设计；②双通道场景清单冻结（含同事务回滚无脏写、最终一致滞后可见、幂等、续传、保序、读侧经 `QueryHandler`）；③禁止项明确（禁 H2/内存 fake/mock broker/mock 唯一约束）。
 - **依赖**：2.1-C5。
+- **引用**：ADR-0005 §5 K6 design 门禁先例（design r5 批准后方进 TDD）；ADR-0006 §2.5/§2.6/§2.7（回写后口径）。
+
+### 2.1-C6b CQRS 投影 Fidelity IT（Testcontainers 真容器双通道端到端）+ 并入 5x 零 flaky 门禁
+
+- **范围**：按批准的 C6a design 以 TDD 执行（逐项取得可复核 RED）。双通道 Fidelity IT 使用 `@SpringBootTest` + Testcontainers（MySQL 承载同库读模型 + `projection_checkpoint` + `received_event` 复合唯一约束；Kafka/Redis 承载异步事件——禁止 H2 或内存 fake 代替幂等/事务数据库语义），经生产自动装配（C5）端到端验证：**同步通道** ①命令 → 进程内投影 → `QueryHandler` 读回（同事务强一致**经 C2 opt-in 派发缝**，命令回滚读模型无脏写）；**异步通道** ②集成事件 → 异步投影 → 异构读存储 → `QueryHandler` 读回（最终一致）；③同一 `(consumer_id,event_id)` 重复投递投影仅生效一次（**经真实 `IntegrationEventHandlerInvoker` + 真 MySQL 唯一约束**，非手工 `new`、非 fake）；④`projection_checkpoint` 分片位点断点续传（停-投-续不重复处理、多 partition 无跳过）；⑤同一 `partitionKey` 保序；⑥读侧全程经 `Mediator`+`QueryHandler`。**不做 rebuild 的边界须有显式断言**（SPI 无 `rebuild(from)`，ADR-0006 §2.5）。禁止 mock 事件 broker / checkpoint / MySQL 唯一约束语义。
+- **影响文件**：新增 `orion-projection-jpa/src/test/java/.../ProjectionFidelityIT.java`（或 starter 模块，按 C5 落点）+ TestApp/fixture；相关 `pom.xml`（test-scope starter-jpa、MySQL driver、`testcontainers-mysql`/`testcontainers-kafka`、enforcer 测试白名单，`testcontainers-it` profile）；`orion-bom/pom.xml`（如需测试依赖受管）；新增 `acceptance/2.1-c6-cqrs-projection-fidelity.md` 并更新 acceptance 索引。
+- **验收标准**：①每项新增/修复行为均有断言式 RED → GREEN 证据（按 C6a design）；②双通道 6 项真容器场景全绿，其中幂等场景必须经 `starter-jpa` 真实事务 `IntegrationEventHandlerInvoker`（Spring bean，`@Transactional` 生效）+ 真实 `ReceivedEventRepository` + 数据库唯一约束，禁止 fake；③同事务强一致（命令回滚读模型无脏写）与最终一致（投影失败不回滚写模型）行为差异经 IT 区分；④`projection_checkpoint` 分片位点续传 + 聚合内保序真容器验证；⑤读侧全程经 `QueryHandler`（无绕过）；⑥**不做 rebuild 边界显式断言**（SPI 无 `rebuild(from)` 方法，防未来误加）；⑦CQRS 投影 Fidelity + P0-9 + P2-9 + GA 回归集合单次全绿并连续 5 次零 flaky（固定精确命令、测试数与每轮结果；JDK 21 优先，其他 JDK 记录 Byte Buddy `argLine`）；⑧全量 reactor 编译 + 全套 IT 零红，验收文档与索引闭环。
+- **依赖**：2.1-C6a。
 - **引用**：`IntegrationEventHandlerInvoker`（P2-7 幂等真实性）；ADR-0005 §5 K6 Fidelity IT 风格（真容器 + 5x 门禁基线）；`RedisStreamFidelityIT` / `KafkaEventBusFidelityIT`（Fidelity 模板）；P0-9 故障注入；GA-4 5x 零 flaky 门禁；ADR-0006 §2.5/§2.6/§2.7。
 
 ---
@@ -155,20 +175,22 @@ flowchart TD
     C0[2.1-C0 立 ADR-0006 + 回写 02/05/08 + 2.1 补注]
     C1[2.1-C1 projection-core 骨架 + 三 SPI + 中性缝 + 边界守卫]
     C2[2.1-C2 同步参考实现 + @ProjectionProcess 重构适配器]
-    C3[2.1-C3 异步参考实现 + checkpoint 表 + 聚合内有序]
+    C3a[2.1-C3a 异步消费接入 + checkpoint 表 + 断点续传]
+    C3b[2.1-C3b 聚合内有序 + Mongo 读存储路径]
     C4[2.1-C4 一致性下沉 delivery 轴 + 读侧 QueryHandler 打通]
     C5[2.1-C5 starter + 自动装配分层]
-    C6[2.1-C6 双通道 Fidelity IT + 5x 门禁]
+    C6a[2.1-C6a Fidelity design 门禁（非编码）]
+    C6b[2.1-C6b 双通道 Fidelity IT + 5x 门禁]
 
     C0 --> C1 --> C2
-    C1 --> C3
+    C1 --> C3a --> C3b
     C2 --> C4
-    C3 --> C4 --> C5 --> C6
+    C3b --> C4 --> C5 --> C6a --> C6b
 ```
 
-**并行机会**：C2（同步）与 C3（异步）在 C1 SPI + 中性缝就位后可并行起草——两通道各绑不同 invoker（§1.2 推论），互不阻塞。C4 需两通道都在（一致性轴覆盖同步/异步 + 读侧统一打通）。**关键路径**：`C0 → C1 → C3 → C4 → C5 → C6`。
+**并行机会**：C2（同步）与 C3a/C3b（异步链）在 C1 SPI + 中性缝就位后可并行起草——两通道各绑不同 invoker（§1.2 推论），互不阻塞。C4 需两通道都在（依赖 C2 + C3b，一致性轴覆盖同步/异步 + 读侧统一打通）。**关键路径**：`C0 → C1 → C3a → C3b → C4 → C5 → C6a → C6b`。
 
-**与既有资产衔接**：同步通道复用 `@ProjectionProcess`/`DomainProjectionRegistrar`（重构为适配器，向后兼容）；异步通道复用 `IntegrationEventHandlerInvoker` 幂等（零改动，P2-7）；读侧复用 `Query`/`QueryHandler`/`Mediator`+`QuerydslWrapper`/`MongoQueryExecutor`（零改动）——CQRS 投影 **零 `orion-api` / `orion-event-core` 既有 SPI 改动**（新增 `Projection`/`ProjectionStore`/`ProjectionCheckpoint` 为 additive 新 SPI），这正是本立项验证「既有事件基础设施支撑读模型投影」的价值点。新增仅 `projection_checkpoint` 表（additive）+ 三 SPI + 两参考实现模块。
+**与既有资产衔接**：同步通道复用 `@ProjectionProcess`/`DomainProjectionRegistrar`（重构为适配器，向后兼容）；异步通道复用 `IntegrationEventHandlerInvoker` 幂等（零改动，P2-7）；读侧复用 `Query`/`QueryHandler`/`Mediator`+`QuerydslWrapper`/`MongoQueryExecutor`（零改动）——CQRS 投影 **零 `orion-api` / `orion-event-core` 既有 SPI 改动**（新增 `Projection`/`ProjectionStore`/`ProjectionCheckpoint` 为 additive 新 SPI），这正是本立项验证「既有事件基础设施支撑读模型投影」的价值点。新增仅 `projection_checkpoint` 表（additive）+ 三 SPI + **两个核心实现模块**（`orion-projection-core` + `orion-projection-jpa`；starter 封装形态由 C5 design 裁决——若选独立 `starter-projection` 则另增第三个聚合壳模块）。
 
 ---
 
