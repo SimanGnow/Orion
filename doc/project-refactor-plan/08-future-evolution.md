@@ -126,7 +126,7 @@ orion:
 5. **`orion-event-bus-kafka` / `-rabbitmq`**：基于 2.0 EventBus SPI 增加适配。**`-kafka` 已由 [ADR-0005](./adr/0005-kafka-event-bus-adapter.md) Accepted 作为 2.1 技术验证立项**（2.1 主线 A，任务清单 [`09-execution-plan-2.1.md`](./09-execution-plan-2.1.md)；技术验证 ≠ 真实多 broker 需求，见 ADR-0005 §2.2）；`-rabbitmq` 仍 2.1+，前置条件为业务侧真实需要 RabbitMQ。
 6. **`OpenTelemetry` 接入**：Filter 链自动埋点；前置条件为运维要求统一可观测平台。
 7. **`Saga` 模块**：参考 Wow 的 `StatelessSagaDispatcher`，新增 `orion-saga` 支持长事务编排。
-8. **`CQRS 投影`**：抽象 `Projection` + `ProjectionStore`，与 `orion-query-*` 配套。
+8. **`CQRS 投影`**：抽象 `Projection` + `ProjectionStore`，与 `orion-query-*` 配套。**已由 [ADR-0006](./adr/0006-cqrs-projection-abstraction.md) Accepted 作为 2.1 additive 技术验证立项**（与 Kafka adapter 平行的 2.1 主线，任务清单 [`09-execution-plan-2.1-cqrs.md`](./09-execution-plan-2.1-cqrs.md) C0~C6；技术验证 ≠ 真实读写分离需求，见 ADR-0006 §1.1；本期不做 rebuild、前向兼容路径 B 单总线而不触发，见 ADR-0006 §2.5/§2.8）。
 
 ### 2.2 2.2+ 长期演进
 

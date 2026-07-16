@@ -57,6 +57,7 @@ gantt
     orion-event-stream (完整 DomainEventStream + batch)     :2027-01-12, 21d
     orion-reactive-* (Mono/Flux 适配)                       :2027-01-12, 14d
     orion-event-bus-kafka                                   :2027-02-01, 14d
+    orion-projection-* (CQRS 投影抽象 + 双通道参考实现)      :2027-02-01, 21d
     OpenTelemetry 接入                                      :2027-02-01, 14d
 
     section 2.2+ 长期演进
@@ -64,7 +65,7 @@ gantt
     orion-compensation-dashboard                            :2027-04-01, 30d
 ```
 
-> **2.1 进展**：`orion-event-bus-kafka` 已立项（[ADR-0005](./adr/0005-kafka-event-bus-adapter.md) Accepted，2.1 主线 A），任务清单见 [`09-execution-plan-2.1.md`](./09-execution-plan-2.1.md)；gantt 日期为初版预估，以实际执行为准。
+> **2.1 进展**：`orion-event-bus-kafka` 已立项（[ADR-0005](./adr/0005-kafka-event-bus-adapter.md) Accepted，2.1 主线 A），任务清单见 [`09-execution-plan-2.1.md`](./09-execution-plan-2.1.md)；`orion-projection-*`（CQRS 投影抽象）已立项（[ADR-0006](./adr/0006-cqrs-projection-abstraction.md) Accepted，与 Kafka adapter 平行的 additive 主线），任务清单见 [`09-execution-plan-2.1-cqrs.md`](./09-execution-plan-2.1-cqrs.md)；gantt 日期为初版预估，以实际执行为准。
 
 ### 阶段交付物
 

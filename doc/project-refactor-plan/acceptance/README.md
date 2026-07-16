@@ -81,6 +81,7 @@
 | 2.1-K4 Kafka DLT 死信 topic + DefaultErrorHandler 重试恢复 + topic admin | ✅ 已验收（review 已 followup ×5，闭环） | [2.1-k4-kafka-dlt-recovery.md](./2.1-k4-kafka-dlt-recovery.md) | `6f7660c` + `444dd0c` + `1d62151` + `634f9b2` + `39b1574` + `72da652` |
 | 2.1-K5 `orion-spring-boot-starter-kafka` 聚合壳 + 自动装配兜让 + 双 broker 守卫 + publisher bootstrap 统一属性源 | ✅ 已验收（review 已 followup ×3） | [2.1-k5-starter-kafka-shell.md](./2.1-k5-starter-kafka-shell.md) | `165d910` + `0d9538a` + `d7b4a11` + `8cd229a` |
 | 2.1-K6 Kafka Fidelity IT（真容器端到端）+ 5x 零 flaky 门禁 | ⏳ 实现完成（5x 门禁待跑） | [2.1-k6-kafka-fidelity.md](./2.1-k6-kafka-fidelity.md) | `bdfa859` |
+| 2.1-C0 立 ADR-0006（CQRS 投影抽象 additive 技术验证）+ 回写 02/05/08/导航/2.1 补注（ADR，非编码） | ⏳ 文档已落（待评审验收） | [2.1-c0-adr-0006-cqrs-projection.md](./2.1-c0-adr-0006-cqrs-projection.md) | _（待 commit）_ |
 
 ## 跨任务通用遗留
 

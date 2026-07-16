@@ -87,6 +87,8 @@ Orion 2.0
 ├── orion-event-stream              完整 DomainEventStream + atomic batch
 ├── orion-event-bus-kafka           Kafka EventBus（2.1 在建，见 ADR-0005）
 ├── orion-event-bus-rabbitmq        RabbitMQ EventBus
+├── orion-projection-core           CQRS 投影 SPI：Projection / ProjectionStore / ProjectionCheckpoint（2.1 在建，见 ADR-0006）
+├── orion-projection-jpa            JPA 投影参考实现 + projection_checkpoint（2.1 在建，见 ADR-0006）
 ├── orion-outbox-mongo              Mongo Outbox 适配
 ├── orion-persistence-mongo         Mongo 聚合仓储 + DomainEventStore（Mongo 版本）
 ├── orion-spring-boot-starter-mongo Mongo 全家桶 starter
@@ -97,7 +99,7 @@ Orion 2.0
 └── orion-compensation-dashboard    补偿可视化前端
 ```
 
-> **2.1 进展**：`orion-event-bus-kafka` 已从「预留」转「2.1 在建」——[ADR-0005](./adr/0005-kafka-event-bus-adapter.md) Accepted，任务清单见 [`09-execution-plan-2.1.md`](./09-execution-plan-2.1.md)。
+> **2.1 进展**：`orion-event-bus-kafka` 已从「预留」转「2.1 在建」——[ADR-0005](./adr/0005-kafka-event-bus-adapter.md) Accepted，任务清单见 [`09-execution-plan-2.1.md`](./09-execution-plan-2.1.md)。`orion-projection-core` / `orion-projection-jpa` 同从「预留」转「2.1 在建」——[ADR-0006](./adr/0006-cqrs-projection-abstraction.md) Accepted（与 Kafka adapter 平行的 additive 主线），任务清单见 [`09-execution-plan-2.1-cqrs.md`](./09-execution-plan-2.1-cqrs.md)。
 
 ---
 
