@@ -4,6 +4,10 @@ import com.orion.event.core.integration.IntegrationEventTopicProvider;
 import com.orion.eventbus.kafka.KafkaIntegrationEventListener;
 import com.orion.eventbus.kafka.config.properties.KafkaEventBusProperties;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.ApplicationContextAware;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.ApplicationEventPublisherAware;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.listener.CommonErrorHandler;
@@ -22,14 +26,14 @@ import java.util.Locale;
  * 非 null 时挂到每个容器接管未 commit 的失败（重试 -> DLT + {@code commitRecovered} 推进 offset）。
  */
 public class KafkaConsumerEndpointRegistrar implements SmartLifecycle,
-        org.springframework.context.ApplicationEventPublisherAware,
-        org.springframework.context.ApplicationContextAware {
+        ApplicationEventPublisherAware,
+        ApplicationContextAware {
 
     private final List<ConcurrentMessageListenerContainer<String, String>> containers;
     private final CommonErrorHandler errorHandler;
     private volatile boolean running;
-    private org.springframework.context.ApplicationEventPublisher applicationEventPublisher;
-    private org.springframework.context.ApplicationContext applicationContext;
+    private ApplicationEventPublisher applicationEventPublisher;
+    private ApplicationContext applicationContext;
 
     public KafkaConsumerEndpointRegistrar(
             ConsumerFactory<String, String> consumerFactory,
@@ -66,14 +70,14 @@ public class KafkaConsumerEndpointRegistrar implements SmartLifecycle,
 
     @Override
     public void setApplicationEventPublisher(
-            org.springframework.context.ApplicationEventPublisher applicationEventPublisher) {
+            ApplicationEventPublisher applicationEventPublisher) {
         this.applicationEventPublisher = applicationEventPublisher;
         wireObservationSurface();
     }
 
     @Override
     public void setApplicationContext(
-            org.springframework.context.ApplicationContext applicationContext) {
+            ApplicationContext applicationContext) {
         this.applicationContext = applicationContext;
         wireObservationSurface();
     }
@@ -148,7 +152,7 @@ public class KafkaConsumerEndpointRegistrar implements SmartLifecycle,
         container.stop();
     }
 
-    private ConcurrentMessageListenerContainer<String, String> createContainer(
+    private static ConcurrentMessageListenerContainer<String, String> createContainer(
             ConsumerFactory<String, String> consumerFactory,
             KafkaIntegrationEventListener listener,
             KafkaEventBusProperties properties,

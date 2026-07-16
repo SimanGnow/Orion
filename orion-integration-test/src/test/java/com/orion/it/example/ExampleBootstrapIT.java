@@ -58,7 +58,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         // 全量 @SpringBootApplication 装配时会拉它们入场——排除以保证本 IT 反映「真实 example 部署」边界。
         "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.mongo.MongoAutoConfiguration,"
                 + "org.springframework.boot.autoconfigure.data.mongo.MongoDataAutoConfiguration,"
-                + "com.orion.redis.config.OrionRedisAutoConfig"
+                + "com.orion.redis.config.OrionRedisAutoConfig,"
+                // 2.1-K5 双 broker 守卫：orion-integration-test classpath 含 orion-event-bus-kafka（供 Kafka 单测 / 选择性 import IT），
+                // 本 Redis 全栈 IT 排除 Kafka auto-config，避免 KafkaBrokerExclusivityGuard 误 fire（Redis 路径不激活 Kafka）。
+                + "com.orion.eventbus.kafka.config.OrionEventBusKafkaAutoConfig,"
+                + "com.orion.eventbus.kafka.config.KafkaConsumerAutoConfig,"
+                + "com.orion.eventbus.kafka.config.KafkaTopicAdminAutoConfig"
 })
 class ExampleBootstrapIT {
 

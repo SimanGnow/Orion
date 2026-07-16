@@ -12,6 +12,13 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.observation.DefaultMeterObservationHandler;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.micrometer.observation.ObservationRegistry;
+import org.apache.kafka.clients.admin.AdminClient;
+import org.apache.kafka.clients.admin.AdminClientConfig;
+import org.apache.kafka.clients.admin.NewTopic;
+import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.consumer.KafkaConsumer;
+import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.serialization.StringDeserializer;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,6 +28,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -33,9 +41,15 @@ import org.testcontainers.utility.DockerImageName;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -50,6 +64,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * orion-integration-test 无法启动 Kafka @SpringBootTest，故本 IT 在聚合壳模块跑（guard 强制）。
  *
  * <p>验收②：不手工 @Import adapter 组件、不手工 @EntityScan、不手工 new invoker--全经生产 imports 自动发现。
+ *
+ * <p>TOPIC 为 {@value #FIDELITY_PARTITIONS} 分区：场景⑥据此实证 partitionKey 路由（同 key 落同分区），
+ * 非单分区巧合；其余场景单事件/同 key 重复不受影响。
  */
 @SpringBootTest(classes = KafkaEventBusFidelityIT.TestApp.class)
 @Testcontainers
@@ -65,6 +82,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 })
 class KafkaEventBusFidelityIT {
 
+    static final int FIDELITY_PARTITIONS = 3;
     static final String TOPIC = "k6.fidelity";
     static final String DLT_TOPIC = TOPIC + ".dlt";
 
@@ -84,13 +102,12 @@ class KafkaEventBusFidelityIT {
     }
 
     private static void createTopics() {
-        try (org.apache.kafka.clients.admin.AdminClient admin = org.apache.kafka.clients.admin.AdminClient.create(
-                java.util.Map.of(org.apache.kafka.clients.admin.AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG,
-                        KAFKA.getBootstrapServers()))) {
-            admin.createTopics(java.util.List.of(
-                    new org.apache.kafka.clients.admin.NewTopic(TOPIC, 1, (short) 1),
-                    new org.apache.kafka.clients.admin.NewTopic(DLT_TOPIC, 1, (short) 1)))
-                    .all().get(15, java.util.concurrent.TimeUnit.SECONDS);
+        try (AdminClient admin = AdminClient.create(Map.of(
+                AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers()))) {
+            admin.createTopics(List.of(
+                    new NewTopic(TOPIC, FIDELITY_PARTITIONS, (short) 1),
+                    new NewTopic(DLT_TOPIC, 1, (short) 1)))
+                    .all().get(15, TimeUnit.SECONDS);
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
@@ -158,9 +175,6 @@ class KafkaEventBusFidelityIT {
 
     /**
      * 场景①：publish -> 真 broker -> 真 listener -> 真实事务 invoker -> typed handler 派发。
-     */
-    /**
-     * 场景①：publish -> 真 broker -> 真 listener -> 真实事务 invoker -> typed handler 派发。
      * 用 payload.getId()（每事件唯一）断言，避免跨测试共享 handler 计数的交错干扰。
      */
     @Test
@@ -182,8 +196,11 @@ class KafkaEventBusFidelityIT {
     }
 
     /**
-     * 场景②：同 payload.getId() 重复投递仅生效一次（真实 MySQL uk_received_consumer_event + exists 预检）。
-     * 真实幂等度量 = received_event 表行数（唯一约束保证 1 行，不受 at-least-once 重投的 handler 计数影响）。
+     * 场景②：同 payload.getId() 重复投递仅生效一次（真实 MySQL uk_received_consumer_event + exists 预检）+ D2 ACK 行为。
+     * <p>真实幂等度量 = received_event 表行数（唯一约束保证 1 行，不受 at-least-once 重投的 handler 计数影响）。
+     * <p>D2 ACK 区分断言：重复消息经 exists 预检正常 ACK，不触发 URE 重试/落 DLT。无 exists 预检时重复 -> save 冲突 ->
+     * rollback-only -> 提交抛 URE -> DefaultErrorHandler 重试 max-attempts 次 -> 落 DLT（~max-attempts×retry-interval 后）。
+     * row==1 在有无修复下均成立（约束保证），不足以区分；「重复 payloadId 不落 DLT」是 D2 ACK 的端到端区分断言。
      */
     @Test
     void scenario2_duplicatePayloadIdConsumedOnceViaRealMysqlUniqueConstraint() throws Exception {
@@ -199,11 +216,17 @@ class KafkaEventBusFidelityIT {
                 .untilAsserted(() -> assertThat(receivedEventCount(payloadId))
                         .as("同 payload.getId() 重复投递经真实 MySQL uk_received_consumer_event 唯一约束仅落 1 行")
                         .isEqualTo(1));
+
+        // D2 ACK：重复 payloadId 在 retry-DLT 危险窗口内不落 DLT（> max-attempts×retry-interval=3s + 余量）。
+        // 无预检时 DLT 于 ~3s 出现 -> isFalse 失败；exists 预检下永不落 DLT -> isFalse 成立。
+        assertThat(dltReachedWithin(payloadId, Duration.ofSeconds(6)))
+                .as("D2 exists 预检：重复消息正常 ACK，不落 DLT（无预检时 3×URE 重试后落 DLT）")
+                .isFalse();
     }
 
     /** received_event 表中 (k6-fidelity, payloadId) 的行数。 */
     private int receivedEventCount(String payloadId) {
-        return new org.springframework.jdbc.core.JdbcTemplate(dataSource)
+        return new JdbcTemplate(dataSource)
                 .queryForObject("SELECT COUNT(*) FROM received_event WHERE consumer_id = ? AND event_id = ?",
                         Integer.class, "k6-fidelity", payloadId);
     }
@@ -254,7 +277,9 @@ class KafkaEventBusFidelityIT {
     }
 
     /**
-     * 场景⑥：同 partitionKey(arId) 同分区保序。publish 3 个同 arId 事件 -> handler 按发布顺序收到。
+     * 场景⑥：同 partitionKey(arId) 同分区保序 + partitionKey 路由实证。
+     * <p>{@value #FIDELITY_PARTITIONS} 分区主题下，同 arId（=record key）的 3 条 record 必落同一分区（partitionKey 路由），
+     * 并按偏移顺序派发。单分区巧合已被排除（3 分区下跨分区无序，同 key 保序 <=> 同分区）。
      */
     @Test
     void scenario6_samePartitionKeyPreservesOrder() throws Exception {
@@ -267,22 +292,27 @@ class KafkaEventBusFidelityIT {
         eventBus.publish(new FidelityEventData(id2, e2)).get(15, TimeUnit.SECONDS);
         eventBus.publish(new FidelityEventData(id3, e3)).get(15, TimeUnit.SECONDS);
 
+        // 同 partitionKey(arId) -> 同 record key -> 同分区 -> 按偏移顺序派发
         Awaitility.await().atMost(Duration.ofSeconds(15)).pollInterval(Duration.ofMillis(200))
                 .untilAsserted(() -> assertThat(handler.receivedOrder)
                         .as("同 partitionKey(arId) 同分区保序").containsSubsequence(id1, id2, id3));
+
+        // partitionKey 路由实证：同 arId 的 3 条 record 落同一分区（3 分区主题，非单分区巧合）
+        assertThat(partitionsOfKey(arId))
+                .as("同 partitionKey(arId) 的 3 条 record 落同一分区（partitionKey 路由实证）")
+                .hasSize(1);
     }
 
-    /** 从 DLT topic poll 含 payloadId 的首条 record value（15s 超时）。 */
+    /** 从 DLT topic poll 含 payloadId 的首条 record value（15s 超时）。场景⑤用。 */
     private String consumeFromDlt(String payloadId) {
-        try (org.apache.kafka.clients.consumer.KafkaConsumer<String, String> consumer =
-                     new org.apache.kafka.clients.consumer.KafkaConsumer<>(java.util.Map.of(
-                             org.apache.kafka.clients.consumer.ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers(),
-                             org.apache.kafka.clients.consumer.ConsumerConfig.GROUP_ID_CONFIG, "k6-dlt-probe-" + UUID.randomUUID(),
-                             org.apache.kafka.clients.consumer.ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest",
-                             org.apache.kafka.clients.consumer.ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false,
-                             org.apache.kafka.clients.consumer.ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, org.apache.kafka.common.serialization.StringDeserializer.class,
-                             org.apache.kafka.clients.consumer.ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, org.apache.kafka.common.serialization.StringDeserializer.class))) {
-            consumer.subscribe(java.util.List.of(DLT_TOPIC));
+        try (KafkaConsumer<String, String> consumer = new KafkaConsumer<>(Map.of(
+                ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers(),
+                ConsumerConfig.GROUP_ID_CONFIG, "k6-dlt-probe-" + UUID.randomUUID(),
+                ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest",
+                ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false,
+                ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class,
+                ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class))) {
+            consumer.subscribe(List.of(DLT_TOPIC));
             long deadline = System.currentTimeMillis() + 15_000L;
             while (System.currentTimeMillis() < deadline) {
                 var records = consumer.poll(Duration.ofMillis(500));
@@ -294,6 +324,66 @@ class KafkaEventBusFidelityIT {
             }
         }
         return null;
+    }
+
+    /**
+     * 场景② D2 ACK 区分：DLT 中是否在 window 内出现含 payloadId 的 record。
+     * <p>assign + seekToBeginning（DLT 单分区 0）避 subscribe 重平衡延迟，首轮 poll 即可读。window 须 > max-attempts×retry-interval。
+     */
+    private boolean dltReachedWithin(String payloadId, Duration window) {
+        try (KafkaConsumer<String, String> consumer = new KafkaConsumer<>(Map.of(
+                ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers(),
+                ConsumerConfig.GROUP_ID_CONFIG, "k6-dlt-probe-" + UUID.randomUUID(),
+                ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest",
+                ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false,
+                ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class,
+                ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class))) {
+            TopicPartition dlt = new TopicPartition(DLT_TOPIC, 0);
+            consumer.assign(List.of(dlt));
+            consumer.seekToBeginning(List.of(dlt));
+            long deadline = System.currentTimeMillis() + window.toMillis();
+            while (System.currentTimeMillis() < deadline) {
+                for (var r : consumer.poll(Duration.ofMillis(500))) {
+                    if (r.value() != null && r.value().contains(payloadId)) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+    }
+
+    /**
+     * 场景⑥ partitionKey 路由实证：TOPIC 中 key=partitionKey 的 record 所落分区集合。同 key 应单一分区。
+     * <p>assign 全部 {@value #FIDELITY_PARTITIONS} 分区 + seekToBeginning，读到 3 条匹配即止。
+     */
+    private Set<Integer> partitionsOfKey(String partitionKey) {
+        Set<Integer> partitions = new HashSet<>();
+        List<TopicPartition> parts = new ArrayList<>();
+        for (int p = 0; p < FIDELITY_PARTITIONS; p++) {
+            parts.add(new TopicPartition(TOPIC, p));
+        }
+        try (KafkaConsumer<String, String> consumer = new KafkaConsumer<>(Map.of(
+                ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers(),
+                ConsumerConfig.GROUP_ID_CONFIG, "k6-partition-probe-" + UUID.randomUUID(),
+                ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest",
+                ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false,
+                ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class,
+                ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class))) {
+            consumer.assign(parts);
+            consumer.seekToBeginning(parts);
+            int matched = 0;
+            long deadline = System.currentTimeMillis() + 10_000L;
+            while (System.currentTimeMillis() < deadline && matched < 3) {
+                for (var r : consumer.poll(Duration.ofMillis(500))) {
+                    if (partitionKey.equals(r.key())) {
+                        partitions.add(r.partition());
+                        matched++;
+                    }
+                }
+            }
+            return partitions;
+        }
     }
 
     /**
@@ -348,11 +438,11 @@ class KafkaEventBusFidelityIT {
 
     public static class FidelityHandler implements IntegrationHandler<FidelityEvent> {
         /** payload id -> 调用次数（场景②幂等断言「仅一次」）。 */
-        final java.util.Map<String, AtomicInteger> perIdCount = new java.util.concurrent.ConcurrentHashMap<>();
+        final Map<String, AtomicInteger> perIdCount = new ConcurrentHashMap<>();
         /** 收到顺序（场景⑥保序断言）。 */
-        final java.util.List<String> receivedOrder = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        final List<String> receivedOrder = Collections.synchronizedList(new ArrayList<>());
         /** 注入失败的 payload id（场景④临时失败 / 场景⑤持续失败）。 */
-        final java.util.Set<String> failIds = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        final Set<String> failIds = ConcurrentHashMap.newKeySet();
 
         @Override
         public void handle(FidelityEvent integrationEvent) {

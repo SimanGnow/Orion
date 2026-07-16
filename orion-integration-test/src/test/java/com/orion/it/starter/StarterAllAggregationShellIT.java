@@ -53,7 +53,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @TestPropertySource(properties = {
         "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.mongo.MongoAutoConfiguration,"
-                + "org.springframework.boot.autoconfigure.data.mongo.MongoDataAutoConfiguration"
+                + "org.springframework.boot.autoconfigure.data.mongo.MongoDataAutoConfiguration,"
+                // 2.1-K5 双 broker 守卫：orion-integration-test classpath 含 orion-event-bus-kafka（供 Kafka 单测 / 选择性 import IT），
+                // 本 starter-all（Redis 栈）聚合壳 IT 排除 Kafka auto-config，避免 KafkaBrokerExclusivityGuard 误 fire（聚合壳不含 Kafka）。
+                + "com.orion.eventbus.kafka.config.OrionEventBusKafkaAutoConfig,"
+                + "com.orion.eventbus.kafka.config.KafkaConsumerAutoConfig,"
+                + "com.orion.eventbus.kafka.config.KafkaTopicAdminAutoConfig"
 })
 class StarterAllAggregationShellIT {
 

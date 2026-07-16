@@ -204,12 +204,23 @@
             </dependency>
 
             <!-- ========== Micrometer（2.1-K6 D4/D8） ========== -->
-            <!-- micrometer-core（SimpleMeterRegistry + DefaultMeterObservationHandler）：spring-kafka 中 optional 不传递，
-                 Orion BOM 显式 pin ${micrometer.version}=1.13.7（与 spring-kafka 传递的 micrometer-observation 同链）。
-                 test-scope 用于 starter-kafka 的 spring.kafka.listener 指标断言。micrometer-observation 复用 spring-kafka 传递。 -->
+            <!-- Orion BOM 显式 pin 整条 micrometer 1.13.7 链（core + observation + commons），与 spring-kafka 3.2.5 传递的
+                 micrometer-observation 1.13.7 同链。core 在 spring-kafka 中 optional 不传递；observation/commons 虽经
+                 spring-kafka 传递，但 BOM 统一受管避免后续 spring-kafka 升级时 core 与 observation/commons 版本漂移。
+                 test-scope 用于 starter-kafka 的 spring.kafka.listener 指标断言（SimpleMeterRegistry + DefaultMeterObservationHandler）。 -->
             <dependency>
                 <groupId>io.micrometer</groupId>
                 <artifactId>micrometer-core</artifactId>
+                <version>${micrometer.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.micrometer</groupId>
+                <artifactId>micrometer-observation</artifactId>
+                <version>${micrometer.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.micrometer</groupId>
+                <artifactId>micrometer-commons</artifactId>
                 <version>${micrometer.version}</version>
             </dependency>
 

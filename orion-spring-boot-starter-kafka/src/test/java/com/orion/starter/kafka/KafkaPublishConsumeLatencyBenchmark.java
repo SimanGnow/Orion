@@ -122,7 +122,10 @@ class KafkaPublishConsumeLatencyBenchmark {
         }
         java.util.Arrays.sort(latencies);
         long p50 = latencies[measure / 2];
-        long p99 = latencies[(int) (measure * 0.99)];
+        // nearest-rank p99：ceil(0.99*n)-1（n=100 -> idx 98），与 max(idx 99) 区分，
+        // 避免 p99==max 的统计退化（原 latencies[(int)(n*0.99)] 对 n=100 取 idx 99 = max）。
+        int p99Index = (int) Math.ceil(measure * 0.99) - 1;
+        long p99 = latencies[Math.min(p99Index, measure - 1)];
         long max = latencies[measure - 1];
         System.out.println("BENCH_RESULT publish->consume latency (ms): p50=" + p50 + " p99=" + p99 + " max=" + max
                 + " (warmup=" + warmup + ", measure=" + measure + ")");

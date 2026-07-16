@@ -3,6 +3,7 @@
 > 驱动：[`doc/project-refactor-plan/09-execution-plan-2.1.md`](../../../doc/project-refactor-plan/09-execution-plan-2.1.md) §2.1-K6 · ADR-0005 §5
 > 前置任务：[K5](../../../doc/project-refactor-plan/acceptance/2.1-k5-starter-kafka-shell.md) · [K4](../../../doc/project-refactor-plan/acceptance/2.1-k4-kafka-dlt-recovery.md) · [K3](../../../doc/project-refactor-plan/acceptance/2.1-k3-kafka-consumer.md)
 > 分支基线：`refactor/2.1-k5-starter-kafka-shell`（链式，非 `main`）
+> 修订：r6（实现偏差回写：并发事务 IT 的确定性协调由 `CyclicBarrier` 改为 `SaveCountingRepository` save-latch。Barrier 只保证两线程同抵 `exists=false` 栅栏，**保证不了 winner 先于 loser `save()` 提交**--该 happens-before 正是本用例制造竞态（loser INSERT 撞 winner 已提交行）的必要条件，Barrier 后仍须 sleep/自旋等 winner 提交，重引时序 flaky。save-latch（`awaitSavesEntered(2)` + handler 内 `blockFirst` 持事务开）提供该确定性顺序，是 5x 门禁零 flaky 的原因。正文各处已同步改写并留 r6 标注）
 > 修订：r5（review r4 反馈：scope 回写须实际落盘（plan/ADR/acceptance/README 已改）、并发验收改为独立事务 IT（无 Kafka ACK）、spike 仅作设计证据。已 spike/dep:tree/字节码核实）
 
 ## Context
@@ -71,7 +72,7 @@ IDENTITY 立即 INSERT -> 冲突在 `save()` 内抛（catch 命中）-> 但冲�
 
 **精确口径**：`exists()` 是**已提交重复的 fast-path**（事务内无 INSERT -> 干净提交 -> ACK），**并发仲裁由唯一约束承担**（既有能力，非本修复新增）。本修复**不声称「并发幂等已修复」**--并发无重复处理（唯一约束）本就成立，本修复只修「已提交重复消息正常 ACK」。
 
-**并发验证 = 独立事务 IT（r5，修正 r4 不可执行模型）**：直接调 invoker 无 Kafka error handler、无 ACK；真 Kafka 同 key 落同分区 + 容器 `concurrency=1` **不形成 Kafka 并发**。故并发验证为 `orion-integration-test/.../event/ReceivedEventIdempotencyTransactionIT.java`（**纯事务级，非 Kafka 测试**）：真 MySQL + Spring 代理 invoker + `CyclicBarrier` 确保两事务均完成 `exists=false` -> winner 提交 -> 断言 loser 首次 `consume` 抛 `UnexpectedRollbackException` -> 测试显式发起 loser 二次 `consume` 断言 `exists` 命中正常返回（无 URE）+ handler 仅一次。**不声称 Kafka ACK**；Kafka 顺序重复 ACK 由 Fidelity 场景②验证。无 max-attempts 介入（无 error handler）；Kafka 路径 max-attempts 属 handler 失败重试（场景④/⑤），非幂等路径。
+**并发验证 = 独立事务 IT（r5 立项，r6 更新协调机制）**：直接调 invoker 无 Kafka error handler、无 ACK；真 Kafka 同 key 落同分区 + 容器 `concurrency=1` **不形成 Kafka 并发**。故并发验证为 `orion-integration-test/.../event/ReceivedEventIdempotencyTransactionIT.java`（**纯事务级，非 Kafka 测试**）：真 MySQL + Spring 代理 invoker + `SaveCountingRepository` save-latch（**r6，取代 r5 设想的 `CyclicBarrier`**——Barrier 只保证两线程同抵 `exists=false` 栅栏，保证不了 winner 先于 loser `save()` 提交，Barrier 后仍须 sleep/自旋等提交；save-latch 的 `awaitSavesEntered(2)` + handler 内 `blockFirst` 持 winner 事务开，硬保证「两 consume 均入 `save`（loser 的 `exists` 已执行且 winner 未提交）」再释放 winner 提交）确保 loser INSERT 撞 winner 已提交行 -> 断言 loser 首次 `consume` 抛 `UnexpectedRollbackException` -> 测试显式发起 loser 二次 `consume` 断言 `exists` 命中正常返回（无 URE）+ handler 仅一次。**不声称 Kafka ACK**；Kafka 顺序重复 ACK 由 Fidelity 场景②验证。无 max-attempts 介入（无 error handler）；Kafka 路径 max-attempts 属 handler 失败重试（场景④/⑤），非幂等路径。
 
 **`saveAndFlush()` 不采用**：仅确定冲突抛出时机，不解决 rollback-only（冲突 INSERT 仍标记事务 rollback-only）。
 
@@ -81,7 +82,7 @@ IDENTITY 立即 INSERT -> 冲突在 `save()` 内抛（catch 命中）-> 但冲�
 - **RED**：真实事务 invoker（Spring bean）+ 同 `payload.getId()` 重复 -> `UnexpectedRollbackException`（spike 已证可复现）。
 - **GREEN**：`consume` 加 `if (receivedEventRepository.exists(consumerId, eventData.getPayload().getId())) return;` -> 重复 ACK 正常、handler 一次。
 - **mismatch 子用例**：`eventData.getEventId() != payload.getId()` 时预检用 `payload.getId()` 仍正确幂等。
-- **并发事务 IT（r5，`orion-integration-test/.../event/ReceivedEventIdempotencyTransactionIT.java`）**：真 MySQL + Spring 代理 invoker + `CyclicBarrier`，两事务同新事件 -> winner 提交 -> 断言 loser 首次 `consume` 抛 `UnexpectedRollbackException` -> 测试显式发起 loser 二次 `consume` -> `exists` 命中正常返回（无 URE）+ handler 仅一次。**不声称 Kafka ACK**（无 error handler，无 max-attempts）。
+- **并发事务 IT（r5 立项 / r6 协调机制，`orion-integration-test/.../event/ReceivedEventIdempotencyTransactionIT.java`）**：真 MySQL + Spring 代理 invoker + `SaveCountingRepository` save-latch（r6，取代 `CyclicBarrier`），两事务同新事件 -> save-latch 确认双双入 `save` 后释放 winner 提交 -> 断言 loser 首次 `consume` 抛 `UnexpectedRollbackException` -> 测试显式发起 loser 二次 `consume` -> `exists` 命中正常返回（无 URE）+ handler 仅一次。**不声称 Kafka ACK**（无 error handler，无 max-attempts）。
 - **门禁纪律**：RED 必须先复现。若 TDD 期某环境首次为绿 -> 停止写生产码，返回 design 复审，不得以「鲁棒性加固」名义落 `exists()`。
 
 ### D3 · 生产自动发现装配（验收②）：固定单一方案，无 fallback
@@ -146,7 +147,7 @@ Awaitility 确定性等待；失败/重投/DLT 时序用 latch/gate + 稳定窗�
 
 r3/r4 的 `orion-spring` invoker 修复、micrometer 版本治理（orion-bom）、幂等事务 IT、K3/K4 遗留口径修正**超出 K6 原影响文件**。按 workflow（影响文件对不上须先回写计划+ADR），**r5 已实际落盘**（非仅 design 内描述）：
 
-- **`09-execution-plan-2.1.md` §2.1-K6 影响文件**（已改）：追加 `orion-spring/.../event/integration/IntegrationEventHandlerInvoker.java`（`exists(payload.getId())` 预检）+ orion-spring 单测；`orion-integration-test/.../event/ReceivedEventIdempotencyTransactionIT.java`（独立并发事务 IT，`CyclicBarrier`）；`orion-bom/pom.xml`（`micrometer.version`=1.13.7 + `micrometer-core` 受管）；starter-kafka pom（`micrometer-core` test + enforcer）；观测面 Path A（`KafkaConsumerEndpointRegistrar`+`KafkaConsumerAutoConfig`，固定单一方案非条件）；K3/K4 遗留 #3 actuator 健康口径修正。
+- **`09-execution-plan-2.1.md` §2.1-K6 影响文件**（已改）：追加 `orion-spring/.../event/integration/IntegrationEventHandlerInvoker.java`（`exists(payload.getId())` 预检）+ orion-spring 单测；`orion-integration-test/.../event/ReceivedEventIdempotencyTransactionIT.java`（独立并发事务 IT，`SaveCountingRepository` save-latch，r6 取代 r5 `CyclicBarrier`）；`orion-bom/pom.xml`（`micrometer.version`=1.13.7 + `micrometer-core` 受管）；starter-kafka pom（`micrometer-core` test + enforcer）；观测面 Path A（`KafkaConsumerEndpointRegistrar`+`KafkaConsumerAutoConfig`，固定单一方案非条件）；K3/K4 遗留 #3 actuator 健康口径修正。
 - **`09-execution-plan-2.1.md` §2.1-K6 验收标准**（已改）：③ 增真实事务 invoker + `exists` 预检 + 并发事务 IT + mismatch 子用例；⑤ 改 Path A 固定（事件捕获 + 真实 `spring.kafka.listener` timer）+ actuator 健康口径修正 + README #15。
 - **ADR-0005**（已改）：§2.4 补 `exists()` 预检修复裁决；§2.6 补 Path A observation 接线 + actuator 健康口径修正；§5 K6 行更新（exists/Path A/health/micrometer/并发 IT/benchmark combine.self）。
 - **acceptance**（已改）：`2.1-k3`/`2.1-k4` #3 追加【2.1-K6 口径修正】；`acceptance/README.md` 追加 §跨任务通用遗留 **#15**（listener 专属健康指示器后续--非 #11 Redis CCE / #13 Redis auto-config 时序，二者不承载 health 遗留）。
@@ -163,7 +164,7 @@ r3/r4 的 `orion-spring` invoker 修复、micrometer 版本治理（orion-bom）
 | ⑤ | 超重试上限落 DLT | handler 持续抛达 `max-attempts` -> DLT，`commitRecovered=true` 推进 offset | DLT 收原 payload + 失败 header；`attempts==maxAttempts`；不无限重投 |
 | ⑥ | 同 partitionKey 保序 | publish N 个同 `arId` 事件 -> 同分区 -> 按偏移顺序派发 | handler 收到顺序 == publish 顺序 |
 
-> 并发幂等（事务级）不在 Fidelity 场景表--直接调 invoker 无 Kafka ACK、真 Kafka `concurrency=1` 同分区不形成并发；由 D2 独立事务 IT（`orion-integration-test/.../event/ReceivedEventIdempotencyTransactionIT.java`，`CyclicBarrier`）验证。场景② = Kafka **顺序**重复 ACK（exists 预检）。
+> 并发幂等（事务级）不在 Fidelity 场景表--直接调 invoker 无 Kafka ACK、真 Kafka `concurrency=1` 同分区不形成并发；由 D2 独立事务 IT（`orion-integration-test/.../event/ReceivedEventIdempotencyTransactionIT.java`，`SaveCountingRepository` save-latch，r6 取代 r5 `CyclicBarrier`）验证。场景② = Kafka **顺序**重复 ACK（exists 预检）。
 
 ## Dual-Path Parity Extension（`KafkaRedisDeserializerParityTest`，orion-integration-test）
 
