@@ -40,14 +40,14 @@ review followup #1：`e2b540a fix(2x-SR-1): review followup #1 - 补迁 11 orion
 
 ## 测试结果
 
-| 测试套件 | 类型 | 数量 | 状态 |
-| --- | --- | --- | --- |
+| 测试套件 | 类型 | 数量 | 状态 | 备注 |
+| --- | --- | --- | --- | --- |
 | 全量 reactor `mvn clean install`（含 Testcontainers MySQL/Redis/Kafka IT） | 单测 + IT | 448 | ✅ 0 红 | orion-integration-test 259（含 SR-1 守卫）；原 K6 基线全量 447 / orion-integration-test 258 |
 
 ## TDD 证据
 
 **review followup #1（11 补迁）= TDD RED->GREEN**：
-- RED：源码扫描守卫 `ShimImportMigrationGuardTest` 迁移前 fail（11 违例：orion-example 的 OrderId / 4 EventHandler / 3 CmdHandler 旧 import）。`mvn -pl orion-integration-test test -Dtest=ShimImportMigrationGuardTest` -> Tests run: 1, **Failures: 1**。
+- RED：源码扫描守卫 `ShimImportMigrationGuardTest` 迁移前 fail--父快照 11 旧 import 分布于 8 文件（OrderId + 4 EventHandler + 3 CmdHandler；CmdHandler 各含 Command+CommandHandler 2 import），守卫逐文件首命中即 break，输出 **8 违例文件**、Tests run: 1, Failures: 1。
 - GREEN：补迁 11 import 后 -> Tests run: 1, **Failures: 0**。
 
 **原 15 文件迁移（初始 SR-1）= TDD 例外**（非 TDD）：初始 SR-1 为纯 import 迁移 refactor，执行时未先写 RED（无新增行为可 RED），已迁代码无法追溯 RED。按 Orion 流程登记 TDD 例外（refactor、零行为变更），**已获用户批准（2026-07-18）**；后续由 `ShimImportMigrationGuardTest` 守卫覆盖回归。不再称 TDD。
@@ -77,8 +77,8 @@ review followup #1：`e2b540a fix(2x-SR-1): review followup #1 - 补迁 11 orion
 
 | 反馈 | 根因 | 修复 |
 | --- | --- | --- |
-| [P1] 漏迁 11 个非载体旧 import（Command 3 / CommandHandler 3 / DomainEventHandler 4 / EntityId 1，均 orion-example） | SR-1 执行 `orion-*/src` glob 未递归进 `orion-example/example-*/src`，误判 example 已迁（仅 OrderPayCmdHandler 单例） | 迁移 11 import（8 文件）；补源码扫描守卫 `ShimImportMigrationGuardTest`（RED 11 -> GREEN） |
-| [P1] TDD 门禁未满足（验收把 green->迁移->green 记为 TDD，无 RED） | 初始 SR-1 未先写 RED | 11 followup 用守卫 RED（fail 11）-> GREEN（migrate）；原 15 已迁无 RED 追溯，登记 TDD 例外（refactor、零行为变更）已获用户批准，不再称 TDD |
+| [P1] 漏迁 11 个非载体旧 import（Command 3 / CommandHandler 3 / DomainEventHandler 4 / EntityId 1，均 orion-example） | SR-1 执行 `orion-*/src` glob 未递归进 `orion-example/example-*/src`，误判 example 已迁（仅 OrderPayCmdHandler 单例） | 迁移 11 import（8 文件）；补源码扫描守卫 `ShimImportMigrationGuardTest`（RED：8 违例文件/1 failure -> GREEN） |
+| [P1] TDD 门禁未满足（验收把 green->迁移->green 记为 TDD，无 RED） | 初始 SR-1 未先写 RED | 11 import followup 用守卫 RED（8 违例文件/1 failure）-> GREEN（migrate 8 文件）；原 15 已迁无 RED 追溯，登记 TDD 例外（refactor、零行为变更）已获用户批准，不再称 TDD |
 | [P2] 测试计数 258（实为 orion-integration-test 单模块数，误作全量） | 258 是模块数，全量 = 447（pre-guard）/ 448（post-guard） | 更正为全量 448（orion-integration-test 259 含守卫；原 K6 基线 447/258），拆口径 |
 | r12 勘误本身错误（称 DomainEventHandler/Command/CommandHandler=0） | r12 基于 glob-bug 误判 | r13 撤销 r12；§0.5 计数恢复 4/3/3 |
 
