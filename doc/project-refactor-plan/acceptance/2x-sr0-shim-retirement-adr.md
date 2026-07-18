@@ -7,7 +7,7 @@
 
 ## 任务摘要
 
-2.x 壳退役的 brainstorming 裁决门。计划文件 r9 为任务拆解、非已批准设计；本任务过门产出 ADR-0007（Accepted），冻结删除/保留双 manifest，修订 migration §3.7 口径，把 09-2.x 状态翻为「已裁决，SR-2 可启动」。SR-1（additive import 迁移）与 SR-2~SR-4b（破坏性）的执行范围由此锁定。
+2.x 壳退役的 brainstorming 裁决门。计划文件 r11（经 SR-0 review followup #1/#2）为任务拆解、非已批准设计；本任务过门产出 ADR-0007（Accepted），冻结删除/保留双 manifest，修订 migration §3.7 口径，把 09-2.x 状态翻为「已裁决，SR-1 可启动；SR-2+ 受 2.1 GA 门禁」。SR-1（additive import 迁移）与 SR-2~SR-4b（破坏性）的执行范围由此锁定。
 
 ## 实现摘要
 
@@ -27,14 +27,14 @@
 | --- | --- | --- |
 | ① ADR Accepted，含消费者调查结论、版本窗口、三项去留裁决、ReceivedEventRepository 处置 | ✅ | ADR-0007 §2.1 / §3.1 / §3.6 / §3.3 |
 | ② 删除/保留双 manifest 冻结且逐条附 grep 证据，§0.4 成员级逐项标注删除/保留 | ✅ | §0.1/§0.2/§0.4 frozen；ADR §2.2/§2.3 grep 证据；§3.7/§3.8 逐项裁决 |
-| ③ 本文件状态翻「已裁决，SR-2 可启动」 | ✅ | 09-2.x line 5 |
+| ③ 本文件状态翻「已裁决，SR-1 可启动；SR-2+ 受 2.1 GA 门禁」 | ✅ | 09-2.x line 5 |
 | migration §3.7 ReceivedEventRepository 口径修订 | ✅ | migration line 234 勘误 |
 
 ## 证据摘要
 
 - **外部消费者调查**：根 pom 无 `distributionManagement`、无 CI 发布流水线；ADR-0005/0006「当前无业务使用框架」；migration §3.7「2.x 升级时清理」。结论：无外部消费者，2.2 破坏性窗口安全。
 - **§0.5 四路重扫**（HEAD `ed75b14`）：无 2.1 C* 回归（C0 rebase K6 未新增删除集引用）；§0.5 计数为 import-only，9 类另有 FQN 形式编译引用（已归 SR-1/SR-3a/SR-3b 任务描述）；`ShimInterfaceCompatTest`（6 处 FQN 引用）补入 shim 测试删除清单。
-- **§0.4 全量重盘**：`grep -rn '@Deprecated' orion-*/src/main` = 61 个真实注解（r11 更正：精确过滤口径见 ADR §2.3）；§0.4 表 9 行中 8 行为真注解，第 9 行（`OrionHandlerBeanDefinitionRegistrar` L51）为 JavaDoc 代码分支标记；5 项新发现已补入 §0.4。
+- **§0.4 全量重盘**：`grep -rn '@Deprecated' orion-*/src/main` = 61 个真实注解（r11 更正：精确过滤口径见 ADR §2.3）；§0.4 表经 r10 冻结 14 行（9 原始 + 5 新发现），原始 9 行中 8 行为真注解，第 9 行（`OrionHandlerBeanDefinitionRegistrar` L51）为 JavaDoc 代码分支标记；5 项新发现已补入 §0.4。
 
 ## 裁决摘要
 
@@ -64,7 +64,10 @@ N/A - 非编码 ADR 裁决任务，无运行时行为变更。
 
 - ADR-0007：[`../adr/0007-shim-retirement.md`](../adr/0007-shim-retirement.md)
 - 计划：[`../09-execution-plan-2.x-shim-retirement.md`](../09-execution-plan-2.x-shim-retirement.md) §SR-0
-- 主 commit：`aa801f7`
+- 主 commit：`aa801f7`（ADR-0007 + 冻结 manifest）
+- 验收 commit：`48b54e6`
+- review followup #1：`01e0476`（SR-3a 编译断链 + 计数 65->61 + 状态/口径）
+- 索引同步：`f9c512d`
 - 下游：SR-1（additive import 迁移，可启动）-> SR-2 ~ SR-4b（破坏性，2.1 GA 后）
 
 
@@ -80,3 +83,15 @@ N/A - 非编码 ADR 裁决任务，无运行时行为变更。
 | [P2] 验收 OutboxEventRepository 笔误 | `OutboxEventRepository` vs `OutboxEventEntity` | 更正为 `OutboxEventEntity.getEventType()` |
 
 followup commit：见本次 `docs(2x-SR-0): review followup #1` 提交（r11）。
+
+
+## review followup #2 修复对照（验收摘要同步）
+
+| 反馈 | 修复 |
+| --- | --- |
+| 验收摘要仍写「计划版本 r9」+「SR-2 可启动」 | line 10 同步 r11 +「SR-1 可启动，SR-2+ 受 2.1 GA 门禁」 |
+| 验收项 ③ 仍写「SR-2 可启动」 | line 30 同步当前口径 |
+| 证据摘要「§0.4 表 9 行」 | 更正为「14 行（9 原始 + 5 新发现）」对齐 ADR §2.3 |
+| Refs 缺 followup commits | 补列 `01e0476` + `f9c512d`（+ `48b54e6`） |
+
+followup commit：见本次 review followup #2 提交。
