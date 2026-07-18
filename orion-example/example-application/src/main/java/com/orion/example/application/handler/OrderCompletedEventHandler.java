@@ -1,6 +1,6 @@
 package com.orion.example.application.handler;
 
-import com.orion.core.event.DomainEventHandler;
+import com.orion.event.core.domain.DomainEventHandler;
 import com.orion.example.domain.event.OrderCompletedEvent;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
