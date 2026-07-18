@@ -95,3 +95,13 @@ followup commit：见本次 `docs(2x-SR-0): review followup #1` 提交（r11）�
 | Refs 缺 followup commits | 补列 `01e0476` + `f9c512d`（+ `48b54e6`） |
 
 followup commit：见本次 review followup #2 提交。
+
+
+## review followup #3 修复对照（ADR 同步）
+
+| 反馈/发现 | 修复 |
+| --- | --- |
+| ADR 状态行（§首）仍写「r9 任务拆解」「SR-2 可启动」 | 同步 r11 +「SR-1 可启动，SR-2+ 受 2.1 GA 门禁」（对齐 plan line 5 + 验收，followup #2 漏 ADR） |
+| ADR §2.2 ShimInterfaceCompatTest 仍写「SR-3a/3b」 | 改「前置于 SR-3a 处置以保证删除旧 event/bus 类型后的编译闭合」（对齐 [P0] r11，followup #1 漏 ADR） |
+
+followup commit：`d6a6263`。

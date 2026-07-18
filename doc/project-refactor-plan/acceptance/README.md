@@ -38,12 +38,12 @@
 | P0-7 Redis Stream 手动 ACK + PEL 恢复 + DLQ | ✅ 已验收（review 已 followup ×3） | [p0-7-redis-stream-ack.md](./p0-7-redis-stream-ack.md) | `d452b71` + `9a18baa` + `545bbd8` + `2e29cf7` |
 | P0-8 InMemoryEventBus 按 mode 派发 EventProcessingStrategy | ✅ 已验收 | [p0-8-inmemory-eventbus-strategy.md](./p0-8-inmemory-eventbus-strategy.md) | `5d346a2` |
 | P0-9 故障注入集成测试套件 | ✅ 已验收（review 已 followup，CI flaky 门禁已坐实） | [p0-9-fault-injection-it-suite.md](./p0-9-fault-injection-it-suite.md) | `ede7abf` + `8d2566b` + `d73901e` + `0c5282a` |
-| P1-1 前置边界守卫基线（ArchUnit + maven-enforcer） | ✅ 已验收（review 已 followup ×2） | [p1-1-archunit-baseline.md](./p1-1-archunit-baseline.md) | `033fc27` + `45a4ed7` + `08871cb` |
-| P1-2 抽出 orion-api（纯业务契约）+ 新建 orion-spring（registrar） | ✅ 已验收（review 已 followup ×2） | [p1-2-orion-api-spring.md](./p1-2-orion-api-spring.md) | `3f2332e` + `31c7989` + `7bae333` |
+| P1-1 前置边界守卫基线（ArchUnit + maven-enforcer） | ✅ 已验收（review 已 followup ×3） | [p1-1-archunit-baseline.md](./p1-1-archunit-baseline.md) | `033fc27` + `45a4ed7` + `08871cb` |
+| P1-2 抽出 orion-api（纯业务契约）+ 新建 orion-spring（registrar） | ✅ 已验收（review 已 followup ×3） | [p1-2-orion-api-spring.md](./p1-2-orion-api-spring.md) | `3f2332e` + `31c7989` + `7bae333` |
 | P1-3 抽出 orion-lock-core + 平迁 orion-outbox-core 到根级 | ✅ 已验收（review 已 followup ×5 + P1-9 收口） | [p1-3-extract-core-modules.md](./p1-3-extract-core-modules.md) | `9cc0891` + `9c3e26c` + `85cc8e9` + `12522e9` + `acfde7a` + `7a38c17` |
-| P1-4 抽出 orion-event-core + event 契约/数据接口上移 orion-api | ✅ 已验收（review 已 followup ×2）（event-core 抽取部分） | [p1-4-extract-event-core.md](./p1-4-extract-event-core.md) | `1ed4abc` + `831c383` + `edaef48` |
+| P1-4 抽出 orion-event-core + event 契约/数据接口上移 orion-api | ✅ 已验收（review 已 followup ×3）（event-core 抽取部分） | [p1-4-extract-event-core.md](./p1-4-extract-event-core.md) | `1ed4abc` + `831c383` + `edaef48` |
 | P1-4 followup: orion-outbox-core 摘除 orion-core | ✅ 已验收 | [p1-4-outbox-core-decouple.md](./p1-4-outbox-core-decouple.md) | `17b3fc1` |
-| P1-4 拆解 orion-infrastructure：query-mongo / core event / spring TX 适配迁移 | ✅ 已验收（review 已 followup ×2） | [p1-4-infrastructure-split.md](./p1-4-infrastructure-split.md) | `8adb40c` + `a8dd10e` + `ed6924e` |
+| P1-4 拆解 orion-infrastructure：query-mongo / core event / spring TX 适配迁移 | ✅ 已验收（review 已 followup ×3） | [p1-4-infrastructure-split.md](./p1-4-infrastructure-split.md) | `8adb40c` + `a8dd10e` + `ed6924e` |
 | P1-5 抽出 orion-query-jpa（QueryDSL 查询工具） | ✅ 已验收（review 已 followup） | [p1-5-extract-query-jpa.md](./p1-5-extract-query-jpa.md) | `9c4deb9` + `3e1b23f` |
 | P1-6 拆分 orion-redis → event-bus-redis + lock-redis + event-bus-inmemory | ✅ 已验收（review 已 followup） | [p1-6-split-redis.md](./p1-6-split-redis.md) | `ae74883` + `1b5d1e1` + `83ef659` + `4217bc9` + `4adee11` + `5d12032` |
 | P1-7 拆分 Starter：starter-core / starter-jpa / starter-redis + starter-all 兼容壳 | ✅ 已验收（review 已 followup ×1） | [p1-7-split-starter.md](./p1-7-split-starter.md) | `29f301a` + `85d3e5a` + `50ee786` + `920146d` + `f66ec81` + `47072a5` |
@@ -61,13 +61,13 @@
 | P2-10 持久化读路径 upgrade-on-read（event_record 加载 + outbox 补偿读） | ✅ 已验收 | [p2-10-upgrade-on-read.md](./p2-10-upgrade-on-read.md) | `ba8e834` |
 | P2-11 Redis 在途版本化 envelope（消费路径 upgrade-on-read） | ✅ 已验收（review 已 followup） | [p2-11-redis-versioned-envelope.md](./p2-11-redis-versioned-envelope.md) | `27a81db` + `e1d7c65` + `2142493` + `9b17676` + `09ce3f1` |
 | P3-0 立 ADR-0003（窗口期 additive 决策）+ 回写 ADR-0002（ADR，非编码） | ✅ 已验收（review 已 followup） | [p3-0-adr-0003-window-additive.md](./p3-0-adr-0003-window-additive.md) | `2fc83d4` + `35371c6` + `24f7399` |
-| P3-1b topic 迁出构造函数 → `TopicResolver`（接生产调用点） | ✅ 已验收（review 已 followup ×2） | [p3-1b-topic-resolver-publish-path.md](./p3-1b-topic-resolver-publish-path.md) | `ec16733` + `0fb404c` + `d9bec81` |
+| P3-1b topic 迁出构造函数 → `TopicResolver`（接生产调用点） | ✅ 已验收（review 已 followup ×3） | [p3-1b-topic-resolver-publish-path.md](./p3-1b-topic-resolver-publish-path.md) | `ec16733` + `0fb404c` + `d9bec81` |
 | P3-2a `@Published` 注解 + 事件 headers 载体 + 默认值红线 | ✅ 已验收（review 已 followup） | [p3-2a-published-headers.md](./p3-2a-published-headers.md) | `c467f23` + `b9230c0` |
 | P3-2b 对外事件契约校验（ArchUnit + 启动扫描） | ✅ 已验收（review 已 followup） | [p3-2b-contract-validation.md](./p3-2b-contract-validation.md) | `23700d3` + `4c6c2de` |
 | P3-1a-0 立 ADR-0004（类型合并决策 Accepted）+ 回写 ADR-0002 + 同步 03/10（ADR，非编码） | ✅ 已验收 | [p3-1a-0-adr-0004-type-hierarchy-merge.md](./p3-1a-0-adr-0004-type-hierarchy-merge.md) | `9124b2e` |
 | P3-1a-1 前置路由审计 + 特征化测试（钉死合并前分类） | ✅ 已验收 | [p3-1a-1-routing-audit.md](./p3-1a-1-routing-audit.md) | `74db79e` |
-| P3-1a-2 类型合并 + N1 收口 + handler 链 fail-fast + ArchUnit | ✅ 已验收（review 已 followup ×2） | [p3-1a-2-type-hierarchy-merge.md](./p3-1a-2-type-hierarchy-merge.md) | `04e63c1` + `3eac0b1` + `cb21a38` + `6b5b273` |
-| P3-1a-3 `IntegrationEventConverter` 降级 + 回归 IT + 套件门禁 | ✅ 已验收（review 已 followup ×2） | [p3-1a-3-converter-deprecation.md](./p3-1a-3-converter-deprecation.md) | `2c4f03e` + `b8f91c5` + `fa849bd` |
+| P3-1a-2 类型合并 + N1 收口 + handler 链 fail-fast + ArchUnit | ✅ 已验收（review 已 followup ×3） | [p3-1a-2-type-hierarchy-merge.md](./p3-1a-2-type-hierarchy-merge.md) | `04e63c1` + `3eac0b1` + `cb21a38` + `6b5b273` |
+| P3-1a-3 `IntegrationEventConverter` 降级 + 回归 IT + 套件门禁 | ✅ 已验收（review 已 followup ×3） | [p3-1a-3-converter-deprecation.md](./p3-1a-3-converter-deprecation.md) | `2c4f03e` + `b8f91c5` + `fa849bd` |
 | GA-0a 修 #9 `EventUpgradeIT` 扫描污染（轻，可先落地） | ✅ 已验收 | [ga-0a-scan-pollution.md](./ga-0a-scan-pollution.md) | `cc06760` |
 | GA-0b 修 #8 `PackageCycleTest` 包循环（非破坏性解环 · GA-4 发布前强制门禁） | ✅ 已验收 | [ga-0b-package-cycle-break.md](./ga-0b-package-cycle-break.md) | `43e1388` |
 | GA-1 性能基线 harness（AFTER_COMMIT < 50ms + Outbox 补偿 1 万条 < 5s） | ✅ 已验收 | [ga-1-performance-baseline.md](./ga-1-performance-baseline.md) | `99fe637` |
@@ -77,12 +77,12 @@
 | 2.1-K0 立 ADR-0005（Kafka adapter 多 broker 能力验证）+ 回写 02/05/08/ADR-0002/导航（ADR，非编码） | ✅ 已验收（review 已 followup） | [2.1-k0-adr-0005-kafka-adapter.md](./2.1-k0-adr-0005-kafka-adapter.md) | `3d6ceb3` + `a9a84cb` + `5be2d3b` + `1917592` |
 | 2.1-K1 新建 orion-event-bus-kafka 模块骨架 + 版本/依赖/边界守卫接线 | ✅ 已验收（review 已 followup） | [2.1-k1-module-skeleton.md](./2.1-k1-module-skeleton.md) | `b63bc33` + `c1a8b2e` |
 | 2.1-K2 `KafkaEventBus` 发布路径（topic 惰性解析 + partitionKey 保序 + version header + KafkaTemplate.send） | ✅ 已验收（review 已 followup） | [2.1-k2-kafka-eventbus-publish.md](./2.1-k2-kafka-eventbus-publish.md) | `4f823cd` + `ca12760` |
-| 2.1-K3 Kafka 消费容器 + upgrade-on-read + 手动 ACK 委托幂等 | ✅ 已验收（review 已 followup ×2） | [2.1-k3-kafka-consumer.md](./2.1-k3-kafka-consumer.md) | `7b9a29b` + `a0454ab` + `4e1ab4d` |
+| 2.1-K3 Kafka 消费容器 + upgrade-on-read + 手动 ACK 委托幂等 | ✅ 已验收（review 已 followup ×3） | [2.1-k3-kafka-consumer.md](./2.1-k3-kafka-consumer.md) | `7b9a29b` + `a0454ab` + `4e1ab4d` |
 | 2.1-K4 Kafka DLT 死信 topic + DefaultErrorHandler 重试恢复 + topic admin | ✅ 已验收（review 已 followup ×5，闭环） | [2.1-k4-kafka-dlt-recovery.md](./2.1-k4-kafka-dlt-recovery.md) | `6f7660c` + `444dd0c` + `1d62151` + `634f9b2` + `39b1574` + `72da652` |
 | 2.1-K5 `orion-spring-boot-starter-kafka` 聚合壳 + 自动装配兜让 + 双 broker 守卫 + publisher bootstrap 统一属性源 | ✅ 已验收（review 已 followup ×3） | [2.1-k5-starter-kafka-shell.md](./2.1-k5-starter-kafka-shell.md) | `165d910` + `0d9538a` + `d7b4a11` + `8cd229a` |
 | 2.1-K6 Kafka Fidelity IT（真容器端到端）+ 5x 零 flaky 门禁 | ✅ 已验收（review 已 followup；5x 门禁 5/5 + 全量 reactor+IT 零红 258 tests） | [2.1-k6-kafka-fidelity.md](./2.1-k6-kafka-fidelity.md) | `bdfa859` + `ffde312` |
 | 2.1-C0 立 ADR-0006（CQRS 投影抽象 additive 技术验证）+ 回写 02/05/08/导航/2.1 补注（ADR，非编码） | ⏳ review followup #1 已落（待复审；含 rebase 到 K6 tip `ffde312`） | [2.1-c0-adr-0006-cqrs-projection.md](./2.1-c0-adr-0006-cqrs-projection.md) | `7789f6e` + `fa75ce8`（rebase 前 `c2e379d`） |
-| 2.x-SR-0 立 ADR-0007（@Deprecated 兼容壳整批退役裁决）+ 冻结删除/保留 manifest + migration §3.7 口径修订（ADR，非编码） | ✅ 已验收（review 已 followup ×2） | [2x-sr0-shim-retirement-adr.md](./2x-sr0-shim-retirement-adr.md) | `aa801f7` + `48b54e6` + `01e0476` + `f9c512d` + `24bdb6c` |
+| 2.x-SR-0 立 ADR-0007（@Deprecated 兼容壳整批退役裁决）+ 冻结删除/保留 manifest + migration §3.7 口径修订（ADR，非编码） | ✅ 已验收（review 已 followup ×3） | [2x-sr0-shim-retirement-adr.md](./2x-sr0-shim-retirement-adr.md) | `aa801f7` + `48b54e6` + `01e0476` + `f9c512d` + `24bdb6c` + `d6a6263` |
 
 ## 跨任务通用遗留
 
