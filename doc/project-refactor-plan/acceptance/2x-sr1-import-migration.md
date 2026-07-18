@@ -12,6 +12,7 @@ SR-1 把仓内对 §0.2 别名的**非载体** import 切到新包（零删除�
 ## 实现摘要
 
 主 commit：`26b6c8f refactor(2x-SR-1): 仓内旧 import 迁移（additive 零删除）+ §0.5 计数勘误`
+review followup #1：`e2b540a fix(2x-SR-1): review followup #1 - 补迁 11 orion-example 旧 import + 源码扫描守卫(RED->GREEN) + r13 撤销 r12`
 
 | 文件 | 变更 |
 | --- | --- |
@@ -32,26 +33,30 @@ SR-1 把仓内对 §0.2 别名的**非载体** import 切到新包（零删除�
 
 | 验收项 | 状态 | 证据 |
 | --- | --- | --- |
-| ① 仓内旧 import 与旧 `@Subscribe` FQN 仅剩载体白名单 | ✅ | grep 核实：剩余旧 import 均为载体（RedisEventBus/SimpleEventBusManager/Fake*/StarterAllAggregationShellIT/ExternalApiIntegrationEventIT/RedisEventBusTopicResolver*IT/LegacyCoreSubscribeEvent） |
+| ① 仓内旧 import 与旧 `@Subscribe` FQN 仅剩载体白名单 | ✅（followup #1 补迁后） | 源码扫描守卫 `ShimImportMigrationGuardTest` 绿（自动化全仓非载体）；初始 SR-1 因 `orion-*/src` glob bug 漏迁 11，followup #1 补迁 |
 | ② `EntityId`（含 `AggregateRoot<ID extends EntityId>` 边界）迁移后泛型边界不破裂，`orion-core`/`orion-jpa` 编译通过 | ✅ | `mvn -DskipTests clean install` BUILD SUCCESS；`DomainEvent` 不纳入 per ADR §3.5 |
-| ③ `ShimInterfaceCompatTest`/`EventTypeShimCompatTest`/`StarterAllAggregationShellIT`/`RedisStreamFidelityIT`/`KafkaObservationSurfaceIT` 全绿 | ✅ | 全量 reactor 258 tests 0 红（见测试结果） |
-| ④ 全量 reactor `mvn clean install` 零红，无生产行为变更 | ✅ | 258 tests = K6 基线，0 Failures/Errors/Skipped |
+| ③ `ShimInterfaceCompatTest`/`EventTypeShimCompatTest`/`StarterAllAggregationShellIT`/`RedisStreamFidelityIT`/`KafkaObservationSurfaceIT` 全绿 | ✅ | 全量 reactor 448 tests 0 红（见测试结果） |
+| ④ 全量 reactor `mvn clean install` 零红，无生产行为变更 | ✅ | 448 tests 0 红（orion-integration-test 259 含守卫；原 K6 基线 447/258），0 Failures/Errors/Skipped |
 
 ## 测试结果
 
 | 测试套件 | 类型 | 数量 | 状态 |
 | --- | --- | --- | --- |
-| 全量 reactor `mvn clean install`（含 Testcontainers MySQL/Redis/Kafka IT） | 单测 + IT | 258 | ✅ 0 红（= K6 基线，零行为变更） |
+| 全量 reactor `mvn clean install`（含 Testcontainers MySQL/Redis/Kafka IT） | 单测 + IT | 448 | ✅ 0 红 | orion-integration-test 259（含 SR-1 守卫）；原 K6 基线全量 447 / orion-integration-test 258 |
 
 ## TDD 证据
 
-SR-1 为纯 import 迁移 refactor（零行为变更），无新增行为可 RED。验证方式 = TDD **REFACTOR** 阶段：K6 基线（258 tests green）-> 迁移 -> 全量 reactor 仍 258 tests 0 红（行为不变）。计划 §SR-1 验收④本身以「全量 reactor 零红、无生产行为变更」为门禁（非新 RED）。
+**review followup #1（11 补迁）= TDD RED->GREEN**：
+- RED：源码扫描守卫 `ShimImportMigrationGuardTest` 迁移前 fail（11 违例：orion-example 的 OrderId / 4 EventHandler / 3 CmdHandler 旧 import）。`mvn -pl orion-integration-test test -Dtest=ShimImportMigrationGuardTest` -> Tests run: 1, **Failures: 1**。
+- GREEN：补迁 11 import 后 -> Tests run: 1, **Failures: 0**。
+
+**原 15 文件迁移（初始 SR-1）= TDD 例外**（非 TDD）：初始 SR-1 为纯 import 迁移 refactor，执行时未先写 RED（无新增行为可 RED），已迁代码无法追溯 RED。按 Orion 流程登记 TDD 例外（refactor、零行为变更），**已获用户批准（2026-07-18）**；后续由 `ShimImportMigrationGuardTest` 守卫覆盖回归。不再称 TDD。
 
 ## 设计偏差记录
 
 | 计划描述 | 实际实现 | 原因 |
 | --- | --- | --- |
-| §0.5 `DomainEventHandler`=4、`Command`=3、`CommandHandler`=3 import | SR-1 实际 0 可迁 | Agent A §0.5 扫描误报--example 处理器/命令处理器 pre-SR-1 已迁 `com.orion.event.core.domain.DomainEventHandler` / `com.orion.api.{command,annotation}.*`（P3-1a 类型合并期间）。§0.5 已 r12 勘误 |
+| §0.5 `DomainEventHandler`=4、`Command`=3、`CommandHandler`=3 import | SR-1 初始漏迁 11（glob bug），followup #1 补迁 | SR-1 执行 `orion-*/src` glob 未递归进 `orion-example/example-*/src`，误判 example 已迁（仅 OrderPayCmdHandler 单例已迁）。r12「=0」勘误本身错误，r13 撤销；§0.5 计数恢复 4/3/3 |
 | same-package `EntityId`（DomainRepository/AggregateRoot）用 import 迁移 | 改用 FQN `com.orion.api.domain.EntityId` | 同包旧 `EntityId` 与新 import 同名冲突（JLS 单类型导入 vs 同包类型），必须 FQN |
 | （脚本 bug）`replace(old,new,1)` 只替首个 | 多 import 文件改用 replace-all | 3 个 outbox/perf IT 各 3 个 event.bus import，首版只迁 1；构建前 grep 发现并修正 |
 
@@ -61,7 +66,20 @@ SR-1 为纯 import 迁移 refactor（零行为变更），无新增行为可 RED
 
 ## Refs
 
-- 计划：[`../09-execution-plan-2.x-shim-retirement.md`](../09-execution-plan-2.x-shim-retirement.md) §SR-1（r12 §0.5 勘误）
+- 计划：[`../09-execution-plan-2.x-shim-retirement.md`](../09-execution-plan-2.x-shim-retirement.md) §SR-1（r13 撤销 r12；§0.5 计数恢复 4/3/3）
 - ADR：[`../adr/0007-shim-retirement.md`](../adr/0007-shim-retirement.md) §3.5
 - 主 commit：`26b6c8f`
+- review followup #1：`e2b540a`
 - 下游：SR-2（壳模块退役，须 2.1 GA 后）
+
+
+## review followup #1 修复对照（r13）
+
+| 反馈 | 根因 | 修复 |
+| --- | --- | --- |
+| [P1] 漏迁 11 个非载体旧 import（Command 3 / CommandHandler 3 / DomainEventHandler 4 / EntityId 1，均 orion-example） | SR-1 执行 `orion-*/src` glob 未递归进 `orion-example/example-*/src`，误判 example 已迁（仅 OrderPayCmdHandler 单例） | 迁移 11 import（8 文件）；补源码扫描守卫 `ShimImportMigrationGuardTest`（RED 11 -> GREEN） |
+| [P1] TDD 门禁未满足（验收把 green->迁移->green 记为 TDD，无 RED） | 初始 SR-1 未先写 RED | 11 followup 用守卫 RED（fail 11）-> GREEN（migrate）；原 15 已迁无 RED 追溯，登记 TDD 例外（refactor、零行为变更）已获用户批准，不再称 TDD |
+| [P2] 测试计数 258（实为 orion-integration-test 单模块数，误作全量） | 258 是模块数，全量 = 447（pre-guard）/ 448（post-guard） | 更正为全量 448（orion-integration-test 259 含守卫；原 K6 基线 447/258），拆口径 |
+| r12 勘误本身错误（称 DomainEventHandler/Command/CommandHandler=0） | r12 基于 glob-bug 误判 | r13 撤销 r12；§0.5 计数恢复 4/3/3 |
+
+followup commit：`e2b540a`（code + plan r13）；本验收 md 同步于 docs commit。

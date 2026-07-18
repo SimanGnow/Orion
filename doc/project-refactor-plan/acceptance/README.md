@@ -83,7 +83,7 @@
 | 2.1-K6 Kafka Fidelity IT（真容器端到端）+ 5x 零 flaky 门禁 | ✅ 已验收（review 已 followup；5x 门禁 5/5 + 全量 reactor+IT 零红 258 tests） | [2.1-k6-kafka-fidelity.md](./2.1-k6-kafka-fidelity.md) | `bdfa859` + `ffde312` |
 | 2.1-C0 立 ADR-0006（CQRS 投影抽象 additive 技术验证）+ 回写 02/05/08/导航/2.1 补注（ADR，非编码） | ⏳ review followup #1 已落（待复审；含 rebase 到 K6 tip `ffde312`） | [2.1-c0-adr-0006-cqrs-projection.md](./2.1-c0-adr-0006-cqrs-projection.md) | `7789f6e` + `fa75ce8`（rebase 前 `c2e379d`） |
 | 2.x-SR-0 立 ADR-0007（@Deprecated 兼容壳整批退役裁决）+ 冻结删除/保留 manifest + migration §3.7 口径修订（ADR，非编码） | ✅ 已验收（review 已 followup ×3） | [2x-sr0-shim-retirement-adr.md](./2x-sr0-shim-retirement-adr.md) | `aa801f7` + `48b54e6` + `01e0476` + `f9c512d` + `24bdb6c` + `d6a6263` |
-| 2.x-SR-1 仓内旧 import 迁移（additive 零删除）- EntityId/event.bus/Subscribe 非载体切新包 | ✅ 已验收 | [2x-sr1-import-migration.md](./2x-sr1-import-migration.md) | `26b6c8f` |
+| 2.x-SR-1 仓内旧 import 迁移（additive 零删除）- EntityId/event.bus/Subscribe/Command/CommandHandler/DomainEventHandler 非载体切新包 | ✅ 已验收（review 已 followup ×1） | [2x-sr1-import-migration.md](./2x-sr1-import-migration.md) | `26b6c8f` + `e2b540a` |
 
 ## 跨任务通用遗留
 
