@@ -34,7 +34,7 @@
 
 - **外部消费者调查**：根 pom 无 `distributionManagement`、无 CI 发布流水线；ADR-0005/0006「当前无业务使用框架」；migration §3.7「2.x 升级时清理」。结论：无外部消费者，2.2 破坏性窗口安全。
 - **§0.5 四路重扫**（HEAD `ed75b14`）：无 2.1 C* 回归（C0 rebase K6 未新增删除集引用）；§0.5 计数为 import-only，9 类另有 FQN 形式编译引用（已归 SR-1/SR-3a/SR-3b 任务描述）；`ShimInterfaceCompatTest`（6 处 FQN 引用）补入 shim 测试删除清单。
-- **§0.4 全量重盘**：`grep -rn '@Deprecated' orion-*/src/main` = 65 个真实注解；§0.4 表 9 行中 8 行为真注解，第 9 行（`OrionHandlerBeanDefinitionRegistrar` L51）为 JavaDoc 代码分支标记；5 项新发现已补入 §0.4。
+- **§0.4 全量重盘**：`grep -rn '@Deprecated' orion-*/src/main` = 61 个真实注解（r11 更正：精确过滤口径见 ADR §2.3）；§0.4 表 9 行中 8 行为真注解，第 9 行（`OrionHandlerBeanDefinitionRegistrar` L51）为 JavaDoc 代码分支标记；5 项新发现已补入 §0.4。
 
 ## 裁决摘要
 
@@ -52,7 +52,7 @@
 
 ## 已知遗留
 
-1. **OutboxEventRepository.getEventType() 留至 3.0** - 外部 outbox impl 抽象契约，2.x 不删。**触发清理**：3.0 外部 impl 迁移 ADR 后退役（SR-4a 登记跨任务通用遗留）。
+1. **OutboxEventEntity.getEventType() 留至 3.0** - 外部 outbox impl 抽象契约，2.x 不删。**触发清理**：3.0 外部 impl 迁移 ADR 后退役（SR-4a 登记跨任务通用遗留）。
 2. **ReceivedEventRepository 永久红线** - SPI 收敛非壳退役，2.x 不动。**触发清理**：未来真实需求时另起独立 SPI 迁移 ADR。
 3. **DomainEvent 19 引用可选统一** - 未纳入 SR-1。**触发清理**：日后另起 additive 任务统一到 `api.event.DomainEvent`。
 
@@ -66,3 +66,17 @@ N/A - 非编码 ADR 裁决任务，无运行时行为变更。
 - 计划：[`../09-execution-plan-2.x-shim-retirement.md`](../09-execution-plan-2.x-shim-retirement.md) §SR-0
 - 主 commit：`aa801f7`
 - 下游：SR-1（additive import 迁移，可启动）-> SR-2 ~ SR-4b（破坏性，2.1 GA 后）
+
+
+## review followup #1 修复对照（r11）
+
+| 反馈 | 根因 | 修复 |
+| --- | --- | --- |
+| [P0] SR-3a->SR-3b 编译断链 | `ShimInterfaceCompatTest`/`RedisEventBusTopicResolver*IT`/`EventTypeShimCompatTest` 剩余引用 SR-3a 删除集 event/bus 类型，却分在 SR-3b | 前置到 SR-3a 迁移/删除（plan SR-3a 范围⑦/影响文件/验收⑧）；SR-3b 仅留 legacy @Subscribe 语义（`LegacyCoreSubscribeEvent`/`TopicResolverTest` 不引用 SR-3a 删除集） |
+| [P1] @Deprecated 计数 65 不成立 | 65 含假阳（注释行 + `@SuppressWarnings` 注释提及 `@Deprecated`） | 更正为 **61**（精确过滤口径见 ADR §2.3）；r10/r11 注 + 本验收同步 |
+| [P1] migration §3.6 getEventType 仍写 2.x | 与 ADR §3.4「留至 3.0」矛盾 | migration line 226 改「留至 3.0（ADR-0007 §3.4）」 |
+| [P1] DomainEvent SR-1 口径未回填 | §0.5/§SR-1 仍写「由 SR-0 裁决」 | 回填「SR-0 已裁决不纳入 SR-1（仅 SR-3a implements 连锁必需）」 |
+| [P1] 阶段状态矛盾 | plan line5「SR-2 可启动」vs ADR「SR-2+ 等 2.1 GA」；导航「待裁决」 | 统一「SR-1 可启动，SR-2+ 受 2.1 GA 门禁」；导航改「SR-0 已裁决·ADR-0007」 |
+| [P2] 验收 OutboxEventRepository 笔误 | `OutboxEventRepository` vs `OutboxEventEntity` | 更正为 `OutboxEventEntity.getEventType()` |
+
+followup commit：见本次 `docs(2x-SR-0): review followup #1` 提交（r11）。

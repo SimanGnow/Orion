@@ -33,7 +33,7 @@
 
 ### 2.3 §0.4 全量 `@Deprecated` 重盘
 
-`grep -rn '@Deprecated' orion-*/src/main` 共 **65** 个真实注解。§0.4 表 9 行中：**8 行对应真实注解**；第 9 行（`OrionHandlerBeanDefinitionRegistrar` L51）实为 JavaDoc 注释标记的旧 `CommandHandler` FQN 识别分支，**非 `@Deprecated` 注解**，归 SR-3b 代码分支清理。**5 项新发现**未在原 §0.4 表（见 §3.8）。
+`grep -rn '@Deprecated' orion-*/src/main` 共 **61** 个真实注解（精确过滤：`grep -rn '@Deprecated' orion-*/src/main | grep -E ':[0-9]+:\s*@Deprecated(\(|$|[[:space:]])'`；原始 81 行含 18 行注释/JavaDoc 假阳 + 2 行 `@SuppressWarnings("deprecation")` 注释提及 `@Deprecated` 的假阳）。§0.4 表经 r10 冻结 14 行（9 原始 + 5 新发现），原始 9 行中 **8 行为真注解**；第 9 行（`OrionHandlerBeanDefinitionRegistrar` L51）实为 JavaDoc 注释标记的旧 `CommandHandler` FQN 识别分支，**非 `@Deprecated` 注解**，归 SR-3b 代码分支清理。**5 项新发现**未在原 §0.4 表（见 §3.8）。
 
 ## 3. 裁决（Decision）
 

@@ -16,7 +16,7 @@
 
 > **2.1 主线（已确认）**：Kafka adapter（A）——任务清单 K0~K6 见 [`09-execution-plan-2.1.md`](./09-execution-plan-2.1.md)，承接 [`adr/0005-kafka-event-bus-adapter.md`](./adr/0005-kafka-event-bus-adapter.md) Accepted。
 
-> **2.x 壳退役（待裁决）**：`@Deprecated` 兼容壳整批退役（`orion-redis` / `orion-infrastructure` 壳模块 + `orion-core` 别名集群 + jpa/query 残留壳）——任务清单 SR-0/SR-1(可并行)→ SR-2 → SR-3a/3b → SR-4a/4b 见 [`09-execution-plan-2.x-shim-retirement.md`](./09-execution-plan-2.x-shim-retirement.md)。破坏性变更，**不入 2.1 additive 主线**，须先过 SR-0 裁决（外部消费者确认 + 版本窗口 ADR）。
+> **2.x 壳退役（SR-0 已裁决·ADR-0007）**：`@Deprecated` 兼容壳整批退役（`orion-redis` / `orion-infrastructure` 壳模块 + `orion-core` 别名集群 + jpa/query 残留壳）——任务清单 SR-0/SR-1(可并行)→ SR-2 → SR-3a/3b → SR-4a/4b 见 [`09-execution-plan-2.x-shim-retirement.md`](./09-execution-plan-2.x-shim-retirement.md)。破坏性变更，**不入 2.1 additive 主线**，SR-1 可启动，SR-2+ 须 2.1 GA 后。
 
 ---
 
