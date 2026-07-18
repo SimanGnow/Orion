@@ -7,7 +7,7 @@
 
 本 ADR 是 **SR-0 非编码任务**，目的：把 2.x 壳退役的**承载版本窗口、SR 链基线、外部消费者确认、删除/保留双 manifest 冻结、§0.4 成员级 `@Deprecated` 逐项裁决、`ReceivedEventRepository` SPI 处置**写死，作为 SR-1 ~ SR-4b 编码任务的范围基线。一旦接受，后续任务不得在未另起 ADR 的情况下扩大到「SPI 收敛迁移」「破坏性总线合并」「读侧另造查询抽象」--这三项分别归 `ReceivedEventRepository` 未来 SPI ADR、[ADR-0002](./0002-unified-event-bus-design.md) §4 阶段三/四、既有 `Query`/`QueryHandler` 面。
 
-> 本 ADR 是 2.x 计划的 brainstorming 门输出。计划文件（r9 任务拆解）本身**不是已批准设计**；经本 ADR 裁决冻结后，状态翻为「已裁决，SR-2 可启动」。
+> 本 ADR 是 2.x 计划的 brainstorming 门输出。计划文件（r11 任务拆解）本身**不是已批准设计**；经本 ADR 裁决冻结后，状态翻为「已裁决，SR-1 可启动；SR-2+ 受 2.1 GA 门禁」。
 
 ---
 
@@ -28,7 +28,7 @@
 
 - **无 2.1 C* 回归**：C0 rebase 到 K6（`ed75b14`）未对任何删除集类型新增引用，manifest 稳定。
 - §0.5 计数列此前的口径是 **import-only**；9 类（`IntegrationEventBus`/`DomainEventBus`/`EventBus`/`CommandHandler`/`QueryHandler`/`IntegrationEventConsumer`/`IntegrationEventTypeResolver`/`EventHandlerInvoker`/`IntegrationEventTopicProvider`）另有 FQN 形式编译引用（`.class` / FQN `implements`），已分别归 SR-1/SR-3a/SR-3b 任务描述，计数列冻结时改标「import 计数」并附注。
-- 新增 `ShimInterfaceCompatTest`（`orion-integration-test/.../arch/`，6 处 FQN 引用）补入 shim 测试删除清单（SR-3a/3b），与 `EventTypeShimCompatTest` 同处置。
+- 新增 `ShimInterfaceCompatTest`（`orion-integration-test/.../arch/`，6 处 FQN 引用）补入 shim 测试删除清单，前置于 SR-3a 处置以保证删除旧 event/bus 类型后的编译闭合；与 `EventTypeShimCompatTest` 同处置。
 - 5 个红线类型（`IntegrationEvent`/`EventData`/`DomainEvent`/`OutboxEventEntity`/`ReceivedEventRepository`）确认不在删除集，边界/成员未误触。
 
 ### 2.3 §0.4 全量 `@Deprecated` 重盘
