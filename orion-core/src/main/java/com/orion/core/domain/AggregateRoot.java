@@ -18,7 +18,7 @@ import static lombok.AccessLevel.PROTECTED;
 @Setter(PROTECTED)
 @MappedSuperclass
 @NoArgsConstructor
-public abstract class AggregateRoot<ID extends EntityId> implements com.orion.api.domain.AggregateRoot<ID> {
+public abstract class AggregateRoot<ID extends com.orion.api.domain.EntityId> implements com.orion.api.domain.AggregateRoot<ID> {
     @EmbeddedId
     private ID id;
 

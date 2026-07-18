@@ -1,6 +1,6 @@
 package com.orion.jpa.testdomain;
 
-import com.orion.core.domain.EntityId;
+import com.orion.api.domain.EntityId;
 import jakarta.persistence.Embeddable;
 
 import java.util.Objects;

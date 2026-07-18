@@ -1,6 +1,6 @@
 package com.orion.core.event.domain;
 
-import com.orion.core.domain.EntityId;
+import com.orion.api.domain.EntityId;
 import com.orion.core.event.DomainEvent;
 import com.orion.core.event.DomainEventCollector;
 

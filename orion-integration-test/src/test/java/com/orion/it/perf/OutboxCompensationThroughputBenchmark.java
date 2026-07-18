@@ -1,8 +1,8 @@
 package com.orion.it.perf;
 
-import com.orion.core.event.bus.DomainEventBus;
-import com.orion.core.event.bus.EventBus;
-import com.orion.core.event.bus.IntegrationEventBus;
+import com.orion.event.bus.DomainEventBus;
+import com.orion.event.bus.EventBus;
+import com.orion.event.bus.IntegrationEventBus;
 import com.orion.core.event.data.IntegrationEventData;
 import com.orion.core.event.integration.IntegrationEvent;
 import com.orion.core.outbox.OutboxEventEntity.EventState;
