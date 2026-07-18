@@ -1,0 +1,121 @@
+# ADR-0007 · @Deprecated 兼容壳整批退役（2.x 破坏性窗口裁决）
+
+> 状态：**已接受（Accepted）** · 起草日期：2026-07-18 · 阶段：2.x 破坏性版本（与 2.1 additive 主线隔离）
+> 前置 ADR：[ADR-0002](./0002-unified-event-bus-design.md)（统一事件总线，Proposed）· [ADR-0004](./0004-event-type-hierarchy-merge.md)（受控类型合并）· [ADR-0005](./0005-kafka-event-bus-adapter.md)（Kafka adapter）· [ADR-0006](./0006-cqrs-projection-abstraction.md)（CQRS 投影）
+> 驱动任务：[`../09-execution-plan-2.x-shim-retirement.md`](../09-execution-plan-2.x-shim-retirement.md) SR-0 ~ SR-4b
+> 驱动文档：[`../migration/2.0-ga-upgrade.md`](../migration/2.0-ga-upgrade.md) §3.7（退役动作清单）· [`../../project-architecture-review-2.1.md`](../../project-architecture-review-2.1.md) §5
+
+本 ADR 是 **SR-0 非编码任务**，目的：把 2.x 壳退役的**承载版本窗口、SR 链基线、外部消费者确认、删除/保留双 manifest 冻结、§0.4 成员级 `@Deprecated` 逐项裁决、`ReceivedEventRepository` SPI 处置**写死，作为 SR-1 ~ SR-4b 编码任务的范围基线。一旦接受，后续任务不得在未另起 ADR 的情况下扩大到「SPI 收敛迁移」「破坏性总线合并」「读侧另造查询抽象」--这三项分别归 `ReceivedEventRepository` 未来 SPI ADR、[ADR-0002](./0002-unified-event-bus-design.md) §4 阶段三/四、既有 `Query`/`QueryHandler` 面。
+
+> 本 ADR 是 2.x 计划的 brainstorming 门输出。计划文件（r9 任务拆解）本身**不是已批准设计**；经本 ADR 裁决冻结后，状态翻为「已裁决，SR-2 可启动」。
+
+---
+
+## 1. 背景（Context）
+
+退役 P1-3/P1-4/P1-5/P1-6/P2-4 遗留的全部 `@Deprecated` 兼容壳：两个壳模块（`orion-redis` 9 类、`orion-infrastructure` 3 类）+ `orion-core` 别名集群（event/bus/lock/application/domain/outbox）+ jpa 转发壳，并消除 `core -> outbox -> core` ArchUnit frozen 包循环。**这是破坏性变更**，不得混入 2.1 additive 主线（Kafka K*、CQRS C*），须在独立的 2.x 破坏性版本窗口执行。
+
+## 2. 现状实证（2026-07-18 SR-0 复核，HEAD `ed75b14`）
+
+### 2.1 外部消费者调查
+
+- 根 `pom.xml` **无 `distributionManagement`**（无外部发布仓库），`maven-deploy-plugin` 仅默认 pluginManagement 配置；**未发现 CI 发布流水线**（`.github/workflows` 无 deploy/publish）。
+- 框架定位为内部技术验证（ADR-0005 §2.2 / ADR-0006 §1.1「当前无业务使用框架」）。
+- [`migration/2.0-ga-upgrade.md`](../migration/2.0-ga-upgrade.md) §3 明确「`@Deprecated` 兼容壳退役 ❌ 不必须（2.x 删除）；2.0-GA 期间全部保留；2.x 升级时清理」。
+- **结论：无外部消费者。2.2 破坏性窗口安全**--仅仓内 example/test 代码须随 SR-1 迁移，无外部下游破坏面。
+
+### 2.2 §0.5 四路引用扫描重跑
+
+- **无 2.1 C* 回归**：C0 rebase 到 K6（`ed75b14`）未对任何删除集类型新增引用，manifest 稳定。
+- §0.5 计数列此前的口径是 **import-only**；9 类（`IntegrationEventBus`/`DomainEventBus`/`EventBus`/`CommandHandler`/`QueryHandler`/`IntegrationEventConsumer`/`IntegrationEventTypeResolver`/`EventHandlerInvoker`/`IntegrationEventTopicProvider`）另有 FQN 形式编译引用（`.class` / FQN `implements`），已分别归 SR-1/SR-3a/SR-3b 任务描述，计数列冻结时改标「import 计数」并附注。
+- 新增 `ShimInterfaceCompatTest`（`orion-integration-test/.../arch/`，6 处 FQN 引用）补入 shim 测试删除清单（SR-3a/3b），与 `EventTypeShimCompatTest` 同处置。
+- 5 个红线类型（`IntegrationEvent`/`EventData`/`DomainEvent`/`OutboxEventEntity`/`ReceivedEventRepository`）确认不在删除集，边界/成员未误触。
+
+### 2.3 §0.4 全量 `@Deprecated` 重盘
+
+`grep -rn '@Deprecated' orion-*/src/main` 共 **65** 个真实注解。§0.4 表 9 行中：**8 行对应真实注解**；第 9 行（`OrionHandlerBeanDefinitionRegistrar` L51）实为 JavaDoc 注释标记的旧 `CommandHandler` FQN 识别分支，**非 `@Deprecated` 注解**，归 SR-3b 代码分支清理。**5 项新发现**未在原 §0.4 表（见 §3.8）。
+
+## 3. 裁决（Decision）
+
+### 3.1 版本窗口与 SR 链基线
+
+- **承载版本：2.2 破坏性 minor**。
+- **SR-0 + SR-1 现行**于当前 2.1 tip（`refactor/2.1-c0-adr-0006-cqrs-projection` @ `ed75b14`，= K6 收口 + C0）：SR-0 为本 ADR（非编码），SR-1 为 additive import 迁移（零删除、2.1 窗口允许）。
+- **SR-2 ~ SR-4b 破坏性变更**等 **2.1 GA**（CQRS C1~C6b 完成）后在**最终 2.1 tip** 上执行，落在 2.2 破坏性窗口。
+- 与 C* 链并行不交织：2.x 分支基线含 2.1 祖先（必然），但破坏性变更不入 2.1 发行。
+
+### 3.2 外部消费者
+
+无（见 §2.1）。2.2 破坏性窗口无外部下游破坏面。
+
+### 3.3 `ReceivedEventRepository` 处置
+
+**永久留红线，2.x 不动；不立项 SPI 迁移 ADR。**
+
+`core.event.integration.ReceivedEventRepository` 非壳（无类级 `@Deprecated`，`orion-event-core` 无对应新接口，属 SPI 收敛非壳退役）。宿主接口及其两个旧单参 default 方法（`save(IntegrationEventData)` L35、`exists(String)` L54，均 P2-7 `__default__` consumer 委托）一并留红线。未来如有真实需求再另起独立 SPI 迁移 ADR；不裁决则永久留红线。**最小化 2.x 范围，聚焦壳退役。**
+
+### 3.4 `OutboxEventEntity.getEventType()` 兼容锚点
+
+**留至 3.0。** 抽象方法（`orion-outbox-core`/`orion-core` 两处），外部自定义 `OutboxEventEntity` 实现已实现它；仓内仅测试直调（`UpgradeOnReadIT:135`、`OutboxRowFixturesTest:19`），`getEventKind()` 默认方法委托它。2.x 删除会破坏外部 impl 且无迁移路径。SR-4a 登记到 `acceptance/README.md` §跨任务通用遗留，下一 major（3.0）外部 impl 迁移 ADR 后再退役。
+
+### 3.5 `core.event.DomainEvent` 19 处引用
+
+**不纳入 SR-1。** `DomainEvent` 是 §0.1 红线保留基类（包 `com.orion.core.event` 不变），19 处调用方留在旧包无碍（类型不删）。SR-1 聚焦删除集别名迁移，红线类型调用方不动。**仅 SR-3a 的 `implements ..., Event` 子句连锁为必需**（随 `core.event.Event` 删除）。可选统一（迁 `api.event.DomainEvent`）日后另起 additive 任务。
+
+### 3.6 §0.2 末三项裁决
+
+| 项 | 裁决 | 落地任务 | 依据 |
+| --- | --- | --- | --- |
+| ① `ReceivedEvent(IntegrationEventData)` 旧构造 | **删** | SR-4a | 零仓内调用（`JpaReceivedEventRepository:25` 用 2 参新构造） |
+| ② `OutboxEventEntity.getEventType()` 锚点 | **留至 3.0** | SR-4a 登记 | 见 §3.4 |
+| ③ `orion-query-jpa` `ReadDb`/`QueryDslHelper` | **保留**（真实实现，非壳） | - | 类级 `@Deprecated`（非「成员」）；零仓内使用，为外部消费者留；转发壳在 `orion-jpa/extension` 随 SR-4a 删 |
+
+> 勘误：§0.2 尾③原措辞「deprecated 成员」不准确，实为**类级** `@Deprecated`（`ReadDb.java:30`、`QueryDslHelper.java:16`）。本 ADR 一并修订。
+
+### 3.7 §0.4 成员级 `@Deprecated` 逐项裁决
+
+| 成员 | 裁决 | 落地任务 | 依据 |
+| --- | --- | --- | --- |
+| `PipelineBehaviorRegistry.addBehavior`/`getBehaviors` | 删（宿主类保留） | SR-3b | P2-2 -> `Filter`；`addFilter`/`getFilters` 为现行活跃实现 |
+| `RedisStreamListener` 旧 4 参构造 | 删 | SR-3a | 参数类型 `IntegrationEventConsumer`/`IntegrationEventTypeResolver` 为删除集 |
+| `RedisStreamPendingRecoveryScheduler` 旧 6 参构造 | 删 | SR-3a | 含 `IntegrationEventTopicProvider` 等删除集类型 |
+| `IntegrationEventHandlerInvoker` 旧单参构造 | 删 | SR-3a | SR-3a 摘 `implements IntegrationEventConsumer` 时一并清 |
+| `IntegrationEvent.generateTopic()` | 删（宿主红线保留） | SR-3b | 随旧 `@Subscribe` 注解删除，清 `IntegrationEvent:66` 反射回退分支 |
+| `ReceivedEventRepository` 旧单参 default 方法（`save` L35 / `exists` L54） | 留红线 | - | 随 §3.3 宿主永久红线 |
+| `ReceivedEvent(IntegrationEventData)` 旧构造 | 删 | SR-4a | 见 §3.6 ① |
+| `OutboxEventEntity.getEventType()` 锚点 | 留至 3.0 | SR-4a 登记 | 见 §3.4 |
+| `OrionHandlerBeanDefinitionRegistrar` L51 旧 `CommandHandler` 分支 | 代码分支清理（非注解） | SR-3b | L51 是 JavaDoc 注释标记的 FQN 识别分支，非 `@Deprecated` |
+
+### 3.8 §0.4 新发现（SR-0 全量重盘补入）
+
+| 新发现 | 裁决 | 落地任务 | 依据 |
+| --- | --- | --- | --- |
+| `ReceivedEventRepository.exists(String)` L54 | 留红线 | - | 随 §3.3（第二个旧单参 default 方法，原 §0.4 仅列 `save`） |
+| `DomainEventBus.publish(oldMode, …)` L18 | 随类删 | SR-3a | 宿主 `DomainEventBus` 在删除集，旧 `EventProcessingMode` 兼容重载随类消失 |
+| `OutboxRowFixtures.preparedRow(String)` L28 | 删 | SR-4b | `@Deprecated(forRemoval=true)`；P0-3 `PREPARED->PROCESSING` 重命名遗留；`orion-test-support-jpa/src/main` |
+| `orion-query-jpa.ReadDb` 类级 L30 | 保留 | - | 随 §3.6 ③ |
+| `orion-query-jpa.QueryDslHelper` 类级 L16 | 保留 | - | 随 §3.6 ③ |
+
+## 4. manifest 冻结
+
+§0.1 保留 manifest、§0.2 删除集 manifest、§0.4 成员级 manifest 经 SR-0 逐项 grep 复核冻结（证据见 §2 + 各任务验收时重扫）。**SR-2 前置门**：§0.5 四路扫描对删除集的 (a) 编译引用 + (b) 反射/字符串引用两路归零（红线保留类型 (c) 与注释 (d) 不计）；SR-2 freeze 前若 C* 链（C1~C6b）新增删除集引用，须重跑 §0.5 并更新本表。
+
+## 5. 后果（Consequences）
+
+- **2.2 破坏性版本**承载退役；SR-1 additive 先行（2.1 窗口），SR-2 ~ SR-4b 破坏性（2.1 GA 后）。
+- 保留项（`getEventType()` / `ReceivedEventRepository` / `orion-query-jpa` 两个类）留红线至下一窗口；终态 `@Deprecated` 扫描须与 §0.1 类级 + §0.4 成员级保留 manifest 严格一致（SR-4b 验收：多一即失败）。
+- [`migration/2.0-ga-upgrade.md`](../migration/2.0-ga-upgrade.md) §3.7 中 `ReceivedEventRepository` 的口径已修订：移出「别名集群」清单，标注为红线 SPI 类型（非壳退役对象）。
+- SR-4b 追加「2.x 退役已完成」章节：旧包 -> 新包对照表终版 + 业务侧升级步骤 + SR-3a 破坏面说明（旧类型注入编译期失败）。
+
+## 6. 风险（Risks）
+
+- **C* 链交织**：C1~C6b 在建，可能新增对删除集类型的引用 -> SR-2 freeze 前必须重跑 §0.5 四路扫描；2.x 分支基线为 `ed75b14`，2.1 GA 后 SR-2+ 须 rebase 到最终 2.1 tip。
+- **外部 impl 契约**：`getEventType()` 留至 3.0；若 3.0 前 `ReceivedEventRepository`/外部 outbox impl 的 SPI 迁移 ADR 未立，则相关红线项永久留存。
+- **测试基线下降**：退役删除兼容测试，全量测试数从 K6 基线 258 下降 -> SR-4b 重定基线并跑 5x 门禁 5/5 零 flaky。
+
+## 7. Refs
+
+- 任务清单：[`../09-execution-plan-2.x-shim-retirement.md`](../09-execution-plan-2.x-shim-retirement.md)（SR-0 ~ SR-4b）
+- 迁移指南：[`../migration/2.0-ga-upgrade.md`](../migration/2.0-ga-upgrade.md) §3.6 / §3.7
+- 架构评审：[`../../project-architecture-review-2.1.md`](../../project-architecture-review-2.1.md) §2 壳行 / §5-D2
+- 相关 ADR：[ADR-0002](./0002-unified-event-bus-design.md) · [ADR-0004](./0004-event-type-hierarchy-merge.md) · [ADR-0005](./0005-kafka-event-bus-adapter.md) · [ADR-0006](./0006-cqrs-projection-abstraction.md)
