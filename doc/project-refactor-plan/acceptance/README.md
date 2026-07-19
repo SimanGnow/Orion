@@ -82,7 +82,7 @@
 | 2.1-K5 `orion-spring-boot-starter-kafka` 聚合壳 + 自动装配兜让 + 双 broker 守卫 + publisher bootstrap 统一属性源 | ✅ 已验收（review 已 followup ×3） | [2.1-k5-starter-kafka-shell.md](./2.1-k5-starter-kafka-shell.md) | `165d910` + `0d9538a` + `d7b4a11` + `8cd229a` |
 | 2.1-K6 Kafka Fidelity IT（真容器端到端）+ 5x 零 flaky 门禁 | ✅ 已验收（review 已 followup；5x 门禁 5/5 + 全量 reactor+IT 零红 258 tests） | [2.1-k6-kafka-fidelity.md](./2.1-k6-kafka-fidelity.md) | `bdfa859` + `ffde312` |
 | 2.1-C0 立 ADR-0006（CQRS 投影抽象 additive 技术验证）+ 回写 02/05/08/导航/2.1 补注（ADR，非编码） | ⏳ review followup #1 已落（待复审；含 rebase 到 K6 tip `ffde312`） | [2.1-c0-adr-0006-cqrs-projection.md](./2.1-c0-adr-0006-cqrs-projection.md) | `7789f6e` + `fa75ce8`（rebase 前 `c2e379d`） |
-| 2.1-C1 新建 `orion-projection-core` 模块骨架 + 三 SPI + 中性订阅缝 + 边界守卫 | ✅ 已验收（review 已 followup #1，待复审；RED->GREEN 验证守卫非空） | [2.1-c1-projection-core-skeleton.md](./2.1-c1-projection-core-skeleton.md) | `eaa83e8` + `7493e89` |
+| 2.1-C1 新建 `orion-projection-core` 模块骨架 + 三 SPI + 中性订阅缝 + 边界守卫 | ✅ 已验收（review 已 followup ×1） | [2.1-c1-projection-core-skeleton.md](./2.1-c1-projection-core-skeleton.md) | `eaa83e8` + `7493e89` |
 
 ## 跨任务通用遗留
 
