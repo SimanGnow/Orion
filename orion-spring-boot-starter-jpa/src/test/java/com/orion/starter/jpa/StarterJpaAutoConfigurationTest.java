@@ -13,6 +13,7 @@ import com.orion.outbox.jpa.repository.OutboxEventRepository;
 import com.orion.spring.event.DefaultTransactionCommittedEventPublisher;
 import com.orion.spring.event.EventPublisherListener;
 import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
+import com.orion.spring.event.projection.InTransactionProjectionDispatcher;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -37,7 +38,10 @@ class StarterJpaAutoConfigurationTest {
             .withBean(IntegrationEventConversionManager.class, () -> mock(IntegrationEventConversionManager.class))
             .withBean(OutboxEventService.class, () -> mock(OutboxEventService.class))
             .withBean(WorkerIdGenerator.class, () -> mock(WorkerIdGenerator.class))
-            .withBean(EventBus.class, () -> mock(EventBus.class));
+            .withBean(EventBus.class, () -> mock(EventBus.class))
+            // C2: InTransactionProjectionDispatcher 由 CoreEventConfig（starter-core）装配；
+            // 生产 starter-jpa + starter-core 同时加载，本隔离测试补 dispatcher bean 以还原生产组合。
+            .withBean(InTransactionProjectionDispatcher.class, InTransactionProjectionDispatcher::new);
 
     @Test
     @DisplayName("JPA bean 就绪时装配 outbox 链 + 集成 invoker")

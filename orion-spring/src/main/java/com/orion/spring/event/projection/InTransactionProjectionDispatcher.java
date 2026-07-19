@@ -67,17 +67,18 @@ public class InTransactionProjectionDispatcher {
                 if (projections == null || projections.isEmpty()) {
                     continue;
                 }
-                // gate 2: 有 IN_TRANSACTION 投影待派发但无活动事务 -> fail-fast（不退化另开事务）
+                // gate 3（先）: DISTRIBUTED 不触发本地事务投影（跨进程归 C3a broker 消费）；
+                // LOCAL/LOCAL_FIRST local 腿才进 gate 2--避免 DISTRIBUTED + 无事务误抛 gate 2
+                Delivery delivery = resolveDelivery(event.getClass());
+                if (delivery == Delivery.DISTRIBUTED) {
+                    continue;
+                }
+                // gate 2（后）: 本地腿有 IN_TRANSACTION 投影但无活动事务 -> fail-fast（不退化另开事务）
                 if (!hasActiveTx) {
                     throw new IllegalStateException(
                             "IN_TRANSACTION 投影要求活动事务（ADR-0006 §2.6 同事务强一致），"
                                     + "但当前无活动事务；不退化另开事务（gate 2 fail-fast）。事件类型："
                                     + event.getClass().getName());
-                }
-                // gate 3: DISTRIBUTED 不触发本地事务投影；LOCAL/LOCAL_FIRST local 腿派发一次
-                Delivery delivery = resolveDelivery(event.getClass());
-                if (delivery == Delivery.DISTRIBUTED) {
-                    continue;
                 }
                 dispatchProjections(event, projections);
             }

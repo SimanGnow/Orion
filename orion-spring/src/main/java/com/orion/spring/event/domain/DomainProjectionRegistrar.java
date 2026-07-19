@@ -20,8 +20,8 @@ import org.springframework.context.ApplicationContextAware;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 扫描 {@code @ProjectionProcess} bean，注册为领域投影（C2 重构为 {@link LocalProjectionRegistrar} 适配器）。
@@ -47,8 +47,8 @@ public class DomainProjectionRegistrar implements LocalProjectionRegistrar, Smar
     private final InTransactionProjectionDispatcher inTransactionDispatcher;
     private ApplicationContext applicationContext;
 
-    /** gate 1: (eventType, projectionName) -> phase，注册期检测双 phase 绑定 */
-    private final Map<String, ProjectionDispatchPhase> bindingRegistry = new HashMap<>();
+    /** gate 1: (eventType, projectionName) -> phase，原子检测双 phase 绑定（ConcurrentHashMap.putIfAbsent） */
+    private final Map<String, ProjectionDispatchPhase> bindingRegistry = new ConcurrentHashMap<>();
 
     @Override
     public void setApplicationContext(ApplicationContext applicationContext) throws BeansException {
@@ -57,16 +57,28 @@ public class DomainProjectionRegistrar implements LocalProjectionRegistrar, Smar
 
     @Override
     public <E extends Event> void register(Class<E> eventType, Projection<E> projection, ProjectionDispatchPhase phase) {
-        String key = bindingKey(eventType, projection.projectionName());
-        ProjectionDispatchPhase existing = bindingRegistry.get(key);
-        // gate 1: 同 (eventType, projectionName) 不允许双 phase 绑定
-        if (existing != null && existing != phase) {
+        // 守卫（统一入口，覆盖两 phase）：同步投影仅注册领域事件，IntegrationEvent 子类型禁止
+        // （站点 #1，ADR-0004 §2.4）。自动扫描已排除集成事件；本守卫拦编程式 IN_TRANSACTION/AFTER_COMMIT 绕过。
+        if (IntegrationEvent.class.isAssignableFrom(eventType)) {
             throw new IllegalStateException(
-                    "同 (eventType, projectionName) 不允许同时绑定两个 phase（gate 1 fail-fast）："
-                            + key + " 已绑定 " + existing + "，尝试绑定 " + phase
-                            + "（ADR-0006 §2.6 ProjectionDispatchPhase）");
+                    "同步投影仅注册领域事件，IntegrationEvent 子类型禁止（站点 #1，ADR-0004 §2.4）："
+                            + eventType.getName());
         }
-        bindingRegistry.put(key, phase);
+        String key = bindingKey(eventType, projection.projectionName());
+        // 原子 gate 1：putIfAbsent--首注册返回 null（追加）；同 key 同 phase 返回 existing=phase（幂等不追加）；
+        // 同 key 异 phase 返回 existing≠phase（fail-fast）。并发相反 phase 不会同时通过（原子）。
+        ProjectionDispatchPhase existing = bindingRegistry.putIfAbsent(key, phase);
+        if (existing != null) {
+            if (existing != phase) {
+                throw new IllegalStateException(
+                        "同 (eventType, projectionName) 不允许双 phase（gate 1 fail-fast）："
+                                + key + " 已绑定 " + existing + "，尝试绑定 " + phase
+                                + "（ADR-0006 §2.6 ProjectionDispatchPhase）");
+            }
+            // 同 key 同 phase：幂等，不重复追加（防重复执行）
+            return;
+        }
+        // 首次注册：追加到 dispatcher/invoker
         if (phase == ProjectionDispatchPhase.IN_TRANSACTION) {
             inTransactionDispatcher.register(eventType, projection);
         } else {

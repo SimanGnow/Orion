@@ -432,7 +432,7 @@
                 <artifactId>orion-projection-core</artifactId>
                 <version>2.0.0</version>
             </dependency>
-            <!-- 2.1-C2: orion-projection-jpa - JPA ProjectionStore 实现（同库同事务）+ projection_checkpoint -->
+            <!-- 2.1-C2: orion-projection-jpa - JPA ProjectionStore 实现（同库同事务）；projection_checkpoint 表归 C3a -->
             <dependency>
                 <groupId>com.orion</groupId>
                 <artifactId>orion-projection-jpa</artifactId>

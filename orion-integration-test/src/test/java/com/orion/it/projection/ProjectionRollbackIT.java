@@ -33,6 +33,8 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mysql.MySQLContainer;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
@@ -75,14 +77,31 @@ class ProjectionRollbackIT {
     @Autowired
     ReadModelRepository readModelRepo;
 
+    @Autowired
+    AtomicBoolean projectionInvoked;
+
     @Test
     @DisplayName("同事务投影失败 -> 命令事务回滚：写模型（聚合）+ 读模型均不持久化（无脏写）")
     void inTransactionProjectionFailure_rollsBackWriteAndReadModel() {
         // 命令事务内：写模型持久化 + 事件触发 IN_TRANSACTION 投影（写读模型 + 抛异常）-> 事务回滚
         assertThatThrownBy(() -> rollbackService.doWork("agg-1"))
-                .as("投影异常经 beforeCommit 传播 -> 命令事务回滚（抛出）")
-                .isInstanceOf(Exception.class);
+                .as("投影异常经 beforeCommit 传播 -> 命令事务回滚（异常链含 projection boom）")
+                .satisfies(ex -> {
+                    // 异常链（直接或经 Spring 包装）应含 projection boom--排除「异常非投影抛出」的假绿
+                    boolean found = false;
+                    for (Throwable t = ex; t != null; t = t.getCause()) {
+                        if (t.getMessage() != null && t.getMessage().contains("projection boom")) {
+                            found = true;
+                            break;
+                        }
+                    }
+                    assertThat(found).as("异常链应含 projection boom（投影抛出的根因）").isTrue();
+                });
 
+        // 投影确实执行（调用标记）--排除「异常非投影抛出」的假绿
+        assertThat(projectionInvoked)
+                .as("IN_TRANSACTION 投影应执行（调用标记为 true）")
+                .isTrue();
         // 写模型（聚合）回滚 -- 未持久化
         assertThat(aggregateRepo.count())
                 .as("写模型（聚合）应随命令事务回滚，未持久化")
@@ -141,6 +160,11 @@ class ProjectionRollbackIT {
             return new RollbackService(collector, repo);
         }
 
+        @Bean
+        AtomicBoolean projectionInvoked() {
+            return new AtomicBoolean();
+        }
+
         /**
          * 注册 IN_TRANSACTION 投影：写 ReadModelEntity 后抛异常（触发命令事务回滚）。
          * 经 LocalProjectionRegistrar（DomainProjectionRegistrar）register(..., IN_TRANSACTION)
@@ -148,10 +172,12 @@ class ProjectionRollbackIT {
          */
         @Bean
         SmartInitializingSingleton rollbackProjectionRegistrar(LocalProjectionRegistrar registrar,
-                                                                EntityManager entityManager) {
+                                                                EntityManager entityManager,
+                                                                AtomicBoolean projectionInvoked) {
             return () -> registrar.register(RollbackTestEvent.class, new Projection<RollbackTestEvent>() {
                 @Override
                 public void on(RollbackTestEvent event) {
+                    projectionInvoked.set(true);  // 调用标记（证明投影执行，排除假绿）
                     // 命令事务内写读模型（经 EntityManager，同事务）
                     entityManager.persist(new ReadModelEntity(event.getId()));
                     // 抛异常 -> 命令事务回滚（写模型 + 读模型 + Outbox 一并回滚）

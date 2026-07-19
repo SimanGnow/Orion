@@ -93,6 +93,19 @@ class InTransactionProjectionDispatcherTest {
     }
 
     @Test
+    @DisplayName("gate 3 先于 gate 2：DISTRIBUTED + 无活动事务 -> 跳过（不抛 gate 2）")
+    void distributedWithoutTx_skipsWithoutGate2Failure() {
+        InTransactionProjectionDispatcher dispatcher = new InTransactionProjectionDispatcher();
+        AtomicInteger invokeCount = new AtomicInteger();
+        dispatcher.register(DistributedTestEvent.class, event -> invokeCount.incrementAndGet());
+
+        // DISTRIBUTED + 无活动事务：gate 3 先跳过，不进 gate 2 -> 不抛、不派发
+        withActiveTx(false, () -> dispatcher.dispatch(List.of(envelopeOf(new DistributedTestEvent()))));
+
+        assertEquals(0, invokeCount.get(), "DISTRIBUTED 跳过本地事务投影（gate 3 先于 gate 2，无事务不抛）");
+    }
+
+    @Test
     @DisplayName("无投影注册时 dispatch 为 no-op（不 fail-fast gate 2）")
     void dispatch_noOpWhenNoProjectionsAndNoActiveTx() {
         InTransactionProjectionDispatcher dispatcher = new InTransactionProjectionDispatcher();
