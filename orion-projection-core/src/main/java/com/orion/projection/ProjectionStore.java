@@ -8,15 +8,15 @@ package com.orion.projection;
  * 只支持其一，另一方法只能抛 {@code UnsupportedOperationException}，违反 ISP 并制造无效契约）：</p>
  *
  * <ul>
- *   <li>{@link TransactionalProjectionStore}--<b>同事务写</b>（同步通道，{@code delivery=LOCAL} +
- *       {@code local.durable}）：投影写与写模型同事务，命令提交即读模型可见，投影失败回滚写模型。
+ *   <li>{@link TransactionalProjectionStore}--<b>同事务写</b>（同步通道，{@code LOCAL} + {@code IN_TRANSACTION}）
+ *       投影写与写模型同事务，命令提交即读模型可见，投影失败回滚写模型。
  *       不提交 checkpoint。今日<b>无此路径</b>--现状 {@code @ProjectionProcess} 投影经
  *       {@code EventPublisherListener}（{@code @TransactionalEventListener} AFTER_COMMIT +
  *       {@code REQUIRES_NEW}）在提交后新事务执行；C2 经新增 opt-in 派发缝承载同事务语义
  *       （ADR-0006 §2.6 2026-07-16 回写：既有投影保留 AFTER_COMMIT 语义零行为变更，同事务强一致是
  *       C2 新增显式 opt-in 缝）。</li>
  *   <li>{@link CheckpointedProjectionStore}--<b>异步写 + checkpoint 提交</b>（异步通道，
- *       {@code delivery=LOCAL_FIRST} / {@code DISTRIBUTED}）：投影写异库，与 {@link ProjectionCheckpoint}
+ *       {@code DISTRIBUTED} broker 消费）：投影写异库，与 {@link ProjectionCheckpoint}
  *       位点提交原子化（断点续传，ADR-0006 §2.7）。</li>
  * </ul>
  *

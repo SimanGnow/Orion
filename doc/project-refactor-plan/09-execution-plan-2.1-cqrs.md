@@ -35,7 +35,7 @@
 | 三 | 双通道各一个参考实现 | 同步（重构 `@ProjectionProcess`，C2）+ 异步（接入 `IntegrationEventConsumer`，C3a/C3b） |
 | 四 | `@ProjectionProcess` 重构为适配器（向后兼容） | C2 保 `on(Event)` 零改动可用，不删注解 |
 | 五 | **不做 rebuild** | 抽象面不预留 `rebuild(from)`，能力边界 = 向前不丢不重 + 断点续传（C3a） |
-| 六 | 一致性下沉 delivery 轴（可配两种） | 不自造一致性 enum，对齐 `LOCAL`/`LOCAL_FIRST`（C4） |
+| 六 | 一致性 = 两正交轴（Delivery × ProjectionDispatchPhase） | 不定义 ProjectionConsistency；一致性由 delivery 通道 + local dispatch phase + Store 事务契约形成（C4） |
 | 七 | checkpoint 与消费去重正交（三层职责） | 新增 `projection_checkpoint` 表（分片位点，§2.7 回写），不造第四层去重（C3a） |
 | 八 | 单总线前向兼容（三红线 + 两风险） | SPI 不引用双总线类型；反向耦合 + 投递轴不消失如实记录（C1 贯穿） |
 | 九 | 读侧走既有 `QueryHandler`（不另造） | C4 读侧经 `Mediator` 查读模型，不建 `ProjectionRepository` |
@@ -130,11 +130,11 @@
 - **依赖**：2.1-C3a。
 - **引用**：`partitionKey` 口径（P2-6/P3-2a/ADR-0005 §2.6）；`MongoQueryExecutor`（读存储）；ADR-0006 §2.10/§2.11。
 
-### 2.1-C4 一致性语义下沉 delivery 轴（可配两种）+ 读侧经 QueryHandler 打通
+### 2.1-C4 一致性 = 两正交轴（Delivery × ProjectionDispatchPhase）+ 读侧经 QueryHandler 打通
 
-- **范围**：① **一致性语义下沉 delivery 轴**（ADR-0006 §2.6，不自造一致性 enum）：同步「同事务强一致」对齐 `delivery=LOCAL`+`local.durable`，「AFTER_COMMIT 最终一致」对齐 `LOCAL_FIRST`/`DISTRIBUTED`；今日双总线下——**AFTER_COMMIT 最终一致复用现有派发时机，同事务强一致经 C2 新增的 opt-in 派发缝**（ADR-0006 §2.6 回写：现状 `@ProjectionProcess` 无命令事务内路径），**代码结构对齐路径 B 的 delivery 元数据轴**（前向兼容：P3-3/P3-4 落地后自动继承元数据路由，投影器不动）；② **读侧打通**（ADR-0006 §2.9）：投影写入读模型后，经既有 `Query`/`QueryHandler`/`Mediator`（配 `QuerydslWrapper`/`MongoQueryExecutor`）端到端读回，投影侧只写、**query 面不引新抽象**（不建 `ProjectionRepository`）；③ 前向兼容锚点在代码注释/文档中标注引用 ADR-0002 路径 B 的 delivery 模型（Proposed），记录反向耦合风险。
+- **范围**：① **一致性 = 两正交轴**（ADR-0006 §2.6，不定义 ProjectionConsistency）：同步「同事务强一致」= `LOCAL`+`IN_TRANSACTION`，「AFTER_COMMIT 最终一致」= `LOCAL`+`AFTER_COMMIT`（Delivery × ProjectionDispatchPhase）；今日双总线下——**AFTER_COMMIT 最终一致复用现有派发时机，同事务强一致经 C2 新增的 opt-in 派发缝**（ADR-0006 §2.6 回写：现状 `@ProjectionProcess` 无命令事务内路径），一致性由 delivery 通道 + local dispatch phase + Store 事务契约共同形成（前向兼容：P3-3/P3-4 落地后自动继承元数据路由，投影器不动）；② **读侧打通**（ADR-0006 §2.9）：投影写入读模型后，经既有 `Query`/`QueryHandler`/`Mediator`（配 `QuerydslWrapper`/`MongoQueryExecutor`）端到端读回，投影侧只写、**query 面不引新抽象**（不建 `ProjectionRepository`）；③ 前向兼容锚点在代码注释/文档中标注引用 ADR-0002 路径 B 的 delivery 模型（Proposed），记录反向耦合风险。
 - **影响文件**：`orion-projection-core/.../` 一致性语义配置面（delivery 轴对齐，非新 enum）；`orion-projection-jpa/.../`（两种一致性落地）；`orion-integration-test/.../projection/`（端到端：命令 → 投影 → `QueryHandler` 读回，两种一致性各一条）；相关 Javadoc/acceptance 记录前向耦合锚点。
-- **验收标准**：①同事务强一致：命令提交即 `QueryHandler` 读到读模型更新（同事务，无滞后）；②AFTER_COMMIT 最终一致：命令提交后读模型经短暂滞后可见，投影失败不回滚写模型（两种语义行为差异经 IT 验证）；③一致性语义**由 delivery 语义决定、无独立一致性 enum**（代码断言——配置项对齐 `delivery`/`local.durable`，非自造开关）；④读侧全程经 `Mediator`+`QueryHandler`，无新增查询抽象（`orion-query-*` 复用）；⑤前向兼容锚点如实标注 ADR-0002 路径 B 引用 + 反向耦合风险（文档核对）。
+- **验收标准**：①同事务强一致：命令提交即 `QueryHandler` 读到读模型更新（同事务，无滞后）；②AFTER_COMMIT 最终一致：命令提交后读模型经短暂滞后可见，投影失败不回滚写模型（两种语义行为差异经 IT 验证）；③一致性**不由单一 enum 决定**（代码断言——两正交轴 Delivery × ProjectionDispatchPhase，无 ProjectionConsistency enum；同事务=LOCAL+IN_TRANSACTION，本地最终一致=LOCAL+AFTER_COMMIT）；④读侧全程经 `Mediator`+`QueryHandler`，无新增查询抽象（`orion-query-*` 复用）；⑤前向兼容锚点如实标注 ADR-0002 路径 B 引用 + 反向耦合风险（文档核对）。
 - **依赖**：2.1-C2、2.1-C3b（一致性轴覆盖同步/异步两通道，需两通道产物齐备）。
 - **引用**：ADR-0002 §2.3/§7.4.2（delivery 元数据 / `local.durable`）；`Query`/`QueryHandler`/`Mediator`；`QuerydslWrapper`；ADR-0006 §2.6/§2.8/§2.9。
 

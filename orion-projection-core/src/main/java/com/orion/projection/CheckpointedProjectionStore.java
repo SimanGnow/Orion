@@ -3,7 +3,7 @@ package com.orion.projection;
 /**
  * 异步写 + checkpoint 提交持久化契约（异步通道）--{@link ProjectionStore} 端口家族的异步子接口。
  *
- * <p>{@code delivery=LOCAL_FIRST} / {@code DISTRIBUTED}：投影写异库，与 {@link ProjectionCheckpoint}
+ * <p>{@code DISTRIBUTED} broker 消费（异步通道）：投影写异库，与 {@link ProjectionCheckpoint}
  * 位点提交原子化（断点续传，ADR-0006 §2.7）。由 C3a 异库 JPA 实现承载。</p>
  *
  * @param <T> 读模型变更载体（业务定义的读模型实体/变更类型）

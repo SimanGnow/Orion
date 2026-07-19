@@ -202,7 +202,7 @@ Orion 无 event store；outbox 是 AFTER_COMMIT「发布即走」+ **仅失败�
 - **C2**（同步参考实现）：`@ProjectionProcess` 重构为 `Projection` 适配器（向后兼容 `on(Event)`，§2.4，**保留 AFTER_COMMIT 语义零行为变更**）+ `orion-projection-jpa` 同库 `ProjectionStore` + 同事务强一致语义（§2.6，**经新增 opt-in 派发缝**，2026-07-16 回写）。
 - **C3a**（异步参考实现·上）：接入 `IntegrationEventConsumer` + `projection_checkpoint` 表（§2.7，分片位点复合键，2026-07-16 回写）+ 断点续传 + JPA 异库 `ProjectionStore`。
 - **C3b**（异步参考实现·下）：聚合内有序（§2.10）+ Mongo 读存储路径 + 异步通道集成测试收口。
-- **C4**（一致性 + 读侧打通）：两种一致性语义下沉 delivery 轴（§2.6）+ 读侧经 `QueryHandler` 查读模型端到端（§2.9）。
+- **C4**（一致性 + 读侧打通）：一致性 = 两正交轴（Delivery × ProjectionDispatchPhase，§2.6，不定义 ProjectionConsistency）+ 读侧经 `QueryHandler` 查读模型端到端（§2.9）。
 - **C5**（starter + 自动装配）：分层原则（§2.11）落地；独立 starter vs 并入 starter-jpa 由本任务 design 裁决。
 - **C6a**（Fidelity design 门禁，非编码）：经批准的独立 design，冻结双通道场景清单与禁止项。
 - **C6b**（Fidelity IT + 5x 门禁）：双通道真容器端到端（同步同事务（C2 opt-in 缝）/ 异步 checkpoint 分片续传 / 聚合内保序 / 幂等复用 `received_event`），并入 5x 零 flaky。

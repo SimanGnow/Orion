@@ -3,7 +3,7 @@ package com.orion.projection;
 /**
  * 同事务写持久化契约（同步通道）--{@link ProjectionStore} 端口家族的同步子接口。
  *
- * <p>{@code delivery=LOCAL} + {@code local.durable}：投影写与写模型<b>同事务</b>，命令提交即读模型可见，
+ * <p>{@code LOCAL} + {@code IN_TRANSACTION}（ADR-0006 §2.6 轴二 ProjectionDispatchPhase）：投影写与写模型<b>同事务</b>，命令提交即读模型可见，
  * 投影失败回滚写模型。不提交 checkpoint（同步强一致通道不用位点续传）。由 C2 同库 JPA 实现承载
  * （{@code orion-projection-jpa.JpaProjectionStore} 实现本接口）。</p>
  *

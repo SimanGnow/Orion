@@ -10,7 +10,7 @@
 
     <artifactId>orion-projection-jpa</artifactId>
     <packaging>jar</packaging>
-    <description>Orion Projection JPA - CQRS 投影 JPA 实现（同库同事务 ProjectionStore + projection_checkpoint，ADR-0006，2.1 additive）</description>
+    <description>Orion Projection JPA - CQRS 投影 JPA 实现（同库同事务 ProjectionStore；projection_checkpoint 表归 C3a，ADR-0006，2.1 additive）</description>
 
     <dependencies>
         <!-- orion-projection-core：Projection SPI（TransactionalProjectionStore 同事务写契约） -->
@@ -29,6 +29,23 @@
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
             <scope>provided</scope>
+        </dependency>
+
+        <!-- 测试（C2 review followup #2：JpaProjectionStore 回归测试） -->
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.mockito</groupId>
+            <artifactId>mockito-core</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.assertj</groupId>
+            <artifactId>assertj-core</artifactId>
+            <scope>test</scope>
         </dependency>
     </dependencies>
     <build>
@@ -54,6 +71,9 @@
                                         <include>com.orion:orion-projection-core</include>
                                         <include>com.orion:orion-query-jpa</include>
                                         <include>org.projectlombok:lombok</include>
+                                        <include>org.junit.jupiter:junit-jupiter</include>
+                                        <include>org.mockito:mockito-core</include>
+                                        <include>org.assertj:assertj-core</include>
                                     </includes>
                                 </bannedDependencies>
                             </rules>

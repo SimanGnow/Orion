@@ -375,17 +375,19 @@ public final class ArchitectureRules {
 
     /**
      * orion-projection-core: 仅 orion-api + orion-event-core + slf4j + lombok（2.1-C1，镜像 outbox-core）。
-     * <p>ADR-0006 §2.11：不依赖 orion-core。<b>仅守卫根包 {@code com.orion.projection}（精确，不含 {@code ..}）</b>--
-     * C2 后 {@code com.orion.projection.jpa} 子包（{@code JpaProjectionStore} 用 {@code jakarta.persistence}）由
-     * {@link #projectionJpaOnlyAllowedDeps()} 独立守卫，不能误扫进 core allow-list（否则 {@code jakarta.persistence} 违例）。
-     * SPI 红线 1 由 {@link #projectionSpiDoesNotReferenceDualBusTypes()} 独立钉死。</p>
+     * <p>ADR-0006 §2.11：不依赖 orion-core。<b>守卫 {@code com.orion.projection..}（根包 + 未来子包如 C3a {@code .async}），
+     * 排除 {@code com.orion.projection.jpa..}</b>（jpa 子包属 orion-projection-jpa 模块，由
+     * {@link #projectionJpaOnlyAllowedDeps()} 独立守卫；镜像 lock-core 排除 {@code .redis..} 模式）--避免只扫根包
+     * 导致未来子包漏检（review followup #2 修正：原仅扫根包会漏检 {@code com.orion.projection.*} 子包）。
+     * SPI 红线 1 由 {@link #projectionSpiDoesNotReferenceDualBusTypes()} 独立钉死（精确根包）。</p>
      */
     public static ArchRule projectionCoreOnlyAllowedDeps() {
         return classes()
-                .that().resideInAPackage("com.orion.projection")
+                .that().resideInAPackage("com.orion.projection..")
+                .and().resideOutsideOfPackage("com.orion.projection.jpa..")
                 .should().onlyDependOnClassesThat()
                 .resideInAnyPackage(PROJECTION_CORE_ALLOWED_PACKAGES)
-                .as("orion-projection-core (com.orion.projection 根包 SPI) must only depend on orion-api + orion-event-core + slf4j (not orion-core)");
+                .as("orion-projection-core (com.orion.projection.. 排除 .jpa..) must only depend on orion-api + orion-event-core + slf4j (not orion-core)");
     }
 
     /**
