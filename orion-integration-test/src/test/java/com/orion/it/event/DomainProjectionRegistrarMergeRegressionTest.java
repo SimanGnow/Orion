@@ -168,7 +168,9 @@ class DomainProjectionRegistrarMergeRegressionTest {
             StaticApplicationContext ctx = new StaticApplicationContext();
             ctx.getBeanFactory().registerSingleton("testProjection", projectionBean);
             ctx.refresh();
-            registrar = new com.orion.spring.event.domain.DomainProjectionRegistrar(invoker);
+            // C2: DomainProjectionRegistrar 构造器增 InTransactionProjectionDispatcher（同事务派发器）
+            registrar = new com.orion.spring.event.domain.DomainProjectionRegistrar(
+                    invoker, new com.orion.spring.event.projection.InTransactionProjectionDispatcher());
             registrar.setApplicationContext(ctx);
         }
 
