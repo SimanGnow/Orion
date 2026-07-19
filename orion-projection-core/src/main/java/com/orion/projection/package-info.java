@@ -9,6 +9,8 @@
  *       （异步写 + checkpoint 提交）承载（review followup #1 拆分，避免 C2/C3a 被迫实现无用契约）</li>
  *   <li>{@link com.orion.projection.ProjectionCheckpoint}--异步投影分片位点（position-based resume；位点 = 不透明 broker token String）</li>
  *   <li>{@link com.orion.projection.ProjectionRegistrar}--中性订阅缝（事件类型 -&gt; 投影，绑定层由 C2/C3a 提供）</li>
+ *   <li>{@link com.orion.projection.ProjectionDispatchPhase}--本地投影派发时序（C2，§2.6 轴二：IN_TRANSACTION/AFTER_COMMIT，与 Delivery 正交）</li>
+ *   <li>{@link com.orion.projection.LocalProjectionRegistrar}--本地通道注册器（extends ProjectionRegistrar，增 phase 参数；C3a broker 注册器只用中性 ProjectionRegistrar）</li>
  * </ul>
  *
  * <p><b>定位（ADR-0006 §1.1）</b>：additive 技术验证--验证既有事件基础设施能否支撑通道无关的读模型投影抽象。
@@ -25,8 +27,7 @@
  *       不引用 {@code DomainEventBus}/{@code IntegrationEventBus}/{@code EventHandlerInvoker}/
  *       {@code IntegrationEventHandlerInvoker}（ArchUnit {@code projectionSpiDoesNotReferenceDualBusTypes}
  *       钉死为守卫，防后续任务破红线）。</li>
- *   <li><b>一致性锚 delivery 轴</b>--不自造一致性 enum，对齐 {@code delivery=LOCAL(+local.durable)} vs
- *       {@code LOCAL_FIRST/DISTRIBUTED}（C4 落地）。</li>
+ *   <li><b>不定义 ProjectionConsistency</b>--一致性由 delivery 通道、local dispatch phase（{@code ProjectionDispatchPhase}）和 Store 事务契约共同形成（§2.6 两正交轴），<b>不自造一致性 enum/开关</b>。</li>
  *   <li><b>复用双层去重</b>--投影消费接入 {@code received_event}（P2-7）+ 未来 P3-4 双层去重，不造第四层。</li>
  * </ol>
  *

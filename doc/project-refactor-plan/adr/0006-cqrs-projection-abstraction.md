@@ -95,18 +95,27 @@ Orion 无 event store；outbox 是 AFTER_COMMIT「发布即走」+ **仅失败�
 - **受限重建（broker 回放）亦不做**：Kafka offset reset / Redis Stream 回放只能覆盖 broker 保留期内事件、非全量，且强耦合具体 broker retention，本期不纳入抽象。
 - 本期能力边界 = **向前消费不丢不重**（§2.7 幂等 + 位点）+ 断点续传（checkpoint），**不含**从零重放历史。ADR 明确记录此边界，防未来读者误期。
 
-### 2.6 裁决六 · 一致性语义下沉 delivery 轴（可配两种）
+### 2.6 裁决六 · 一致性 = 两条正交轴（Delivery × ProjectionDispatchPhase），不定义 ProjectionConsistency
 
-同步通道读模型一致性**可配两种**，且**不自造一致性开关**——下沉到 delivery 语义轴：
+投影一致性**不由单一 enum 决定**，而是两条**正交轴**共同形成（2026-07-19 C2 design baseline 回写）：
 
-| 语义 | delivery 对齐 | 行为 | 今日实现 |
-| --- | --- | --- | --- |
-| **同事务强一致** | `delivery=LOCAL` + `local.durable` | 投影写与写模型同事务，命令提交即读模型可见；投影失败回滚写模型 | **新增命令事务内派发缝**（C2 显式 opt-in 适配器）——今日**无此路径**：现状进程内投影经 `EventPublisherListener` `@TransactionalEventListener`（默认 AFTER_COMMIT）+ `REQUIRES_NEW` 在**提交后新事务**执行，`EventProcessingMode.SYNC` 是同线程同步派发 ≠ 同事务 |
-| **AFTER_COMMIT 最终一致** | `LOCAL_FIRST` / `DISTRIBUTED` | 写模型提交后派发投影；投影失败不影响写模型，读模型有瞬时滞后 | 进程内 AFTER_COMMIT 派发 / 跨进程 broker 消费——**即现状 `@ProjectionProcess` 全部投影的实际语义**（C2 向后兼容保留，零行为变更） |
+- **轴一 · Delivery**（`com.orion.api.event.Delivery`，[ADR-0002](./0002-unified-event-bus-design.md) §2.3）——决定**投递到哪里**：`LOCAL`=`[local]` / `LOCAL_FIRST`=`[local, redis]` / `DISTRIBUTED`=`[redis]`。与投影事务时机**正交**。
+- **轴二 · ProjectionDispatchPhase**（C2 新增，`com.orion.projection.ProjectionDispatchPhase`）——决定**本地投影何时执行**：`IN_TRANSACTION`（命令事务内、提交前）/ `AFTER_COMMIT`（提交后）。仅本地腿适用。
+
+| Delivery / 本地腿 | 投影绑定（ProjectionDispatchPhase） | 语义 |
+| --- | --- | --- |
+| `LOCAL` | `IN_TRANSACTION` | 同事务强一致（投影写与写模型同事务，命令提交即读模型可见；投影失败回滚写模型） |
+| `LOCAL` | `AFTER_COMMIT` | 本地最终一致（写模型提交后派发；投影失败不影响写模型，读模型有瞬时滞后） |
+| `DISTRIBUTED` | broker consumer（C3a） | 跨进程最终一致；**不触发本地事务投影**（C2 gate 3） |
+| `LOCAL_FIRST` | 本地腿按绑定执行，Redis 腿异步 | 双投递；`LOCAL_FIRST` **仍有 local 腿**（按 `IN_TRANSACTION`/`AFTER_COMMIT` 绑定执行一次），但**不决定**投影事务时机；Redis 腿由 C3a 异步消费 |
+
+> **`local.durable` 不是 per-projection opt-in**（2026-07-19 回写）：它是本地腿是否经 Outbox 的可靠性配置（ADR-0002 §2.3 `orion.event.local.durable`，默认 true；关掉则本地腿退化纯内存派发、无补偿）。同事务强一致由 `ProjectionDispatchPhase=IN_TRANSACTION` 表达，**不**由 `local.durable` 表达——`local.durable` 是全局可靠性谱系，非投影级开关。
+
+> **2026-07-19 回写（C2 design baseline）**：原 §2.6 表把「AFTER_COMMIT」对到 `LOCAL_FIRST/DISTRIBUTED` 是**误用**（`LOCAL_FIRST`=`[local,redis]` 双投递，非 after-commit 语义，ADR-0002 §2.3）；同事务强一致原写 `LOCAL + local.durable` 也误（`local.durable` 非 per-projection）。修正为**两条正交轴**：Delivery（投递到哪）× ProjectionDispatchPhase（本地投影何时）。`@ProjectionProcess` 现状 = `LOCAL + AFTER_COMMIT`（零行为变更）；C2 新增 `IN_TRANSACTION` opt-in 派发缝——在 `DefaultDomainEventCollector.beforeCommit` 内 `persistAndPublish` 之后直接调专用 `InTransactionProjectionDispatcher.dispatch`（独立注册表，**非** `EventHandlerInvoker`，否则重复派发），异常原样抛 -> 命令事务回滚（写模型 + 读模型 + Outbox 一并回滚）。**不**用新 `@TransactionalEventListener(BEFORE_COMMIT)`——Spring 6.1.15 进入 beforeCommit 时同步器快照已取，新注册的 BEFORE_COMMIT listener 会错过本轮回调。
 
 > **2026-07-16 回写（review followup #1）**：原表「同事务强一致 · 今日实现」误写为「进程内同步投影在命令事务内执行（对齐 `DomainProjectionRegistrar` 同步语义）」——经代码核实（`EventPublisherListener.java:35/45`），`DomainProjectionRegistrar` 注册的处理器由 `@TransactionalEventListener`（AFTER_COMMIT）+ `REQUIRES_NEW` 在提交后触发，「同步」（SYNC，同线程）不等于「同事务」。修正口径：**既有 `@ProjectionProcess` 投影保留 AFTER_COMMIT 语义零行为变更（C2 向后兼容红线）；同事务强一致是 C2 新增的显式 opt-in 派发缝（命令事务内调用投影），非「对齐现状」**。否则「零行为变更」与「同事务强一致」不可能同时成立。
 
-**前向兼容意义**（§2.8）：这两种语义在今日双总线下实现——AFTER_COMMIT 最终一致复用现有派发时机，同事务强一致经 C2 新增派发缝；[ADR-0002](./0002-unified-event-bus-design.md) P3-3/P3-4 单总线落地后，二者自动继承 §2.3/§7.4.2 的 delivery 元数据路由（`delivery` 默认 `LOCAL`、`orion.event.local.durable` 开关），**投影器代码不动**。CQRS 抽象不定义自己的一致性 enum，避免与 delivery 轴二义。
+**前向兼容意义**（§2.8）：`ProjectionDispatchPhase` 是本地投影派发时序（C2 新增），与 `Delivery` 正交；[ADR-0002](./0002-unified-event-bus-design.md) P3-3/P3-4 单总线落地后，`Delivery` 轴自动继承 §2.3/§7.4.2 元数据路由，`ProjectionDispatchPhase` 不动（投影器代码不动）。CQRS 抽象**不定义 `ProjectionConsistency` enum**——一致性由 delivery 通道 + local dispatch phase + Store 事务契约共同形成（§2.8 红线 2）。
 
 ### 2.7 裁决七 · checkpoint 与消费去重正交（职责三分层）
 
@@ -129,7 +138,7 @@ Orion 无 event store；outbox 是 AFTER_COMMIT「发布即走」+ **仅失败�
 **三条设计红线**：
 
 1. **SPI 不引用双总线类型**：`Projection` / `ProjectionStore` / `ProjectionCheckpoint` 不引用 `DomainEventBus` / `IntegrationEventBus` / `EventHandlerInvoker` / `IntegrationEventHandlerInvoker`（§2.2）。订阅缝中性，投递差异用 delivery 语义。
-2. **一致性锚 delivery 轴**：不自造一致性 enum，对齐 `delivery=LOCAL(+local.durable)` vs `LOCAL_FIRST/DISTRIBUTED`（§2.6）。
+2. **不定义 ProjectionConsistency**：一致性由 delivery 通道、local dispatch phase（`ProjectionDispatchPhase`）和 Store 事务契约共同形成（§2.6 两正交轴），**不自造一致性 enum/开关**。
 3. **复用双层去重**：投影消费接入 `received_event`（P2-7）+ 未来 P3-4 双层去重，不造第四层（§2.7）。
 
 **两个必须诚实记录的风险**：

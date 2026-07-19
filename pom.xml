@@ -16,6 +16,8 @@
         <module>orion-projection-core</module>
         <module>orion-query-mongo</module>
         <module>orion-query-jpa</module>
+        <!-- 2.1-C2: orion-projection-jpa - JPA ProjectionStore 实现（同库同事务）+ projection_checkpoint 表（C3a） -->
+        <module>orion-projection-jpa</module>
         <module>orion-lock-core</module>
         <module>orion-core</module>
         <module>orion-event-bus-inmemory</module>

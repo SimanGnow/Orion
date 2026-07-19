@@ -31,6 +31,13 @@ class InfrastructureSplitBoundaryTest {
     }
 
     @Test
+    @DisplayName("orion-projection-jpa: 仅 projection-core + query-jpa + jakarta.persistence (2.1-C2)")
+    void projectionJpaOnlyAllowedDeps() {
+        ArchitectureRules.projectionJpaOnlyAllowedDeps()
+                .check(IMPORTER.importPackages("com.orion.projection.jpa"));
+    }
+
+    @Test
     @DisplayName("orion-event-bus-inmemory: 仅内存事件总线依赖（P1-6）")
     void eventBusInmemoryOnlyAllowedDeps() {
         ArchitectureRules.eventBusInmemoryOnlyAllowedDeps()

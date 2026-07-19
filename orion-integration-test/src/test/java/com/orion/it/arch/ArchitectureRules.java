@@ -105,6 +105,23 @@ public final class ArchitectureRules {
             "lombok.."
     };
 
+    /**
+     * orion-projection-jpa 仅允许依赖的包（2.1-C2）。
+     *
+     * <p>ADR-0006 §2.11：依赖 {@code orion-projection-core}（{@link com.orion.projection.TransactionalProjectionStore} SPI）
+     * + {@code orion-query-jpa}（{@code EntityManager} 经 spring-boot-starter-data-jpa 传递；{@code QuerydslWrapper} 供 C4 读侧）；
+     * 不依赖 {@code orion-core}。{@code jakarta.persistence..} 承载 {@code JpaProjectionStore} 的 {@code EntityManager}。</p>
+     */
+    public static final String[] PROJECTION_JPA_ALLOWED_PACKAGES = {
+            "com.orion.projection..",
+            "com.orion.query.jpa..",
+            "com.orion.api..",
+            "java..",
+            "jakarta.persistence..",
+            "org.slf4j..",
+            "lombok.."
+    };
+
     /** orion-query-mongo 仅允许 Mongo 查询相关依赖（P1-4 硬性规则）。 */
     public static final String[] QUERY_MONGO_ALLOWED_PACKAGES = {
             "com.orion.query.mongo..",
@@ -358,12 +375,17 @@ public final class ArchitectureRules {
 
     /**
      * orion-projection-core: 仅 orion-api + orion-event-core + slf4j + lombok（2.1-C1，镜像 outbox-core）。
-     * <p>ADR-0006 §2.11：不依赖 orion-core。allow-list 不区分 SPI 根包与（C3a）适配子包，故 {@code com.orion.event..}
-     * 进允许面；SPI 红线 1 由 {@link #projectionSpiDoesNotReferenceDualBusTypes()} 独立钉死。</p>
+     * <p>ADR-0006 §2.11：不依赖 orion-core。<b>仅守卫根包 {@code com.orion.projection}（精确，不含 {@code ..}）</b>--
+     * C2 后 {@code com.orion.projection.jpa} 子包（{@code JpaProjectionStore} 用 {@code jakarta.persistence}）由
+     * {@link #projectionJpaOnlyAllowedDeps()} 独立守卫，不能误扫进 core allow-list（否则 {@code jakarta.persistence} 违例）。
+     * SPI 红线 1 由 {@link #projectionSpiDoesNotReferenceDualBusTypes()} 独立钉死。</p>
      */
     public static ArchRule projectionCoreOnlyAllowedDeps() {
-        return onlyAllowedDeps(PROJECTION_CORE_ALLOWED_PACKAGES,
-                "orion-projection-core must only depend on orion-api + orion-event-core + slf4j (not orion-core)");
+        return classes()
+                .that().resideInAPackage("com.orion.projection")
+                .should().onlyDependOnClassesThat()
+                .resideInAnyPackage(PROJECTION_CORE_ALLOWED_PACKAGES)
+                .as("orion-projection-core (com.orion.projection 根包 SPI) must only depend on orion-api + orion-event-core + slf4j (not orion-core)");
     }
 
     /**
@@ -385,6 +407,16 @@ public final class ArchitectureRules {
                         "com.orion.spring.event.integration")
                 .as("ADR-0006 §2.8 红线 1: orion-projection-core SPI (com.orion.projection) 通道无关，"
                         + "不得引用 DomainEventBus/IntegrationEventBus/EventHandlerInvoker/IntegrationEventHandlerInvoker");
+    }
+
+    /**
+     * orion-projection-jpa: 仅 orion-projection-core + orion-query-jpa + jakarta.persistence + slf4j + lombok（2.1-C2）。
+     * <p>ADR-0006 §2.11：不依赖 orion-core。{@code JpaProjectionStore} 实现 {@link com.orion.projection.TransactionalProjectionStore}
+     * （同事务写契约，C2 参考实现）。</p>
+     */
+    public static ArchRule projectionJpaOnlyAllowedDeps() {
+        return onlyAllowedDeps(PROJECTION_JPA_ALLOWED_PACKAGES,
+                "orion-projection-jpa must only depend on orion-projection-core + orion-query-jpa + jakarta.persistence (not orion-core)");
     }
 
     /** orion-query-mongo: 仅 Mongo 查询工具相关依赖，禁止 JPA / Redis / Mediator。 */
