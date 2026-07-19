@@ -12,6 +12,8 @@
         <module>orion-api</module>
         <module>orion-event-core</module>
         <module>orion-outbox-core</module>
+        <!-- 2.1-C1: orion-projection-core - CQRS 投影抽象 SPI（ADR-0006，additive；对齐 outbox-core 口径不依赖 orion-core） -->
+        <module>orion-projection-core</module>
         <module>orion-query-mongo</module>
         <module>orion-query-jpa</module>
         <module>orion-lock-core</module>

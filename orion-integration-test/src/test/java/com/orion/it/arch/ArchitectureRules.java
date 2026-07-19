@@ -4,6 +4,7 @@ import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.lang.ArchRule;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 /**
  * P1-1: 模块边界规则常量。
@@ -79,6 +80,24 @@ public final class ArchitectureRules {
      */
     public static final String[] OUTBOX_CORE_ALLOWED_PACKAGES = {
             "com.orion.outbox..",
+            "com.orion.event..",
+            "com.orion.api..",
+            "java..",
+            "org.slf4j..",
+            "lombok.."
+    };
+
+    /**
+     * orion-projection-core 仅允许依赖的包（2.1-C1，镜像 {@link #OUTBOX_CORE_ALLOWED_PACKAGES}）。
+     *
+     * <p>ADR-0006 §2.11：仅依赖 {@code orion-api} + {@code orion-event-core}（不依赖 {@code orion-core}，
+     * 对齐 outbox-core 口径）。{@code com.orion.event..} 进 allow-list 是为 C3a 异步消费适配触
+     * {@code IntegrationEventConsumer}（event-core 端口）留依赖收敛点；SPI 接口本身的红线 1
+     * （不引用双总线类型）由 {@link #projectionSpiDoesNotReferenceDualBusTypes()} 独立钉死，
+     * allow-list 层不区分 SPI 根包与适配子包，故需两层守卫。</p>
+     */
+    public static final String[] PROJECTION_CORE_ALLOWED_PACKAGES = {
+            "com.orion.projection..",
             "com.orion.event..",
             "com.orion.api..",
             "java..",
@@ -335,6 +354,37 @@ public final class ArchitectureRules {
     public static ArchRule outboxCoreOnlyAllowedDeps() {
         return onlyAllowedDeps(OUTBOX_CORE_ALLOWED_PACKAGES,
                 "orion-outbox-core must only depend on orion-api + orion-event-core + slf4j");
+    }
+
+    /**
+     * orion-projection-core: 仅 orion-api + orion-event-core + slf4j + lombok（2.1-C1，镜像 outbox-core）。
+     * <p>ADR-0006 §2.11：不依赖 orion-core。allow-list 不区分 SPI 根包与（C3a）适配子包，故 {@code com.orion.event..}
+     * 进允许面；SPI 红线 1 由 {@link #projectionSpiDoesNotReferenceDualBusTypes()} 独立钉死。</p>
+     */
+    public static ArchRule projectionCoreOnlyAllowedDeps() {
+        return onlyAllowedDeps(PROJECTION_CORE_ALLOWED_PACKAGES,
+                "orion-projection-core must only depend on orion-api + orion-event-core + slf4j (not orion-core)");
+    }
+
+    /**
+     * orion-projection-core SPI 红线 1 守卫（ADR-0006 §2.8）：{@code com.orion.projection} 根包（SPI 接口）
+     * 通道无关，不得引用双总线/invoker 类型 {@code DomainEventBus}/{@code IntegrationEventBus}/
+     * {@code EventHandlerInvoker}/{@code IntegrationEventHandlerInvoker}（及其所在包 {@code com.orion.event.bus} /
+     * {@code com.orion.event.core.domain} / {@code com.orion.spring.event.integration}）。
+     *
+     * <p><b>仅守卫根包</b> {@code com.orion.projection}（精确匹配，不含 {@code ..} 子包）：C3a 异步适配可合法引用
+     * {@code IntegrationEventConsumer}（在 {@code com.orion.event.core.integration}，<b>不在</b>禁止包内，
+     * 属允许端口）--适配器落子包，不被本守卫拦截。SPI 接口（根包）保持通道无关。</p>
+     */
+    public static ArchRule projectionSpiDoesNotReferenceDualBusTypes() {
+        return noClasses()
+                .that().resideInAPackage("com.orion.projection")
+                .should().dependOnClassesThat().resideInAnyPackage(
+                        "com.orion.event.bus",
+                        "com.orion.event.core.domain",
+                        "com.orion.spring.event.integration")
+                .as("ADR-0006 §2.8 红线 1: orion-projection-core SPI (com.orion.projection) 通道无关，"
+                        + "不得引用 DomainEventBus/IntegrationEventBus/EventHandlerInvoker/IntegrationEventHandlerInvoker");
     }
 
     /** orion-query-mongo: 仅 Mongo 查询工具相关依赖，禁止 JPA / Redis / Mediator。 */

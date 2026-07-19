@@ -41,4 +41,18 @@ class CoreModulesBoundaryTest {
                         "com.orion.outbox.core.port",
                         "com.orion.outbox.core.service"));
     }
+
+    @Test
+    @DisplayName("orion-projection-core: 仅 orion-api + orion-event-core + slf4j + lombok (2.1-C1)")
+    void projectionCoreOnlyAllowedDeps() {
+        ArchitectureRules.projectionCoreOnlyAllowedDeps()
+                .check(IMPORTER.importPackages("com.orion.projection"));
+    }
+
+    @Test
+    @DisplayName("orion-projection-core SPI: 通道无关，不引用双总线/invoker 类型 (ADR-0006 §2.8 红线 1)")
+    void projectionSpiDoesNotReferenceDualBusTypes() {
+        ArchitectureRules.projectionSpiDoesNotReferenceDualBusTypes()
+                .check(IMPORTER.importPackages("com.orion.projection"));
+    }
 }
