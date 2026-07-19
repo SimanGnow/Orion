@@ -79,8 +79,10 @@ public class OrionJpaStarterAutoConfig {
 
     @Bean
     @ConditionalOnMissingBean
-    public DomainEventCollector domainEventCollector(DomainEventBatchPublisher batchPublisher) {
-        return new DefaultDomainEventCollector(batchPublisher);
+    public DomainEventCollector domainEventCollector(DomainEventBatchPublisher batchPublisher,
+                                                     com.orion.spring.event.projection.InTransactionProjectionDispatcher inTransactionDispatcher) {
+        // C2: DefaultDomainEventCollector 注入同事务投影派发器（beforeCommit 内 persistAndPublish 之后 dispatch）
+        return new DefaultDomainEventCollector(batchPublisher, inTransactionDispatcher);
     }
 
     @Bean

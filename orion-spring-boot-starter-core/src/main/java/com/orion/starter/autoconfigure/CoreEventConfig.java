@@ -8,6 +8,7 @@ import com.orion.event.core.domain.EventHandlerInvoker;
 import com.orion.event.core.integration.TopicResolver;
 import com.orion.event.core.metadata.MetadataResolver;
 import com.orion.spring.event.domain.DomainProjectionRegistrar;
+import com.orion.spring.event.projection.InTransactionProjectionDispatcher;
 import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
 import com.orion.spring.event.integration.TopicRegistry;
 import com.orion.starter.properties.TopicRegistryProperties;
@@ -98,9 +99,17 @@ public class CoreEventConfig {
 
     @Bean
     @ConditionalOnMissingBean
+    public InTransactionProjectionDispatcher inTransactionProjectionDispatcher() {
+        // C2: 同事务投影派发器（独立注册表，承载 IN_TRANSACTION 投影；DefaultDomainEventCollector.beforeCommit 调用）
+        return new InTransactionProjectionDispatcher();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
     public DomainProjectionRegistrar domainProjectionRegistrar(EventHandlerInvoker eventHandlerInvoker,
+                                                               InTransactionProjectionDispatcher inTransactionDispatcher,
                                                                ApplicationContext applicationContext) {
-        DomainProjectionRegistrar registrar = new DomainProjectionRegistrar(eventHandlerInvoker);
+        DomainProjectionRegistrar registrar = new DomainProjectionRegistrar(eventHandlerInvoker, inTransactionDispatcher);
         registrar.setApplicationContext(applicationContext);
         return registrar;
     }

@@ -5,6 +5,7 @@ import com.orion.core.event.DomainEvent;
 import com.orion.core.event.DomainEventCollector;
 import com.orion.core.event.domain.DomainEventBatchPublisher;
 import com.orion.core.event.domain.DomainEventEnvelope;
+import com.orion.spring.event.projection.InTransactionProjectionDispatcher;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -34,6 +35,7 @@ import java.util.List;
 public class DefaultDomainEventCollector implements DomainEventCollector {
 
     private final DomainEventBatchPublisher batchProcessor;
+    private final InTransactionProjectionDispatcher inTransactionDispatcher;
     private static final String KEY = DefaultDomainEventCollector.class.getName();
 
     /**
@@ -43,8 +45,10 @@ public class DefaultDomainEventCollector implements DomainEventCollector {
         private final List<DomainEventEnvelope> envelopes = new ArrayList<>();
     }
 
-    public DefaultDomainEventCollector(DomainEventBatchPublisher batchProcessor) {
+    public DefaultDomainEventCollector(DomainEventBatchPublisher batchProcessor,
+                                       InTransactionProjectionDispatcher inTransactionDispatcher) {
         this.batchProcessor = batchProcessor;
+        this.inTransactionDispatcher = inTransactionDispatcher;
     }
 
     /**
@@ -66,6 +70,9 @@ public class DefaultDomainEventCollector implements DomainEventCollector {
                             finalBucket.envelopes.size());
                     // 在事务提交前处理事件，确保 @TransactionalEventListener 能够触发
                     batchProcessor.persistAndPublish(finalBucket.envelopes);
+                    // C2: 同事务投影派发（IN_TRANSACTION，命令事务内、persistAndPublish 之后；
+                    // 异常原样抛 -> 命令事务回滚：写模型 + 读模型 + Outbox 一并回滚）
+                    inTransactionDispatcher.dispatch(finalBucket.envelopes);
                 }
 
                 @Override
@@ -123,6 +130,8 @@ public class DefaultDomainEventCollector implements DomainEventCollector {
                         "Consider using @Transactional annotation.",
                 envelope.aggregateType().getSimpleName());
 
+        // C2: 先做同事务投影 gate 2 检查（无活动事务 + 有 IN_TRANSACTION 投影 -> fail-fast，不退化另开事务）
+        inTransactionDispatcher.dispatch(List.of(envelope));
         // 在新事务中持久化并发布事件
         batchProcessor.persistAndPublish(List.of(envelope));
     }
