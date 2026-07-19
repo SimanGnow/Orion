@@ -32,6 +32,12 @@
             <groupId>com.orion</groupId>
             <artifactId>orion-outbox-core</artifactId>
         </dependency>
+        <!-- 2.1-C2: orion-projection-core - Projection SPI（LocalProjectionRegistrar/ProjectionDispatchPhase/Projection），
+             DomainProjectionRegistrar 重构为 LocalProjectionRegistrar 适配器 + InTransactionProjectionDispatcher -->
+        <dependency>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-projection-core</artifactId>
+        </dependency>
         <!-- Spring Framework -->
         <dependency>
             <groupId>org.springframework</groupId>
@@ -57,6 +63,18 @@
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
             <scope>provided</scope>
+        </dependency>
+
+        <!-- 测试（2.1-C2: InTransactionProjectionDispatcher 单测） -->
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.mockito</groupId>
+            <artifactId>mockito-core</artifactId>
+            <scope>test</scope>
         </dependency>
     </dependencies>
 </project>

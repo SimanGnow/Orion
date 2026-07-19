@@ -264,6 +264,7 @@ public final class ArchitectureRules {
             "com.orion.core..",
             "com.orion.event..",
             "com.orion.outbox.core..",
+            "com.orion.projection..",
             "java..",
             "jakarta.annotation..",
             "jakarta.validation..",
