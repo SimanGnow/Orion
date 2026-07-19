@@ -75,12 +75,7 @@
 | --- | --- | --- |
 | `projection_checkpoint` | 复合键 `(projection_name, shard)`（`shard` = Kafka `topic-partition` / Redis stream key）+ `last_processed_position` + 审计列 | 投影断点续传、进度可观测；分片维度位点（全局标量在多 partition 下会跳过未处理事件，ADR-0006 §2.7 回写）；单调推进守卫；**不承担去重**（去重复用 `received_event`，P2-7） |
 
-**delivery 轴对齐（前向兼容，ADR-0006 §2.6）**：
-
-| 一致性语义 | delivery 对齐（路径 B，ADR-0002 §2.3/§7.4.2） | 今日实现 |
-| --- | --- | --- |
-| 同事务强一致 | `LOCAL` + `local.durable` | **C2 新增**命令事务内派发缝（opt-in）——现状 `@ProjectionProcess` 为 AFTER_COMMIT + `REQUIRES_NEW`，无此路径（ADR-0006 §2.6 回写） |
-| AFTER_COMMIT 最终一致 | `LOCAL_FIRST` / `DISTRIBUTED` | AFTER_COMMIT 派发 / broker 消费（= 现状全部投影的实际语义） |
+**一致性 = 两正交轴（ADR-0006 §2.6，单一源）**：Delivery（投递到哪：`LOCAL`/`LOCAL_FIRST`/`DISTRIBUTED`）× ProjectionDispatchPhase（本地投影何时：`IN_TRANSACTION` 同事务 / `AFTER_COMMIT` 提交后）；不定义 ProjectionConsistency。完整口径见 ADR-0006 §2.6（本文不重复表，避免散落@@Shotgun Surgery 缓解）。
 
 ---
 
@@ -90,7 +85,7 @@
 
 ### 2.1-C0 立 ADR-0006（CQRS 投影抽象）+ 回写 02/05/08 + 决策矩阵补注（ADR，非编码）
 
-- **范围**：新增 **ADR-0006「CQRS 投影抽象（Projection / ProjectionStore，双通道参考实现）」Accepted**，固化十一条裁决：① additive 技术验证定位（零破坏红线）；② 三个新增 SPI；③ 双通道各一个参考实现；④ `@ProjectionProcess` 重构为适配器（向后兼容）；⑤ **不做 rebuild**（无 event store 硬约束）；⑥ 一致性下沉 delivery 轴（可配两种）；⑦ checkpoint 与消费去重正交（三层职责）；⑧ 单总线前向兼容（三红线 + 两风险：反向耦合 / 投递轴不消失）；⑨ 读侧走既有 `QueryHandler`；⑩ 仅聚合内有序；⑪ 新建 projection 模块组。**回写** [`08-future-evolution.md`](./08-future-evolution.md) §2.1(8)（`CQRS 投影` 标注立项）、[`02-architecture.md`](./02-architecture.md) §1.1（`orion-projection-*` 从预留转在建）、[`05-roadmap.md`](./05-roadmap.md) §1（gantt 补本文），并在 [`09-execution-plan-2.1.md`](./09-execution-plan-2.1.md) §1 决策矩阵补注「CQRS 投影为与 Kafka adapter 平行的 2.1 additive 主线」。
+- **范围**：新增 **ADR-0006「CQRS 投影抽象（Projection / ProjectionStore，双通道参考实现）」Accepted**，固化十一条裁决：① additive 技术验证定位（零破坏红线）；② 三个新增 SPI；③ 双通道各一个参考实现；④ `@ProjectionProcess` 重构为适配器（向后兼容）；⑤ **不做 rebuild**（无 event store 硬约束）；⑥ 一致性 = 两正交轴（Delivery × ProjectionDispatchPhase，不定义 ProjectionConsistency）；⑦ checkpoint 与消费去重正交（三层职责）；⑧ 单总线前向兼容（三红线 + 两风险：反向耦合 / 投递轴不消失）；⑨ 读侧走既有 `QueryHandler`；⑩ 仅聚合内有序；⑪ 新建 projection 模块组。**回写** [`08-future-evolution.md`](./08-future-evolution.md) §2.1(8)（`CQRS 投影` 标注立项）、[`02-architecture.md`](./02-architecture.md) §1.1（`orion-projection-*` 从预留转在建）、[`05-roadmap.md`](./05-roadmap.md) §1（gantt 补本文），并在 [`09-execution-plan-2.1.md`](./09-execution-plan-2.1.md) §1 决策矩阵补注「CQRS 投影为与 Kafka adapter 平行的 2.1 additive 主线」。
 - **影响文件**：新增 [`adr/0006-cqrs-projection-abstraction.md`](./adr/0006-cqrs-projection-abstraction.md)（✅ 已随本立项落）；改 `02-architecture.md` §1.1、`05-roadmap.md` §1、`08-future-evolution.md` §2.1、`09-execution-plan-2.1.md` §1 补注；`project-refactor-plan.md` §1 导航行 + 本文 §3 起接入。
 - **验收标准**：①ADR-0006 Accepted，十一条裁决写清，特别是「不做 rebuild」硬约束 + 「单总线前向兼容三红线 + 两风险」如实记录；②明确「技术验证 ≠ 真实需求 ≠ 引入 event store ≠ 启动总线合并」；③02/05/08/2.1 口径同步，无悬挂引用。
 - **依赖**：无（2.0-GA 已收口；ADR-0004/0005 已 Accepted）。
@@ -133,10 +128,10 @@
 ### 2.1-C4 一致性 = 两正交轴（Delivery × ProjectionDispatchPhase）+ 读侧经 QueryHandler 打通
 
 - **范围**：① **一致性 = 两正交轴**（ADR-0006 §2.6，不定义 ProjectionConsistency）：同步「同事务强一致」= `LOCAL`+`IN_TRANSACTION`，「AFTER_COMMIT 最终一致」= `LOCAL`+`AFTER_COMMIT`（Delivery × ProjectionDispatchPhase）；今日双总线下——**AFTER_COMMIT 最终一致复用现有派发时机，同事务强一致经 C2 新增的 opt-in 派发缝**（ADR-0006 §2.6 回写：现状 `@ProjectionProcess` 无命令事务内路径），一致性由 delivery 通道 + local dispatch phase + Store 事务契约共同形成（前向兼容：P3-3/P3-4 落地后自动继承元数据路由，投影器不动）；② **读侧打通**（ADR-0006 §2.9）：投影写入读模型后，经既有 `Query`/`QueryHandler`/`Mediator`（配 `QuerydslWrapper`/`MongoQueryExecutor`）端到端读回，投影侧只写、**query 面不引新抽象**（不建 `ProjectionRepository`）；③ 前向兼容锚点在代码注释/文档中标注引用 ADR-0002 路径 B 的 delivery 模型（Proposed），记录反向耦合风险。
-- **影响文件**：`orion-projection-core/.../` 一致性语义配置面（delivery 轴对齐，非新 enum）；`orion-projection-jpa/.../`（两种一致性落地）；`orion-integration-test/.../projection/`（端到端：命令 → 投影 → `QueryHandler` 读回，两种一致性各一条）；相关 Javadoc/acceptance 记录前向耦合锚点。
+- **影响文件**：`orion-projection-core/.../` 一致性语义配置面（两正交轴对齐，不定义 ProjectionConsistency）；`orion-projection-jpa/.../`（两种一致性落地）；`orion-integration-test/.../projection/`（端到端：命令 → 投影 → `QueryHandler` 读回，两种一致性各一条）；相关 Javadoc/acceptance 记录前向耦合锚点。
 - **验收标准**：①同事务强一致：命令提交即 `QueryHandler` 读到读模型更新（同事务，无滞后）；②AFTER_COMMIT 最终一致：命令提交后读模型经短暂滞后可见，投影失败不回滚写模型（两种语义行为差异经 IT 验证）；③一致性**不由单一 enum 决定**（代码断言——两正交轴 Delivery × ProjectionDispatchPhase，无 ProjectionConsistency enum；同事务=LOCAL+IN_TRANSACTION，本地最终一致=LOCAL+AFTER_COMMIT）；④读侧全程经 `Mediator`+`QueryHandler`，无新增查询抽象（`orion-query-*` 复用）；⑤前向兼容锚点如实标注 ADR-0002 路径 B 引用 + 反向耦合风险（文档核对）。
 - **依赖**：2.1-C2、2.1-C3b（一致性轴覆盖同步/异步两通道，需两通道产物齐备）。
-- **引用**：ADR-0002 §2.3/§7.4.2（delivery 元数据 / `local.durable`）；`Query`/`QueryHandler`/`Mediator`；`QuerydslWrapper`；ADR-0006 §2.6/§2.8/§2.9。
+- **引用**：ADR-0002 §2.3（Delivery 轴）/§7.4.2（delivery 元数据）；ADR-0006 §2.6（两正交轴单一源）；`Query`/`QueryHandler`/`Mediator`；`QuerydslWrapper`；ADR-0006 §2.6/§2.8/§2.9。
 
 ### 2.1-C5 `orion-spring-boot-starter-projection`（或并入 starter-jpa）+ 自动装配分层
 
@@ -177,7 +172,7 @@ flowchart TD
     C2[2.1-C2 同步参考实现 + @ProjectionProcess 重构适配器]
     C3a[2.1-C3a 异步消费接入 + checkpoint 表 + 断点续传]
     C3b[2.1-C3b 聚合内有序 + Mongo 读存储路径]
-    C4[2.1-C4 一致性下沉 delivery 轴 + 读侧 QueryHandler 打通]
+    C4[2.1-C4 一致性两正交轴 + 读侧 QueryHandler 打通]
     C5[2.1-C5 starter + 自动装配分层]
     C6a[2.1-C6a Fidelity design 门禁（非编码）]
     C6b[2.1-C6b 双通道 Fidelity IT + 5x 门禁]
@@ -211,7 +206,7 @@ flowchart TD
 | SPI 零破坏 | `orion-api`/`orion-event-core` 既有 SPI 无改；新增 `Projection`/`ProjectionStore`/`ProjectionCheckpoint` 为 additive；**ArchUnit 断言 SPI 不引用双总线类型**（前向兼容红线 1，C1 钉死） |
 | 依赖方向 | `enforce-projection-core-deps` + `enforce-projection-jpa-deps`（+ starter 白名单，若独立）+ `PROJECTION_CORE_ALLOWED_PACKAGES` ArchUnit 全绿；`orion-projection-core` 不依赖 `orion-core`（镜像 outbox-core） |
 | 幂等/进度分层 | 异步投影去重复用 `received_event`（P2-7，无自造第四层）；`projection_checkpoint` 仅记进度、不承担去重（三层职责正交，ADR-0006 §2.7） |
-| 一致性 | 两种语义下沉 delivery 轴、无自造一致性 enum（ADR-0006 §2.6）；同事务强一致 + AFTER_COMMIT 最终一致行为差异经 IT 区分 |
+| 一致性 | 一致性 = 两正交轴（Delivery × ProjectionDispatchPhase，不定义 ProjectionConsistency，ADR-0006 §2.6）；同事务强一致（LOCAL+IN_TRANSACTION）+ AFTER_COMMIT 最终一致（LOCAL+AFTER_COMMIT）行为差异经 IT 区分 |
 | 不做 rebuild | SPI 无 `rebuild(from)` 方法（显式断言，ADR-0006 §2.5）；能力边界 = 向前不丢不重 + 断点续传，不含从零重放 |
 | 向后兼容 | `@ProjectionProcess` 现有 `on(Event)` 写法零改动可用（C2 回归） |
 | 前向兼容 | 单总线前向兼容三红线成立；反向耦合 + 投递轴不消失两风险如实记录（ADR-0006 §2.8） |
@@ -226,7 +221,7 @@ flowchart TD
 
 CQRS 投影为 additive 立项，**前向兼容** ADR-0002 路径 B（单总线）但**不触发、不依赖**（ADR-0006 §2.8）。本期**不启动** P3-3（单总线 + per-channel Outbox）/ P3-4（LocalFirst + 双层去重）——两者仍是破坏性变更，须走 09-p3 §7.2 门禁后里程碑 + ADR-0002 §5 三项前置。
 
-- **前向兼容姿态**：`Projection` SPI 不引用双总线类型（红线 1）、一致性锚 delivery 轴（红线 2）、复用双层去重（红线 3）；单总线落地后投影器代码不动、仅换绑定层。
+- **前向兼容姿态**：`Projection` SPI 不引用双总线类型（红线 1）、不定义 ProjectionConsistency（红线 2，§2.8）、复用双层去重（红线 3）；单总线落地后投影器代码不动、仅换绑定层。
 - **两个如实记录的风险**（ADR-0006 §2.8）：① **反向耦合**——锚点引用路径 B 的 delivery/channel 元数据模型（仍 Proposed），其评审改动则本文与 ADR-0006 锚点措辞跟修；② **投递轴不消失**——单总线消除类型/顶层总线接口分裂，非投递轴，双通道区分在单总线后从「按类型」变「按 delivery 元数据」而非合一。
 
 ### 7.2 引入 event store / 全量 rebuild——归未来 ES 立项
@@ -245,9 +240,9 @@ CQRS 投影为 additive 立项，**前向兼容** ADR-0002 路径 B（单总线�
 2. **抽象跨 delivery 轴两端，双通道各一个参考实现**：同步（重构 `@ProjectionProcess` 为 `Projection` 适配器，向后兼容）+ 异步（接入 `IntegrationEventConsumer`，复用 P2-7 幂等）。今日双总线是绑定层，单总线后仅换绑定。
 3. **不做 rebuild-from-scratch（硬约束）**：Orion 无 event store、已发布事件无回放真相源，抽象面不预留 `rebuild(from)`。能力边界 = 向前不丢不重 + 断点续传（`projection_checkpoint`）。全量 rebuild 归未来 ES 立项。
 4. **checkpoint 与消费去重正交（三层职责）**：发布侧可靠性（outbox）/ 消费侧去重（`received_event`，P2-7）/ 投影进度（`projection_checkpoint`，新增）严格不重叠，投影不造第四层去重。
-5. **一致性下沉 delivery 轴（可配两种）**：同事务强一致（`LOCAL`+`local.durable`）/ AFTER_COMMIT 最终一致（`LOCAL_FIRST`/`DISTRIBUTED`），不自造一致性 enum。前向兼容路径 B 元数据路由。
+5. **一致性 = 两正交轴（Delivery × ProjectionDispatchPhase，§2.6）**：同事务强一致（`LOCAL`+`IN_TRANSACTION`）/ AFTER_COMMIT 最终一致（`LOCAL`+`AFTER_COMMIT`），不定义 ProjectionConsistency。前向兼容路径 B delivery 轴元数据路由。
 6. **仅聚合内有序**：复用 `partitionKey=arId→event_id`（P2-6/P3-2a），跨聚合不保序、不做版本检测重排（无 event store、无全局序）。
 7. **读侧走既有 QueryHandler，不另造**：投影只写读模型，query 面复用 `Query`/`QueryHandler`/`Mediator`+`orion-query-*`。
-8. **单总线前向兼容而不依赖（三红线 + 两风险）**：SPI 不引用双总线类型 / 一致性锚 delivery / 复用双层去重；反向耦合（锚点引用 Proposed 模型）+ 投递轴不消失如实记录。
+8. **单总线前向兼容而不依赖（三红线 + 两风险）**：SPI 不引用双总线类型 / 不定义 ProjectionConsistency（§2.8 红线 2）/ 复用双层去重；反向耦合（锚点引用 Proposed 模型）+ 投递轴不消失如实记录。
 9. **新建 projection 模块组**：`orion-projection-core`（不依赖 `orion-core`，镜像 outbox-core）+ `orion-projection-jpa`；Mongo 复用 `orion-query-mongo`。starter 封装（独立 vs 并入 starter-jpa）由 C5 design 裁决，ADR 只定分层原则。
 10. **文档形态 = 独立 `09-execution-plan-2.1-cqrs.md`**（沿袭 P2/P3/2.1 分文件惯例）；导航/roadmap/2.1 补注回写由 C0 承接（见 §落地前动作）。
