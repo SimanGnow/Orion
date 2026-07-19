@@ -8,6 +8,14 @@ package com.orion.projection;
  * Redis stream key--<b>分片维度位点</b>，非全局标量（全局标量在多 partition 下会跳过未处理事件，
  * 2026-07-16 review followup #1 回写）。</p>
  *
+ * <p><b>位点类型 = 不透明 broker 特定 token（{@code String}，非数值标量）</b>（review followup #1 修正：
+ * 原 {@code long} 无法无损承载 Redis Stream RecordId--见 {@link #getLastProcessedPosition()}）：
+ * Kafka 分区 offset（{@code Long.toString(offset)}）/ Redis Stream RecordId（{@code <毫秒>-<序号>}，
+ * Redis 7+ 可为任意字符串）。SPI <b>不假设数值语义</b>；<b>单调推进比较由实现按 broker 语义承载</b>
+ * （Kafka offset 数值比较 / Redis RecordId 毫秒-序号比较），新位点不大于已记录位点时拒绝回退写
+ * （ADR-0006 §2.7「实现须加单调推进守卫」）。checkpoint 仅记「处理到哪」，<b>不替代</b> broker 位点
+ * （消费恢复第一权威，见下「位点权威边界」）。</p>
+ *
  * <p><b>与消费去重正交（ADR-0006 §2.7 三层职责）</b>：checkpoint 仅记「处理到哪」（投影进度/断点续传），
  * <b>不承担</b>「是否重复」--消费 exactly-once 复用既有 {@code received_event} 的 {@code (consumer_id, event_id)}
  * 唯一约束（P2-7，异步投影作为一个 {@code consumer_id} 接入 {@code IntegrationEventHandlerInvoker}）。
@@ -20,7 +28,7 @@ package com.orion.projection;
  * <p><b>前向兼容红线 + 两风险</b>：见 {@link Projection} 类级 Javadoc。</p>
  *
  * @see Projection
- * @see ProjectionStore#storeAndCheckpoint
+ * @see CheckpointedProjectionStore#storeAndCheckpoint
  */
 public interface ProjectionCheckpoint {
 
@@ -30,6 +38,17 @@ public interface ProjectionCheckpoint {
     /** 分片标识（复合键之一，Kafka {@code topic-partition} / Redis stream key）。 */
     String getShard();
 
-    /** 该分片已处理到的最新位点（单调推进）。 */
-    long getLastProcessedPosition();
+    /**
+     * 该分片已处理到的最新位点（<b>不透明 broker 特定 token，非数值标量</b>）。
+     *
+     * <p>取值（review followup #1：原 {@code long} 无法无损承载 Redis Stream RecordId，改为 {@code String}）：</p>
+     * <ul>
+     *   <li>Kafka = 分区 offset（{@code Long.toString(offset)}）</li>
+     *   <li>Redis Stream = RecordId（{@code "<unix-毫秒>-<序号>"}；Redis 7+ 可为任意字符串 id）</li>
+     * </ul>
+     * <p>单调推进比较由实现按 broker 语义承载（见类级 Javadoc），SPI 不假设数值语义。</p>
+     *
+     * @return 位点 token（非 null）
+     */
+    String getLastProcessedPosition();
 }
