@@ -75,7 +75,7 @@
 | --- | --- | --- |
 | `projection_checkpoint` | 复合键 `(projection_name, shard)`（`shard` = Kafka `topic-partition` / Redis stream key）+ `last_processed_position` + 审计列 | 投影断点续传、进度可观测；分片维度位点（全局标量在多 partition 下会跳过未处理事件，ADR-0006 §2.7 回写）；单调推进守卫；**不承担去重**（去重复用 `received_event`，P2-7） |
 
-**一致性 = 两正交轴（ADR-0006 §2.6，单一源）**：Delivery（投递到哪：`LOCAL`/`LOCAL_FIRST`/`DISTRIBUTED`）× ProjectionDispatchPhase（本地投影何时：`IN_TRANSACTION` 同事务 / `AFTER_COMMIT` 提交后）；不定义 ProjectionConsistency。完整口径见 ADR-0006 §2.6（本文不重复表，避免散落@@Shotgun Surgery 缓解）。
+**一致性 = 两正交轴（ADR-0006 §2.6，单一源）**：Delivery（投递到哪：`LOCAL`/`LOCAL_FIRST`/`DISTRIBUTED`）× ProjectionDispatchPhase（本地投影何时：`IN_TRANSACTION` 同事务 / `AFTER_COMMIT` 提交后）；不定义 ProjectionConsistency。完整口径见 ADR-0006 §2.6（本文不重复表，避免散落，缓解 Shotgun Surgery）。
 
 ---
 
