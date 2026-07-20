@@ -83,7 +83,7 @@
 | 2.1-K6 Kafka Fidelity IT（真容器端到端）+ 5x 零 flaky 门禁 | ✅ 已验收（review 已 followup；5x 门禁 5/5 + 全量 reactor+IT 零红 258 tests） | [2.1-k6-kafka-fidelity.md](./2.1-k6-kafka-fidelity.md) | `bdfa859` + `ffde312` |
 | 2.1-C0 立 ADR-0006（CQRS 投影抽象 additive 技术验证）+ 回写 02/05/08/导航/2.1 补注（ADR，非编码） | ⏳ review followup #1 已落（待复审；含 rebase 到 K6 tip `ffde312`） | [2.1-c0-adr-0006-cqrs-projection.md](./2.1-c0-adr-0006-cqrs-projection.md) | `7789f6e` + `fa75ce8`（rebase 前 `c2e379d`） |
 | 2.1-C1 新建 `orion-projection-core` 模块骨架 + 三 SPI + 中性订阅缝 + 边界守卫 | ✅ 已验收（review 已 followup ×1） | [2.1-c1-projection-core-skeleton.md](./2.1-c1-projection-core-skeleton.md) | `eaa83e8` + `7493e89` |
-| 2.1-C2 同步参考实现：`@ProjectionProcess` 重构为 `Projection` 适配器 + `orion-projection-jpa` 同库 ProjectionStore + 同事务 opt-in 派发缝 | 🟡 部分验收（TDD 例外待批准；followup #5：全量基线恢复 + gate1 并发回归 + pom 注释真删） | [2.1-c2-sync-projection-adapter.md](./2.1-c2-sync-projection-adapter.md) | `c58d403` + `72d16f8` + `012de71` + `574cefc` + `1028cb2` + `c5134f2` + `5ed774f` + `2aab9d9` + `47c1a96` + `8972592` + `5860acd` + `901545f` |
+| 2.1-C2 同步参考实现：`@ProjectionProcess` 重构为 `Projection` 适配器 + `orion-projection-jpa` 同库 ProjectionStore + 同事务 opt-in 派发缝 | 🟡 部分验收（gate1 mutation 证据待批准；dispatcher + rollback IT 事后偏差豁免已批；#6：deterministic mutation killer + append-only + provenance） | [2.1-c2-sync-projection-adapter.md](./2.1-c2-sync-projection-adapter.md) | `c58d403` + `72d16f8` + `012de71` + `574cefc` + `1028cb2` + `c5134f2` + `5ed774f` + `2aab9d9` + `47c1a96` + `8972592` + `5860acd` + `901545f` + `d350ed0` + `4b8ddb4` + `c3aed13` |
 
 ## 跨任务通用遗留
 

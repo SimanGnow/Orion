@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mockStatic;
 
 /**
- * {@link InTransactionProjectionDispatcher} 单测（C2，RED->GREEN）。
+ * {@link InTransactionProjectionDispatcher} 单测（C2）。
  *
  * <p>覆盖：LOCAL 事件派发、gate 3（DISTRIBUTED 跳过 / LOCAL_FIRST local 腿派发一次）、
  * gate 2（有 IN_TRANSACTION 投影但无活动事务 fail-fast）、投影异常原样抛（命令事务回滚）。</p>
