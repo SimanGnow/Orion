@@ -14,6 +14,7 @@ import com.orion.outbox.core.port.WorkerIdGenerator;
 import com.orion.outbox.core.service.OutboxEventService;
 import com.orion.outbox.jpa.repository.OutboxEventRepository;
 import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
+import com.orion.spring.event.projection.InTransactionProjectionDispatcher;
 import com.orion.starter.jpa.OrionJpaStarterAutoConfig;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.junit.jupiter.api.DisplayName;
@@ -53,6 +54,9 @@ class KafkaConsumerStarterAssemblyTest {
             .withBean(OutboxEventService.class, () -> mock(OutboxEventService.class))
             .withBean(WorkerIdGenerator.class, () -> mock(WorkerIdGenerator.class))
             .withBean(EventBus.class, () -> mock(EventBus.class))
+            // C2: InTransactionProjectionDispatcher 由 CoreEventConfig（starter-core）装配；
+            // 生产 starter-jpa+starter-core 同时加载，本隔离测试补 dispatcher bean 以还原生产组合。
+            .withBean(InTransactionProjectionDispatcher.class, InTransactionProjectionDispatcher::new)
             // invoker 装配门槛：ReceivedEventRepository 在场（invoker 即消费翼所需 IntegrationEventConsumer）
             .withBean(ReceivedEventRepository.class, () -> mock(ReceivedEventRepository.class))
             // kafka 消费翼依赖：codec + 空 topic provider
