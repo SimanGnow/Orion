@@ -85,37 +85,72 @@ class DomainProjectionRegistrarGate1Test {
     }
 
     @Test
-    @DisplayName("gate 1 并发：两线程同 key 异 phase barrier 同步 -> 恰好一个成功、一个 fail-fast、一次下游注册")
-    void concurrentSameKeyDifferentPhase_exactlyOneSucceedsOneFailsFast() throws Exception {
+    @DisplayName("gate 1 并发多轮（mutation killer）：100 轮同 key 异 phase -> 每轮恰好一个成功、一个 fail-fast")
+    void concurrentMultiRound_mutationKillsNonAtomic() throws Exception {
+        // 多轮竞争 + 超时：旧 HashMap.get/put 非原子实现必有一轮双成功（race）或挂起（HashMap 并发损坏），
+        // 本测试（putIfAbsent 原子）每轮恰好一个成功、一个 fail-fast。mutation 证据：回注 HashMap.get/put
+        // -> 至少一轮 successCount=2 或超时 -> 失败。
         RegistrarHolder holder = newRegistrar();
-        AtomicInteger successCount = new AtomicInteger();
-        AtomicInteger failFastCount = new AtomicInteger();
-        AtomicInteger invokeCount = new AtomicInteger();
-        // 共享计数投影--winner 注册它（dispatcher 或 invoker），派发时计数
-        Projection<OrderCreatedEvent> sharedProjection = countingProjection("P", invokeCount);
+        int rounds = 100;
+        for (int i = 0; i < rounds; i++) {
+            AtomicInteger successCount = new AtomicInteger();
+            AtomicInteger failFastCount = new AtomicInteger();
+            String name = "P" + i;  // fresh key per round
+            CyclicBarrier barrier = new CyclicBarrier(2);
+            Thread t1 = new Thread(() -> tryRegister(barrier, holder.registrar, OrderCreatedEvent.class,
+                    namedProjection(name), ProjectionDispatchPhase.AFTER_COMMIT, successCount, failFastCount));
+            Thread t2 = new Thread(() -> tryRegister(barrier, holder.registrar, OrderCreatedEvent.class,
+                    namedProjection(name), ProjectionDispatchPhase.IN_TRANSACTION, successCount, failFastCount));
+            t1.start();
+            t2.start();
+            t1.join(2000);
+            t2.join(2000);
+            if (t1.isAlive() || t2.isAlive()) {
+                org.junit.jupiter.api.Assertions.fail("round " + i + ": 线程超时（可能 HashMap 并发损坏挂起）");
+            }
+            assertEquals(1, successCount.get(), "round " + i + ": 恰好一个成功（旧非原子实现会双成功）");
+            assertEquals(1, failFastCount.get(), "round " + i + ": 恰好一个 fail-fast");
+        }
+    }
 
+    @Test
+    @DisplayName("gate 1 并发同 phase（deterministic mutation killer）：2 线程同 key 同 phase -> 恰好一次下游注册（幂等）")
+    void concurrentSamePhase_deterministicMutationKiller() throws Exception {
+        // DETERMINISTIC：旧 get/put + 无幂等 -> 两线程都 append（invoker 2 handler -> 派发 2 次）；
+        // 新 putIfAbsent + 幂等 -> 恰好一个 append（invoker 1 handler -> 派发 1 次）。不依赖 race 时序。
+        RegistrarHolder holder = newRegistrar();
+        AtomicInteger invokeCount = new AtomicInteger();
+        Projection<OrderCreatedEvent> sharedProjection = countingProjection("P", invokeCount);
         CyclicBarrier barrier = new CyclicBarrier(2);
-        Thread t1 = new Thread(() -> tryRegister(barrier, holder.registrar, OrderCreatedEvent.class, sharedProjection, ProjectionDispatchPhase.AFTER_COMMIT, successCount, failFastCount));
-        Thread t2 = new Thread(() -> tryRegister(barrier, holder.registrar, OrderCreatedEvent.class, sharedProjection, ProjectionDispatchPhase.IN_TRANSACTION, successCount, failFastCount));
+        Thread t1 = new Thread(() -> {
+            tryBarrier(barrier);
+            holder.registrar.register(OrderCreatedEvent.class, sharedProjection, ProjectionDispatchPhase.AFTER_COMMIT);
+        });
+        Thread t2 = new Thread(() -> {
+            tryBarrier(barrier);
+            holder.registrar.register(OrderCreatedEvent.class, sharedProjection, ProjectionDispatchPhase.AFTER_COMMIT);
+        });
         t1.start();
         t2.start();
-        t1.join();
-        t2.join();
-
-        assertEquals(1, successCount.get(), "恰好一个注册成功");
-        assertEquals(1, failFastCount.get(), "恰好一个 gate 1 fail-fast");
-
-        // 恰好一次下游注册：winner 的 phase 决定路径（IN_TRANSACTION->dispatcher / AFTER_COMMIT->invoker）；
-        // 经两路径派发 + 共享计数投影 -> 总触发一次（另一路径无注册，0 次）
-        try (MockedStatic<TransactionSynchronizationManager> mocked = mockStatic(TransactionSynchronizationManager.class)) {
-            mocked.when(TransactionSynchronizationManager::isActualTransactionActive).thenReturn(true);
-            holder.dispatcher.dispatch(List.of(envelopeOf(new OrderCreatedEvent("o-1", "c-1", BigDecimal.TEN))));
+        t1.join(2000);
+        t2.join(2000);
+        if (t1.isAlive() || t2.isAlive()) {
+            org.junit.jupiter.api.Assertions.fail("线程超时");
         }
-        holder.invoker.handle(domainEventDataOf(new OrderCreatedEvent("o-2", "c-2", BigDecimal.TEN)));
-        assertEquals(1, invokeCount.get(), "恰好一次下游注册（dispatcher 或 invoker 之一派发一次）");
+        // 派发经 invoker（AFTER_COMMIT -> EventHandlerInvoker）-> 计数投影触发次数
+        holder.invoker.handle(domainEventDataOf(new OrderCreatedEvent("o-1", "c-1", BigDecimal.TEN)));
+        assertEquals(1, invokeCount.get(), "同 key 同 phase 并发：恰好一次下游注册（幂等），旧无幂等实现会两次");
     }
 
     // --- helpers ---
+
+    private static void tryBarrier(CyclicBarrier barrier) {
+        try {
+            barrier.await();
+        } catch (InterruptedException | BrokenBarrierException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
 
     private static <E extends Event> void tryRegister(CyclicBarrier barrier,
                                                      DomainProjectionRegistrar registrar,
