@@ -35,7 +35,19 @@ public interface ProjectionCheckpoint {
     /** 投影名（复合键之一，对应 {@link Projection#projectionName}）。 */
     String getProjectionName();
 
-    /** 分片标识（复合键之一，Kafka {@code topic-partition} / Redis stream key）。 */
+    /**
+     * 分片标识（复合键之一）。
+     *
+     * <p><b>硬约束（C3a design baseline 裁决 A）</b>：shard 必须带 scheme 前缀，格式
+     * {@code <scheme>:<broker-specific>}。JpaProjectionCheckpointStore 根据 scheme 选择 comparator：
+     * <ul>
+     *   <li>Kafka: {@code kafka:<topic>:<partition>} -- comparator = long offset 数值比较</li>
+     *   <li>Redis: {@code redis:<streamKey>} -- comparator = RecordId 毫秒-序号比较</li>
+     * </ul>
+     * BrokerPosition.kind 用于 adapter 构造期自校验（kind=KAFKA_OFFSET 时 shard 必须 {@code kafka:} 前缀；
+     * REDIS_RECORD_ID 时必须 {@code redis:} 前缀）。ProjectionCheckpoint SPI 本身不携带 kind--
+     * scheme 前缀是 shard 约定，非 SPI 字段。</p>
+     */
     String getShard();
 
     /**
