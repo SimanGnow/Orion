@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
@@ -114,7 +115,7 @@ class DomainProjectionRegistrarGate1Test {
     @DisplayName("gate 1 并发异 phase 100 轮（原子性 stress/mutation 证据）：每轮恰好一个成功、一个 gate1 fail-fast")
     void concurrentDifferentPhase_multiRound_atomicityStress() throws Exception {
         // 原子性 stress/mutation 证据（非幂等证据）：旧非原子 get/put -> 某轮双成功（probabilistic RED，
-        // mutation 已验证 round 26 双成功）；新 putIfAbsent -> 每轮恰好一个成功、一个 fail-fast。
+        // 轮次漂移非固定）；新 putIfAbsent -> 每轮恰好一个成功、一个 fail-fast。
         RegistrarHolder holder = newRegistrar();
         int rounds = 100;
         for (int i = 0; i < rounds; i++) {
@@ -152,14 +153,14 @@ class DomainProjectionRegistrarGate1Test {
 
     /**
      * 并发执行多个任务（barrier 同步起跑），Future.get(timeout) 传播工作线程异常（防假绿）；
-     * 超时 cancel futures + shutdownNow。
+     * 超时/执行异常 -> cancel ALL futures；finally shutdownNow() + awaitTermination（无残留线程）。
      */
     private static void runConcurrent(int timeoutMs, Runnable... tasks) throws Exception {
         int n = tasks.length;
         ExecutorService executor = Executors.newFixedThreadPool(n);
         CyclicBarrier barrier = new CyclicBarrier(n);
+        List<Future<?>> futures = new ArrayList<>();
         try {
-            List<Future<?>> futures = new ArrayList<>();
             for (Runnable task : tasks) {
                 futures.add(executor.submit(() -> {
                     try {
@@ -175,12 +176,16 @@ class DomainProjectionRegistrarGate1Test {
                 try {
                     f.get(timeoutMs, TimeUnit.MILLISECONDS);  // 传播工作线程异常
                 } catch (TimeoutException e) {
-                    f.cancel(true);
+                    futures.forEach(fut -> fut.cancel(true));  // cancel ALL
                     fail("task timed out after " + timeoutMs + "ms");
+                } catch (ExecutionException e) {
+                    futures.forEach(fut -> fut.cancel(true));  // cancel ALL
+                    throw e;  // 传播工作线程异常
                 }
             }
         } finally {
             executor.shutdownNow();
+            executor.awaitTermination(1000, TimeUnit.MILLISECONDS);  // 短暂等待线程终止
         }
     }
 
