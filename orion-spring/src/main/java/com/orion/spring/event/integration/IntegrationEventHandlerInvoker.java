@@ -6,6 +6,7 @@ import com.orion.core.event.integration.IntegrationHandler;
 import com.orion.core.event.integration.ReceivedEventRepository;
 import com.orion.core.kit.ClassKit;
 import com.orion.event.core.integration.IntegrationEventConsumer;
+import com.orion.event.core.integration.IntegrationEventDataHandler;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.OrderUtils;
@@ -31,6 +32,16 @@ public class IntegrationEventHandlerInvoker implements IntegrationEventConsumer,
         com.orion.core.event.integration.IntegrationEventConsumer {
 
     private final Map<Class<?>, List<IntegrationHandler<?>>> handlerRepository = new ConcurrentHashMap<>();
+
+    /**
+     * C3a：envelope-aware handler 注册表（按事件类型）。
+     * 与 {@link #handlerRepository}（payload-only {@link IntegrationHandler}）并行；
+     * {@link #consume(IntegrationEventData)} 内先执行 payload-only handler，再执行 envelope-aware handler。
+     * envelope-aware handler 接收完整 {@link IntegrationEventData}（含 broker 位点，若为
+     * {@link com.orion.event.core.integration.PositionedIntegrationEventData}），在同一幂等事务内执行
+     * 投影 + checkpoint --received_event + read model + checkpoint 同事务闭合（C3a design baseline）。
+     */
+    private final Map<Class<?>, List<IntegrationEventDataHandler<?>>> envelopeHandlerRepository = new ConcurrentHashMap<>();
 
     private final ReceivedEventRepository receivedEventRepository;
 
@@ -68,6 +79,24 @@ public class IntegrationEventHandlerInvoker implements IntegrationEventConsumer,
         List<IntegrationHandler<?>> handlers = handlerRepository.computeIfAbsent(eventType, k -> new CopyOnWriteArrayList<>());
         handlers.add(handler);
         log.debug("注册集成事件处理器 handler: {} eventType: {}", handler.getClass().getSimpleName(), eventType.getSimpleName());
+    }
+
+    /**
+     * C3a：注册 envelope-aware 集成事件处理器（接收完整 {@link IntegrationEventData}，含 broker 位点）。
+     *
+     * <p>由 {@link #consume(IntegrationEventData)} 在同一幂等事务内调用（received_event save 之后）。
+     * 异常传播 -> 事务回滚 -> received_event + read model + checkpoint 同事务闭合回滚。</p>
+     */
+    @SuppressWarnings("unchecked")
+    public <E extends IntegrationEvent> void registerEventDataHandler(IntegrationEventDataHandler<E> handler) {
+        Class<?> eventType = ClassKit.resolveGenericTypeClass(handler, 0, IntegrationEventDataHandler.class);
+        if (eventType == null) {
+            log.warn("envelope-aware 处理器[{}]事件类型为空", handler.getClass().getSimpleName());
+            return;
+        }
+        envelopeHandlerRepository.computeIfAbsent(eventType, k -> new CopyOnWriteArrayList<>())
+                .add((IntegrationEventDataHandler<?>) handler);
+        log.debug("注册 envelope-aware 处理器: {} eventType: {}", handler.getClass().getSimpleName(), eventType.getSimpleName());
     }
 
     /**
@@ -109,25 +138,44 @@ public class IntegrationEventHandlerInvoker implements IntegrationEventConsumer,
         // 查找并执行事件处理器
         Class<?> eventType = eventData.getPayload().getClass();
         List<IntegrationHandler<?>> handlers = handlerRepository.get(eventType);
+        List<IntegrationEventDataHandler<?>> envelopeHandlers = envelopeHandlerRepository.get(eventType);
 
-        if (handlers == null || handlers.isEmpty()) {
+        boolean hasPayloadHandlers = handlers != null && !handlers.isEmpty();
+        boolean hasEnvelopeHandlers = envelopeHandlers != null && !envelopeHandlers.isEmpty();
+        if (!hasPayloadHandlers && !hasEnvelopeHandlers) {
             return;
         }
 
-        handlers.stream()
-                .sorted(Comparator.comparingInt(h -> getOrder(h.getClass())))
-                .forEach(handler -> {
-                    try {
-                        // payload 类型为 api.IntegrationEvent；IntegrationHandler<E extends core.IntegrationEvent>
-                        // 仍绑定到 core，故需显式 downcast（运行期实例必然是 core.IntegrationEvent，因为
-                        // payload 来自 TopicRegistry/Deserializer 反序列化得到的 core.IntegrationEvent 子类实例）。
-                        // P2+: IntegrationHandler 类型变量提升到 api.IntegrationEvent 后可去掉本 cast。
-                        ((IntegrationHandler<IntegrationEvent>) handler).handle((IntegrationEvent) eventData.getPayload());
-                    } catch (Exception e) {
-                        log.error("集成事件处理异常 Handler: {} EventId: {}", handler.getClass().getSimpleName(), eventData.getEventId(), e);
-                        throw e;
-                    }
-                });
+        // 1. payload-only handler（向后兼容，既有 IntegrationHandler）
+        if (hasPayloadHandlers) {
+            handlers.stream()
+                    .sorted(Comparator.comparingInt(h -> getOrder(h.getClass())))
+                    .forEach(handler -> {
+                        try {
+                            ((IntegrationHandler<IntegrationEvent>) handler).handle((IntegrationEvent) eventData.getPayload());
+                        } catch (Exception e) {
+                            log.error("集成事件处理异常 Handler: {} EventId: {}", handler.getClass().getSimpleName(), eventData.getEventId(), e);
+                            throw e;
+                        }
+                    });
+        }
+
+        // 2. C3a: envelope-aware handler（接收完整 IntegrationEventData，含 broker 位点）
+        // 同事务闭合：异常传播 -> @Transactional 回滚 -> received_event + read model + checkpoint 一起回滚
+        if (hasEnvelopeHandlers) {
+            envelopeHandlers.stream()
+                    .sorted(Comparator.comparingInt(h -> getOrder(h.getClass())))
+                    .forEach(handler -> {
+                        try {
+                            @SuppressWarnings("rawtypes")
+                            IntegrationEventData rawEventData = eventData;
+                            ((IntegrationEventDataHandler<IntegrationEvent>) handler).handle(rawEventData);
+                        } catch (Exception e) {
+                            log.error("envelope-aware 处理异常 Handler: {} EventId: {}", handler.getClass().getSimpleName(), eventData.getEventId(), e);
+                            throw e;  // 传播 -> 事务回滚（received_event + read model + checkpoint 同事务闭合）
+                        }
+                    });
+        }
     }
 
     private int getOrder(Class<?> handlerClass) {
