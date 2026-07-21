@@ -185,7 +185,9 @@ class DomainProjectionRegistrarGate1Test {
             }
         } finally {
             executor.shutdownNow();
-            executor.awaitTermination(1000, TimeUnit.MILLISECONDS);  // 短暂等待线程终止
+            if (!executor.awaitTermination(1000, TimeUnit.MILLISECONDS)) {
+                fail("executor did not terminate after shutdownNow + 1s (residual threads)");
+            }
         }
     }
 
