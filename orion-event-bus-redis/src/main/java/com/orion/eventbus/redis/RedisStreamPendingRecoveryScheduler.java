@@ -4,6 +4,7 @@ import com.orion.api.event.data.IntegrationEventData;
 import com.orion.event.core.integration.IntegrationEventConsumer;
 import com.orion.eventbus.redis.codec.GsonEventJsonCodec;
 import com.orion.eventbus.redis.codec.IntegrationEventDeserializer;
+import com.orion.eventbus.redis.codec.RedisReceivedIntegrationEventData;
 import com.orion.event.core.integration.IntegrationEventTopicProvider;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
 import com.orion.eventbus.redis.codec.ReceivedIntegrationEventData;
@@ -198,7 +199,10 @@ public class RedisStreamPendingRecoveryScheduler {
                     // 不 ACK；留 PEL，下一轮 deliveryCount +1 直到进 DLQ
                     continue;
                 }
-                eventConsumer.consume(data);
+                // C3a: PEL 重投也须 attach BrokerPosition（与首投一致，否则停-投-续断层）
+                RedisReceivedIntegrationEventData positionedData =
+                        RedisReceivedIntegrationEventData.from(data, streamKey, rec.getId().toString());
+                eventConsumer.consume(positionedData);
                 redisTemplate.opsForStream().acknowledge(streamKey, consumerGroup, rec.getId());
                 log.info("Recovery 重投成功 stream={} recordId={}", streamKey, rec.getId());
                 success++;

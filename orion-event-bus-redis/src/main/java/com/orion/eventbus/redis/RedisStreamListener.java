@@ -4,6 +4,7 @@ import com.orion.api.event.data.IntegrationEventData;
 import com.orion.event.core.integration.IntegrationEventConsumer;
 import com.orion.eventbus.redis.codec.GsonEventJsonCodec;
 import com.orion.eventbus.redis.codec.IntegrationEventDeserializer;
+import com.orion.eventbus.redis.codec.RedisReceivedIntegrationEventData;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
 import com.orion.eventbus.redis.config.properties.RedisStreamProperties;
 import lombok.RequiredArgsConstructor;
@@ -84,7 +85,10 @@ public class RedisStreamListener implements StreamListener<String, ObjectRecord<
         }
 
         try {
-            eventConsumer.consume(integrationEventData);
+            // C3a: attach BrokerPosition（shard = redis:<streamKey>，position = RecordId）
+            RedisReceivedIntegrationEventData positionedData =
+                    RedisReceivedIntegrationEventData.from(integrationEventData, streamKey, recordId.toString());
+            eventConsumer.consume(positionedData);
             // P0-7: 成功才 ACK
             ackQuietly(streamKey, consumerGroup, recordId);
         } catch (Throwable t) {

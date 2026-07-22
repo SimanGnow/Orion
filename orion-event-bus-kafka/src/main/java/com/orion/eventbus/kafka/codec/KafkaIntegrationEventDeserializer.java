@@ -6,6 +6,7 @@ import com.google.gson.JsonParser;
 import com.orion.core.event.integration.IntegrationEvent;
 import com.orion.event.core.codec.EventJsonCodec;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
+import com.orion.event.core.integration.SimpleBrokerPosition;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.common.header.Header;
@@ -47,6 +48,8 @@ public final class KafkaIntegrationEventDeserializer {
             return data;
         }
         data.setTopic(resolveLogicalTopic(record.topic()));
+        // C3a: 从 ConsumerRecord 构造 BrokerPosition（shard = kafka:<topic>:<partition>，position = offset）
+        data.setBrokerPosition(SimpleBrokerPosition.kafka(record.topic(), record.partition(), record.offset()));
         if (record.value() == null || record.value().isBlank()) {
             return data;
         }
