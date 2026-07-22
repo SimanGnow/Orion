@@ -57,6 +57,12 @@
             <artifactId>orion-outbox-jpa</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- C3a: InvokerSameTransactionIT 需要 JpaReceivedEventRepository（真实 received_event 表回滚验证） -->
+        <dependency>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-jpa</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>com.orion</groupId>
             <artifactId>orion-test-support-jpa</artifactId>
