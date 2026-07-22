@@ -65,6 +65,8 @@ Orion 无 event store；outbox 是 AFTER_COMMIT「发布即走」+ **仅失败�
 | **`ProjectionStore`** | 读模型写入的持久化端口 | 两种持久化契约：**同事务写**（无 checkpoint）与**异步写 + checkpoint 提交**（§2.6 一致性轴决定走哪种） |
 | **`ProjectionCheckpoint`** | 异步投影的进度位点（position-based resume，**分片维度** `(projection_name, shard)`，§2.7 回写） | **正交于**消费去重（§2.7）；同步强一致通道不使用 |
 
+> **2026-07-22 回写（C3a design baseline）**：C1 冻结的 `CheckpointedProjectionStore<T>`（`storeAndCheckpoint(T, checkpoint)` 原子写读模型 + checkpoint）在 C3a 实现时发现与 `Projection.on(E)`（void，投影自持 store 写读模型）存在职责重叠 -- `projection.on()` 已写读模型，`storeAndCheckpoint` 再写一次 T 是冗余。裁决：新增 **`ProjectionCheckpointStore`**（checkpoint-only 端口，仅 `checkpoint(ProjectionCheckpoint)`），C3a 异步通道用 `projection.on()` + `checkpointStore.checkpoint()` 两步同事务闭合（invoker `@Transactional` 保证）。`CheckpointedProjectionStore<T>` 标记 `@Deprecated`（被 `ProjectionCheckpointStore` 取代），保留接口不删（C1 兼容）。**不并存两套异步 Store** -- C3a+ 仅用 `ProjectionCheckpointStore`。
+
 **SPI 红线（单总线前向兼容，见 §2.8）**：`Projection` / `ProjectionStore` / `ProjectionCheckpoint` **不得引用** `DomainEventBus` / `IntegrationEventBus` 这两个会被 [ADR-0002](./0002-unified-event-bus-design.md) P3-3 删除的类型，也不得引用 `EventHandlerInvoker` / `IntegrationEventHandlerInvoker` 具体类。订阅缝锚到「事件类型 → 投影处理」的中性入口，投递差异由 delivery 语义（§2.6）表达。
 
 ### 2.3 裁决三 · 双通道各一个参考实现

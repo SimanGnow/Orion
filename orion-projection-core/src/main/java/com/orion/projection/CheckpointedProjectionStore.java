@@ -3,13 +3,18 @@ package com.orion.projection;
 /**
  * 异步写 + checkpoint 提交持久化契约（异步通道）--{@link ProjectionStore} 端口家族的异步子接口。
  *
- * <p>{@code DISTRIBUTED} 或 {@code LOCAL_FIRST} 的 Redis 腿，经 broker 消费（异步通道）：投影写异库，与 {@link ProjectionCheckpoint}
- * 位点提交原子化（断点续传，ADR-0006 §2.7）。由 C3a 异库 JPA 实现承载。</p>
+ * <p><b>已过时（2026-07-22 C3a 回写）</b>：被 {@link ProjectionCheckpointStore}（checkpoint-only）取代。
+ * C3a 异步通道用 {@code projection.on()} + {@code checkpointStore.checkpoint()} 两步同事务闭合，
+ * 不再需要 {@code storeAndCheckpoint(T, checkpoint)} 原子写读模型 + checkpoint（projection.on 已写读模型）。
+ * 保留接口不删（C1 兼容），C3a+ 不使用。</p>
  *
+ * @deprecated 被 {@link ProjectionCheckpointStore} 取代（C3a ADR-0006 §2.2 2026-07-22 回写）。
  * @param <T> 读模型变更载体（业务定义的读模型实体/变更类型）
  * @see ProjectionStore
  * @see ProjectionCheckpoint
+ * @see ProjectionCheckpointStore
  */
+@Deprecated(forRemoval = false, since = "2.1-C3a")
 public interface CheckpointedProjectionStore<T> extends ProjectionStore<T> {
 
     /**
