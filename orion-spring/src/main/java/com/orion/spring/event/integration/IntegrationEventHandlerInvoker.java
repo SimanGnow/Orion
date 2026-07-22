@@ -86,14 +86,13 @@ public class IntegrationEventHandlerInvoker implements IntegrationEventConsumer,
      *
      * <p>由 {@link #consume(IntegrationEventData)} 在同一幂等事务内调用（received_event save 之后）。
      * 异常传播 -> 事务回滚 -> received_event + read model + checkpoint 同事务闭合回滚。</p>
+     *
+     * @param eventType 事件类型（显式指定，避免泛型解析不确定）
+     * @param handler   envelope-aware handler
      */
     @SuppressWarnings("unchecked")
-    public <E extends IntegrationEvent> void registerEventDataHandler(IntegrationEventDataHandler<E> handler) {
-        Class<?> eventType = ClassKit.resolveGenericTypeClass(handler, 0, IntegrationEventDataHandler.class);
-        if (eventType == null) {
-            log.warn("envelope-aware 处理器[{}]事件类型为空", handler.getClass().getSimpleName());
-            return;
-        }
+    public <E extends IntegrationEvent> void registerEventDataHandler(
+            Class<E> eventType, IntegrationEventDataHandler<E> handler) {
         envelopeHandlerRepository.computeIfAbsent(eventType, k -> new CopyOnWriteArrayList<>())
                 .add((IntegrationEventDataHandler<?>) handler);
         log.debug("注册 envelope-aware 处理器: {} eventType: {}", handler.getClass().getSimpleName(), eventType.getSimpleName());
