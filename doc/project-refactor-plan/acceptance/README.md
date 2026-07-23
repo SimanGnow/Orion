@@ -84,7 +84,7 @@
 | 2.1-C0 立 ADR-0006（CQRS 投影抽象 additive 技术验证）+ 回写 02/05/08/导航/2.1 补注（ADR，非编码） | ⏳ review followup #1 已落（待复审；含 rebase 到 K6 tip `ffde312`） | [2.1-c0-adr-0006-cqrs-projection.md](./2.1-c0-adr-0006-cqrs-projection.md) | `7789f6e` + `fa75ce8`（rebase 前 `c2e379d`） |
 | 2.1-C1 新建 `orion-projection-core` 模块骨架 + 三 SPI + 中性订阅缝 + 边界守卫 | ✅ 已验收（review 已 followup ×1） | [2.1-c1-projection-core-skeleton.md](./2.1-c1-projection-core-skeleton.md) | `eaa83e8` + `7493e89` |
 | 2.1-C2 同步参考实现：`@ProjectionProcess` 重构为 `Projection` 适配器 + `orion-projection-jpa` 同库 ProjectionStore + 同事务 opt-in 派发缝 | ✅ 已验收（gate1 事后过程偏差豁免已批准；dispatcher + rollback IT 已批准） | [2.1-c2-sync-projection-adapter.md](./2.1-c2-sync-projection-adapter.md) | `c58d403` + `72d16f8` + `012de71` + `574cefc` + `1028cb2` + `c5134f2` + `5ed774f` + `2aab9d9` + `47c1a96` + `8972592` + `5860acd` + `901545f` + `d350ed0` + `4b8ddb4` + `c3aed13` + `e8c38f3` + `611ae4d` + `6249a17` + `98a3783` + `662e663` + `38dfa39` + `da897ad` + `12fc16f` |
-| 2.1-C3a 异步参考实现（上）：接入 `IntegrationEventConsumer` + `projection_checkpoint` 表 + 断点续传 | 🚧 进行中（design baseline + 红测① 三写同事务闭合已落；JpaProjectionCheckpointStore + 红测② + 验收 ②~⑥ 待执行） | [2.1-c3a-async-checkpoint.md](./2.1-c3a-async-checkpoint.md) | `48660a8` + `b95f1b2` + `50017ae` + `49fd19b` + `a9fee6e` + `ffd4743` + `325a1f1` + `4a78e11` + `1a0ea8d` + `040dc6b` + `3fa022e` |
+| 2.1-C3a 异步参考实现（上）：接入 `IntegrationEventConsumer` + `projection_checkpoint` 表 + 断点续传 | 🚧 进行中（design baseline + 红测① 三写同事务闭合已落；JpaProjectionCheckpointStore + 红测② + 验收 ②~⑥ 待执行） | [2.1-c3a-async-checkpoint.md](./2.1-c3a-async-checkpoint.md) | `48660a8` + `b95f1b2` + `50017ae` + `49fd19b` + `a9fee6e` + `ffd4743` + `325a1f1` + `4a78e11` + `1a0ea8d` + /`040dc6b` + `3fa022e` + `c611c15` + `本提交` |
 
 ## 跨任务通用遗留
 

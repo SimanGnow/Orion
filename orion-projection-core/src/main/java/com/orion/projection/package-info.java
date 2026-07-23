@@ -24,7 +24,8 @@
  * <p><b>单总线前向兼容三红线（ADR-0006 §2.8）</b>：</p>
  * <ol>
  *   <li><b>SPI 不引用双总线类型</b>--{@link com.orion.projection.Projection}/
- *       {@link com.orion.projection.ProjectionStore}/{@link com.orion.projection.ProjectionCheckpoint}
+ *       {@link com.orion.projection.ProjectionStore}/{@link com.orion.projection.ProjectionCheckpoint}/
+ *       {@link com.orion.projection.ProjectionCheckpointStore}
  *       不引用 {@code DomainEventBus}/{@code IntegrationEventBus}/{@code EventHandlerInvoker}/
  *       {@code IntegrationEventHandlerInvoker}（ArchUnit {@code projectionSpiDoesNotReferenceDualBusTypes}
  *       钉死为守卫，防后续任务破红线）。</li>

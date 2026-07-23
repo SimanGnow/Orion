@@ -18,8 +18,8 @@ import lombok.extern.slf4j.Slf4j;
  * <p><b>同事务硬约束</b>（C3a design baseline）：received_event + read model + checkpoint 必须同事务闭合。
  * 本 handler 异常传播 -> invoker @Transactional 回滚 -> received_event + read model + checkpoint 一起回滚。</p>
  *
- * <p><b>缺位点 fail-fast</b>：若 eventData 非 {@link PositionedIntegrationEventData}（无 broker 位点），
- * 抛 {@link IllegalStateException} -> 事务回滚 -> received_event + read model 回滚。不静默跳过 checkpoint。</p>
+ * <p><b>缺位点 fail-fast（先验证再投影）</b>：先检查 eventData 是否为 {@link PositionedIntegrationEventData}
+ * 且 BrokerPosition 字段非空，再执行 {@code projection.on()}。确保非 positioned envelope 不会触发投影副作用。</p>
  *
  * @param <E> 集成事件类型
  * @since 2.1-C3a
@@ -35,25 +35,29 @@ public class ProjectionIntegrationEventDataHandler<E extends IntegrationEvent>
     @Override
     @SuppressWarnings("unchecked")
     public void handle(IntegrationEventData<E> eventData) {
-        // 1. 执行投影（写读模型，经投影自持 store；同事务）
-        projection.on(eventData.getPayload());
-
-        // 2. 构造 + 提交 checkpoint
-        // 缺位点 fail-fast：非 PositionedIntegrationEventData -> 抛异常 -> 事务回滚
+        // 1. 缺位点 fail-fast（先验证，再执行投影 -- 真正 fail-fast，防投影副作用泄漏）
         if (!(eventData instanceof PositionedIntegrationEventData<E> positioned)) {
             throw new IllegalStateException(
                     "异步投影要求 PositionedIntegrationEventData（含 BrokerPosition），但收到 "
                             + eventData.getClass().getName() + " -- 缺位点 fail-fast（projectionName="
                             + projection.projectionName() + "）");
         }
-
         BrokerPosition brokerPosition = positioned.getBrokerPosition();
+        if (brokerPosition == null || brokerPosition.getShard() == null || brokerPosition.getPosition() == null) {
+            throw new IllegalStateException(
+                    "BrokerPosition 字段为空（shard/position null）-- 缺位点 fail-fast（projectionName="
+                            + projection.projectionName() + "）");
+        }
+
+        // 2. 执行投影（写读模型，经投影自持 store；同事务）
+        projection.on(eventData.getPayload());
+
+        // 3. 构造 + 提交 checkpoint（同事务，由 invoker @Transactional 保证；单调推进守卫由实现承载）
         ProjectionCheckpoint checkpoint = SimpleProjectionCheckpoint.of(
                 projection.projectionName(),
                 brokerPosition.getShard(),
                 brokerPosition.getPosition()
         );
-        // checkpoint 提交（同事务，由 invoker @Transactional 保证；单调推进守卫由实现承载）
         checkpointStore.checkpoint(checkpoint);
         log.debug("checkpoint 提交: projection={} shard={} position={}",
                 checkpoint.getProjectionName(), checkpoint.getShard(), checkpoint.getLastProcessedPosition());

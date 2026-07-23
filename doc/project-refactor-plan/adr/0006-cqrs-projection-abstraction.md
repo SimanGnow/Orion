@@ -140,7 +140,7 @@ Orion 无 event store；outbox 是 AFTER_COMMIT「发布即走」+ **仅失败�
 
 **三条设计红线**：
 
-1. **SPI 不引用双总线类型**：`Projection` / `ProjectionStore` / `ProjectionCheckpoint` 不引用 `DomainEventBus` / `IntegrationEventBus` / `EventHandlerInvoker` / `IntegrationEventHandlerInvoker`（§2.2）。订阅缝中性，投递差异用 delivery 语义。
+1. **SPI 不引用双总线类型**：`Projection` / `ProjectionStore` / `ProjectionCheckpoint` / `ProjectionCheckpointStore` 不引用 `DomainEventBus` / `IntegrationEventBus` / `EventHandlerInvoker` / `IntegrationEventHandlerInvoker`（§2.2）。订阅缝中性，投递差异用 delivery 语义。
 2. **不定义 ProjectionConsistency**：一致性由 delivery 通道、local dispatch phase（`ProjectionDispatchPhase`）和 Store 事务契约共同形成（§2.6 两正交轴），**不自造一致性 enum/开关**。
 3. **复用双层去重**：投影消费接入 `received_event`（P2-7）+ 未来 P3-4 双层去重，不造第四层（§2.7）。
 

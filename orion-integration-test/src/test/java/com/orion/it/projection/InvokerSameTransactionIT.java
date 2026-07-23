@@ -141,11 +141,13 @@ class InvokerSameTransactionIT {
     }
 
     @Test
-    @DisplayName("缺位点 fail-fast：非 PositionedIntegrationEventData -> 抛异常 + 回滚")
+    @DisplayName("缺位点 fail-fast：非 PositionedIntegrationEventData -> 抛异常 + 回滚 + 投影未执行")
     void nonPositionedEnvelope_failsFast() {
+        AtomicBoolean projectionInvoked = new AtomicBoolean(false);
         Projection<TestIntegrationEvent> projection = new Projection<>() {
             @Override
             public void on(TestIntegrationEvent event) {
+                projectionInvoked.set(true);
                 checkCountRepository.save(new CheckCountEntity(event.getId(), 1));
             }
             @Override
@@ -177,6 +179,9 @@ class InvokerSameTransactionIT {
                     assertThat(found).as("应缺位点 fail-fast").isTrue();
                 });
 
+        // 投影未被调用（fail-fast 先于 projection.on()）
+        assertThat(projectionInvoked).as("投影不应被执行（fail-fast 先于 projection.on）").isFalse();
+        // received_event + read model 回滚
         assertThat(receivedEventRepository.exists(invoker.getConsumerId(), payload.getId()))
                 .as("received_event 应随 fail-fast 回滚").isFalse();
         assertThat(checkCountRepository.count())
