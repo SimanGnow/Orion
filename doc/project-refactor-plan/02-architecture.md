@@ -87,7 +87,7 @@ Orion 2.0
 ├── orion-event-stream              完整 DomainEventStream + atomic batch
 ├── orion-event-bus-kafka           Kafka EventBus（2.1 在建，见 ADR-0005）
 ├── orion-event-bus-rabbitmq        RabbitMQ EventBus
-├── orion-projection-core           CQRS 投影 SPI：Projection / ProjectionStore / ProjectionCheckpoint（2.1 在建，见 ADR-0006）
+├── orion-projection-core           CQRS 投影 SPI：Projection / ProjectionStore / ProjectionCheckpoint / ProjectionCheckpointStore（2.1 在建，见 ADR-0006）
 ├── orion-projection-jpa            JPA 投影参考实现 + projection_checkpoint（2.1 在建，见 ADR-0006）
 ├── orion-outbox-mongo              Mongo Outbox 适配
 ├── orion-persistence-mongo         Mongo 聚合仓储 + DomainEventStore（Mongo 版本）

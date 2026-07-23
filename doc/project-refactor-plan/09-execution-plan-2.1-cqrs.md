@@ -31,7 +31,7 @@
 | # | 裁决 | 对任务的约束 |
 | --- | --- | --- |
 | 一 | additive 技术验证定位 | 零破坏迁移、零 SPI 破坏、opt-in（C1~C6b 范围红线） |
-| 二 | 四个新增 SPI（C3a 回写后含 ProjectionCheckpointStore）（`Projection` / `ProjectionStore` / `ProjectionCheckpoint`） | 落 `orion-projection-core`（C1） |
+| 二 | 四个新增 SPI（C3a 回写后含 ProjectionCheckpointStore）（`Projection` / `ProjectionStore` / `ProjectionCheckpoint` / `ProjectionCheckpointStore`） | 落 `orion-projection-core`（C1） |
 | 三 | 双通道各一个参考实现 | 同步（重构 `@ProjectionProcess`，C2）+ 异步（接入 `IntegrationEventConsumer`，C3a/C3b） |
 | 四 | `@ProjectionProcess` 重构为适配器（向后兼容） | C2 保 `on(Event)` 零改动可用，不删注解 |
 | 五 | **不做 rebuild** | 抽象面不预留 `rebuild(from)`，能力边界 = 向前不丢不重 + 断点续传（C3a） |
@@ -68,6 +68,7 @@
 | `Projection` | 事件 → 读模型变更处理单元 | 通道无关；**不引用** `DomainEventBus`/`IntegrationEventBus`/`EventHandlerInvoker`/`IntegrationEventHandlerInvoker` |
 | `ProjectionStore` | 读模型持久化端口（家族标记） | 同事务写（TransactionalProjectionStore，C2）；异步经 projection.on() + ProjectionCheckpointStore（C3a） |
 | `ProjectionCheckpoint` | 异步投影位点（position-based resume，**分片维度**，ADR-0006 §2.7 回写） | 正交于消费去重；同步强一致通道不用 |
+| `ProjectionCheckpointStore` | 异步投影 checkpoint-only 仓储端口（C3a 回写新增） | 仅 `checkpoint(ProjectionCheckpoint)`；单调推进守卫；取代 @Deprecated CheckpointedProjectionStore |
 
 **新建表（`orion-projection-jpa`，C3a，additive）**：
 
@@ -203,7 +204,7 @@ flowchart TD
 | 检查项 | 要求 |
 | --- | --- |
 | 测试通过 | P0-9 + P2-9 + GA 套件 + CQRS 投影双通道 Fidelity IT 全绿；连跑 5 次零 flaky |
-| SPI 零破坏 | `orion-api`/`orion-event-core` 既有 SPI 无改；新增 `Projection`/`ProjectionStore`/`ProjectionCheckpoint` 为 additive；**ArchUnit 断言 SPI 不引用双总线类型**（前向兼容红线 1，C1 钉死） |
+| SPI 零破坏 | `orion-api`/`orion-event-core` 既有 SPI 无改；新增 `Projection`/`ProjectionStore`/`ProjectionCheckpoint`/`ProjectionCheckpointStore` 为 additive；**ArchUnit 断言 SPI 不引用双总线类型**（前向兼容红线 1，C1 钉死） |
 | 依赖方向 | `enforce-projection-core-deps` + `enforce-projection-jpa-deps`（+ starter 白名单，若独立）+ `PROJECTION_CORE_ALLOWED_PACKAGES` ArchUnit 全绿；`orion-projection-core` 不依赖 `orion-core`（镜像 outbox-core） |
 | 幂等/进度分层 | 异步投影去重复用 `received_event`（P2-7，无自造第四层）；`projection_checkpoint` 仅记进度、不承担去重（三层职责正交，ADR-0006 §2.7） |
 | 一致性 | 一致性 = 两正交轴（Delivery × ProjectionDispatchPhase，不定义 ProjectionConsistency，ADR-0006 §2.6）；同事务强一致（LOCAL+IN_TRANSACTION）+ AFTER_COMMIT 最终一致（LOCAL+AFTER_COMMIT）行为差异经 IT 区分 |

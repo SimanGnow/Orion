@@ -51,7 +51,7 @@ Orion 无 event store；outbox 是 AFTER_COMMIT「发布即走」+ **仅失败�
 | 红线 | 说明 |
 | --- | --- |
 | **0 DB 破坏迁移** | 新增 `projection_checkpoint` 表为 additive（新表，非改现有表），零现有 schema 变更、零 Flyway 破坏。同步通道读模型表由使用方业务定义，框架不预置。 |
-| **0 SPI 破坏** | 不改 `orion-api` / `orion-event-core` 既有 SPI；新增 `Projection` / `ProjectionStore` / `ProjectionCheckpoint` 为**新增** SPI，不动既有事件/命令/查询契约。 |
+| **0 SPI 破坏** | 不改 `orion-api` / `orion-event-core` 既有 SPI；新增 `Projection` / `ProjectionStore` / `ProjectionCheckpoint` / `ProjectionCheckpointStore` 为**新增** SPI，不动既有事件/命令/查询契约。 |
 | **0 既有行为变更** | `Mediator` 命令/查询链、双总线、AFTER_COMMIT 边界、`IntegrationEventHandlerInvoker` 幂等不动。`@ProjectionProcess` 现有 `on(Event)` 语义**向后兼容**（§2.4）。 |
 | **opt-in** | 投影能力经独立 starter 或按需装配 opt-in，2.0-GA / 现有应用形态不受影响。 |
 
@@ -167,7 +167,7 @@ Orion 无 event store；outbox 是 AFTER_COMMIT「发布即走」+ **仅失败�
 
 | 模块 | 职责 | 依赖 |
 | --- | --- | --- |
-| **`orion-projection-core`**（新建） | `Projection` / `ProjectionStore` / `ProjectionCheckpoint` SPI + 中性订阅缝 + 两通道装配骨架 | `orion-api` + `orion-event-core`（不依赖 `orion-core`，对齐 outbox-core 口径；若消费适配必须触 `IntegrationEventConsumer` 则依赖收敛在 event-core 端口，具体见 C1 边界守卫） |
+| **`orion-projection-core`**（新建） | `Projection` / `ProjectionStore` / `ProjectionCheckpoint` / `ProjectionCheckpointStore` SPI + 中性订阅缝 + 两通道装配骨架 | `orion-api` + `orion-event-core`（不依赖 `orion-core`，对齐 outbox-core 口径；若消费适配必须触 `IntegrationEventConsumer` 则依赖收敛在 event-core 端口，具体见 C1 边界守卫） |
 | **`orion-projection-jpa`**（新建） | JPA `ProjectionStore` 实现 + `projection_checkpoint` 表 + 同步/异步 JPA 读模型参考实现 | `orion-projection-core` + `orion-query-jpa` |
 | Mongo 读存储 | 异步通道异构读存储参考 | 复用既有 `orion-query-mongo`（不新建 `orion-projection-mongo`，本期技术验证不铺开第三模块） |
 
@@ -203,7 +203,7 @@ Orion 无 event store；outbox 是 AFTER_COMMIT「发布即走」+ **仅失败�
 
 - **C1**（`orion-projection-core` 骨架 + SPI + 边界守卫）：四抽象定义（C3a 回写后含 ProjectionCheckpointStore） + 中性订阅缝 + 依赖边界镜像 outbox-core；SPI 不引用双总线类型（§2.2/§2.8 红线 1）。
 - **C2**（同步参考实现）：`@ProjectionProcess` 重构为 `Projection` 适配器（向后兼容 `on(Event)`，§2.4，**保留 AFTER_COMMIT 语义零行为变更**）+ `orion-projection-jpa` 同库 `ProjectionStore` + 同事务强一致语义（§2.6，**经新增 opt-in 派发缝**，2026-07-16 回写）。
-- **C3a**（异步参考实现·上）：接入 `IntegrationEventConsumer` + `projection_checkpoint` 表（§2.7，分片位点复合键，2026-07-16 回写）+ 断点续传 + JPA 异库 `ProjectionStore`。
+- **C3a**（异步参考实现·上）：接入 `IntegrationEventConsumer` + `projection_checkpoint` 表（§2.7，分片位点复合键，2026-07-16 回写）+ 断点续传 + JPA `ProjectionCheckpointStore`。
 - **C3b**（异步参考实现·下）：聚合内有序（§2.10）+ Mongo 读存储路径 + 异步通道集成测试收口。
 - **C4**（一致性 + 读侧打通）：一致性 = 两正交轴（Delivery × ProjectionDispatchPhase，§2.6，不定义 ProjectionConsistency）+ 读侧经 `QueryHandler` 查读模型端到端（§2.9）。
 - **C5**（starter + 自动装配）：分层原则（§2.11）落地；独立 starter vs 并入 starter-jpa 由本任务 design 裁决。

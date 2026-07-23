@@ -14,8 +14,8 @@ package com.orion.projection;
  *       <b>不再使用 {@link CheckpointedProjectionStore}</b>（@Deprecated，被 ProjectionCheckpointStore 取代）。</li>
  * </ul>
  *
- * <p>本接口作为端口<b>家族标记</b>--子接口均 {@code extends ProjectionStore<T>}，
- * 归同一 bean 家族，供 C5 自动装配 {@code @ConditionalOnMissingBean(ProjectionStore.class)} 兜让。</p>
+ * <p>本接口作为端口<b>家族标记</b>--{@link TransactionalProjectionStore} {@code extends ProjectionStore<T>}（同步通道）；
+ *       {@link ProjectionCheckpointStore} 为独立接口（异步通道，不 extends ProjectionStore），供 C5 自动装配 {@code @ConditionalOnMissingBean(ProjectionStore.class)} 兜让。</p>
  *
  * @param <T> 读模型变更载体（业务定义的读模型实体/变更类型）
  * @see TransactionalProjectionStore
