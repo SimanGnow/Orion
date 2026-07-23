@@ -5,8 +5,8 @@
  * <ul>
  *   <li>{@link com.orion.projection.Projection}--事件 -&gt; 读模型变更处理单元</li>
  *   <li>{@link com.orion.projection.ProjectionStore}--读模型持久化端口家族（标记接口）；两契约按 ISP 分由
- *       {@link com.orion.projection.TransactionalProjectionStore}（同事务写）/ {@link com.orion.projection.CheckpointedProjectionStore}
- *       （异步写 + checkpoint 提交）承载（review followup #1 拆分，避免 C2/C3a 被迫实现无用契约）</li>
+ *       {@link com.orion.projection.TransactionalProjectionStore}（同事务写，C2）/ {@link com.orion.projection.ProjectionCheckpointStore}
+ *       （异步 checkpoint-only，C3a，取代 @Deprecated CheckpointedProjectionStore）承载。</li>
  *   <li>{@link com.orion.projection.ProjectionCheckpoint}--异步投影分片位点（position-based resume；位点 = 不透明 broker token String）</li>
  *   <li>{@link com.orion.projection.ProjectionRegistrar}--中性订阅缝（事件类型 -&gt; 投影，绑定层由 C2/C3a 提供）</li>
  *   <li>{@link com.orion.projection.ProjectionDispatchPhase}--本地投影派发时序（C2，§2.6 轴二：IN_TRANSACTION/AFTER_COMMIT，与 Delivery 正交）</li>

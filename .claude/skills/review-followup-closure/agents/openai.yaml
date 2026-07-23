@@ -1,0 +1,4 @@
+interface:
+  display_name: "Review Follow-up Closure"
+  short_description: "Close review findings across code, evidence, and docs"
+  default_prompt: "Use $review-followup-closure to close these review findings with an evidence-backed ledger."

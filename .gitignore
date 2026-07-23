@@ -38,7 +38,13 @@ build/
 .DS_Store
 
 ### Claude Code ###
-.claude/
+.claude/*
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/orion-refactor-workflow/
+!.claude/skills/orion-refactor-workflow/SKILL.md
+!.claude/skills/review-followup-closure/
+!.claude/skills/review-followup-closure/**
 
 ### Graphify ###
 graphify-out/
