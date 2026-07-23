@@ -43,11 +43,14 @@ public class AsyncProjectionRegistrar implements SmartInitializingSingleton {
         }
 
         for (Projection<?> projection : projections.values()) {
-            // 从 Projection 泛型解析事件类型（与 DomainProjectionRegistrar 同口径）
             Class<?> eventType = resolveEventType(projection);
-            if (eventType == null) {
-                log.warn("异步投影[{}]事件类型解析失败，跳过注册", projection.getClass().getSimpleName());
-                continue;
+            if (eventType == null || eventType == Object.class) {
+                // 启动期 fail-fast：解析不到具体 IntegrationEvent -> 投影不会被命中，
+                // invoker 会保存 received_event 后无 handler 返回 -> 事件被误判成功 -> 重投幂等跳过 -> 静默丢事件
+                throw new IllegalStateException(
+                        "异步投影[" + projection.getClass().getName() + "]事件类型解析失败"
+                                + "（Projection<E extends IntegrationEvent> 泛型 E 未解析为具体类）"
+                                + " -- 启动期 fail-fast（防 invoker 无 handler 静默成功 -> 幂等跳过 -> 丢事件）");
             }
 
             ProjectionIntegrationEventDataHandler handler =
