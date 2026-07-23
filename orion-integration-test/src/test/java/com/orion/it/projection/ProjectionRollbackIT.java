@@ -120,8 +120,8 @@ class ProjectionRollbackIT {
             HibernateJpaAutoConfiguration.class,
             TransactionAutoConfiguration.class
     })
-    @EntityScan(basePackages = "com.orion.it.projection")
-    @EnableJpaRepositories(basePackages = "com.orion.it.projection")
+    @EntityScan(basePackages = {"com.orion.it.projection", "com.orion.jpa.entity", "com.orion.projection.jpa"})
+    @EnableJpaRepositories(basePackages = {"com.orion.it.projection", "com.orion.jpa.repository"})
     static class TestApplication {
 
         @Bean

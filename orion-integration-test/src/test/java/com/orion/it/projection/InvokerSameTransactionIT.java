@@ -196,8 +196,8 @@ class InvokerSameTransactionIT {
             HibernateJpaAutoConfiguration.class,
             TransactionAutoConfiguration.class
     })
-    @EntityScan(basePackages = {"com.orion.it.projection", "com.orion.jpa.entity"})
-    @EnableJpaRepositories(basePackages = {"com.orion.it.projection", "com.orion.jpa.repository"})
+    @EntityScan(basePackages = {"com.orion.it.projection", "com.orion.jpa.entity", "com.orion.projection.jpa"})
+    @EnableJpaRepositories(basePackages = {"com.orion.it.projection", "com.orion.jpa.repository", "com.orion.projection.jpa"})
     static class TestApplication {
         @Bean
         IntegrationEventHandlerInvoker integrationEventHandlerInvoker(ReceivedEventRepository repo) {
