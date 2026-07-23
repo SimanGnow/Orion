@@ -41,6 +41,7 @@ class FlywayBaselineIT {
             s.execute("DROP TABLE IF EXISTS outbox_event");
             s.execute("DROP TABLE IF EXISTS event_record");
             s.execute("DROP TABLE IF EXISTS received_event");
+            s.execute("DROP TABLE IF EXISTS projection_checkpoint");
         }
     }
 
@@ -50,11 +51,11 @@ class FlywayBaselineIT {
 
         MigrateResult result = newFlyway().migrate();
 
-        // 仅 050 + 051 + 052 + 053 被应用（010~040 ≤ baseline，跳过）
-        assertThat(result.migrationsExecuted).isEqualTo(4);
+        // 仅 050 + 051 + 052 + 053 + 060 被应用（010~040 ≤ baseline，跳过）
+        assertThat(result.migrationsExecuted).isEqualTo(5);
 
         List<String> appliedSql = appliedVersions("SQL");
-        assertThat(appliedSql).containsExactly("2.0.0.050", "2.0.0.051", "2.0.0.052", "2.0.0.053");
+        assertThat(appliedSql).containsExactly("2.0.0.050", "2.0.0.051", "2.0.0.052", "2.0.0.053", "2.0.0.060");
         assertThat(appliedSql).doesNotContain("2.0.0.010", "2.0.0.020", "2.0.0.030", "2.0.0.040");
 
         // baseline 标记落在 2.0.0.040
@@ -74,8 +75,8 @@ class FlywayBaselineIT {
     void dbWithHistorySecondMigrateIsNoop() throws Exception {
         createPreP2Schema();
 
-        // 首次迁移建立 history（baseline@040 + 050 + 051 + 052 + 053）
-        assertThat(newFlyway().migrate().migrationsExecuted).isEqualTo(4);
+        // 首次迁移建立 history（baseline@040 + 050 + 051 + 052 + 053 + 060）
+        assertThat(newFlyway().migrate().migrationsExecuted).isEqualTo(5);
 
         // 已有 flyway_schema_history 的库再次迁移：无待应用，不重跑
         MigrateResult second = newFlyway().migrate();
