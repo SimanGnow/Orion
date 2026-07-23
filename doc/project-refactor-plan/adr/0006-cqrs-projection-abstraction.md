@@ -68,7 +68,7 @@ Orion 无 event store；outbox 是 AFTER_COMMIT「发布即走」+ **仅失败�
 
 > **2026-07-22 回写（C3a design baseline）**：`CheckpointedProjectionStore<T>` @Deprecated（被 `ProjectionCheckpointStore` 取代，C1 兼容不删）。C3a 异步通道用 `projection.on()` + `checkpointStore.checkpoint()` 两步同事务闭合（invoker `@Transactional`）。详见上表 `ProjectionCheckpointStore` 行。
 
-**SPI 红线（单总线前向兼容，见 §2.8）**：`Projection` / `ProjectionStore` / `ProjectionCheckpoint` **不得引用** `DomainEventBus` / `IntegrationEventBus` 这两个会被 [ADR-0002](./0002-unified-event-bus-design.md) P3-3 删除的类型，也不得引用 `EventHandlerInvoker` / `IntegrationEventHandlerInvoker` 具体类。订阅缝锚到「事件类型 → 投影处理」的中性入口，投递差异由 delivery 语义（§2.6）表达。
+**SPI 红线（单总线前向兼容，见 §2.8）**：`Projection` / `ProjectionStore` / `ProjectionCheckpoint` / `ProjectionCheckpointStore` **不得引用** `DomainEventBus` / `IntegrationEventBus` 这两个会被 [ADR-0002](./0002-unified-event-bus-design.md) P3-3 删除的类型，也不得引用 `EventHandlerInvoker` / `IntegrationEventHandlerInvoker` 具体类。订阅缝锚到「事件类型 → 投影处理」的中性入口，投递差异由 delivery 语义（§2.6）表达。
 
 ### 2.3 裁决三 · 双通道各一个参考实现
 
@@ -201,7 +201,7 @@ Orion 无 event store；outbox 是 AFTER_COMMIT「发布即走」+ **仅失败�
 
 本 ADR 接受后，以下任务**范围基线**冻结（[`../09-execution-plan-2.1-cqrs.md`](../09-execution-plan-2.1-cqrs.md) §3）：
 
-- **C1**（`orion-projection-core` 骨架 + SPI + 边界守卫）：三抽象定义 + 中性订阅缝 + 依赖边界镜像 outbox-core；SPI 不引用双总线类型（§2.2/§2.8 红线 1）。
+- **C1**（`orion-projection-core` 骨架 + SPI + 边界守卫）：四抽象定义（C3a 回写后含 ProjectionCheckpointStore） + 中性订阅缝 + 依赖边界镜像 outbox-core；SPI 不引用双总线类型（§2.2/§2.8 红线 1）。
 - **C2**（同步参考实现）：`@ProjectionProcess` 重构为 `Projection` 适配器（向后兼容 `on(Event)`，§2.4，**保留 AFTER_COMMIT 语义零行为变更**）+ `orion-projection-jpa` 同库 `ProjectionStore` + 同事务强一致语义（§2.6，**经新增 opt-in 派发缝**，2026-07-16 回写）。
 - **C3a**（异步参考实现·上）：接入 `IntegrationEventConsumer` + `projection_checkpoint` 表（§2.7，分片位点复合键，2026-07-16 回写）+ 断点续传 + JPA 异库 `ProjectionStore`。
 - **C3b**（异步参考实现·下）：聚合内有序（§2.10）+ Mongo 读存储路径 + 异步通道集成测试收口。

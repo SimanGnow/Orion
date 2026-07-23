@@ -5,7 +5,7 @@ import com.orion.api.event.Event;
 /**
  * 投影处理单元 SPI--声明「某类事件 -&gt; 读模型变更」的处理单元（通道无关）。
  *
- * <p>ADR-0006（Accepted）裁决二定义的三个新增 SPI 之一，落 {@code orion-projection-core}
+ * <p>ADR-0006（Accepted）裁决二定义的四个新增 SPI 之一，落 {@code orion-projection-core}
  * （package {@code com.orion.projection}）。投影器只负责「消费事件、产出读模型变更」，不感知事件
  * 来自进程内派发（同步通道）还是 broker 消费（异步通道）--投递差异由 delivery 语义（ADR-0006 §2.6）
  * 表达，绑定层在各通道提供（C2 同步 / C3a 异步）。</p>

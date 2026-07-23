@@ -3,7 +3,7 @@ package com.orion.projection;
 /**
  * 异步投影进度位点 SPI（position-based resume，<b>分片维度</b>）。
  *
- * <p>ADR-0006 裁决二定义的三个新增 SPI 之一。复合键 {@code (projection_name, shard)} +
+ * <p>ADR-0006 裁决二定义的四个新增 SPI 之一。复合键 {@code (projection_name, shard)} +
  * {@code lastProcessedPosition}（ADR-0006 §2.7）。{@code shard} = Kafka {@code topic-partition} /
  * Redis stream key--<b>分片维度位点</b>，非全局标量（全局标量在多 partition 下会跳过未处理事件，
  * 2026-07-16 review followup #1 回写）。</p>
@@ -28,7 +28,7 @@ package com.orion.projection;
  * <p><b>前向兼容红线 + 两风险</b>：见 {@link Projection} 类级 Javadoc。</p>
  *
  * @see Projection
- * @see CheckpointedProjectionStore#storeAndCheckpoint
+ * @see ProjectionCheckpointStore#checkpoint
  */
 public interface ProjectionCheckpoint {
 

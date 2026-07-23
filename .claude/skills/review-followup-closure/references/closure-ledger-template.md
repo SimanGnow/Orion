@@ -10,6 +10,8 @@ Copy this template when starting remediation or re-review. Keep one row per atom
 - Applicable standards/specs:
 - Verification commands:
 - Bounded assumptions:
+- Canonical source for each changed decision:
+- Repository acceptance/follow-up/index rules:
 
 ## Finding Ledger
 
@@ -36,6 +38,37 @@ Move active findings through `OPEN -> ANALYZED -> IMPLEMENTED -> VERIFIED -> CLO
 - Deferred/rejected reason, if any:
 - Disposition owner/approval evidence, if any:
 
+## Claim-to-Proof Threshold
+
+| Claim wording | Quantified scope | Evidence required | Evidence present | Safe final wording |
+| --- | --- | --- | --- | --- |
+|  |  |  |  |  |
+
+Universal claims such as "single contract", "all synchronized", or "all fixed" require every applicable propagation surface to be accounted for.
+
+## Propagation Topology
+
+| Surface | Authority/Derived | Expected term/role/count | Search/config check | Status | Evidence/reason |
+| --- | --- | --- | --- | --- | --- |
+|  |  |  |  | STALE |  |
+
+Use only `CURRENT`, `HISTORICAL_WITH_FOLLOWUP`, `NOT_APPLICABLE`, or `STALE`. An unexplained `STALE` surface blocks closure.
+
+## Intra-document Consistency
+
+- Headings and introduction checked:
+- Summaries and tables checked:
+- Redlines and frozen tasks checked:
+- Diagrams and conclusions checked:
+- Cross-references checked:
+- Conflicting cardinality, ownership, or responsibility wording:
+
+## Type Relationship Check
+
+| Type/contract | Declared prose relationship | Actual `extends`/`implements` | Active/deprecated/compatibility-only | Stale Javadoc references or duplicate tags | Result |
+| --- | --- | --- | --- | --- | --- |
+|  |  |  |  |  |  |
+
 ## Propagation Sweep
 
 - Old symbols and wording searched:
@@ -47,6 +80,26 @@ Move active findings through `OPEN -> ANALYZED -> IMPLEMENTED -> VERIFIED -> CLO
 - Acceptance and compatibility records checked:
 - First delivery/retry/recovery/fallback paths checked:
 - Remaining stale references with explanation:
+- Consistency-sweep config:
+- Consistency-sweep command and exit code:
+- Consistency-sweep output or persisted evidence:
+- Unexplained failed checks:
+
+## Acceptance Trace
+
+- Task acceptance file:
+- Append-only follow-up section:
+- Acceptance index/status/hash:
+- Persisted focused and regression results:
+- Persisted clean-context/forward-test evidence:
+- Missing trace and accountable next action:
+
+## Canonical Source and Duplication
+
+- Canonical contract/instruction source:
+- Plans or reports that duplicate canonical content:
+- Why duplication is necessary:
+- Synchronization disposition and evidence:
 
 ## Decision and Exception Record
 
@@ -71,4 +124,4 @@ Use only `CLOSED`, `VERIFIED WITH APPROVED EXCEPTION`, `PARTIALLY CLOSED`, `DEFE
 | --- | --- | --- | --- |
 |  |  |  |  |
 
-Do not report “all fixed” while any finding is `PARTIALLY CLOSED`, `DEFERRED`, or `REJECTED`.
+Do not report “all fixed” while any finding is `PARTIALLY CLOSED`, `DEFERRED`, or `REJECTED`, any propagation surface is unexplained `STALE`, or required acceptance evidence is missing.

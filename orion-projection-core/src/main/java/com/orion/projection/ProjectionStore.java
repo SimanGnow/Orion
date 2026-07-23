@@ -30,10 +30,6 @@ package com.orion.projection;
  *
  * <p><b>前向兼容红线 + 两风险</b>：见 {@link Projection} 类级 Javadoc（红线 1 同样适用于本端口家族）。</p>
  *
- * @param <T> 读模型变更载体（业务定义的读模型实体/变更类型）
- * @see TransactionalProjectionStore
- * @see CheckpointedProjectionStore
- * @see ProjectionCheckpoint
  */
 public interface ProjectionStore<T> {
 }

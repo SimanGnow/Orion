@@ -1,7 +1,7 @@
 /**
  * Orion CQRS 投影抽象 SPI--通道无关的读模型投影（ADR-0006 Accepted，2.1 additive 主线之一，与 Kafka adapter K 系列平行）。
  *
- * <p>本包定义三个新增 SPI + 中性订阅缝（ADR-0006 裁决二/三）：</p>
+ * <p>本包定义四个新增 SPI + 中性订阅缝（ADR-0006 裁决二/三）：</p>
  * <ul>
  *   <li>{@link com.orion.projection.Projection}--事件 -&gt; 读模型变更处理单元</li>
  *   <li>{@link com.orion.projection.ProjectionStore}--读模型持久化端口家族（标记接口）；两契约按 ISP 分由
