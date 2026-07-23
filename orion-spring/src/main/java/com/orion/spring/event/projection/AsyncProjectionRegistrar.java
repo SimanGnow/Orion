@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.context.ApplicationContext;
+import org.springframework.core.ResolvableType;
 
 import java.util.Map;
 
@@ -20,8 +21,16 @@ import java.util.Map;
  * 扫描 Projection bean -> 构造 handler -> registerEventDataHandler(eventType, handler) ->
  * invoker consume() 内同事务调用（received_event save 后）。</p>
  *
- * <p>opt-in：仅当 {@link ProjectionCheckpointStore} bean 存在时激活（无 checkpoint store -> 异步通道不装配）。
- * 镜像 ADR-0005 §2.4 消费能力边界。</p>
+ * <p><b>事件类型硬约束</b>（C3a 静默漏投影修复）：resolved event type 必须是<b>具体的</b>
+ * {@link IntegrationEvent} 子类（非接口、非抽象类、非 DomainEvent）。invoker 按 payload.getClass()
+ * 精确查表，非具体 IntegrationEvent 子类的注册永远不会被命中 -> invoker 无 handler 静默成功 ->
+ * 幂等跳过 -> 丢事件。启动期 fail-fast 拒绝以下情况：
+ * <ul>
+ *   <li>泛型解析失败（null / Object）</li>
+ *   <li>{@code Projection<Event>} 或 {@code Projection<DomainEvent>}（非 IntegrationEvent）</li>
+ *   <li>{@code Projection<IntegrationEvent>}（接口本身，非具体子类）</li>
+ *   <li>抽象类（无法实例化为 payload）</li>
+ * </ul>
  *
  * @since 2.1-C3a
  */
@@ -44,14 +53,7 @@ public class AsyncProjectionRegistrar implements SmartInitializingSingleton {
 
         for (Projection<?> projection : projections.values()) {
             Class<?> eventType = resolveEventType(projection);
-            if (eventType == null || eventType == Object.class) {
-                // 启动期 fail-fast：解析不到具体 IntegrationEvent -> 投影不会被命中，
-                // invoker 会保存 received_event 后无 handler 返回 -> 事件被误判成功 -> 重投幂等跳过 -> 静默丢事件
-                throw new IllegalStateException(
-                        "异步投影[" + projection.getClass().getName() + "]事件类型解析失败"
-                                + "（Projection<E extends IntegrationEvent> 泛型 E 未解析为具体类）"
-                                + " -- 启动期 fail-fast（防 invoker 无 handler 静默成功 -> 幂等跳过 -> 丢事件）");
-            }
+            validateEventType(projection, eventType);
 
             ProjectionIntegrationEventDataHandler handler =
                     new ProjectionIntegrationEventDataHandler(projection, checkpointStore);
@@ -61,10 +63,41 @@ public class AsyncProjectionRegistrar implements SmartInitializingSingleton {
         }
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
+    /**
+     * 校验事件类型：必须是具体的 IntegrationEvent 子类。
+     * 非具体类型 -> 启动期 fail-fast（防 invoker 无 handler 静默成功 -> 幂等跳过 -> 丢事件）。
+     */
+    private void validateEventType(Projection<?> projection, Class<?> eventType) {
+        if (eventType == null || eventType == Object.class) {
+            throw new IllegalStateException(
+                    "异步投影[" + projection.getClass().getName() + "]事件类型解析失败"
+                            + "（Projection<E extends Event> 泛型 E 未解析为具体类）"
+                            + " -- 启动期 fail-fast");
+        }
+        if (!IntegrationEvent.class.isAssignableFrom(eventType)) {
+            throw new IllegalStateException(
+                    "异步投影[" + projection.getClass().getName() + "]事件类型 " + eventType.getName()
+                            + " 不是 IntegrationEvent 子类（异步通道仅消费 IntegrationEvent）"
+                            + " -- 启动期 fail-fast（invoker 按具体 IntegrationEvent payload 查表，"
+                            + "非 IntegrationEvent 类型永远不会被命中 -> 静默丢事件）");
+        }
+        if (eventType == IntegrationEvent.class) {
+            throw new IllegalStateException(
+                    "异步投影[" + projection.getClass().getName() + "]事件类型是 IntegrationEvent 接口本身"
+                            + "（需具体子类如 OrderCreatedEvent）-- 启动期 fail-fast"
+                            + "（invoker 按 payload.getClass() 精确查表，接口本身不会被命中）");
+        }
+        if (java.lang.reflect.Modifier.isAbstract(eventType.getModifiers())) {
+            throw new IllegalStateException(
+                    "异步投影[" + projection.getClass().getName() + "]事件类型 " + eventType.getName()
+                            + " 是抽象类（需具体子类）-- 启动期 fail-fast"
+                            + "（invoker 按 payload.getClass() 精确查表，抽象类不会被命中）");
+        }
+    }
+
     private Class<?> resolveEventType(Projection<?> projection) {
-        // 从 Projection<E> 泛型参数解析事件类型
         Class<?> clazz = projection.getClass();
+        // 从 Projection<E> 泛型参数解析事件类型
         java.lang.reflect.Type[] interfaces = clazz.getGenericInterfaces();
         for (java.lang.reflect.Type type : interfaces) {
             if (type instanceof java.lang.reflect.ParameterizedType pt) {
@@ -76,8 +109,8 @@ public class AsyncProjectionRegistrar implements SmartInitializingSingleton {
                 }
             }
         }
-        // fallback: 尝试 ResolvableType
-        return org.springframework.core.ResolvableType.forClass(Projection.class, projection.getClass())
+        // fallback: ResolvableType
+        return ResolvableType.forClass(Projection.class, projection.getClass())
                 .resolveGeneric(0);
     }
 }

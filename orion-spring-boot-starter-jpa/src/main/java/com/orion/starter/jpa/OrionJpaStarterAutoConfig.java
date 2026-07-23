@@ -15,8 +15,6 @@ import com.orion.spring.event.DefaultDomainEventCollector;
 import com.orion.spring.event.DefaultTransactionCommittedEventPublisher;
 import com.orion.spring.event.EventPublisherListener;
 import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
-import com.orion.spring.event.projection.AsyncProjectionRegistrar;
-import com.orion.projection.ProjectionCheckpointStore;
 import com.orion.starter.autoconfigure.OrionAutoConfig;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -59,18 +57,6 @@ public class OrionJpaStarterAutoConfig {
             ReceivedEventRepository receivedEventRepository,
             @Value("${orion.event.consumer-id:${orion.kafka.consumer-group:${spring.kafka.consumer.group-id:${orion.redis.stream.consumer-group:${spring.application.name:__default__}}}}}") String consumerId) {
         return new IntegrationEventHandlerInvoker(receivedEventRepository, consumerId);
-    }
-
-    @Bean
-    @ConditionalOnMissingBean
-    @ConditionalOnBean({IntegrationEventHandlerInvoker.class, ProjectionCheckpointStore.class})
-    public AsyncProjectionRegistrar asyncProjectionRegistrar(
-            IntegrationEventHandlerInvoker invoker,
-            ProjectionCheckpointStore checkpointStore,
-            ApplicationContext applicationContext) {
-        // C3a 生产接线：扫描 Projection bean -> 注册为 envelope-aware handler 到 invoker。
-        // opt-in：仅当 invoker（有 ReceivedEventRepository）+ checkpoint store 同时存在时装配。
-        return new AsyncProjectionRegistrar(invoker, checkpointStore, applicationContext);
     }
 
     @Bean
