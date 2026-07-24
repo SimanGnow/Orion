@@ -13,15 +13,24 @@ import org.springframework.context.annotation.Bean;
  * C3a 异步投影自动装配（独立 AutoConfig，避免同类 @ConditionalOnBean 顺序敏感）。
  *
  * <p>Orion 流程禁止同一 AutoConfig 内 @ConditionalOnBean 引用本类 bean。
- * 本类 {@code @AutoConfiguration(after = OrionJpaStarterAutoConfig.class)} 确保
- * {@link IntegrationEventHandlerInvoker}（由 OrionJpaStarterAutoConfig 定义）先于本类装配。</p>
+ * 排序硬约束：
+ * <ul>
+ *   <li>{@code after = OrionJpaStarterAutoConfig}：{@link IntegrationEventHandlerInvoker} 先装配</li>
+ *   <li>{@code afterName = OrionProjectionJpaAutoConfig}：{@link ProjectionCheckpointStore}
+ *       （JPA 实现）先于本类求值——否则 {@code @ConditionalOnBean(ProjectionCheckpointStore)}
+ *       在 store 定义之前求值会漏装 registrar（生产静默不投影）</li>
+ * </ul>
+ * </p>
  *
  * <p>opt-in：仅当 {@link IntegrationEventHandlerInvoker}（有 ReceivedEventRepository）+
  * {@link ProjectionCheckpointStore} 同时存在时装配 {@link AsyncProjectionRegistrar}。</p>
  *
  * @since 2.1-C3a
  */
-@AutoConfiguration(after = OrionJpaStarterAutoConfig.class)
+@AutoConfiguration(
+        after = OrionJpaStarterAutoConfig.class,
+        afterName = "com.orion.projection.jpa.config.OrionProjectionJpaAutoConfig"
+)
 public class OrionProjectionAutoConfig {
 
     @Bean

@@ -15,12 +15,16 @@ import org.springframework.context.annotation.Bean;
  * C3a 投影 JPA 自动装配：{@code ProjectionCheckpointEntity} 扫描 + {@link JpaProjectionCheckpointStore}。
  *
  * <p>opt-in：classpath 含 {@code orion-projection-jpa} 且存在 {@link EntityManagerFactory} 时装配。
- * starter-jpa 的 {@code OrionProjectionAutoConfig} 在 {@link ProjectionCheckpointStore} bean 出现后
- * 才装配 {@code AsyncProjectionRegistrar}。</p>
+ * {@code afterName=HibernateJpaAutoConfiguration} 保证 EMF 先于本类求值（否则
+ * {@code @ConditionalOnBean(EntityManagerFactory)} 可能漏判）。
+ * starter-jpa 的 {@code OrionProjectionAutoConfig} 须 {@code afterName} 本类，
+ * 才能在 {@link ProjectionCheckpointStore} 已注册后装配 {@code AsyncProjectionRegistrar}。</p>
  *
  * @since 2.1-C3a
  */
-@AutoConfiguration
+@AutoConfiguration(afterName = {
+        "org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration"
+})
 @ConditionalOnClass({EntityManager.class, JpaProjectionCheckpointStore.class})
 @EntityScan(basePackages = "com.orion.projection.jpa")
 public class OrionProjectionJpaAutoConfig {

@@ -58,6 +58,12 @@
             <artifactId>orion-spring-boot-starter-jpa</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- C3a：AsyncProjectionCheckpointResumeIT 需 JpaProjectionCheckpointStore 生产 AutoConfig -->
+        <dependency>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-projection-jpa</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>com.mysql</groupId>
             <artifactId>mysql-connector-j</artifactId>
@@ -102,6 +108,7 @@
                                         <include>com.orion:orion-spring-boot-starter-core</include>
                                         <include>com.orion:orion-event-bus-kafka</include>
                                         <include>com.orion:orion-spring-boot-starter-jpa</include>
+                                        <include>com.orion:orion-projection-jpa</include>
                                         <include>org.springframework.boot:spring-boot-starter-test</include>
                                         <include>org.springframework.boot:spring-boot-testcontainers</include>
                                         <include>org.testcontainers:testcontainers-kafka</include>
