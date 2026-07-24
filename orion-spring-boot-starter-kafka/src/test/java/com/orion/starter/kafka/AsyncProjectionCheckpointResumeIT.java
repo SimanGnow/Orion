@@ -3,9 +3,10 @@ package com.orion.starter.kafka;
 import com.orion.api.annotation.Subscribe;
 import com.orion.api.event.data.IntegrationEventData;
 import com.orion.core.event.integration.IntegrationEvent;
-import com.orion.event.bus.IntegrationEventBus;
+import com.orion.event.core.codec.EventJsonCodec;
 import com.orion.event.core.integration.IntegrationEventTopicProvider;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
+import com.orion.eventbus.kafka.codec.GsonEventJsonCodec;
 import com.orion.projection.Projection;
 import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
 import com.orion.spring.event.projection.AsyncProjectionRegistrar;
@@ -13,6 +14,13 @@ import jakarta.persistence.EntityManager;
 import org.apache.kafka.clients.admin.AdminClient;
 import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.apache.kafka.clients.admin.NewTopic;
+import org.apache.kafka.clients.consumer.OffsetAndMetadata;
+import org.apache.kafka.clients.producer.KafkaProducer;
+import org.apache.kafka.clients.producer.ProducerConfig;
+import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.clients.producer.RecordMetadata;
+import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.serialization.StringSerializer;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -34,6 +42,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -45,17 +54,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * C3a 验收② 停—投—续：真 Kafka + 真 MySQL + 生产 AutoConfig 链。
  *
- * <p>协作语义（ADR-0006 §2.7）：broker 位点是消费恢复第一权威；checkpoint 记投影进度；
- * 幂等复用 received_event。本 IT 证明：
+ * <p>严格顺序（review followup #2 F7）：
  * <ol>
- *   <li>波①：两 partition 各消费并写 checkpoint</li>
- *   <li>停：关闭 Spring 上下文（消费者停）</li>
- *   <li>投：停机期间再投递 + 重复波① payload（broker 上仍有/重投）</li>
- *   <li>续：新上下文启动，消费组从已提交 offset 续；波①不二次投影；波②两分片无跳过</li>
+ *   <li>波①：独立 producer <b>显式 partition 0/1</b> 写入 → 投影 + checkpoint</li>
+ *   <li>停：关闭 ctx1（消费者停）</li>
+ *   <li>投：ctx2 创建前，独立 producer 向 p0/p1 写入停机期事件（backlog）</li>
+ *   <li>续：启动 ctx2，从已提交 offset 续传；停机期事件各投影 1 次；波①不重复；
+ *       checkpoint shard 精确为 {@code kafka:topic:0} 与 {@code kafka:topic:1}；
+ *       AdminClient 断言 group offset 推进</li>
  * </ol>
  * </p>
  *
- * <p>落点 = starter-kafka（Redis-free）：IT 模块双 broker 守卫无法全量 EnableAutoConfiguration。</p>
+ * <p>落点 = starter-kafka（Redis-free），避 IT 模块双 broker 守卫。</p>
  */
 @Testcontainers
 @DisplayName("C3a 验收②：Kafka 停-投-续 + 多 partition checkpoint")
@@ -64,6 +74,9 @@ class AsyncProjectionCheckpointResumeIT {
     static final int PARTITIONS = 2;
     static final String TOPIC = "c3a.checkpoint.resume";
     static final String GROUP = "c3a-checkpoint-resume";
+    static final String SHARD_0 = "kafka:" + TOPIC + ":0";
+    static final String SHARD_1 = "kafka:" + TOPIC + ":1";
+    static final EventJsonCodec CODEC = new GsonEventJsonCodec();
 
     @Container
     static final MySQLContainer MYSQL = new MySQLContainer(DockerImageName.parse("mysql:8.4.0"))
@@ -87,66 +100,119 @@ class AsyncProjectionCheckpointResumeIT {
     }
 
     @Test
-    @DisplayName("停-投-续：多 partition 无跳过；已 checkpoint 事件不重复投影")
+    @DisplayName("停-投-续：停机期 backlog 两 partition 续传；波①不重复；精确 shard + group offset")
     void stopPublishResume_multiPartitionNoSkipNoDouble() throws Exception {
-        ResumeEvent wave1P0 = new ResumeEvent("ar-p0");
-        ResumeEvent wave1P1 = new ResumeEvent("ar-p1");
-        ResumeEvent wave2P0 = new ResumeEvent("ar-p0");
-        ResumeEvent wave2P1 = new ResumeEvent("ar-p1");
+        ResumeEvent wave1P0 = new ResumeEvent("wave1-p0");
+        ResumeEvent wave1P1 = new ResumeEvent("wave1-p1");
+        ResumeEvent downtimeP0 = new ResumeEvent("downtime-p0");
+        ResumeEvent downtimeP1 = new ResumeEvent("downtime-p1");
 
-        // --- 波① + 停 ---
+        RecordMetadata md1p0;
+        RecordMetadata md1p1;
+        long offsetAfterWave1P0;
+        long offsetAfterWave1P1;
+
+        // --- 波①：运行中消费者 + 显式 partition 写入 ---
         try (ConfigurableApplicationContext ctx1 = startApp()) {
-            IntegrationEventBus bus = ctx1.getBean(IntegrationEventBus.class);
-            ResumeProjection projection = ctx1.getBean(ResumeProjection.class);
-
-            bus.publish(new ResumeEventData(wave1P0)).get(15, TimeUnit.SECONDS);
-            bus.publish(new ResumeEventData(wave1P1)).get(15, TimeUnit.SECONDS);
-
-            Awaitility.await().atMost(Duration.ofSeconds(20)).pollInterval(Duration.ofMillis(200))
-                    .untilAsserted(() -> {
-                        assertThat(projection.count(wave1P0.getId())).isEqualTo(1);
-                        assertThat(projection.count(wave1P1.getId())).isEqualTo(1);
-                        assertThat(checkpointShards(ctx1)).hasSizeGreaterThanOrEqualTo(1);
-                    });
-
-            Set<String> shardsAfterWave1 = checkpointShards(ctx1);
             assertThat(ctx1.getBean(AsyncProjectionRegistrar.class)).isNotNull();
             assertThat(ctx1.getBean(IntegrationEventHandlerInvoker.class)).isNotNull();
-            // 至少应覆盖到不同 shard（两 partition 有事件时为 2；若 hash 碰撞同分区则 ≥1，波②仍证明续传）
-            assertThat(shardsAfterWave1).isNotEmpty();
-        }
+            ResumeProjection projection = ctx1.getBean(ResumeProjection.class);
 
-        // --- 投（停机期间）+ 续 ---
-        try (ConfigurableApplicationContext ctx2 = startApp()) {
-            IntegrationEventBus bus = ctx2.getBean(IntegrationEventBus.class);
-            ResumeProjection projection = ctx2.getBean(ResumeProjection.class);
-
-            // 重复波①（同 payload id）：若有 redelivery / 重复投递，幂等须挡住
-            bus.publish(new ResumeEventData(wave1P0)).get(15, TimeUnit.SECONDS);
-            bus.publish(new ResumeEventData(wave1P1)).get(15, TimeUnit.SECONDS);
-            // 波②新事件（两 arId 倾向两分区）
-            bus.publish(new ResumeEventData(wave2P0)).get(15, TimeUnit.SECONDS);
-            bus.publish(new ResumeEventData(wave2P1)).get(15, TimeUnit.SECONDS);
+            md1p0 = produceToPartition(0, wave1P0);
+            md1p1 = produceToPartition(1, wave1P1);
+            assertThat(md1p0.partition()).isEqualTo(0);
+            assertThat(md1p1.partition()).isEqualTo(1);
 
             Awaitility.await().atMost(Duration.ofSeconds(20)).pollInterval(Duration.ofMillis(200))
                     .untilAsserted(() -> {
-                        // 新上下文计数从 0 起：波① 重投若命中 received_event 幂等 -> on 不调用 -> 仍 0
-                        assertThat(projection.count(wave1P0.getId()))
-                                .as("波① 重投不得投影（跨重启 received_event 幂等）").isZero();
-                        assertThat(projection.count(wave1P1.getId()))
-                                .as("波① 重投不得投影").isZero();
-                        // 波②：续传后两 arId 均须投影（无跳过）
-                        assertThat(projection.count(wave2P0.getId()))
-                                .as("波② ar-p0 续传后须投影").isEqualTo(1);
-                        assertThat(projection.count(wave2P1.getId()))
-                                .as("波② ar-p1 续传后须投影").isEqualTo(1);
+                        assertThat(projection.count(wave1P0.getId())).as("波① p0 投影").isEqualTo(1);
+                        assertThat(projection.count(wave1P1.getId())).as("波① p1 投影").isEqualTo(1);
+                        assertThat(checkpointShards(ctx1))
+                                .as("波① 后两 shard 精确落库")
+                                .containsExactlyInAnyOrder(SHARD_0, SHARD_1);
+                        assertThat(checkpointPosition(ctx1, SHARD_0))
+                                .isEqualTo(Long.toString(md1p0.offset()));
+                        assertThat(checkpointPosition(ctx1, SHARD_1))
+                                .isEqualTo(Long.toString(md1p1.offset()));
                     });
 
-            // checkpoint 进度仍在（同库 update 保留）
-            Set<String> shards = checkpointShards(ctx2);
-            assertThat(shards).as("续传后 checkpoint 分片仍在").isNotEmpty();
-            assertThat(shards.stream().allMatch(s -> s.startsWith("kafka:" + TOPIC + ":")))
-                    .as("shard scheme kafka:<topic>:<partition>").isTrue();
+            // group offset 已提交（下一可读位置 = 已消费 offset+1）
+            Awaitility.await().atMost(Duration.ofSeconds(10)).pollInterval(Duration.ofMillis(200))
+                    .untilAsserted(() -> {
+                        assertThat(committedOffset(0)).isGreaterThan(md1p0.offset());
+                        assertThat(committedOffset(1)).isGreaterThan(md1p1.offset());
+                    });
+            offsetAfterWave1P0 = committedOffset(0);
+            offsetAfterWave1P1 = committedOffset(1);
+        }
+        // ctx1 已关闭：消费者停
+
+        // --- 投：停机窗口（ctx2 尚未创建）独立 producer 写入 backlog ---
+        RecordMetadata mdDown0 = produceToPartition(0, downtimeP0);
+        RecordMetadata mdDown1 = produceToPartition(1, downtimeP1);
+        assertThat(mdDown0.partition()).isEqualTo(0);
+        assertThat(mdDown1.partition()).isEqualTo(1);
+        assertThat(mdDown0.offset()).as("停机期 p0 在波① 之后").isGreaterThanOrEqualTo(offsetAfterWave1P0);
+        assertThat(mdDown1.offset()).as("停机期 p1 在波① 之后").isGreaterThanOrEqualTo(offsetAfterWave1P1);
+
+        // --- 续：启动 ctx2，从已提交 offset 消费停机期 backlog ---
+        try (ConfigurableApplicationContext ctx2 = startApp()) {
+            ResumeProjection projection = ctx2.getBean(ResumeProjection.class);
+
+            Awaitility.await().atMost(Duration.ofSeconds(20)).pollInterval(Duration.ofMillis(200))
+                    .untilAsserted(() -> {
+                        // 波① 不重投影（offset 续传不重放；即使重放也会被 received_event 挡，计数仍 0）
+                        assertThat(projection.count(wave1P0.getId()))
+                                .as("波① p0 续后不得再投影").isZero();
+                        assertThat(projection.count(wave1P1.getId()))
+                                .as("波① p1 续后不得再投影").isZero();
+                        // 停机期 backlog 两 partition 各一次（证明续传无跳过）
+                        assertThat(projection.count(downtimeP0.getId()))
+                                .as("停机期 p0 须投影一次").isEqualTo(1);
+                        assertThat(projection.count(downtimeP1.getId()))
+                                .as("停机期 p1 须投影一次").isEqualTo(1);
+                        assertThat(checkpointShards(ctx2))
+                                .containsExactlyInAnyOrder(SHARD_0, SHARD_1);
+                        assertThat(checkpointPosition(ctx2, SHARD_0))
+                                .isEqualTo(Long.toString(mdDown0.offset()));
+                        assertThat(checkpointPosition(ctx2, SHARD_1))
+                                .isEqualTo(Long.toString(mdDown1.offset()));
+                    });
+
+            Awaitility.await().atMost(Duration.ofSeconds(10)).pollInterval(Duration.ofMillis(200))
+                    .untilAsserted(() -> {
+                        assertThat(committedOffset(0))
+                                .as("group offset p0 越过停机期消息")
+                                .isGreaterThan(mdDown0.offset());
+                        assertThat(committedOffset(1))
+                                .as("group offset p1 越过停机期消息")
+                                .isGreaterThan(mdDown1.offset());
+                    });
+        }
+    }
+
+    /** 独立 producer，显式 partition（不经 bus key-hash）。 */
+    private static RecordMetadata produceToPartition(int partition, ResumeEvent payload) throws Exception {
+        Properties properties = new Properties();
+        properties.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers());
+        properties.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
+        properties.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
+        properties.put(ProducerConfig.ACKS_CONFIG, "all");
+        try (KafkaProducer<String, String> producer = new KafkaProducer<>(properties)) {
+            String value = CODEC.encode(new ResumeEventData(payload));
+            ProducerRecord<String, String> record =
+                    new ProducerRecord<>(TOPIC, partition, payload.getArId(), value);
+            return producer.send(record).get(15, TimeUnit.SECONDS);
+        }
+    }
+
+    private static long committedOffset(int partition) throws Exception {
+        try (AdminClient admin = AdminClient.create(Map.of(
+                AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers()))) {
+            Map<TopicPartition, OffsetAndMetadata> offsets =
+                    admin.listConsumerGroupOffsets(GROUP).partitionsToOffsetAndMetadata().get(15, TimeUnit.SECONDS);
+            OffsetAndMetadata meta = offsets.get(new TopicPartition(TOPIC, partition));
+            return meta == null ? -1L : meta.offset();
         }
     }
 
@@ -155,7 +221,7 @@ class AsyncProjectionCheckpointResumeIT {
         props.put("spring.datasource.url", MYSQL.getJdbcUrl());
         props.put("spring.datasource.username", MYSQL.getUsername());
         props.put("spring.datasource.password", MYSQL.getPassword());
-        props.put("spring.jpa.hibernate.ddl-auto", "update"); // 跨上下文保留 received_event + checkpoint
+        props.put("spring.jpa.hibernate.ddl-auto", "update");
         props.put("spring.jpa.show-sql", "false");
         props.put("spring.main.web-application-type", "none");
         props.put("orion.kafka.bootstrap-servers", KAFKA.getBootstrapServers());
@@ -184,6 +250,20 @@ class AsyncProjectionCheckpointResumeIT {
         });
     }
 
+    private static String checkpointPosition(ConfigurableApplicationContext ctx, String shard) {
+        TransactionTemplate tx = ctx.getBean(TransactionTemplate.class);
+        return tx.execute(status -> {
+            EntityManager em = ctx.getBean(EntityManager.class);
+            return em.createQuery(
+                            "SELECT e.lastProcessedPosition FROM ProjectionCheckpointEntity e "
+                                    + "WHERE e.projectionName = :n AND e.shard = :s",
+                            String.class)
+                    .setParameter("n", "ResumeProjection")
+                    .setParameter("s", shard)
+                    .getSingleResult();
+        });
+    }
+
     // --- App ---
 
     @SpringBootConfiguration
@@ -207,7 +287,6 @@ class AsyncProjectionCheckpointResumeIT {
             return new ResumeProjection();
         }
 
-        // outbox 旁路（enabled=false 时 starter-jpa 仍可能求值 batch processor 参数）
         @Bean
         com.orion.outbox.jpa.repository.OutboxEventRepository outboxEventRepository() {
             return org.mockito.Mockito.mock(com.orion.outbox.jpa.repository.OutboxEventRepository.class);
