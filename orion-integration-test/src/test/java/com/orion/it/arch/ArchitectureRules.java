@@ -106,11 +106,12 @@ public final class ArchitectureRules {
     };
 
     /**
-     * orion-projection-jpa 仅允许依赖的包（2.1-C2）。
+     * orion-projection-jpa 仅允许依赖的包（2.1-C2 + C3a AutoConfig）。
      *
      * <p>ADR-0006 §2.11：依赖 {@code orion-projection-core}（{@link com.orion.projection.TransactionalProjectionStore} SPI）
      * + {@code orion-query-jpa}（{@code EntityManager} 经 spring-boot-starter-data-jpa 传递；{@code QuerydslWrapper} 供 C4 读侧）；
-     * 不依赖 {@code orion-core}。{@code jakarta.persistence..} 承载 {@code JpaProjectionStore} 的 {@code EntityManager}。</p>
+     * 不依赖 {@code orion-core}。{@code jakarta.persistence..} 承载 {@code JpaProjectionStore}/{@code JpaProjectionCheckpointStore}。
+     * C3a {@code OrionProjectionJpaAutoConfig} 需 spring-boot autoconfigure / context（镜像 query-mongo 允许列表）。</p>
      */
     public static final String[] PROJECTION_JPA_ALLOWED_PACKAGES = {
             "com.orion.projection..",
@@ -119,7 +120,10 @@ public final class ArchitectureRules {
             "java..",
             "jakarta.persistence..",
             "org.slf4j..",
-            "lombok.."
+            "lombok..",
+            // C3a OrionProjectionJpaAutoConfig
+            "org.springframework.boot.autoconfigure..",
+            "org.springframework.context.."
     };
 
     /** orion-query-mongo 仅允许 Mongo 查询相关依赖（P1-4 硬性规则）。 */

@@ -53,6 +53,7 @@ public class JpaProjectionCheckpointStore implements ProjectionCheckpointStore {
             }
 
             entity.setLastProcessedPosition(newPosition);
+            entity.setUpdatedAt(java.time.Instant.now());
             entityManager.merge(entity);
             log.debug("checkpoint 更新: projection={} shard={} old={} new={}", projectionName, shard, oldPosition, newPosition);
         } else {
