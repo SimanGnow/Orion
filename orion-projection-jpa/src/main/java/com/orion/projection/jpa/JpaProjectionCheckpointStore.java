@@ -15,7 +15,17 @@ import java.util.Optional;
  * JPA {@link ProjectionCheckpointStore} 实现（C3a）。
  *
  * <p>承载 {@code projection_checkpoint} 表的 checkpoint 写入 + 单调推进守卫。
- * checkpoint 与投影读模型写入在同一 invoker 事务内（{@code @Transactional} 保证原子）。</p>
+ * 本 store 写入与 {@code received_event} 同属 invoker {@code @Transactional} 的 JPA 事务。</p>
+ *
+ * <p><b>事务边界（C3a / C3b）</b>：
+ * <ul>
+ *   <li><b>同一 JPA 读模型路径（C3a 强一致）</b>：投影读模型若写同一 JPA 数据源，
+ *       则 received_event + 读模型 + checkpoint 同事务原子；checkpoint 失败三者一并回滚。</li>
+ *   <li><b>Mongo（或其它异构读模型）路径（C3b 最终一致）</b>：异构写<b>不</b>参与本 JPA 事务。
+ *       checkpoint 失败时 received_event/checkpoint 回滚，Mongo 等文档可能已落库（可残留），
+ *       须由投影幂等 upsert + 重投收敛。不得宣称 checkpoint 与 Mongo 读模型「同事务」。</li>
+ * </ul>
+ * </p>
  *
  * <p><b>单调推进守卫</b>（ADR-0006 §2.7）：按 shard scheme 前缀选择 comparator：
  * <ul>
