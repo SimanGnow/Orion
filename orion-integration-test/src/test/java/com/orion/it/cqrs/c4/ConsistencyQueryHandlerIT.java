@@ -1,13 +1,24 @@
-package com.orion.it.projection;
+package com.orion.it.cqrs.c4;
 
+import com.orion.api.annotation.QueryHandler;
 import com.orion.api.command.Query;
+import com.orion.core.application.RequestHandler;
 import com.orion.core.application.mediator.IMediator;
+import com.orion.core.application.mediator.impl.HandlerRegistry;
+import com.orion.core.application.mediator.impl.Mediator;
+import com.orion.core.application.mediator.impl.PipelineBehaviorRegistry;
 import com.orion.core.event.DomainEventCollector;
+import com.orion.it.fixture.MySqlContainerFixture;
+import com.orion.it.projection.ReadModelEntity;
+import com.orion.it.projection.ReadModelRepository;
+import com.orion.it.projection.RollbackAggregate;
+import com.orion.it.projection.RollbackAggregateRepository;
+import com.orion.it.projection.RollbackTestEvent;
+import com.orion.it.projection.TestAggregateId;
 import com.orion.core.event.data.GenericDomainEventData;
 import com.orion.core.event.domain.DomainEventBatchPublisher;
 import com.orion.core.event.domain.DomainEventEnvelope;
 import com.orion.event.core.domain.EventHandlerInvoker;
-import com.orion.it.fixture.MySqlContainerFixture;
 import com.orion.projection.LocalProjectionRegistrar;
 import com.orion.projection.Projection;
 import com.orion.projection.ProjectionDispatchPhase;
@@ -61,6 +72,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * AFTER_COMMIT 路径：事务内发布 {@link DomainEventTransactionCommittedEvent}，
  * {@code @TransactionalEventListener}+{@code REQUIRES_NEW} 再调 {@link EventHandlerInvoker}
  * （镜像生产 AFTER_COMMIT 时机；Outbox claim 状态机归 P0 IT）。</p>
+ *
+ * <p>C5 followup #1：本类位于 {@code com.orion.it.cqrs.c4}，与 projection 包 IT 扫描隔离。</p>
  */
 @SpringBootTest(classes = ConsistencyQueryHandlerIT.TestApp.class)
 @Testcontainers
@@ -187,22 +200,23 @@ class ConsistencyQueryHandlerIT {
     // ── Query ──────────────────────────────────────────────
 
     /**
-     * 读侧经 {@link IMediator#send} 表达（C4 验收④）。
-     * <p><b>不用</b> {@code @QueryHandler} 注解：该类与其它 IT 同包，
-     * {@code @EnableAutoConfiguration} 会经 {@code OrionHandlerBeanDefinitionRegistrar}
-     * 扫描到并污染无 {@code ReadModelRepository} 的上下文（如 AsyncProjectionAutoConfigIT）。</p>
+     * 读侧经真实 {@link IMediator} + {@link QueryHandler}（C4 验收④）。
+     * <p>包隔离：本 IT 在 {@code com.orion.it.cqrs.c4}，不在 {@code com.orion.it.projection}
+     * 的 AutoConfigurationPackages 扫描下，避免污染 AsyncProjectionAutoConfigIT。</p>
      */
     record FindReadModelQuery(String eventId) implements Query<Optional<String>> {
     }
 
-    static class FindReadModelQueryHandler {
+    @QueryHandler
+    static class FindReadModelQueryHandler implements RequestHandler<FindReadModelQuery, Optional<String>> {
         private final ReadModelRepository repo;
 
         FindReadModelQueryHandler(ReadModelRepository repo) {
             this.repo = repo;
         }
 
-        Optional<String> exec(FindReadModelQuery request) {
+        @Override
+        public Optional<String> exec(FindReadModelQuery request) {
             return repo.findByEventId(request.eventId()).map(ReadModelEntity::getEventId);
         }
     }
@@ -305,22 +319,20 @@ class ConsistencyQueryHandlerIT {
             return new FindReadModelQueryHandler(repo);
         }
 
-        /**
-         * 窄 IMediator：仅派发本 IT 的 Query（仍经 mediator.send，满足 C4 读侧契约）。
-         * 避免 HandlerRegistry 扫描同包其它 IT 的 @QueryHandler。
-         */
         @Bean
-        IMediator mediator(FindReadModelQueryHandler handler) {
-            return new IMediator() {
-                @Override
-                @SuppressWarnings("unchecked")
-                public <T> T send(com.orion.api.command.Request request) {
-                    if (request instanceof FindReadModelQuery q) {
-                        return (T) handler.exec(q);
-                    }
-                    throw new IllegalArgumentException("unsupported request: " + request.getClass().getName());
-                }
-            };
+        HandlerRegistry handlerRegistry(ApplicationContext ctx) {
+            return new HandlerRegistry(ctx);
+        }
+
+        @Bean
+        PipelineBehaviorRegistry pipelineBehaviorRegistry() {
+            return new PipelineBehaviorRegistry();
+        }
+
+        /** 真实 Mediator + HandlerRegistry 发现 @QueryHandler（C4 冻结读侧路径）。 */
+        @Bean
+        IMediator mediator(HandlerRegistry handlers, PipelineBehaviorRegistry filters) {
+            return new Mediator(handlers, filters);
         }
 
         /**

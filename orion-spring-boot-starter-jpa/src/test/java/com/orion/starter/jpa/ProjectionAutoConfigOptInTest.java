@@ -1,5 +1,6 @@
 package com.orion.starter.jpa;
 
+import com.orion.api.event.data.IntegrationEventData;
 import com.orion.core.event.integration.ReceivedEventRepository;
 import com.orion.event.core.integration.IntegrationEventConsumer;
 import com.orion.projection.ProjectionCheckpointStore;
@@ -14,10 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 /**
- * C5 验收 ②③④：异步投影 opt-in / 消费门控 / MissingBean 兜让。
- *
- * <p>隔离测 {@link OrionProjectionAutoConfig}（不启全量 JPA）；
- * store 与 invoker 用 mock 替身表达 classpath 已 opt-in 后的运行条件。</p>
+ * C5 验收 ②③④ + followup #1：异步投影 opt-in / 条件与注入一致 / MissingBean。
  */
 @DisplayName("C5：OrionProjectionAutoConfig opt-in 门控")
 class ProjectionAutoConfigOptInTest {
@@ -26,21 +24,40 @@ class ProjectionAutoConfigOptInTest {
             .withConfiguration(AutoConfigurations.of(OrionProjectionAutoConfig.class));
 
     @Test
-    @DisplayName("IntegrationEventConsumer + ProjectionCheckpointStore → 装配 AsyncProjectionRegistrar")
-    void registersRegistrarWhenConsumerAndStorePresent() {
-        base.withBean(ReceivedEventRepository.class, () -> mock(ReceivedEventRepository.class))
-                .withBean(IntegrationEventHandlerInvoker.class,
+    @DisplayName("invoker（IS-A IntegrationEventConsumer）+ store → 装配 AsyncProjectionRegistrar")
+    void registersRegistrarWhenInvokerAndStorePresent() {
+        base.withBean(IntegrationEventHandlerInvoker.class,
                         () -> new IntegrationEventHandlerInvoker(mock(ReceivedEventRepository.class), "c5"))
                 .withBean(ProjectionCheckpointStore.class, () -> mock(ProjectionCheckpointStore.class))
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     assertThat(context).hasSingleBean(AsyncProjectionRegistrar.class);
                     assertThat(context).hasSingleBean(IntegrationEventConsumer.class);
+                    assertThat(context).hasSingleBean(IntegrationEventHandlerInvoker.class);
                 });
     }
 
     @Test
-    @DisplayName("仅有 store、无 IntegrationEventConsumer → 不装 registrar（异步不激活）")
+    @DisplayName("普通 IntegrationEventConsumer + store、无 invoker → 启动成功且不装 registrar")
+    void plainConsumerAndStoreWithoutInvoker_startsWithoutRegistrar() {
+        IntegrationEventConsumer plain = new IntegrationEventConsumer() {
+            @Override
+            public void consume(IntegrationEventData<?> eventData) {
+                // no-op plain consumer（非 IntegrationEventHandlerInvoker）
+            }
+        };
+        base.withBean(IntegrationEventConsumer.class, () -> plain)
+                .withBean(ProjectionCheckpointStore.class, () -> mock(ProjectionCheckpointStore.class))
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context).hasSingleBean(IntegrationEventConsumer.class);
+                    assertThat(context).doesNotHaveBean(IntegrationEventHandlerInvoker.class);
+                    assertThat(context).doesNotHaveBean(AsyncProjectionRegistrar.class);
+                });
+    }
+
+    @Test
+    @DisplayName("仅有 store、无 consumer/invoker → 不装 registrar")
     void noRegistrarWithoutConsumer() {
         base.withBean(ProjectionCheckpointStore.class, () -> mock(ProjectionCheckpointStore.class))
                 .run(context -> {
@@ -50,7 +67,7 @@ class ProjectionAutoConfigOptInTest {
     }
 
     @Test
-    @DisplayName("仅有 invoker、无 ProjectionCheckpointStore → 不装 registrar（未引入 projection-jpa）")
+    @DisplayName("仅有 invoker、无 store → 不装 registrar")
     void noRegistrarWithoutStore() {
         base.withBean(IntegrationEventHandlerInvoker.class,
                         () -> new IntegrationEventHandlerInvoker(mock(ReceivedEventRepository.class), "c5"))
@@ -61,7 +78,7 @@ class ProjectionAutoConfigOptInTest {
     }
 
     @Test
-    @DisplayName("orion.projection.enabled=false → 即使两 bean 就绪也不装 registrar")
+    @DisplayName("orion.projection.enabled=false → 即使 invoker+store 就绪也不装 registrar")
     void propertyDisablesRegistrar() {
         base.withPropertyValues("orion.projection.enabled=false")
                 .withBean(IntegrationEventHandlerInvoker.class,

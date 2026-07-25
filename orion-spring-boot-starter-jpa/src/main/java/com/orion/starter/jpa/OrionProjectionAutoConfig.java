@@ -16,7 +16,7 @@ import org.springframework.context.annotation.Bean;
  *
  * <p><b>C5 方案 A（并入 starter-jpa）</b>：不新建 {@code starter-projection}。
  * 异步通道 opt-in = 业务引入 {@code orion-projection-jpa}（提供 {@link ProjectionCheckpointStore}）
- * + 本 starter 提供的 {@link IntegrationEventConsumer}；属性 {@code orion.projection.enabled}
+ * + 本 starter 提供的 {@link IntegrationEventHandlerInvoker}；属性 {@code orion.projection.enabled}
  * 默认 true，显式 false 关闭。</p>
  *
  * <p>Orion 流程禁止同一 AutoConfig 内 @ConditionalOnBean 引用本类 bean。
@@ -29,9 +29,12 @@ import org.springframework.context.annotation.Bean;
  * </ul>
  * </p>
  *
- * <p>异步门控：{@link IntegrationEventConsumer}（消费/幂等边界，ADR-0005 §2.4 镜像）
- * + {@link ProjectionCheckpointStore} 同时存在才装 {@link AsyncProjectionRegistrar}。
- * 无 starter-jpa / 无 ReceivedEventRepository → 无 invoker → 异步不激活；同步投影仍走既有链。</p>
+ * <p><b>异步门控（条件与注入一致）</b>：
+ * {@link IntegrationEventConsumer}（计划措辞 / ADR-0005 §2.4 消费边界）
+ * + {@link IntegrationEventHandlerInvoker}（工厂方法真实依赖，{@link AsyncProjectionRegistrar} 构造需要）
+ * + {@link ProjectionCheckpointStore}。
+ * 仅有任意 {@code IntegrationEventConsumer} 实现、无 invoker 时：条件不命中 → 不装 registrar、启动成功
+ * （不得在条件命中后因缺 invoker 启动失败）。</p>
  *
  * @since 2.1-C3a
  */
@@ -44,13 +47,15 @@ public class OrionProjectionAutoConfig {
 
     @Bean
     @ConditionalOnMissingBean
-    @ConditionalOnBean({IntegrationEventConsumer.class, ProjectionCheckpointStore.class})
+    @ConditionalOnBean({
+            IntegrationEventConsumer.class,
+            IntegrationEventHandlerInvoker.class,
+            ProjectionCheckpointStore.class
+    })
     public AsyncProjectionRegistrar asyncProjectionRegistrar(
             IntegrationEventHandlerInvoker invoker,
             ProjectionCheckpointStore checkpointStore,
             ApplicationContext applicationContext) {
-        // 方法参数用具体 invoker：AsyncProjectionRegistrar 构造需要该类型；
-        // 类级门控用 IntegrationEventConsumer 接口，满足 C5 验收③ / 计划措辞。
         return new AsyncProjectionRegistrar(invoker, checkpointStore, applicationContext);
     }
 }
