@@ -87,7 +87,7 @@
 | 2.1-C3a 异步参考实现（上）：接入 `IntegrationEventConsumer` + `projection_checkpoint` 表 + 断点续传 | ✅ 已验收（2026-07-25；事后偏差豁免已批；5x→C6b） | [2.1-c3a-async-checkpoint.md](./2.1-c3a-async-checkpoint.md) | `48660a8`…`53328c3` + `d8fd954` + `185eaf8` + 收口 docs |
 | 2.1-C3b 异步参考实现（下）：聚合内有序 + Mongo 异构读存储 | ✅ 已验收（2026-07-25；S-P1-red/Redis 批准例外；5x→C6b） | [2.1-c3b-async-order-mongo.md](./2.1-c3b-async-order-mongo.md) | `e5725f7` + `2eedf65` + `e1cb3ca` + `ac998b6` + `dfa662b` + `e3376c2` + `ea40470` |
 | 2.1-C4 一致性两正交轴 + 读侧 QueryHandler 打通 | ✅ 已验收（2026-07-25；S-P1-tdd 双豁免；5x→C6b） | [2.1-c4-consistency-queryhandler.md](./2.1-c4-consistency-queryhandler.md) | `5f2caf5` + `781f6d3` + `a1ad049` + `4205fd0` + `2f16fe1` |
-| 2.1-C5 投影自动装配分层（并入 starter-jpa · 方案 A） | 🚧 进行中（S-P1-tdd 双段豁免已批；待收口） | [2.1-c5-projection-starter.md](./2.1-c5-projection-starter.md) | `5c82255` + `0307653` + `5233e1a` + followup #3 |
+| 2.1-C5 投影自动装配分层（并入 starter-jpa · 方案 A） | 🚧 进行中（S-P1-tdd 双段豁免已批；待收口） | [2.1-c5-projection-starter.md](./2.1-c5-projection-starter.md) | `5c82255` + `0307653` + `5233e1a` + `f174255` |
 
 ## 跨任务通用遗留
 
