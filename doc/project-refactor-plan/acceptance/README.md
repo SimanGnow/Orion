@@ -88,6 +88,7 @@
 | 2.1-C3b 异步参考实现（下）：聚合内有序 + Mongo 异构读存储 | ✅ 已验收（2026-07-25；S-P1-red/Redis 批准例外；5x→C6b） | [2.1-c3b-async-order-mongo.md](./2.1-c3b-async-order-mongo.md) | `e5725f7` + `2eedf65` + `e1cb3ca` + `ac998b6` + `dfa662b` + `e3376c2` + `ea40470` |
 | 2.1-C4 一致性两正交轴 + 读侧 QueryHandler 打通 | ✅ 已验收（2026-07-25；S-P1-tdd 双豁免；5x→C6b） | [2.1-c4-consistency-queryhandler.md](./2.1-c4-consistency-queryhandler.md) | `5f2caf5` + `781f6d3` + `a1ad049` + `4205fd0` + `2f16fe1` |
 | 2.1-C5 投影自动装配分层（并入 starter-jpa · 方案 A） | ✅ 已验收（2026-07-25；S-P1-tdd 双段豁免；Fidelity→C6） | [2.1-c5-projection-starter.md](./2.1-c5-projection-starter.md) | `5c82255` + `0307653` + `5233e1a` + `f174255` + `e832ef9` |
+| 2.1-C6a CQRS 投影 Fidelity design（非编码门禁） | 🚧 进行中（design 已写；待全文批准） | [2.1-c6a-projection-fidelity-design.md](./2.1-c6a-projection-fidelity-design.md) | （待主 commit） |
 
 ## 跨任务通用遗留
 
