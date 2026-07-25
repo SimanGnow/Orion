@@ -1,6 +1,6 @@
 # 2.1-C6a 设计：CQRS 投影 Fidelity IT + 5x 门禁（实现前置）
 
-> 状态：**r2 复审修订**（待用户批准全文）· 落点方案 A 已批 2026-07-25  
+> 状态：**✅ 全文已批准**（2026-07-25 决策人「批准」；r2 + S-P1-redis 传播闭合）· 落点方案 A 已批  
 > 驱动：[`09-execution-plan-2.1-cqrs.md`](../../../doc/project-refactor-plan/09-execution-plan-2.1-cqrs.md) §3 C6a/C6b · ADR-0006 §2.5–§2.11  
 > 前置：C2–C5 ✅ · 先例：K6 Fidelity design  
 > **C6a 产物 = 本文 only**；编码与 5x 执行归 **C6b**。  
