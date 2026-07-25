@@ -156,11 +156,17 @@
 
 ### 2.1-C6b CQRS 投影 Fidelity IT（Testcontainers 真容器双通道端到端）+ 并入 5x 零 flaky 门禁
 
-- **范围**：按批准的 C6a design 以 TDD 执行（逐项取得可复核 RED）。双通道 Fidelity IT 使用 `@SpringBootTest` + Testcontainers（MySQL 承载同库读模型 + `projection_checkpoint` + `received_event` 复合唯一约束；Kafka/Redis 承载异步事件——禁止 H2 或内存 fake 代替幂等/事务数据库语义），经生产自动装配（C5）端到端验证：**同步通道** ①命令 → 进程内投影 → `QueryHandler` 读回（同事务强一致**经 C2 opt-in 派发缝**，命令回滚读模型无脏写）；**异步通道** ②集成事件 → 异步投影 → 异构读存储 → `QueryHandler` 读回（最终一致）；③同一 `(consumer_id,event_id)` 重复投递投影仅生效一次（**经真实 `IntegrationEventHandlerInvoker` + 真 MySQL 唯一约束**，非手工 `new`、非 fake）；④`projection_checkpoint` 分片位点断点续传（停-投-续不重复处理、多 partition 无跳过）；⑤同一 `partitionKey` 保序；⑥读侧全程经 `Mediator`+`QueryHandler`。**不做 rebuild 的边界须有显式断言**（SPI 无 `rebuild(from)`，ADR-0006 §2.5）。禁止 mock 事件 broker / checkpoint / MySQL 唯一约束语义。
-- **影响文件**：新增 `orion-projection-jpa/src/test/java/.../ProjectionFidelityIT.java`（或 starter 模块，按 C5 落点）+ TestApp/fixture；相关 `pom.xml`（test-scope starter-jpa、MySQL driver、`testcontainers-mysql`/`testcontainers-kafka`、enforcer 测试白名单，`testcontainers-it` profile）；`orion-bom/pom.xml`（如需测试依赖受管）；新增 `acceptance/2.1-c6-cqrs-projection-fidelity.md` 并更新 acceptance 索引。
-- **验收标准**：①每项新增/修复行为均有断言式 RED → GREEN 证据（按 C6a design）；②双通道 6 项真容器场景全绿，其中幂等场景必须经 `starter-jpa` 真实事务 `IntegrationEventHandlerInvoker`（Spring bean，`@Transactional` 生效）+ 真实 `ReceivedEventRepository` + 数据库唯一约束，禁止 fake；③同事务强一致（命令回滚读模型无脏写）与最终一致（投影失败不回滚写模型）行为差异经 IT 区分；④`projection_checkpoint` 分片位点续传 + 聚合内保序真容器验证；⑤读侧全程经 `QueryHandler`（无绕过）；⑥**不做 rebuild 边界显式断言**（SPI 无 `rebuild(from)` 方法，防未来误加）；⑦CQRS 投影 Fidelity + P0-9 + P2-9 + GA 回归集合单次全绿并连续 5 次零 flaky（固定精确命令、测试数与每轮结果；JDK 21 优先，其他 JDK 记录 Byte Buddy `argLine`）；⑧全量 reactor 编译 + 全套 IT 零红，验收文档与索引闭环。
+- **范围**：按**已批准** C6a design（`docs/superpowers/specs/2026-07-25-cqrs-projection-fidelity-design.md`）执行。`@SpringBootTest` + Testcontainers（MySQL：`projection_checkpoint`/`received_event`/读模型；**异步主路径 = Kafka**——禁 H2/mock broker）。**Redis Stream 异步投影 Fidelity 不在 C6b**（双 broker + C3b Redis N/A），归 **`2.1-C6c`**。唯一测试类：`com.orion.it.cqrs.fidelity.ProjectionFidelityIT`（S1–S10 方法级；**禁止**拆类/改 5x 类表）。经 C5 生产 AutoConfig：invoker/store/registrar 禁止手写替身；Kafka 仅 `KafkaConsumerAutoConfig`（+ TopicAdmin 如需），**不**加载 `OrionEventBusKafkaAutoConfig`/`OrionEventBusRedisAutoConfig`。S5 = 真 listener 失败不 ACK → 同 offset 重投。过程：C2–C5 能力默认**事后回归**（须流程豁免）；mutation ≠ 业务 RED。
+- **影响文件**：`orion-integration-test/.../cqrs/fidelity/ProjectionFidelityIT.java` + fixture；acceptance `2.1-c6b-…`。
+- **验收标准**：①过程按 C6a §4.1；②`ProjectionFidelityIT` 全绿（含 S5 真重投）；③真实 `@Transactional` invoker 幂等；④停-投-续+保序；⑤读侧 QueryHandler；⑥无 rebuild；⑦**CMD-GATE** 单次全绿 + **CMD-FIDELITY ×5**（命令全文见 C6a design D6，实现期禁止改类表）；⑧reactor + 验收闭环。
 - **依赖**：2.1-C6a。
-- **引用**：`IntegrationEventHandlerInvoker`（P2-7 幂等真实性）；ADR-0005 §5 K6 Fidelity IT 风格（真容器 + 5x 门禁基线）；`RedisStreamFidelityIT` / `KafkaEventBusFidelityIT`（Fidelity 模板）；P0-9 故障注入；GA-4 5x 零 flaky 门禁；ADR-0006 §2.5/§2.6/§2.7。
+- **引用**：C6a design D1/D6；K6 Fidelity；P0-9/P2-9/GA 类表见 design；ADR-0006 §2.5–§2.7。
+
+### 2.1-C6c Redis Stream 异步投影 Fidelity（backlog，非 C6b 门禁）
+
+- **范围**：C6b 之后，对 Redis Stream 异步投影做真容器 Fidelity（消费 + 幂等 + `received_event`）。须单独处理与 Kafka 的双 broker 守卫（独立模块或隔离 TestApp）。
+- **依赖**：2.1-C6b。
+- **引用**：C6a design §8；C3b Redis N/A；`RedisStreamFidelityIT` / P0-7。
 
 ---
 

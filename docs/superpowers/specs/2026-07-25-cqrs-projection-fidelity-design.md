@@ -1,20 +1,14 @@
 # 2.1-C6a 设计：CQRS 投影 Fidelity IT + 5x 门禁（实现前置）
 
-> 状态：**待用户批准全文**（落点方案 A 已批 2026-07-25）  
+> 状态：**r2 复审修订**（待用户批准全文）· 落点方案 A 已批 2026-07-25  
 > 驱动：[`09-execution-plan-2.1-cqrs.md`](../../../doc/project-refactor-plan/09-execution-plan-2.1-cqrs.md) §3 C6a/C6b · ADR-0006 §2.5–§2.11  
-> 前置：C2–C5 ✅ · 先例：[`2026-07-14-kafka-fidelity-design.md`](./2026-07-14-kafka-fidelity-design.md)（K6）  
-> 分支基线：`refactor/2.1-c5-projection-starter` tip（C5 收口后）  
-> **C6a 产物 = 本文 only**；编码与 5x 执行归 **C6b**。
+> 前置：C2–C5 ✅ · 先例：K6 Fidelity design  
+> **C6a 产物 = 本文 only**；编码与 5x 执行归 **C6b**。  
+> **r2**：冻结唯一测试类 + 精确 5x 命令；mutation≠业务 RED；S5 真 Kafka 未 ACK 重投状态机；TestApp AutoConfig 白名单；Kafka-only 回写计划 + Redis → **2.1-C6c**。
 
 ## 1. Context
 
-C1–C5 已落地投影 SPI、双通道参考实现、一致性两正交轴、读侧 QueryHandler、装配 opt-in（方案 A：并入 starter-jpa + `orion-projection-jpa` classpath）。分散 IT 已覆盖多数切片（Rollback / Resume / Ordering / Mongo / AutoConfig / C4 QueryHandler），但**缺少**：
-
-1. 经**生产自动装配**的双通道端到端 Fidelity 收口套件；  
-2. 场景清单与 RED 断言的**冻结表**（实现期零裁决）；  
-3. 并入 5x 零 flaky 的**固定命令与测试集**。
-
-C6a 冻结方案；C6b 按表 TDD 执行。
+C1–C5 已落地投影能力与分散 IT，缺少经**生产自动装配**的双通道 Fidelity 收口套件、冻结场景/过程口径、以及固定 5x 命令。C6a 冻结方案；C6b 按表执行（过程见 §4.1）。
 
 ## 2. Goals / Non-Goals
 
@@ -22,183 +16,228 @@ C6a 冻结方案；C6b 按表 TDD 执行。
 
 | ID | 目标 |
 | --- | --- |
-| G1 | 双通道真容器 Fidelity：同步（MySQL）+ 异步（Kafka + MySQL [+ Mongo 异构场景]） |
-| G2 | 生产装配真实性：starter-jpa + projection-jpa opt-in +（异步）Kafka consumer 链；禁止手工 `new` invoker 冒充生产事务 |
-| G3 | 六场景 + rebuild 边界显式断言（见 §4） |
-| G4 | 每场景 RED 断言设计可复核（C6b 先红后绿） |
-| G5 | 5x 门禁命令/测试集冻结（C6b 执行） |
+| G1 | 双通道真容器 Fidelity：同步 MySQL + 异步 Kafka/MySQL（+ Mongo 异构场景） |
+| G2 | 生产装配：invoker / checkpoint store / registrar **必须来自 C5 AutoConfig**；Kafka consumer 显式生产装配 |
+| G3 | 场景 S1–S10 冻结（§4） |
+| G4 | 过程口径冻结（§4.1）：能力缺失 RED vs 事后回归 / characterization |
+| G5 | **唯一** 5x 命令与测试类拓扑（§3 D6）——实现期**零**改类表 |
 | G6 | 无 TBD |
 
-### Non-Goals（C6a/C6b 均不做）
+### Non-Goals
 
-- 独立 `starter-projection`（C5 已否决）  
-- Redis 聚合内保序 TC（C3b Redis N/A）  
-- Event store / rebuild 实现（ADR-0006 §2.5）  
-- 把既有切片 IT 全部删除（可保留为回归；Fidelity 为收口套件）  
-- 5x 数值性能基线作 CI 硬线（仅零 flaky）
+- 独立 `starter-projection`  
+- **C6b 门禁内** Redis Stream 异步投影 Fidelity（→ **2.1-C6c**）  
+- Event store / rebuild 实现  
+- 删除既有切片 IT（保留回归；不计入 CMD-FIDELITY）  
+- 5x 性能数值硬线  
 
 ## 3. Decisions
 
-### D1 · 测试落点（用户批准方案 A）
+### D1 · 测试落点与类拓扑（**唯一**，禁止拆类 / 通配符 / 实现期微调）
 
-| 项 | 裁决 |
+| 项 | **冻结** |
 | --- | --- |
-| 主套件 | `orion-integration-test/src/test/java/com/orion/it/cqrs/fidelity/` |
-| 主类名 | `ProjectionFidelityIT`（可拆 `ProjectionFidelitySyncIT` / `ProjectionFidelityAsyncIT` 同包，**同一 5x 命令一次跑齐**） |
-| 包隔离 | 与 `com.orion.it.projection` 切片 IT、`com.orion.it.cqrs.c4` 并列；**禁止**在 `projection` 包放 `@QueryHandler` 以免 AutoConfig 扫描污染（C5 教训） |
-| Kafka 双 broker | TestApp **不**加载 `OrionEventBusKafkaAutoConfig` 若与 Redis 冲突；采用 C3b 成功模式：显式 `ImportAutoConfiguration` / exclude Redis EventBus AutoConfig，**Kafka consumer 生产路径**（`KafkaConsumerAutoConfig` + starter-jpa invoker） |
-| Resume 既有 | `AsyncProjectionCheckpointResumeIT`（starter-kafka）保留；Fidelity 场景④ **复验同语义**于 integration-test 生产链，或 `@Import` 共享 fixture——**不得**仅引用旧 IT 而不在 Fidelity 套件出现断言（验收须在 Fidelity 命令输出中可见） |
+| 包 | `orion-integration-test/src/test/java/com/orion/it/cqrs/fidelity/` |
+| **唯一**测试类 | **`com.orion.it.cqrs.fidelity.ProjectionFidelityIT`**（单 top-level class） |
+| 场景组织 | S1–S10 均为该类的 `@Test` 方法（或同文件 private 辅助）；**禁止**再拆 `*SyncIT` / `*MongoIT` / package 通配 `-Dtest=…fidelity.*` |
+| 包隔离 | 与 `com.orion.it.projection`、`com.orion.it.cqrs.c4` 并列；Fidelity 内 `@QueryHandler` 仅放 `com.orion.it.cqrs.fidelity` 子命名空间（本类嵌套或同包仅本 IT 使用），避免污染其它 AutoConfig IT |
+| Resume 既有 | `AsyncProjectionCheckpointResumeIT`（starter-kafka）**保留为参考**；S7 断言**必须出现在** `ProjectionFidelityIT` 输出中，不得「仅引用旧 IT 通过」交差 |
 
-**不选 B/C**：避免双入口 5x 命令分裂；避免 projection-jpa 模块缺 starter 聚合真实性。
+### D1.1 · TestApp AutoConfig 白名单（P2 冻结）
 
-### D2 · 容器与依赖
+`ProjectionFidelityIT.TestApp` **固定**如下（实现期不得增删「是否加载」裁决；仅允许修复编译/排序所必需的 after 字符串）。
+
+**必须经生产 AutoConfig 发现（禁止同名 `@Bean` 手写替身）**：
+
+| Bean | 来源 |
+| --- | --- |
+| `IntegrationEventHandlerInvoker` | `OrionJpaStarterAutoConfig`（C5 / starter-jpa） |
+| `ProjectionCheckpointStore`（默认 JPA） | `OrionProjectionJpaAutoConfig`（classpath 含 `orion-projection-jpa`） |
+| `AsyncProjectionRegistrar` | `OrionProjectionAutoConfig`（条件：Consumer + **Invoker** + Store） |
+| `ReceivedEventRepository` 等 JPA 链 | starter-jpa / orion-jpa 生产装配 |
+
+**Kafka 消费翼（显式 `ImportAutoConfiguration`，与 C3b Ordering/Mongo IT 同型）**：
+
+| 配置 | 角色 |
+| --- | --- |
+| `KafkaConsumerAutoConfig` | 生产消费容器 + listener → invoker |
+| `KafkaTopicAdminAutoConfig`（若需建 topic） | 仅 topic 管理；**无** consumer 门控依赖 |
+
+**禁止加载（双 broker / 发布侧守卫）**：
+
+| 配置 | 原因 |
+| --- | --- |
+| `OrionEventBusKafkaAutoConfig` | classpath 含 redis 时双 broker 守卫炸；Fidelity 用 **独立 KafkaProducer** 投递，不经 KafkaEventBus 发布 AutoConfig |
+| `OrionEventBusRedisAutoConfig` | 双 broker |
+| `RedisStreamConsumerAutoConfig` | 非本门禁；且触发 redis 消费链 |
+| `RedissonAutoConfigurationV2` | 非本门禁 |
+
+**同步腿**：`InTransactionProjectionDispatcher` / `DomainProjectionRegistrar` 经 starter-core / starter-jpa 生产链；命令服务 `@Transactional` 写聚合 + `collectFrom`。
+
+**属性**：`orion.projection.enabled=true`（默认即可）；`orion.event.consumer-id` 固定 Fidelity 专用 id。
+
+### D2 · 容器
 
 | 资源 | 用途 | 禁止 |
 | --- | --- | --- |
-| MySQL 8.x TC | 写模型 / 读模型 JPA / `received_event` / `projection_checkpoint` | H2 代替幂等或事务边界 |
-| Kafka TC | 异步集成事件 | mock broker / 内存 fake bus 冒充消费 |
-| Mongo 7 TC | 场景②异构读（C3b 路径） | mock MongoTemplate 冒充 upsert 最终一致 |
-| 生产 AutoConfig | `OrionJpaStarterAutoConfig`、`OrionProjectionJpaAutoConfig`、`OrionProjectionAutoConfig`、Kafka consumer 相关 | 手工 `new IntegrationEventHandlerInvoker` 无 `@Transactional` 代理 |
+| MySQL 8.x TC | 写/读模型 JPA、`received_event`、`projection_checkpoint` | H2 代事务/UK |
+| Kafka TC | 异步集成事件 | mock broker |
+| Mongo 7 TC | S5 异构读 | mock 冒充 upsert 主证据 |
 
-`orion.projection.enabled` 默认 true（C5）；Fidelity TestApp 显式依赖 `orion-projection-jpa`（integration-test 已有）。
-
-### D3 · 生产装配链（异步）
-
-固定顺序（已由 C3a/C5 验证，Fidelity 须再次端到端命中）：
+### D3 · 异步生产链路（语义）
 
 ```
-Kafka record
-  → Kafka consumer / PositionedIntegrationEventData
-  → IntegrationEventHandlerInvoker（@Transactional，真实 Spring bean）
-  → received_event 幂等
-  → AsyncProjectionRegistrar 注册的 ProjectionIntegrationEventDataHandler
-  → Projection#on + ProjectionCheckpointStore#checkpoint
+Kafka ConsumerRecord
+  → KafkaIntegrationEventListener
+  → deserialize → IntegrationEventHandlerInvoker.consume（@Transactional）
+  → received_event
+  → ProjectionIntegrationEventDataHandler
+  → Projection#on + checkpoint
+  → 仅 consume 成功后 acknowledgment.acknowledge()   // 见 listener L40-41
 ```
 
-同步：
+失败：consume 抛异常 → **不 ACK** → 容器重试 / 同 partition 同 offset 重投。
 
-```
-命令 @Transactional
-  → collectFrom → beforeCommit
-  → InTransactionProjectionDispatcher（IN_TRANSACTION）
-    或 AFTER_COMMIT → EventHandlerInvoker / 投影
-  → IMediator + @QueryHandler 读读模型
-```
+### D4 · Broker 范围 + Redis 归属
 
-### D4 · Broker 与异构存储范围
+| 通道 | 范围 |
+| --- | --- |
+| 同步 | LOCAL + MySQL |
+| 异步主路径 | **Kafka only**（本 design / C6b 门禁） |
+| 异构读 | Mongo（S5） |
+| **Redis Stream 异步投影 Fidelity** | **不在 C6b**；登记后续任务 **`2.1-C6c` Redis Stream 异步投影 Fidelity**（见 §8 + 执行计划回写） |
 
-| 通道 | Broker / 存储 | 备注 |
-| --- | --- | --- |
-| 同步 | 进程内 + MySQL | Delivery=LOCAL |
-| 异步主路径 | **Kafka** + MySQL checkpoint | 对齐 C3b 主证据 |
-| 异步异构读 | **Mongo** upsert by arId | 最终一致（C3b 契约） |
-| Redis Stream 异步 | **C6b 非门禁** | 记 backlog；双 broker 守卫成本高，C3b 已 N/A 保序 |
+执行计划 §3 C6b 原文「Kafka/Redis 承载异步」→ **以本 design 为准收窄**：C6b 异步 = Kafka；Redis = C6c。
 
-### D5 · checkpoint 与 broker 协作（场景④）
+### D5 · checkpoint / broker（S7）
 
-固定协作次序（ADR-0006 §2.7）：
+1. 恢复第一权威 = Kafka group offset  
+2. checkpoint = 投影进度，不替代 broker  
+3. 停→投 backlog→续；显式 p0/p1；shard/offset 精确；波①不重投影  
 
-1. **恢复第一权威** = Kafka consumer group offset  
-2. **checkpoint** = 投影进度可观测 + 读模型重放判据，不替代 broker offset  
-3. 停-投-续：停机窗口 backlog → 续传后仅处理未消费消息；**已 checkpoint 事件不因重投重复投影**（received_event 幂等 + 投影幂等 upsert）  
-4. 多 partition：各 shard `kafka:<topic>:<p>` 独立位点，无跨分片全序假设  
+### D6 · 5x 与回归命令（**冻结，禁止实现期改类表**）
 
-Fidelity 场景④须：**显式 partition** 写入 + 断言 shard 精确 + AdminClient group offset（对齐 ResumeIT 质量，不得 ≥1 partition 假绿）。
+**测试类拓扑**：仅 `ProjectionFidelityIT` 一类承载 S1–S10（方法级）。
 
-### D6 · 5x 门禁（C6b 执行，命令冻结）
-
-**单轮命令（固定）**：
+#### CMD-FIDELITY（5× 零 flaky 专用，每轮必须相同）
 
 ```bash
-# Fidelity 主套件
 mvn -pl orion-integration-test -am test \
   -Dtest=com.orion.it.cqrs.fidelity.ProjectionFidelityIT \
   -Dsurefire.failIfNoSpecifiedTests=false
+```
 
-# 并入回归（与计划一致：P0-9 + P2-9 相关 + 投影聚焦；精确类表 C6b 开写时从 acceptance 冻结，不得 silent 删项）
+- 连续 **5** 轮，每轮 `Failures: 0, Errors: 0`  
+- 记录：每轮 `Tests run: N`（N 在 C6b 首绿后写入 acceptance，**5x 期间 N 不得变**）  
+- JDK 21  
+
+#### CMD-GATE（单次全绿门禁 = Fidelity + P0-9 + P2-9 + GA 回归集合）
+
+计划 C6b ⑦：Fidelity + P0-9 + P2-9 + GA。**精确类表如下（逗号分隔，顺序无关，禁止增减）**：
+
+```bash
 mvn -pl orion-integration-test -am test \
-  -Dtest=ProjectionFidelityIT,AsyncProjectionAutoConfigIT,AsyncProjectionRegistrarTest,C4ConsistencyContractTest,InvokerSameTransactionIT,CheckpointMonotonicGuardIT \
+  -Dtest=com.orion.it.cqrs.fidelity.ProjectionFidelityIT,OutboxConcurrencyIT,OutboxLeaseRecoveryIT,OutboxStateMachineIT,RedisStreamRecoveryIT,EventUpgradeIT,RedisReplayIdempotencyIT,ReceivedEventIdempotencyTransactionIT,HistoricalEventDeserializationIT,PackageCycleTest \
   -Dsurefire.failIfNoSpecifiedTests=false
 ```
 
-**5x**：同一 Fidelity 主命令连续 5 次，每次 `Failures: 0, Errors: 0`，记录测试总数。JDK 21 优先。
-
-> 注：第二段「并入回归」类表可在 C6b 实现前按仓库现状微调，但须在 C6b 验收 md **首段冻结**后 5x 不得再改。
-
-## 4. 场景清单与 RED 断言设计（冻结）
-
-每场景 C6b：**先写失败断言跑出 RED（能力缺失或变异）→ 再实现/接线至 GREEN**。
-
-| # | 场景 | 通道 | RED 断言设计（观察什么失败） | GREEN 观察层 |
-| --- | --- | --- | --- | --- |
-| **S1** | 同事务强一致成功读回 | 同步 IN_TRANSACTION | 无投影 / 投影不写 → `mediator.send(Query)` empty；或回滚后 count≠0 | 命令成功后 **立即** QueryHandler 命中读模型；写模型 count=1 |
-| **S2** | 同事务投影失败无脏写 | 同步 IN_TRANSACTION | 投影 boom 后写模型或读模型仍落库 | 异常传播；写模型 count=0；读模型 count=0；投影调用计数=1 |
-| **S3** | AFTER_COMMIT 最终一致 + 失败写模型存活 | 同步 AFTER_COMMIT | 投影 boom 后写模型被回滚；或未进入投影却绿 | 写模型提交后投影跑；boom：写模型=1、读模型=0、**throw 进入计数=1** |
-| **S4** | 异步 Kafka → 投影 → QueryHandler（JPA 读模型） | 异步 | 无 registrar / 无 consumer → Awaitility 超时读不到 | 真 Kafka produce → invoker → 读模型经 Mediator 可见；checkpoint 行存在 |
-| **S5** | 异步 Mongo 异构最终一致 | 异步 | checkpoint boom 后无 upsert 时重投 count=2；或不同 event id 假重投 | 同 payload+position 重投；received_event + 真 checkpoint + Mongo count=1 |
-| **S6** | 幂等：同 `(consumer_id,event_id)` 仅投影一次 | 异步 | 手工 new invoker 或 fake repo 假绿 | **真实** `@Transactional` invoker bean + MySQL UK；二次投递 Projection.on 计数不增；exists 预检干净提交 |
-| **S7** | 停-投-续 + 多 partition | 异步 | 停→续→投 假序；partition≥1 假绿 | 严格停→投 backlog→续；p0/p1 各 1；波①不重投影；shard/offset 精确 |
-| **S8** | partitionKey 聚合内有序 | 异步 | subsequence 假绿 | 同 arId 精确序 `isEqualTo`；matchedCount=3；单 partition |
-| **S9** | 读侧不绕过 QueryHandler | 双通道 | 测试只 assert repository 不经 Mediator | 主断言一律 `IMediator.send(Query)`；禁止测例主路径直读仓储代替 Query |
-| **S10** | 不做 rebuild | 契约 | SPI 出现 `rebuild` 方法 | ArchUnit/反射：`Projection*` 无 `rebuild`；可选 classpath 扫描 |
-
-**映射计划 C6b 六项**：S1–S2≈①；S4–S5≈②；S6≈③；S7≈④；S8≈⑤；S9≈⑥；S10≈rebuild 边界。S3 补齐 C4 行为差。
-
-### 已有切片与 Fidelity 关系
-
-| 既有 IT | 关系 |
+| 集合 | 类 |
 | --- | --- |
-| `ProjectionRollbackIT` / C4 `ConsistencyQueryHandlerIT` | 语义输入；Fidelity S1–S3 **生产装配下重做**，不得只引用通过 |
-| `AsyncProjectionCheckpointResumeIT` | S7 质量基线；Fidelity 须同级断言 |
-| `AsyncProjectionOrderingIT` | S8 可迁入 fidelity 包或 Fidelity 内嵌同等断言 |
-| `AsyncProjectionMongoEventualConsistencyIT` | S5 语义；Fidelity 走 Kafka 生产入口优先 |
-| `InvokerSameTransactionIT` | 异步 JPA 三写；S4/S6 互补 |
+| Fidelity | `ProjectionFidelityIT` |
+| P0-9 核心 | `OutboxConcurrencyIT`, `OutboxLeaseRecoveryIT`, `OutboxStateMachineIT`, `RedisStreamRecoveryIT` |
+| P2-9 核心 | `EventUpgradeIT`, `RedisReplayIdempotencyIT`（+ 并发已在 OutboxConcurrencyIT） |
+| 幂等/事务加固 | `ReceivedEventIdempotencyTransactionIT` |
+| GA 兼容 | `HistoricalEventDeserializationIT`, `PackageCycleTest` |
+
+C6b 验收须同时：**CMD-GATE 单次全绿** + **CMD-FIDELITY ×5 零 flaky**。
+
+## 4. 场景清单（冻结）
+
+### 4.1 过程口径（Standards）
+
+| 类型 | 定义 | C6b 用法 |
+| --- | --- | --- |
+| **业务 RED** | 能力**尚未实现**时写断言 → 失败原因为缺行为 | 仅针对 Fidelity **新**接线/新断言路径 |
+| **事后回归** | 行为已在 C2–C5 存在，Fidelity 在生产装配下重断言 | S1–S3/S6–S8 等大量场景；**不得**标 RED→GREEN |
+| **mutation characterization** | 实现已 GREEN 后故意改断言/接线证敏感性 | **不是**业务 RED；若用作过程证据须**一次性流程豁免** |
+
+**C6b 默认过程**：以**事后回归**为主（复用 C2–C5 能力 + 生产装配收口）。  
+**请求决策人（可与 C6b 开工一并批）**：
+
+> 批准 C6b ProjectionFidelityIT 对 C2–C5 既有能力采用一次性「事后回归」流程豁免；mutation characterization 不得记为业务 RED。
+
+新增能力（若有）仍须业务 RED→GREEN。
+
+### 4.2 场景表
+
+| # | 场景 | GREEN 观察（生产装配） | 过程默认 |
+| --- | --- | --- | --- |
+| **S1** | IN_TRANSACTION 成功 → QueryHandler 立即读回 | 命令后 `mediator.send(Query)` 命中；写模型=1 | 事后回归 |
+| **S2** | IN_TRANSACTION 投影失败无脏写 | 异常；写/读模型=0；投影调用计数=1 | 事后回归 |
+| **S3** | AFTER_COMMIT 成功读回 + boom 写模型存活 | boom：写=1 读=0 **throw 计数=1**；成功：Query 命中 | 事后回归 |
+| **S4** | Kafka → 投影 → JPA 读模型 → QueryHandler | 真 produce→listener→**生产 invoker**→读模型；checkpoint 行 | 事后回归（装配收口） |
+| **S5** | Mongo 最终一致 + **真 Kafka 同 offset 重投** | 见 §4.3 状态机 | 事后回归 + 真重投路径 |
+| **S6** | 幂等：同 event 投影一次 | 生产 invoker + MySQL UK；on 计数不增 | 事后回归 |
+| **S7** | 停-投-续 + 多 partition | 见 D5 | 事后回归（对齐 ResumeIT） |
+| **S8** | partitionKey 精确序 | `isEqualTo` + matchedCount=3 + 单 partition | 事后回归 |
+| **S9** | 读侧仅 Mediator+QueryHandler | 主断言不直读仓储 | 契约 |
+| **S10** | 无 rebuild | 反射/ArchUnit 无 `rebuild` | 契约 |
+
+### 4.3 S5 状态机（**真 Kafka listener**，冻结）
+
+对齐 `KafkaIntegrationEventListener`：`consume` 成功后才 `acknowledge`（失败不 ACK）。
+
+| 步 | 动作 | 期望状态 |
+| --- | --- | --- |
+| 1 | 业务投影：`Projection#on` **Mongo upsert** by arId（可注入「首次 checkpoint 必失败」） | Mongo 可能已有 1 文档 |
+| 2 | `ProjectionCheckpointStore#checkpoint` **抛错** | 异常出 `consume` |
+| 3 | listener **不** `acknowledge` | Kafka offset 未提交 |
+| 4 | invoker `@Transactional` **回滚** | `received_event` **不存在**；JPA checkpoint **无行** |
+| 5 | 容器重投 **同一** `topic-partition-offset` 的 record（**禁止**新 event id / 手工二次 `invoker.consume` 作为主证据） | broker 重投语义 |
+| 6 | 第二次：checkpoint 成功 + upsert | `received_event` 存在；checkpoint 1 行 position=该 offset；**Mongo count=1** 且 status 正确 |
+| 7 | `IMediator.send(Query)` 经 QueryHandler / MongoQueryExecutor 读回 | 与文档一致 |
+
+**禁止**：EventualConsistencyIT 式纯 invoker 双调用作为 Fidelity S5 主证据（可作切片）；Fidelity 必须经 listener ACK 边界。
 
 ## 5. 禁止项（硬）
 
 | 禁止 | 原因 |
 | --- | --- |
-| H2 验证 `received_event` UK / 事务回滚 | 与生产 MySQL 语义不一致 |
-| mock Kafka / mock `ProjectionCheckpointStore` 作为 Fidelity 主证据 | 假绿 |
-| 手工 `new IntegrationEventHandlerInvoker` 无 Spring 事务代理 | 掩盖 rollback-only / 幂等 |
-| 新 event id 冒充 broker 重投 | 非重投语义（C3b Sp-P1-tx） |
-| `containsSubsequence` 代替精确序 | C3b Sp-P2-assert |
-| boom 输入 flag 作「已执行」观测 | 须 invocation/throw 计数 |
-| 实现期再选模块落点 / Redis 是否必测 | 已冻结 D1/D4 |
+| H2 代 MySQL 事务/UK | 假语义 |
+| mock broker / mock checkpoint 作 Fidelity 主证据 | 假绿 |
+| 手工 `new` invoker 无 Spring 代理 | 掩盖事务 |
+| 新 event id / 非同 offset 冒充重投 | 非 broker 重投 |
+| subsequence 保序 | C3b |
+| boom 输入 flag 当执行观测 | 须计数 |
+| 拆 Fidelity 类 / 改 CMD 类表 / `fidelity.*` 通配 | 破坏 5x 冻结 |
+| 将 mutation 记为业务 RED | 流程 |
+| C6b 门禁内做 Redis 异步 Fidelity | → C6c |
 
-## 6. C6b 实现顺序（建议，非 C6a 编码）
+## 6. C6b 实现顺序
 
-1. 脚手架 `com.orion.it.cqrs.fidelity` + TestApp（生产 AutoConfig + TC）  
-2. S10 契约（最快 RED）  
-3. S1–S3 同步  
-4. S4、S6 异步 JPA  
-5. S5 Mongo  
-6. S8 保序、S7 续传  
-7. S9 全局审查（Mediator only）  
-8. 5x + 并入回归 + acceptance  
+1. `ProjectionFidelityIT` + TestApp（D1.1 白名单）  
+2. S10 → S1–S3 → S4/S6 → S5（真重投）→ S8 → S7 → S9 审查  
+3. CMD-GATE 单绿 → CMD-FIDELITY ×5 → acceptance  
 
-## 7. 验收（C6a 任务本身）
+## 7. C6a 验收
 
 | # | 标准 | 证据 |
 | --- | --- | --- |
-| ① | design 无 TBD、单一方案 | 本文 D1–D6 + §4 表 |
-| ② | 双通道场景清单冻结 | §4 S1–S10 |
-| ③ | 禁止项明确 | §5 |
+| ① | design 无 TBD | D1–D6 单一类/命令；S5 状态机；TestApp 白名单 |
+| ② | 场景冻结 | §4.2–4.3 |
+| ③ | 禁止项 | §5 |
 
-**用户批准本文后** C6a 可 ✅；**禁止**在未批准本文前开 C6b 生产代码。
+**批准本文后** C6a 可 ✅；未批准前禁止 C6b 生产代码。
 
-## 8. 风险与缓解
+## 8. 后续任务登记
 
-| 风险 | 缓解 |
+| 任务 | 范围 |
 | --- | --- |
-| 双 broker 守卫 | D1：Kafka-only 显式装配 |
-| Fidelity 过重 flaky | 场景拆方法 + 固定 partition + 禁止 sleep 竞态；5x 抓稳 |
-| 与切片 IT 重复 | Fidelity 为生产链收口；切片保留回归 |
-| Mongo 与 JPA 同 IT 类过重 | 允许 `ProjectionFidelityAsyncMongoIT` 同包，计入同一 5x 命令 `-Dtest=…fidelity.*` |
+| **2.1-C6b** | 按本文实现 Fidelity + CMD-GATE + CMD-FIDELITY×5 |
+| **2.1-C6c** | Redis Stream 异步投影 Fidelity（真容器；与 Kafka 门禁拆分，避双 broker） |
 
 ## 9. Refs
 
-- ADR-0006 §2.5 rebuild / §2.6 正交轴 / §2.7 checkpoint / §2.10 保序 / §2.11 模块  
-- C5 design：`2026-07-25-c5-projection-starter-design.md`  
-- K6 design：`2026-07-14-kafka-fidelity-design.md`  
-- 既有：ResumeIT、OrderingIT、Mongo EventualConsistencyIT、C4 ConsistencyQueryHandlerIT  
+- ADR-0006 §2.5–§2.11 · C5 design · K6 design  
+- `KafkaIntegrationEventListener` deserialize → consume → ack  
+- C3b OrderingIT：不加载 `OrionEventBusKafkaAutoConfig`  
