@@ -66,7 +66,9 @@ Orion 无 event store；outbox 是 AFTER_COMMIT「发布即走」+ **仅失败�
 | **`ProjectionCheckpoint`** | 异步投影的进度位点（position-based resume，**分片维度** `(projection_name, shard)`，§2.7 回写） | **正交于**消费去重（§2.7）；同步强一致通道不使用 |
 | **`ProjectionCheckpointStore`** | 异步投影 checkpoint-only 仓储端口（C3a 回写新增） | 仅 `checkpoint(ProjectionCheckpoint)`；单调推进守卫；取代 `CheckpointedProjectionStore`（@Deprecated，C1 兼容） |
 
-> **2026-07-22 回写（C3a design baseline）**：`CheckpointedProjectionStore<T>` @Deprecated（被 `ProjectionCheckpointStore` 取代，C1 兼容不删）。C3a 异步通道用 `projection.on()` + `checkpointStore.checkpoint()` 两步同事务闭合（invoker `@Transactional`）。详见上表 `ProjectionCheckpointStore` 行。
+> **2026-07-22 回写（C3a design baseline）**：`CheckpointedProjectionStore<T>` @Deprecated（被 `ProjectionCheckpointStore` 取代，C1 兼容不删）。C3a 异步通道用 `projection.on()` + `checkpointStore.checkpoint()`（invoker `@Transactional`）。详见上表 `ProjectionCheckpointStore` 行。
+>
+> **2026-07-25 回写（C3b · 事务边界限定）**：上述「同事务闭合」**仅限同一 JPA 资源路径**——`received_event` + JPA 读模型 + `projection_checkpoint` 在 invoker `@Transactional` 内三写原子（C3a 强一致）。**Mongo（或其它异构读存储）路径**（§2.11 / C3b）：`Projection#on` 的异构写**不**参与该 JPA 事务；checkpoint 失败时 JPA 侧回滚、Mongo 文档可能残留，须幂等 upsert + 重投收敛（最终一致）。不得无条件宣称「received_event + 异构读模型 + checkpoint 三写同事务」。
 
 **SPI 红线（单总线前向兼容，见 §2.8）**：`Projection` / `ProjectionStore` / `ProjectionCheckpoint` / `ProjectionCheckpointStore` **不得引用** `DomainEventBus` / `IntegrationEventBus` 这两个会被 [ADR-0002](./0002-unified-event-bus-design.md) P3-3 删除的类型，也不得引用 `EventHandlerInvoker` / `IntegrationEventHandlerInvoker` 具体类。订阅缝锚到「事件类型 → 投影处理」的中性入口，投递差异由 delivery 语义（§2.6）表达。
 

@@ -38,8 +38,10 @@ public class IntegrationEventHandlerInvoker implements IntegrationEventConsumer,
      * 与 {@link #handlerRepository}（payload-only {@link IntegrationHandler}）并行；
      * {@link #consume(IntegrationEventData)} 内先执行 payload-only handler，再执行 envelope-aware handler。
      * envelope-aware handler 接收完整 {@link IntegrationEventData}（含 broker 位点，若为
-     * {@link com.orion.event.core.integration.PositionedIntegrationEventData}），在同一幂等事务内执行
-     * 投影 + checkpoint --received_event + read model + checkpoint 同事务闭合（C3a design baseline）。
+     * {@link com.orion.event.core.integration.PositionedIntegrationEventData}），在 invoker
+     * {@code @Transactional} 幂等事务内执行。
+     * <b>同一 JPA 资源路径</b>：received_event + JPA 读模型 + checkpoint 同事务闭合（C3a）；
+     * <b>Mongo 等异构写</b>：不参与本事务，最终一致 + 幂等 upsert（C3b）。
      */
     private final Map<Class<?>, List<IntegrationEventDataHandler<?>>> envelopeHandlerRepository = new ConcurrentHashMap<>();
 
@@ -84,8 +86,9 @@ public class IntegrationEventHandlerInvoker implements IntegrationEventConsumer,
     /**
      * C3a：注册 envelope-aware 集成事件处理器（接收完整 {@link IntegrationEventData}，含 broker 位点）。
      *
-     * <p>由 {@link #consume(IntegrationEventData)} 在同一幂等事务内调用（received_event save 之后）。
-     * 异常传播 -> 事务回滚 -> received_event + read model + checkpoint 同事务闭合回滚。</p>
+     * <p>由 {@link #consume(IntegrationEventData)} 在同一幂等 JPA 事务内调用（received_event save 之后）。
+     * 异常传播 → JPA 事务回滚：received_event +（若读模型/checkpoint 同属该 JPA 资源）一并回滚。
+     * handler 内 Mongo 等异构写不在本事务内，见 {@link IntegrationEventDataHandler} 事务边界。</p>
      *
      * @param eventType 事件类型（显式指定，避免泛型解析不确定）
      * @param handler   envelope-aware handler
@@ -160,7 +163,8 @@ public class IntegrationEventHandlerInvoker implements IntegrationEventConsumer,
         }
 
         // 2. C3a: envelope-aware handler（接收完整 IntegrationEventData，含 broker 位点）
-        // 同事务闭合：异常传播 -> @Transactional 回滚 -> received_event + read model + checkpoint 一起回滚
+        // JPA 路径：异常传播 → @Transactional 回滚 received_event + 同资源读模型/checkpoint；
+        // Mongo 等异构写不在本事务内（最终一致，见 IntegrationEventDataHandler / ProjectionIntegrationEventDataHandler）
         if (hasEnvelopeHandlers) {
             envelopeHandlers.stream()
                     .sorted(Comparator.comparingInt(h -> getOrder(h.getClass())))
@@ -171,7 +175,7 @@ public class IntegrationEventHandlerInvoker implements IntegrationEventConsumer,
                             ((IntegrationEventDataHandler<IntegrationEvent>) handler).handle(rawEventData);
                         } catch (Exception e) {
                             log.error("envelope-aware 处理异常 Handler: {} EventId: {}", handler.getClass().getSimpleName(), eventData.getEventId(), e);
-                            throw e;  // 传播 -> 事务回滚（received_event + read model + checkpoint 同事务闭合）
+                            throw e;  // 传播 → JPA 事务回滚（异构写边界见 handler 契约）
                         }
                     });
         }
