@@ -3,7 +3,7 @@
 > 上级文档：[`../project-refactor-plan.md`](../project-refactor-plan.md) · 同级：[`09-execution-plan.md`](./09-execution-plan.md)（P0/P1）· [`09-execution-plan-p2.md`](./09-execution-plan-p2.md)（P2）· [`09-execution-plan-p3.md`](./09-execution-plan-p3.md)（P3 窗口期）· [`09-execution-plan-2.1.md`](./09-execution-plan-2.1.md)（2.1 主线 A · Kafka adapter）
 > 驱动文档：[`08-future-evolution.md`](./08-future-evolution.md) §2.1(8)（`CQRS 投影`）· [`10-event-model-comparison.md`](./10-event-model-comparison.md) §3.1（Wow `ProjectionHandler`）· [`adr/0006-cqrs-projection-abstraction.md`](./adr/0006-cqrs-projection-abstraction.md) **Accepted**（承接）
 >
-> **状态：立项已确认（CQRS 投影抽象，additive 技术验证），C0 起执行。** 与 2.1 主线 A（Kafka adapter，K0~K6）**平行**——两者各自独立 ADR + 执行计划文件（沿袭 09-p2/p3/2.1 分文件惯例）。本文 §3 起 C0→C6b 任务级展开。
+> **状态：立项已确认（CQRS 投影抽象，additive 技术验证），C0 起执行。** 与 2.1 主线 A（Kafka adapter，K0~K6）**平行**——两者各自独立 ADR + 执行计划文件（沿袭 09-p2/p3/2.1 分文件惯例）。本文 §3 起 C0→C6b（+ backlog **C6c** Redis 异步 Fidelity）任务级展开。
 >
 > **落地前动作（立项已确认，由 C0 承接）**：① [`../project-refactor-plan.md`](../project-refactor-plan.md) §1 导航行补 2.1-CQRS 指针；② [`05-roadmap.md`](./05-roadmap.md) §1 gantt「2.1+ 演进」段落补本文链接；③ [`09-execution-plan-2.1.md`](./09-execution-plan-2.1.md) §1 决策矩阵补注（CQRS 投影为与 Kafka adapter 平行的 additive 主线）。三项均归 C0 影响文件（见 §3 C0）。
 
@@ -156,7 +156,7 @@
 
 ### 2.1-C6b CQRS 投影 Fidelity IT（Testcontainers 真容器双通道端到端）+ 并入 5x 零 flaky 门禁
 
-- **范围**：按**已批准** C6a design（`docs/superpowers/specs/2026-07-25-cqrs-projection-fidelity-design.md`）执行。`@SpringBootTest` + Testcontainers（MySQL：`projection_checkpoint`/`received_event`/读模型；**异步主路径 = Kafka**——禁 H2/mock broker）。**Redis Stream 异步投影 Fidelity 不在 C6b**（双 broker + C3b Redis N/A），归 **`2.1-C6c`**。唯一测试类：`com.orion.it.cqrs.fidelity.ProjectionFidelityIT`（S1–S10 方法级；**禁止**拆类/改 5x 类表）。经 C5 生产 AutoConfig：invoker/store/registrar 禁止手写替身；Kafka 仅 `KafkaConsumerAutoConfig`（+ TopicAdmin 如需），**不**加载 `OrionEventBusKafkaAutoConfig`/`OrionEventBusRedisAutoConfig`。S5 = 真 listener 失败不 ACK → 同 offset 重投。过程：C2–C5 能力默认**事后回归**（须流程豁免）；mutation ≠ 业务 RED。
+- **范围**：**前提**：C6a design（`docs/superpowers/specs/2026-07-25-cqrs-projection-fidelity-design.md`）已获**全文批准**（当前未批准则不得开工）。批准后按其执行。`@SpringBootTest` + Testcontainers（MySQL：`projection_checkpoint`/`received_event`/读模型；**异步主路径 = Kafka**——禁 H2/mock broker）。**Redis Stream 异步投影 Fidelity 不在 C6b**（双 broker + C3b Redis N/A），归 **`2.1-C6c`**。唯一测试类：`com.orion.it.cqrs.fidelity.ProjectionFidelityIT`（S1–S10 方法级；**禁止**拆类/改 5x 类表）。经 C5 生产 AutoConfig：invoker/store/registrar 禁止手写替身；Kafka 仅 `KafkaConsumerAutoConfig`（+ TopicAdmin 如需），**不**加载 `OrionEventBusKafkaAutoConfig`/`OrionEventBusRedisAutoConfig`。S5 = 真 listener 失败不 ACK → 同 offset 重投。过程：C2–C5 能力默认**事后回归**（须流程豁免）；mutation ≠ 业务 RED。
 - **影响文件**：`orion-integration-test/.../cqrs/fidelity/ProjectionFidelityIT.java` + fixture；acceptance `2.1-c6b-…`。
 - **验收标准**：①过程按 C6a §4.1；②`ProjectionFidelityIT` 全绿（含 S5 真重投）；③真实 `@Transactional` invoker 幂等；④停-投-续+保序；⑤读侧 QueryHandler；⑥无 rebuild；⑦**CMD-GATE** 单次全绿 + **CMD-FIDELITY ×5**（命令全文见 C6a design D6，实现期禁止改类表）；⑧reactor + 验收闭环。
 - **依赖**：2.1-C6a。
@@ -164,9 +164,11 @@
 
 ### 2.1-C6c Redis Stream 异步投影 Fidelity（backlog，非 C6b 门禁）
 
-- **范围**：C6b 之后，对 Redis Stream 异步投影做真容器 Fidelity（消费 + 幂等 + `received_event`）。须单独处理与 Kafka 的双 broker 守卫（独立模块或隔离 TestApp）。
+- **范围**：在 C6b（Kafka 异步 Fidelity）**之后**，对 Redis Stream 异步投影做真容器端到端 Fidelity：集成事件经 Redis Stream 消费 → 真实 `IntegrationEventHandlerInvoker` 幂等（`received_event`）→ 异步投影写读模型（JPA 和/或既有 Redis 读路径如适用）→ `IMediator`+`QueryHandler` 读回；覆盖 at-least-once 重投与 PEL/恢复协同（对齐 P0-7 / P2-9 Redis 重投范式）。**须单独处理**与 Kafka 的 classpath 双 broker 守卫（独立 TestApp 模块或仅加载 Redis 发布/消费 AutoConfig、不加载 `OrionEventBusKafkaAutoConfig`）。**不**重复 C6b 的 Kafka 保序 / Mongo 异构主证据（C3b Redis 保序 N/A 仍成立）。
+- **影响文件**：`orion-integration-test/.../cqrs/fidelity/` 下 Redis 专用 IT（建议 `ProjectionRedisFidelityIT`，与 `ProjectionFidelityIT` 分文件，避免双 broker）+ TestApp/fixture；或 `orion-spring-boot-starter-redis` test 侧（若守卫要求与 K6 类似隔离）；相关 `pom.xml` test 依赖 / enforcer 白名单；acceptance `2.1-c6c-redis-projection-fidelity.md` + 索引。
+- **验收标准**：①经批准的 C6c design 或直接按本条五段式无 TBD 实施（开工前可再 design 门禁，可选）；②真 Redis Stream + 真 MySQL：同 event 重投投影仅一次（真实 invoker 事务 + UK）；③PEL/恢复路径与投影协同有断言（非 mock Stream）；④读侧经 `QueryHandler`；⑤不加载 Kafka EventBus AutoConfig（或模块隔离）使双 broker 守卫不触发；⑥聚焦套件单次全绿 + 记录精确命令；⑦验收文档与索引闭环。
 - **依赖**：2.1-C6b。
-- **引用**：C6a design §8；C3b Redis N/A；`RedisStreamFidelityIT` / P0-7。
+- **引用**：C6a design §8 / D4；C3b Redis N/A 保序；`RedisStreamFidelityIT` / `RedisStreamRecoveryIT` / `RedisReplayIdempotencyIT`；ADR-0005 §2.4 消费边界；ADR-0006 §2.7。
 
 ---
 
@@ -182,15 +184,16 @@ flowchart TD
     C4[2.1-C4 一致性两正交轴 + 读侧 QueryHandler 打通]
     C5[2.1-C5 starter + 自动装配分层]
     C6a[2.1-C6a Fidelity design 门禁（非编码）]
-    C6b[2.1-C6b 双通道 Fidelity IT + 5x 门禁]
+    C6b[2.1-C6b Kafka 异步 Fidelity IT + 5x 门禁]
+    C6c[2.1-C6c Redis Stream 异步投影 Fidelity backlog]
 
     C0 --> C1 --> C2
     C1 --> C3a --> C3b
     C2 --> C4
-    C3b --> C4 --> C5 --> C6a --> C6b
+    C3b --> C4 --> C5 --> C6a --> C6b --> C6c
 ```
 
-**并行机会**：C2（同步）与 C3a/C3b（异步链）在 C1 SPI + 中性缝就位后可并行起草——两通道各绑不同 invoker（§1.2 推论），互不阻塞。C4 需两通道都在（依赖 C2 + C3b，一致性轴覆盖同步/异步 + 读侧统一打通）。**关键路径**：`C0 → C1 → C3a → C3b → C4 → C5 → C6a → C6b`。
+**并行机会**：C2（同步）与 C3a/C3b（异步链）在 C1 SPI + 中性缝就位后可并行起草——两通道各绑不同 invoker（§1.2 推论），互不阻塞。C4 需两通道都在（依赖 C2 + C3b，一致性轴覆盖同步/异步 + 读侧统一打通）。**关键路径（门禁主链）**：`C0 → C1 → C3a → C3b → C4 → C5 → C6a → C6b`；**C6c** 为 C6b 之后的 Redis 异步 Fidelity backlog（非 C6b 门禁）。
 
 **与既有资产衔接**：同步通道复用 `@ProjectionProcess`/`DomainProjectionRegistrar`（重构为适配器，向后兼容）；异步通道复用 `IntegrationEventHandlerInvoker` 幂等（零改动，P2-7）；读侧复用 `Query`/`QueryHandler`/`Mediator`+`QuerydslWrapper`/`MongoQueryExecutor`（零改动）——CQRS 投影 **零 `orion-api` / `orion-event-core` 既有 SPI 改动**（新增 `Projection`/`ProjectionStore`/`ProjectionCheckpoint`/`ProjectionCheckpointStore` 为 additive 新 SPI），这正是本立项验证「既有事件基础设施支撑读模型投影」的价值点。新增仅 `projection_checkpoint` 表（additive）+ 四 SPI + **两个核心实现模块**（`orion-projection-core` + `orion-projection-jpa`；starter 封装形态由 C5 design 裁决——若选独立 `starter-projection` 则另增第三个聚合壳模块）。
 

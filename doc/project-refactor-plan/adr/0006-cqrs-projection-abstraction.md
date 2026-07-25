@@ -2,11 +2,11 @@
 
 > 状态：**已接受（Accepted）** · 起草日期：2026-07-16 · 阶段：2.1 主线之一（与 K 系列平行）
 > 前置 ADR：[ADR-0002](./0002-unified-event-bus-design.md)（统一事件总线，维持 Proposed · §4 阶段三/四 + §5 门禁）· [ADR-0004](./0004-event-type-hierarchy-merge.md)（受控类型合并，只合 api 不合 core）· [ADR-0005](./0005-kafka-event-bus-adapter.md)（Kafka adapter，additive 技术验证）
-> 驱动任务：[`../09-execution-plan-2.1-cqrs.md`](../09-execution-plan-2.1-cqrs.md) §3 C0~C6bb
+> 驱动任务：[`../09-execution-plan-2.1-cqrs.md`](../09-execution-plan-2.1-cqrs.md) §3 C0~C6b（+ C6c backlog）
 > 驱动文档：[`../08-future-evolution.md`](../08-future-evolution.md) §2.1(8)（`CQRS 投影`：抽象 `Projection` + `ProjectionStore`，与 `orion-query-*` 配套）· [`../10-event-model-comparison.md`](../10-event-model-comparison.md) §3.1（Wow `ProjectionHandler` 订阅同一总线）
 > 相关：[`../01-references.md`](../01-references.md) §29（「Orion 当前不是强 ES」）· [`../02-architecture.md`](../02-architecture.md) §1.1（2.1+ 预留模块）· [`../03-abstractions.md`](../03-abstractions.md)
 
-本 ADR 是 C0 非编码任务，目的：把 2.1 主线之一「CQRS 投影抽象」的 **additive 技术验证定位、SPI 面（`Projection` / `ProjectionStore` / `ProjectionCheckpoint`）、双通道参考实现边界、不做 rebuild 的硬约束、幂等/进度职责分层、单总线前向兼容红线** 写死，作为 C1~C6b 编码任务的范围基线。一旦接受，后续任务不得在未另起 ADR 的情况下扩大到「引入 event store」「破坏性总线合并」「读侧另造查询抽象」——这三项分别归未来 ES 立项、[ADR-0002](./0002-unified-event-bus-design.md) §4 阶段三/四、以及既有 `Query`/`QueryHandler` 面。
+本 ADR 是 C0 非编码任务，目的：把 2.1 主线之一「CQRS 投影抽象」的 **additive 技术验证定位、SPI 面（`Projection` / `ProjectionStore` / `ProjectionCheckpoint`）、双通道参考实现边界、不做 rebuild 的硬约束、幂等/进度职责分层、单总线前向兼容红线** 写死，作为 C1~C6b 编码任务的范围基线（C6c Redis Fidelity 为 C6b 后 backlog）。一旦接受，后续任务不得在未另起 ADR 的情况下扩大到「引入 event store」「破坏性总线合并」「读侧另造查询抽象」——这三项分别归未来 ES 立项、[ADR-0002](./0002-unified-event-bus-design.md) §4 阶段三/四、以及既有 `Query`/`QueryHandler` 面。
 
 ---
 
@@ -191,7 +191,7 @@ Orion 无 event store；outbox 是 AFTER_COMMIT「发布即走」+ **仅失败�
 
 | 文档 | 同步点 |
 | --- | --- |
-| [`08-future-evolution.md`](../08-future-evolution.md) §2.1(8) | `CQRS 投影` 从「候选」标注「立项（ADR-0006 Accepted 承接，C0~C6b）」。 |
+| [`08-future-evolution.md`](../08-future-evolution.md) §2.1(8) | `CQRS 投影` 从「候选」标注「立项（ADR-0006 Accepted 承接，C0~C6b + C6c backlog）」。 |
 | [`02-architecture.md`](../02-architecture.md) §1.1 | `orion-projection-core` / `orion-projection-jpa` 从「预留/未列」转「2.1 在建（ADR-0006 Accepted）」。 |
 | [`05-roadmap.md`](../05-roadmap.md) §1 | gantt「2.1+ 演进」补 CQRS 投影主线 + 本文链接。 |
 | [`../../project-refactor-plan.md`](../../project-refactor-plan.md) §1 | 导航行补 2.1 CQRS 指针（`09-execution-plan-2.1-cqrs`）。 |
@@ -209,8 +209,9 @@ Orion 无 event store；outbox 是 AFTER_COMMIT「发布即走」+ **仅失败�
 - **C3b**（异步参考实现·下）：聚合内有序（§2.10）+ Mongo 读存储路径 + 异步通道集成测试收口。
 - **C4**（一致性 + 读侧打通）：一致性 = 两正交轴（Delivery × ProjectionDispatchPhase，§2.6，不定义 ProjectionConsistency）+ 读侧经 `QueryHandler` 查读模型端到端（§2.9）。
 - **C5**（starter + 自动装配）：分层原则（§2.11）落地；独立 starter vs 并入 starter-jpa 由本任务 design 裁决。
-- **C6a**（Fidelity design 门禁，非编码）：经批准的独立 design，冻结双通道场景清单与禁止项。
-- **C6b**（Fidelity IT + 5x 门禁）：双通道真容器端到端（同步同事务（C2 opt-in 缝）/ 异步 checkpoint 分片续传 / 聚合内保序 / 幂等复用 `received_event`），并入 5x 零 flaky。
+- **C6a**（Fidelity design 门禁，非编码）：经批准的独立 design，冻结场景清单、5x 命令与禁止项。
+- **C6b**（Fidelity IT + 5x 门禁）：同步 + **Kafka** 异步真容器端到端（checkpoint 分片续传 / 保序 / 幂等 / Mongo 异构），并入 5x；**不含** Redis Stream 异步 Fidelity。
+- **C6c**（backlog）：Redis Stream 异步投影 Fidelity（C6b 之后；双 broker 隔离）。
 
 > **2026-07-16 回写（review followup #1）**：原 C3/C6 超 1–3 天任务粒度，拆为 C3a/C3b、C6a/C6b（执行计划 §3 同步）；任务依赖统一为 C3a←C1、C4←C2+C3b（原「C3 依赖 C2」与依赖图矛盾，已修正）。
 
@@ -221,7 +222,7 @@ Orion 无 event store；outbox 是 AFTER_COMMIT「发布即走」+ **仅失败�
 ## 6. Refs
 
 - 上游裁决：[ADR-0002](./0002-unified-event-bus-design.md)（路径 B / §5 门禁）· [ADR-0004](./0004-event-type-hierarchy-merge.md)（类型合并守卫）· [ADR-0005](./0005-kafka-event-bus-adapter.md)（additive 技术验证口径）
-- 驱动任务：[`../09-execution-plan-2.1-cqrs.md`](../09-execution-plan-2.1-cqrs.md) §3 C0~C6b
+- 驱动任务：[`../09-execution-plan-2.1-cqrs.md`](../09-execution-plan-2.1-cqrs.md) §3 C0~C6b（+ C6c backlog）
 - 驱动文档：[`../08-future-evolution.md`](../08-future-evolution.md) §2.1(8) · [`../10-event-model-comparison.md`](../10-event-model-comparison.md) §3.1（Wow `ProjectionHandler`）
 - 定位红线：[`../01-references.md`](../01-references.md) §29（Orion 非强 ES）
 - 复用点：`@ProjectionProcess` / `DomainProjectionRegistrar`（进程内投影雏形）· `IntegrationEventHandlerInvoker`（P2-7 消费幂等）· `Query`/`QueryHandler`/`Mediator`（读侧）· `QuerydslWrapper`（P1-5）/ `MongoQueryExecutor`（读存储）
