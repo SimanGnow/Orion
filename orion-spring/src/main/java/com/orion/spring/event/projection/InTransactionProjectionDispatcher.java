@@ -31,6 +31,11 @@ import java.util.concurrent.CopyOnWriteArrayList;
  *
  * <p>{@code Delivery} 经 {@link Published#delivery()} 解析（无注解默认 {@code LOCAL}，对齐 {@code MetadataResolver}）。</p>
  *
+ * <p><b>前向兼容（C4 / ADR-0006 §2.8）</b>：本派发器只消费今日 {@link Delivery} 轴 + 本地 phase；
+ * 单总线（ADR-0002 <b>路径 B</b>，Proposed）落地后 delivery 元数据路由继承 §2.3/§7.4.2，
+ * {@code ProjectionDispatchPhase} 与 {@link Projection} 实现不动。反向耦合风险：锚点引用仍为 Proposed 的
+ * delivery 模型，其评审改动可能波及本解析——届时只改编排层，不改编投影 SPI。</p>
+ *
  * @since 2.1-C2
  */
 @Slf4j
