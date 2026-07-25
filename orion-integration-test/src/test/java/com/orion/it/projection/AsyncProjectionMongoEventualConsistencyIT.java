@@ -9,7 +9,10 @@ import com.orion.it.fixture.MySqlContainerFixture;
 import com.orion.projection.Projection;
 import com.orion.projection.ProjectionCheckpointStore;
 import com.orion.projection.ProjectionIntegrationEventDataHandler;
+import com.orion.projection.jpa.JpaProjectionCheckpointStore;
+import com.orion.projection.jpa.ProjectionCheckpointEntity;
 import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -34,6 +37,7 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mongodb.MongoDBContainer;
@@ -41,17 +45,19 @@ import org.testcontainers.mysql.MySQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * C3b：Mongo 最终一致失败语义切片。
+ * C3b：Mongo 最终一致 — 同一 broker 事件重投收敛。
  *
- * <p>证明：projection 写 Mongo 后 checkpoint 抛错 → JPA（received_event）回滚，Mongo 残留；
- * 重投 upsert 同 arId 仍 1 文档。非生产装配路径（单 invoker 注册），与
- * {@link AsyncProjectionMongoIT} 生产 Kafka 路径互补。</p>
+ * <p>失败路径：projection 写 Mongo 后 checkpoint 抛错 → received_event 回滚，Mongo 残留。
+ * 成功重投：<b>同一 payload + 同一 position</b>（非新 event id），真实
+ * {@link JpaProjectionCheckpointStore} 落库 + Mongo upsert 仍 1 文档。</p>
  */
 @SpringBootTest(
         classes = AsyncProjectionMongoEventualConsistencyIT.TestApp.class,
@@ -62,10 +68,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.main.web-application-type=none"
 })
-@DisplayName("C3b：Mongo 最终一致 / checkpoint 失败残留 + 重投 upsert")
+@DisplayName("C3b：Mongo 最终一致 / 同事件重投 + 真 checkpoint")
 class AsyncProjectionMongoEventualConsistencyIT {
 
     static final String COLLECTION = "c3b_mongo_eventual";
+    static final String PROJECTION_NAME = "EventualMongoProjection";
+    static final String SHARD = "kafka:c3b-eventual:0";
+    static final String POSITION = "42";
 
     @Container
     @ServiceConnection
@@ -88,20 +97,35 @@ class AsyncProjectionMongoEventualConsistencyIT {
     @Autowired
     ReceivedEventRepository receivedEventRepository;
 
+    @Autowired
+    JpaProjectionCheckpointStore realCheckpointStore;
+
+    @Autowired
+    EntityManager entityManager;
+
+    @Autowired
+    TransactionTemplate transactionTemplate;
+
     @BeforeEach
     void clean() {
         mongoTemplate.dropCollection(COLLECTION);
+        transactionTemplate.executeWithoutResult(status ->
+                entityManager.createQuery("DELETE FROM ProjectionCheckpointEntity").executeUpdate());
     }
 
     @Test
-    @DisplayName("checkpoint 失败：JPA 回滚 + Mongo 残留；重投 upsert 单文档")
-    void checkpointFail_jpaRollsBack_mongoRemains_retryUpserts() {
+    @DisplayName("同 payload+position 重投：received_event + checkpoint + Mongo 单文档收敛")
+    void sameBrokerEvent_redelivery_convergesReceivedCheckpointMongo() {
         AtomicBoolean boom = new AtomicBoolean(true);
+        AtomicInteger checkpointCalls = new AtomicInteger();
         ProjectionCheckpointStore store = checkpoint -> {
+            checkpointCalls.incrementAndGet();
             if (boom.get()) {
                 throw new RuntimeException("checkpoint boom after mongo write");
             }
+            realCheckpointStore.checkpoint(checkpoint);
         };
+
         Projection<FailEvent> projection = new Projection<>() {
             @Override
             public void on(FailEvent event) {
@@ -115,33 +139,64 @@ class AsyncProjectionMongoEventualConsistencyIT {
 
             @Override
             public String projectionName() {
-                return "EventualMongoProjection";
+                return PROJECTION_NAME;
             }
         };
         invoker.registerEventDataHandler(
                 FailEvent.class,
                 new ProjectionIntegrationEventDataHandler<>(projection, store));
 
+        // 同一 payload 实例 + 同一 position（broker 重投语义）
         FailEvent payload = new FailEvent("agg-1", "PENDING");
-        assertThatThrownBy(() -> invoker.consume(new Pos(payload)))
+        Pos envelope = new Pos(payload, POSITION);
+
+        assertThatThrownBy(() -> invoker.consume(envelope))
                 .hasStackTraceContaining("checkpoint boom");
 
         assertThat(receivedEventRepository.exists(invoker.getConsumerId(), payload.getId()))
-                .as("received_event 随 JPA 回滚")
-                .isFalse();
+                .as("失败后 received_event 回滚").isFalse();
+        assertThat(checkpointCount()).as("失败后 checkpoint 无行").isZero();
         assertThat(mongoTemplate.count(new Query(Criteria.where("_id").is("agg-1")), COLLECTION))
-                .as("Mongo 非 JPA 事务：checkpoint 失败后仍可读残留")
-                .isEqualTo(1);
+                .as("Mongo 残留（非 JPA 事务）").isEqualTo(1);
+        assertThat(checkpointCalls.get()).isEqualTo(1);
 
+        // 同一 broker 事件重投
         boom.set(false);
-        FailEvent retry = new FailEvent("agg-1", "PAID");
-        invoker.consume(new Pos(retry));
+        invoker.consume(envelope);
 
+        assertThat(receivedEventRepository.exists(invoker.getConsumerId(), payload.getId()))
+                .as("成功后 received_event 落库").isTrue();
+        assertThat(checkpointCount()).as("成功后 checkpoint 1 行").isEqualTo(1);
+        assertThat(checkpointPosition())
+                .as("checkpoint position = 同一 broker offset")
+                .isEqualTo(POSITION);
         assertThat(mongoTemplate.count(new Query(Criteria.where("_id").is("agg-1")), COLLECTION))
-                .as("upsert 不重复文档")
-                .isEqualTo(1);
+                .as("upsert 仍 1 文档").isEqualTo(1);
         assertThat(mongoTemplate.findById("agg-1", Doc.class, COLLECTION).getStatus())
-                .isEqualTo("PAID");
+                .isEqualTo("PENDING");
+        assertThat(checkpointCalls.get()).isEqualTo(2);
+    }
+
+    private long checkpointCount() {
+        return transactionTemplate.execute(status ->
+                entityManager.createQuery(
+                                "SELECT COUNT(e) FROM ProjectionCheckpointEntity e WHERE e.projectionName = :n",
+                                Long.class)
+                        .setParameter("n", PROJECTION_NAME)
+                        .getSingleResult());
+    }
+
+    private String checkpointPosition() {
+        return transactionTemplate.execute(status -> {
+            List<ProjectionCheckpointEntity> rows = entityManager.createQuery(
+                            "SELECT e FROM ProjectionCheckpointEntity e WHERE e.projectionName = :n AND e.shard = :s",
+                            ProjectionCheckpointEntity.class)
+                    .setParameter("n", PROJECTION_NAME)
+                    .setParameter("s", SHARD)
+                    .getResultList();
+            assertThat(rows).hasSize(1);
+            return rows.get(0).getLastProcessedPosition();
+        });
     }
 
     @SpringBootConfiguration
@@ -152,7 +207,7 @@ class AsyncProjectionMongoEventualConsistencyIT {
             MongoAutoConfiguration.class,
             MongoDataAutoConfiguration.class
     })
-    @EntityScan(basePackages = "com.orion.jpa.entity")
+    @EntityScan(basePackages = {"com.orion.jpa.entity", "com.orion.projection.jpa"})
     @EnableJpaRepositories(basePackages = "com.orion.jpa.repository")
     static class TestApp {
         @Bean
@@ -164,6 +219,11 @@ class AsyncProjectionMongoEventualConsistencyIT {
         ReceivedEventRepository receivedEventRepository(
                 com.orion.jpa.repository.ReceivedEventJpaRepository jpaRepo) {
             return new com.orion.jpa.repository.JpaReceivedEventRepository(jpaRepo);
+        }
+
+        @Bean
+        JpaProjectionCheckpointStore jpaProjectionCheckpointStore(EntityManager em) {
+            return new JpaProjectionCheckpointStore(em);
         }
     }
 
@@ -201,14 +261,17 @@ class AsyncProjectionMongoEventualConsistencyIT {
 
     static class Pos implements PositionedIntegrationEventData<FailEvent> {
         private final FailEvent payload;
+        private final String position;
 
-        Pos(FailEvent payload) {
+        Pos(FailEvent payload, String position) {
             this.payload = payload;
+            this.position = position;
         }
 
         @Override
         public BrokerPosition getBrokerPosition() {
-            return SimpleBrokerPosition.kafka("t", 0, 1L);
+            // SHARD = kafka:c3b-eventual:0；position 固定，与重投一致
+            return SimpleBrokerPosition.kafka("c3b-eventual", 0, Long.parseLong(position));
         }
 
         @Override
@@ -223,7 +286,7 @@ class AsyncProjectionMongoEventualConsistencyIT {
 
         @Override
         public String getTopic() {
-            return "t";
+            return "c3b-eventual";
         }
 
         @Override

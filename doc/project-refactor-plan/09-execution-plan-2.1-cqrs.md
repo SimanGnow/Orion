@@ -122,7 +122,7 @@
 
 - **范围**：① **聚合内有序**（ADR-0006 §2.10）：复用 `partitionKey=arId→event_id` 口径（P2-6/P3-2a/ADR-0005 §2.6），投影器保证同一聚合按序处理，跨聚合不保序、不做版本检测重排；② 异构读存储参考：复用 `orion-query-mongo` 的 Mongo 读存储路径（**不新建 `orion-projection-mongo`**，ADR-0006 §2.11）；③ 异步通道集成测试收口（`orion-integration-test/.../projection/`）。
 - **影响文件**：`orion-projection-jpa/.../`（保序编排，如适用）；Mongo 读存储样例经 `orion-query-mongo`；`orion-bom/pom.xml`（如需 mongo 测试依赖）；`orion-integration-test/.../projection/`（异步投影 + checkpoint 续传 + 聚合内保序集成测试）。
-- **验收标准**：①同一 `partitionKey`（`arId`）事件按序投影，跨聚合乱序不影响正确性（Testcontainers Kafka/Redis 验证聚合内保序）；②Mongo 异构读存储路径端到端可用（经 `MongoQueryExecutor`，零新查询抽象）；③C3a 验收项在集成测试层复验（消费 + 续传 + 正交）。
+- **验收标准**：①同一 `partitionKey`（`arId`）事件按序投影，跨聚合乱序不影响正确性（**主证据**：Testcontainers **Kafka 多分区** partitionKey 保序；**Redis：N/A**——单消费者天然有序，C3b 用户裁决不单开 TC，见 acceptance followup）；②Mongo 异构读存储路径端到端可用（经 `MongoQueryExecutor`，零新查询抽象；**事务语义**：最终一致 + 幂等 upsert，非 C3a JPA 三写同事务）；③C3a 验收项在集成测试层复验（消费 + 续传 + 正交，含 ResumeIT）。
 - **依赖**：2.1-C3a。
 - **引用**：`partitionKey` 口径（P2-6/P3-2a/ADR-0005 §2.6）；`MongoQueryExecutor`（读存储）；ADR-0006 §2.10/§2.11。
 
