@@ -8,17 +8,23 @@ import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
 import org.springframework.context.annotation.Bean;
 
 /**
- * C3a 投影 JPA 自动装配：{@code ProjectionCheckpointEntity} 扫描 + {@link JpaProjectionCheckpointStore}。
+ * C3a/C5 投影 JPA 自动装配：{@code ProjectionCheckpointEntity} 扫描 + {@link JpaProjectionCheckpointStore}。
  *
- * <p>opt-in：classpath 含 {@code orion-projection-jpa} 且存在 {@link EntityManagerFactory} 时装配。
- * {@code afterName=HibernateJpaAutoConfiguration} 保证 EMF 先于本类求值（否则
- * {@code @ConditionalOnBean(EntityManagerFactory)} 可能漏判）。
- * starter-jpa 的 {@code OrionProjectionAutoConfig} 须 {@code afterName} 本类，
- * 才能在 {@link ProjectionCheckpointStore} 已注册后装配 {@code AsyncProjectionRegistrar}。</p>
+ * <p><b>C5 opt-in（方案 A）</b>：
+ * <ul>
+ *   <li>主门：classpath 含 {@code orion-projection-jpa}（本模块 imports 自激活；
+ *       {@code starter-jpa} <b>不</b>传递本依赖，2.0-GA 仅 starter-jpa 不受影响）</li>
+ *   <li>属性：{@code orion.projection.enabled} 默认 true（matchIfMissing）；显式 false 关闭</li>
+ *   <li>运行：须有 {@link EntityManagerFactory}</li>
+ *   <li>兜让：{@code @ConditionalOnMissingBean(ProjectionCheckpointStore)}</li>
+ * </ul>
+ * {@code afterName=HibernateJpaAutoConfiguration} 保证 EMF 先于本类求值。
+ * starter-jpa 的 {@code OrionProjectionAutoConfig} 须 {@code afterName} 本类。</p>
  *
  * @since 2.1-C3a
  */
@@ -26,6 +32,7 @@ import org.springframework.context.annotation.Bean;
         "org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration"
 })
 @ConditionalOnClass({EntityManager.class, JpaProjectionCheckpointStore.class})
+@ConditionalOnProperty(prefix = "orion.projection", name = "enabled", havingValue = "true", matchIfMissing = true)
 @EntityScan(basePackages = "com.orion.projection.jpa")
 public class OrionProjectionJpaAutoConfig {
 
