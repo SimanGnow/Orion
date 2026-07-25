@@ -86,7 +86,7 @@
 | 2.1-C2 同步参考实现：`@ProjectionProcess` 重构为 `Projection` 适配器 + `orion-projection-jpa` 同库 ProjectionStore + 同事务 opt-in 派发缝 | ✅ 已验收（gate1 事后过程偏差豁免已批准；dispatcher + rollback IT 已批准） | [2.1-c2-sync-projection-adapter.md](./2.1-c2-sync-projection-adapter.md) | `c58d403` + `72d16f8` + `012de71` + `574cefc` + `1028cb2` + `c5134f2` + `5ed774f` + `2aab9d9` + `47c1a96` + `8972592` + `5860acd` + `901545f` + `d350ed0` + `4b8ddb4` + `c3aed13` + `e8c38f3` + `611ae4d` + `6249a17` + `98a3783` + `662e663` + `38dfa39` + `da897ad` + `12fc16f` |
 | 2.1-C3a 异步参考实现（上）：接入 `IntegrationEventConsumer` + `projection_checkpoint` 表 + 断点续传 | ✅ 已验收（2026-07-25；事后偏差豁免已批；5x→C6b） | [2.1-c3a-async-checkpoint.md](./2.1-c3a-async-checkpoint.md) | `48660a8`…`53328c3` + `d8fd954` + `185eaf8` + 收口 docs |
 | 2.1-C3b 异步参考实现（下）：聚合内有序 + Mongo 异构读存储 | ✅ 已验收（2026-07-25；S-P1-red/Redis 批准例外；5x→C6b） | [2.1-c3b-async-order-mongo.md](./2.1-c3b-async-order-mongo.md) | `e5725f7` + `2eedf65` + `e1cb3ca` + `ac998b6` + `dfa662b` + `e3376c2` + `ea40470` |
-| 2.1-C4 一致性两正交轴 + 读侧 QueryHandler 打通 | 🚧 进行中（方案 A：同步两路径 + 契约 + 锚点；待复审） | [2.1-c4-consistency-queryhandler.md](./2.1-c4-consistency-queryhandler.md) | `5f2caf5` |
+| 2.1-C4 一致性两正交轴 + 读侧 QueryHandler 打通 | 🚧 进行中（followup #1：假绿计数 + ArchUnit；主实现 TDD 待豁免） | [2.1-c4-consistency-queryhandler.md](./2.1-c4-consistency-queryhandler.md) | `5f2caf5` + followup #1 |
 
 ## 跨任务通用遗留
 

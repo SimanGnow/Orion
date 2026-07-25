@@ -27,6 +27,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
@@ -53,6 +54,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -97,11 +99,25 @@ class ConsistencyQueryHandlerIT {
     @Autowired
     AtomicBoolean boomOnProjection;
 
+    /** AFTER_COMMIT 投影进入 body（phase 匹配后）次数 — 证明桥/handler 实际跑过。 */
+    @Autowired
+    AtomicInteger afterCommitEnteredCount;
+
+    /** 进入 boom throw 分支次数 — 证明「投影实际失败」而非桥未跑的假绿。 */
+    @Autowired
+    AtomicInteger boomThrowEnteredCount;
+
+    @Autowired
+    AtomicInteger inTransactionEnteredCount;
+
     @BeforeEach
     void clean() {
         readModelRepo.deleteAll();
         aggregateRepo.deleteAll();
         boomOnProjection.set(false);
+        afterCommitEnteredCount.set(0);
+        boomThrowEnteredCount.set(0);
+        inTransactionEnteredCount.set(0);
     }
 
     @Test
@@ -112,11 +128,13 @@ class ConsistencyQueryHandlerIT {
         String eventId = commandService.doWork("c4-it-1");
 
         assertThat(aggregateRepo.count()).as("写模型已提交").isEqualTo(1);
+        assertThat(inTransactionEnteredCount.get()).as("IN_TRANSACTION 投影须实际进入").isEqualTo(1);
         // 同事务投影：命令返回时读模型已可见，无 Awaitility
         @SuppressWarnings("unchecked")
         Optional<String> seen = (Optional<String>) mediator.send(new FindReadModelQuery(eventId));
         assertThat(seen).as("IN_TRANSACTION：QueryHandler 立即命中").contains(eventId);
         assertThat(readModelRepo.count()).isEqualTo(1);
+        assertThat(boomThrowEnteredCount.get()).isZero();
     }
 
     @Test
@@ -130,6 +148,9 @@ class ConsistencyQueryHandlerIT {
 
         Awaitility.await().atMost(Duration.ofSeconds(5)).pollInterval(Duration.ofMillis(50))
                 .untilAsserted(() -> {
+                    assertThat(afterCommitEnteredCount.get())
+                            .as("AFTER_COMMIT 投影须实际进入（非仅写模型提交）")
+                            .isEqualTo(1);
                     @SuppressWarnings("unchecked")
                     Optional<String> seen = (Optional<String>) mediator.send(new FindReadModelQuery(eventId));
                     assertThat(seen)
@@ -137,10 +158,11 @@ class ConsistencyQueryHandlerIT {
                             .contains(eventId);
                 });
         assertThat(readModelRepo.count()).isEqualTo(1);
+        assertThat(boomThrowEnteredCount.get()).isZero();
     }
 
     @Test
-    @DisplayName("② AFTER_COMMIT 投影失败：写模型仍在；读模型无；不回滚命令事务")
+    @DisplayName("② AFTER_COMMIT 投影失败：投影实际进入 throw；写模型仍在；读模型无")
     void afterCommit_projectionFails_writeModelSurvives() {
         activePhase.set(ProjectionDispatchPhase.AFTER_COMMIT);
         boomOnProjection.set(true);
@@ -149,20 +171,22 @@ class ConsistencyQueryHandlerIT {
 
         assertThat(aggregateRepo.count()).as("写模型已提交且不被投影失败回滚").isEqualTo(1);
 
-        // 等 AFTER_COMMIT 监听器跑完（投影 boom 在 REQUIRES_NEW 事务内）
+        // 须证明进入 throw 分支恰好一次（输入 flag 本身不能作观测）
         Awaitility.await().atMost(Duration.ofSeconds(5)).pollInterval(Duration.ofMillis(50))
-                .untilAsserted(() -> assertThat(boomOnProjection.get())
-                        .as("boom 标志在失败后仍为 true（监听器已执行）").isTrue());
-
-        // 给一点时间确认读模型未落库
-        Awaitility.await().pollDelay(Duration.ofMillis(200)).atMost(Duration.ofSeconds(1))
                 .untilAsserted(() -> {
-                    assertThat(readModelRepo.count()).as("投影 boom：读模型不应落库").isZero();
-                    @SuppressWarnings("unchecked")
-                    Optional<String> seen = (Optional<String>) mediator.send(new FindReadModelQuery(eventId));
-                    assertThat(seen).isEmpty();
-                    assertThat(aggregateRepo.count()).as("写模型仍存活").isEqualTo(1);
+                    assertThat(afterCommitEnteredCount.get())
+                            .as("AFTER_COMMIT 投影 body 须进入")
+                            .isEqualTo(1);
+                    assertThat(boomThrowEnteredCount.get())
+                            .as("须进入 boom throw 分支恰好一次")
+                            .isEqualTo(1);
                 });
+
+        assertThat(readModelRepo.count()).as("投影 boom：读模型不应落库").isZero();
+        @SuppressWarnings("unchecked")
+        Optional<String> seen = (Optional<String>) mediator.send(new FindReadModelQuery(eventId));
+        assertThat(seen).isEmpty();
+        assertThat(aggregateRepo.count()).as("写模型仍存活").isEqualTo(1);
     }
 
     // ── Query ──────────────────────────────────────────────
@@ -204,6 +228,21 @@ class ConsistencyQueryHandlerIT {
         @Bean
         AtomicBoolean boomOnProjection() {
             return new AtomicBoolean(false);
+        }
+
+        @Bean
+        AtomicInteger afterCommitEnteredCount() {
+            return new AtomicInteger();
+        }
+
+        @Bean
+        AtomicInteger boomThrowEnteredCount() {
+            return new AtomicInteger();
+        }
+
+        @Bean
+        AtomicInteger inTransactionEnteredCount() {
+            return new AtomicInteger();
         }
 
         @Bean
@@ -283,24 +322,24 @@ class ConsistencyQueryHandlerIT {
         }
 
         /**
-         * 按 activePhase 注册成功投影或 boom 投影（两个 projectionName，避免 gate 1 冲突）。
+         * 两 phase 各一 projectionName（gate 1）。进入 body / throw 前递增计数，防假绿。
          */
         @Bean
         SmartInitializingSingleton c4ProjectionRegistrar(LocalProjectionRegistrar registrar,
                                                          EntityManager em,
                                                          AtomicReference<ProjectionDispatchPhase> phase,
-                                                         AtomicBoolean boom) {
+                                                         AtomicBoolean boom,
+                                                         @Qualifier("afterCommitEnteredCount") AtomicInteger afterCommitEntered,
+                                                         @Qualifier("boomThrowEnteredCount") AtomicInteger boomThrowEntered,
+                                                         @Qualifier("inTransactionEnteredCount") AtomicInteger inTxEntered) {
             return () -> {
-                // 成功投影（两 phase 各一 name）
                 registrar.register(RollbackTestEvent.class, new Projection<RollbackTestEvent>() {
                     @Override
                     public void on(RollbackTestEvent event) {
                         if (phase.get() != ProjectionDispatchPhase.IN_TRANSACTION) {
                             return;
                         }
-                        if (boom.get()) {
-                            throw new RuntimeException("c4 boom should not fire on IT path");
-                        }
+                        inTxEntered.incrementAndGet();
                         em.persist(new ReadModelEntity(event.getId()));
                     }
 
@@ -316,7 +355,10 @@ class ConsistencyQueryHandlerIT {
                         if (phase.get() != ProjectionDispatchPhase.AFTER_COMMIT) {
                             return;
                         }
+                        afterCommitEntered.incrementAndGet();
                         if (boom.get()) {
+                            // 进入 throw 前计数 — 失败用例断言恰好 1，排除桥/handler 未跑
+                            boomThrowEntered.incrementAndGet();
                             throw new RuntimeException("c4 after-commit projection boom");
                         }
                         em.persist(new ReadModelEntity(event.getId()));
