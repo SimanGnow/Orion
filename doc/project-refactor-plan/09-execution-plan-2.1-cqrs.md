@@ -162,13 +162,15 @@
 - **依赖**：2.1-C6a。
 - **引用**：C6a design D1/D6；K6 Fidelity；P0-9/P2-9/GA 类表见 design；ADR-0006 §2.5–§2.7。
 
-### 2.1-C6c Redis Stream 异步投影 Fidelity（backlog，非 C6b 门禁）
+### 2.1-C6c Redis Stream 异步投影 Fidelity + Redis 消费装配时序收口（backlog，非 C6b 门禁）
 
-- **范围**：在 C6b（Kafka 异步 Fidelity）**之后**，对 Redis Stream 异步投影做真容器端到端 Fidelity：集成事件经 Redis Stream 消费 → 真实 `IntegrationEventHandlerInvoker` 幂等（`received_event`）→ 异步投影写读模型（JPA 和/或既有 Redis 读路径如适用）→ `IMediator`+`QueryHandler` 读回；覆盖 at-least-once 重投与 PEL/恢复协同（对齐 P0-7 / P2-9 Redis 重投范式）。**须单独处理**与 Kafka 的 classpath 双 broker 守卫（独立 TestApp 模块或仅加载 Redis 发布/消费 AutoConfig、不加载 `OrionEventBusKafkaAutoConfig`）。**不**重复 C6b 的 Kafka 保序 / Mongo 异构主证据（C3b Redis 保序 N/A 仍成立）。
-- **影响文件**：`orion-integration-test/.../cqrs/fidelity/` 下 Redis 专用 IT（建议 `ProjectionRedisFidelityIT`，与 `ProjectionFidelityIT` 分文件，避免双 broker）+ TestApp/fixture；或 `orion-spring-boot-starter-redis` test 侧（若守卫要求与 K6 类似隔离）；相关 `pom.xml` test 依赖 / enforcer 白名单；acceptance `2.1-c6c-redis-projection-fidelity.md` + 索引。
-- **验收标准**：①经批准的 C6c design 或直接按本条五段式无 TBD 实施（开工前可再 design 门禁，可选）；②真 Redis Stream + 真 MySQL：同 event 重投投影仅一次（真实 invoker 事务 + UK）；③PEL/恢复路径与投影协同有断言（非 mock Stream）；④读侧经 `QueryHandler`；⑤不加载 Kafka EventBus AutoConfig（或模块隔离）使双 broker 守卫不触发；⑥聚焦套件单次全绿 + 记录精确命令；⑦验收文档与索引闭环。
+> **前置（2026-07-26 修订）**：① design 门禁由「可选」升格为**必须**（镜像 C5/C6a 先例）——**首要裁决 = IT 落点**，候选：A 拆分双落点（装配回归+#13 → `starter-redis` test 侧，端到端 PEL 协同 → `orion-integration-test` 选择性加载）/ B 全量 `starter-redis` test 侧（K6 镜像，最高装配 fidelity；该模块现无容器测试设施，需先补 testcontainers 基建）/ C 全量 `orion-integration-test` 选择性加载（最省，但 #13 组合回归须真实自动发现，选择性加载测不出时序）。② 纳入**跨任务通用遗留 #13**（README：「下次触碰 Redis 消费自动配置时补 `afterName` 与 starter-jpa 组合装配回归测试；最迟在下一次 Redis adapter 发布前清理」——本任务即「下次触碰」）；#13 同时为装配部分提供**业务 RED**（真实自动发现下 Redis 消费组件静默漏装），缩小事后回归豁免面。
+
+- **范围**：在 C6b（Kafka 异步 Fidelity）**之后**：① 对 Redis Stream 异步投影做真容器端到端 Fidelity：集成事件经 Redis Stream 消费 → 真实 `IntegrationEventHandlerInvoker` 幂等（`received_event`）→ 异步投影写 JPA 读模型 → `IMediator`+`QueryHandler` 读回；覆盖 at-least-once 重投与 PEL/恢复协同（对齐 P0-7 / P2-9 Redis 重投范式）。**须单独处理**与 Kafka 的 classpath 双 broker 守卫（守卫 bean 注册于 `OrionEventBusKafkaAutoConfig`——独立 TestApp 模块或不加载该 AutoConfig 即不触发）。**不**重复 C6b 的 Kafka 保序 / Mongo 异构主证据（C3b Redis 保序 N/A 仍成立）。② **遗留 #13 收口**：Redis 消费装配的两处 `@ConditionalOnBean(IntegrationEventConsumer)` 求值点（`RedisStreamConsumerAutoConfig` 与 `OrionEventBusRedisAutoConfig.redisStreamListener`）声明晚于提供该 bean 的 `OrionJpaStarterAutoConfig`（`afterName` 字符串引用，镜像 `KafkaConsumerAutoConfig` K3-followup#2 手法，不引入模块依赖；`afterName` 加在哪个类 / 是否迁移 listener bean 归 design）+ starter-jpa 组合装配回归测试（**真实自动发现**——手工 `@ImportAutoConfiguration` 指定顺序会掩盖时序缺陷）。
+- **影响文件**：`orion-event-bus-redis/.../config/RedisStreamConsumerAutoConfig.java`（+ `OrionEventBusRedisAutoConfig.java` 如 design 裁决迁移 listener bean）（#13）；`orion-integration-test/.../cqrs/fidelity/` 下 Redis 专用 IT（建议 `ProjectionRedisFidelityIT`，与 `ProjectionFidelityIT` 分文件，避免双 broker）+ TestApp/fixture 和/或 `orion-spring-boot-starter-redis` test 侧（含 testcontainers profile/依赖基建，镜像 starter-kafka）——**按 design 裁决**；相关 `pom.xml` test 依赖 / enforcer 白名单；新增 `docs/superpowers/specs/YYYY-MM-DD-c6c-redis-projection-fidelity-design.md`；acceptance `2.1-c6c-redis-projection-fidelity.md` + 索引 + README §跨任务通用遗留 #13 销账。
+- **验收标准**：①**经批准的 C6c design 无 TBD**（落点裁决 + #13 修复与回归方案 + 过程口径/豁免范围）；②Redis 消费装配声明 `afterName` 后，真实自动发现装配下 starter-jpa 组合回归**先 RED（漏装复现）后 GREEN**，README #13 销账；③真 Redis Stream + 真 MySQL：同 event 重投投影仅一次（真实 invoker 事务 + UK）；④PEL/恢复路径与投影协同有断言（非 mock Stream）；⑤读侧经 `QueryHandler`；⑥不加载 `OrionEventBusKafkaAutoConfig`（或模块隔离）使双 broker 守卫不触发；⑦聚焦套件单次全绿 + 记录精确命令；⑧验收文档与索引闭环。
 - **依赖**：2.1-C6b。
-- **引用**：C6a design §8 / D4；C3b Redis N/A 保序；`RedisStreamFidelityIT` / `RedisStreamRecoveryIT` / `RedisReplayIdempotencyIT`；ADR-0005 §2.4 消费边界；ADR-0006 §2.7。
+- **引用**：C6a design §8 / D4；C3b Redis N/A 保序；`RedisStreamFidelityIT` / `RedisStreamRecoveryIT`（`it/redis/`）/ `RedisReplayIdempotencyIT`（`it/event/`）；`KafkaConsumerAutoConfig`（followup#2 `afterName` 镜像）；`acceptance/README.md` §跨任务通用遗留 #13；ADR-0005 §2.4 消费边界；ADR-0006 §2.7。
 
 ---
 
@@ -256,3 +258,4 @@ CQRS 投影为 additive 立项，**前向兼容** ADR-0002 路径 B（单总线�
 8. **单总线前向兼容而不依赖（三红线 + 两风险）**：SPI 不引用双总线类型 / 不定义 ProjectionConsistency（§2.8 红线 2）/ 复用双层去重；反向耦合（锚点引用 Proposed 模型）+ 投递轴不消失如实记录。
 9. **新建 projection 模块组**：`orion-projection-core`（不依赖 `orion-core`，镜像 outbox-core）+ `orion-projection-jpa`；Mongo 复用 `orion-query-mongo`。starter 封装（独立 vs 并入 starter-jpa）由 C5 design 裁决，ADR 只定分层原则。
 10. **文档形态 = 独立 `09-execution-plan-2.1-cqrs.md`**（沿袭 P2/P3/2.1 分文件惯例）；导航/roadmap/2.1 补注回写由 C0 承接（见 §落地前动作）。
+11. **C6c 修订（2026-07-26，规格检查触发）**：① 纳入跨任务通用遗留 #13——代码坐实 `RedisStreamConsumerAutoConfig` 无 `afterName`（`@AutoConfiguration(after = OrionEventBusRedisAutoConfig.class)` 仅此）而 Kafka 镜像 `KafkaConsumerAutoConfig` 已修（`afterName = "com.orion.starter.jpa.OrionJpaStarterAutoConfig"`，K3-followup#2）；#13 为装配部分提供业务 RED，缩小事后回归豁免面。② design 门禁「可选」升格「必须」，首要裁决 = IT 落点（三候选见 §3 C6c 前置注；`orion-integration-test` classpath 双 adapter 并存决定全量自动发现只能落 `starter-redis` test 侧——K6 同款约束）。③ 措辞收敛：读模型 = JPA（删无所指的「既有 Redis 读路径」——仓内无 Redis 读模型存储）。派生同步：README §跨任务通用遗留 #13 触发清理行指派 2.1-C6c。

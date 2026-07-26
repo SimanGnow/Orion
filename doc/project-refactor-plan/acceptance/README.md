@@ -150,7 +150,7 @@
 13. **Redis 消费自动配置存在同型时序风险**（2.1-K3 review followup #2 暴露）
    - `RedisStreamConsumerAutoConfig` 与 `OrionEventBusRedisAutoConfig.redisStreamListener` 使用 `@ConditionalOnBean(IntegrationEventConsumer.class)`，但未声明晚于提供该 bean 的 `OrionJpaStarterAutoConfig`；生产 imports 同时注册时，可能因自动配置排序过早求值而静默跳过 Redis 消费组件。
    - 与 K3 无强绑定：Kafka 侧已由 `4e1ab4d` 增加 `afterName` 和真实 starter 组合测试；Redis 属已发布 GA 链路，本任务仅登记，不跨 adapter 修改。
-   - **触发清理**：下次触碰 Redis 消费自动配置时补 `afterName` 与 starter-jpa 组合装配回归测试；最迟在下一次 Redis adapter 发布前清理。
+   - **触发清理**：下次触碰 Redis 消费自动配置时补 `afterName` 与 starter-jpa 组合装配回归测试；最迟在下一次 Redis adapter 发布前清理。**已指派 → 2.1-C6c**（2026-07-26 修订纳入其范围②，见 [`../09-execution-plan-2.1-cqrs.md`](../09-execution-plan-2.1-cqrs.md) §3 C6c）。
 
 14. ✅ **Kafka publisher bootstrap 仍读 `spring.kafka.*`**（2.1-K4 review followup 收窄后残留，**2.1-K5 收口**）
    - 2.1-K4 review followup#3 已修 DLT/admin 一致：DLT recoverer 自建 producer + `orionKafkaAdmin` 权威，均走 `orion.kafka.*||spring.kafka.*`（与 consumer 同集群，失败闭环不破）。**残留**：publisher（`KafkaEventBus` 用 Boot `KafkaTemplate`）仍读 `spring.kafka.*`，与 consumer（`orion.kafka.*` 覆盖）可能分叉--非失败闭环路径（publisher/consumer 分叉致 publish/consume 错集群，非 DLT 掩埋）。
