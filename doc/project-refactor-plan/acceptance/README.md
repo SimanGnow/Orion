@@ -92,7 +92,7 @@
 | 2.1-C6b CQRS 投影 Fidelity IT + GATE/5x | ✅ 已验收（2026-07-26；§4.1 事后回归豁免已批；N=10 + GATE 43） | [2.1-c6b-projection-fidelity.md](./2.1-c6b-projection-fidelity.md) | `4bf54e1` + `e61992c` |
 | 2.1-C6c Redis Stream 异步投影 Fidelity + #13 装配时序收口 | ✅ 已验收（2026-07-26；#13 归并迁移 RED→GREEN；S4 发现并修复容器早启动丢消息缺陷；S1–S6 事后回归豁免随 design r1 批） | [2.1-c6c-redis-projection-fidelity.md](./2.1-c6c-redis-projection-fidelity.md) | `d6888a9` + `9b26f3d` + `9409c2d` + `bd58e2e` + `d7da123` + `32db247` + `b644b3f` + 验收 `a1c8550` |
 | 2.x-SR-0 立 ADR-0007（@Deprecated 兼容壳整批退役裁决）+ 冻结删除/保留 manifest + migration §3.7 口径修订（ADR，非编码） | ✅ 已验收（review 已 followup ×3） | [2x-sr0-shim-retirement-adr.md](./2x-sr0-shim-retirement-adr.md) | `aa801f7` + `48b54e6` + `01e0476` + `f9c512d` + `24bdb6c` + `d6a6263` |
-| 2.x-SR-1 仓内旧 import 迁移（additive 零删除）- EntityId/event.bus/Subscribe/Command/CommandHandler/DomainEventHandler 非载体切新包 | ✅ 已验收（review 已 followup ×2） | [2x-sr1-import-migration.md](./2x-sr1-import-migration.md) | `26b6c8f` + `e2b540a` + `f59715e` |
+| 2.x-SR-1 仓内旧 import 迁移（additive 零删除）- EntityId/event.bus/Subscribe/Command/CommandHandler/DomainEventHandler 非载体切新包 | ✅ 已验收（review 已 followup ×3；M0 §0.5 重扫闭合） | [2x-sr1-import-migration.md](./2x-sr1-import-migration.md) | `26b6c8f` + `e2b540a` + `f59715e` + `3602b1f` |
 
 ## 跨任务通用遗留
 
