@@ -12,6 +12,12 @@
     <packaging>jar</packaging>
     <description>Orion Starter Redis — 在 starter-core 上叠加 Redis Stream 总线 + Redisson 锁（P1-7）</description>
 
+    <properties>
+        <!-- 默认 skip Testcontainers IT（需 Docker）；-Dskip.testcontainers=false 经 testcontainers-it
+             profile 开启 StarterRedisBootIT。slice *Test 始终运行（无 Docker 依赖）。（2.1-C6c，镜像 starter-kafka） -->
+        <skip.testcontainers>true</skip.testcontainers>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>com.orion</groupId>
@@ -28,6 +34,38 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- 2.1-C6c #13: StarterRedisBootIT 全量自动发现装配回归 —— 真 Redis（GenericContainer）+ 真 MySQL
+             （starter-jpa 提供 IntegrationEventConsumer/received_event，消费组件在场断言的前提）。镜像 starter-kafka。 -->
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-mysql</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-testcontainers</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-spring-boot-starter-jpa</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.mysql</groupId>
+            <artifactId>mysql-connector-j</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>
@@ -55,6 +93,13 @@
                                         <include>com.orion:orion-event-bus-redis</include>
                                         <include>com.orion:orion-lock-redis</include>
                                         <include>org.springframework.boot:spring-boot-starter-test</include>
+                                        <!-- 2.1-C6c #13: StarterRedisBootIT test 依赖 -->
+                                        <include>org.testcontainers:testcontainers</include>
+                                        <include>org.testcontainers:testcontainers-junit-jupiter</include>
+                                        <include>org.testcontainers:testcontainers-mysql</include>
+                                        <include>org.springframework.boot:spring-boot-testcontainers</include>
+                                        <include>com.orion:orion-spring-boot-starter-jpa</include>
+                                        <include>com.mysql:mysql-connector-j</include>
                                     </includes>
                                 </bannedDependencies>
                             </rules>
@@ -62,6 +107,49 @@
                     </execution>
                 </executions>
             </plugin>
+            <!-- surefire：默认仅跑 slice *Test（无 Docker 依赖，随 mvn install 始终绿）；
+                 *IT（Testcontainers）经 testcontainers-it profile 追加 include。（2.1-C6c，镜像 starter-kafka） -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <useModulePath>false</useModulePath>
+                    <includes>
+                        <include>**/*Test.java</include>
+                        <include>**/*Tests.java</include>
+                    </includes>
+                </configuration>
+            </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- -Dskip.testcontainers=false 激活：追加 *IT（Testcontainers）到 surefire includes。
+             对齐 orion-integration-test / starter-kafka 的 skip.testcontainers 语义（默认 true skip，false 开）。 -->
+        <profile>
+            <id>testcontainers-it</id>
+            <activation>
+                <property>
+                    <name>skip.testcontainers</name>
+                    <value>false</value>
+                </property>
+            </activation>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <useModulePath>false</useModulePath>
+                            <includes>
+                                <include>**/*Test.java</include>
+                                <include>**/*Tests.java</include>
+                                <include>**/*IT.java</include>
+                            </includes>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>
