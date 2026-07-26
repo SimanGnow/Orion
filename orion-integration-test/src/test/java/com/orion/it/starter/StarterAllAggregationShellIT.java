@@ -58,7 +58,10 @@ import static org.assertj.core.api.Assertions.assertThat;
                 // 本 starter-all（Redis 栈）聚合壳 IT 排除 Kafka auto-config，避免 KafkaBrokerExclusivityGuard 误 fire（聚合壳不含 Kafka）。
                 + "com.orion.eventbus.kafka.config.OrionEventBusKafkaAutoConfig,"
                 + "com.orion.eventbus.kafka.config.KafkaConsumerAutoConfig,"
-                + "com.orion.eventbus.kafka.config.KafkaTopicAdminAutoConfig"
+                + "com.orion.eventbus.kafka.config.KafkaTopicAdminAutoConfig,"
+                // #16a：starter-all 兼容壳测试验证既有组合，不因 integration-test 聚合 classpath 隐式 opt-in 投影。
+                + "com.orion.projection.jpa.config.OrionProjectionJpaAutoConfig,"
+                + "com.orion.starter.jpa.OrionProjectionAutoConfig"
 })
 class StarterAllAggregationShellIT {
 

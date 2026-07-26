@@ -521,10 +521,12 @@ public final class ArchitectureRules {
     };
 
     /**
-     * starter-jpa: 叠加 Outbox/JPA 持久化；禁触 Redis 总线 / Redisson。
+     * starter-jpa: 叠加 Outbox/JPA 持久化与 C5 方案 A 的投影装配缝；禁触 Redis 总线 / Redisson。
      *
      * <p>放行自身 com.orion.starter.jpa..；显式放行 com.orion.starter.autoconfigure..
-     * （继承 starter-core 的 OrionAutoConfig 等）；禁 com.orion.starter.redis..（即便后续 starter-redis 加 src）。</p>
+     * （继承 starter-core 的 OrionAutoConfig 等）；C5 只允许引用 {@code com.orion.projection..} 的 SPI/
+     * 自动装配类型，仍不把 {@code orion-projection-jpa} 作为 starter-jpa 的传递依赖；禁
+     * com.orion.starter.redis..（即便后续 starter-redis 加 src）。</p>
      */
     public static final String[] STARTER_JPA_ALLOWED_PACKAGES = {
             "com.orion.starter.jpa..",
@@ -534,6 +536,7 @@ public final class ArchitectureRules {
             "com.orion.core..",
             "com.orion.event..",
             "com.orion.outbox..",
+            "com.orion.projection..",
             "com.orion.spring..",
             "java..",
             "org.slf4j..",
@@ -608,10 +611,10 @@ public final class ArchitectureRules {
                 "starter-core must only depend on Mediator + inmemory bus + handler scan; no persistence layer");
     }
 
-    /** starter-jpa: 现状守卫（P1-9 Step 1） */
+    /** starter-jpa: Outbox/JPA + C5 投影装配缝守卫（P1-9 Step 1）。 */
     public static ArchRule starterJpaOnlyAllowedDeps() {
         return onlyAllowedDeps(STARTER_JPA_ALLOWED_PACKAGES,
-                "starter-jpa must only add Outbox/JPA persistence; no Redis bus / Redisson");
+                "starter-jpa must only add Outbox/JPA persistence + C5 projection wiring; no Redis bus / Redisson");
     }
 
     /** example-domain: 现状守卫（P1-9 Step 1，保留 orion-core 直到 P2+ 框架重构） */

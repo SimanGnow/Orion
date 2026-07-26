@@ -9,6 +9,8 @@ import com.orion.example.domain.OrderRepository;
 import com.orion.example.domain.OrderStatus;
 import com.orion.it.fixture.MySqlContainerFixture;
 import com.orion.it.fixture.RedisContainerFixture;
+import com.orion.projection.ProjectionCheckpointStore;
+import com.orion.spring.event.projection.AsyncProjectionRegistrar;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -55,6 +57,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         // orion-integration-test 的 classpath 含：
         //   1) orion-query-mongo（供其它 IT），示例本身不用 Mongo
         //   2) orion-redis（P1-6 @Deprecated 聚合壳，供 RedisLockReleaseIT 等其它 IT）
+        //   3) orion-projection-jpa（供 CQRS IT；真实 example-bootstrap 未声明此 optional 依赖）
         // 全量 @SpringBootApplication 装配时会拉它们入场——排除以保证本 IT 反映「真实 example 部署」边界。
         "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.mongo.MongoAutoConfiguration,"
                 + "org.springframework.boot.autoconfigure.data.mongo.MongoDataAutoConfiguration,"
@@ -63,7 +66,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
                 // 本 Redis 全栈 IT 排除 Kafka auto-config，避免 KafkaBrokerExclusivityGuard 误 fire（Redis 路径不激活 Kafka）。
                 + "com.orion.eventbus.kafka.config.OrionEventBusKafkaAutoConfig,"
                 + "com.orion.eventbus.kafka.config.KafkaConsumerAutoConfig,"
-                + "com.orion.eventbus.kafka.config.KafkaTopicAdminAutoConfig"
+                + "com.orion.eventbus.kafka.config.KafkaTopicAdminAutoConfig,"
+                // #16a：隔离 aggregate-test classpath 的投影自动装配；不改变真实 example 的 opt-in 语义。
+                + "com.orion.projection.jpa.config.OrionProjectionJpaAutoConfig,"
+                + "com.orion.starter.jpa.OrionProjectionAutoConfig"
 })
 class ExampleBootstrapIT {
 
@@ -117,6 +123,16 @@ class ExampleBootstrapIT {
                 .toArray(String[]::new);
         assertThat(legacyBeans)
                 .as("ExampleBootstrap 上下文不应包含 com.orion.redis.* 旧聚合壳 bean")
+                .isEmpty();
+    }
+
+    @Test
+    void projectionAutoConfigurationIsAbsent_fromAggregateTestClasspath() {
+        assertThat(applicationContext.getBeansOfType(ProjectionCheckpointStore.class))
+                .as("ExampleBootstrap 的聚合测试上下文不得因 test classpath 误装配投影 checkpoint store")
+                .isEmpty();
+        assertThat(applicationContext.getBeansOfType(AsyncProjectionRegistrar.class))
+                .as("未显式 opt-in projection-jpa 的 ExampleBootstrap 不得装配异步投影 registrar")
                 .isEmpty();
     }
 

@@ -100,7 +100,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
                 // 本 Redis 全栈 IT 排除 Kafka auto-config，避免 KafkaBrokerExclusivityGuard 误 fire（Redis 路径不激活 Kafka）。
                 + "com.orion.eventbus.kafka.config.OrionEventBusKafkaAutoConfig,"
                 + "com.orion.eventbus.kafka.config.KafkaConsumerAutoConfig,"
-                + "com.orion.eventbus.kafka.config.KafkaTopicAdminAutoConfig"
+                + "com.orion.eventbus.kafka.config.KafkaTopicAdminAutoConfig,"
+                // #16a：该 ExampleApp IT 不声明 projection-jpa；仅隔离 integration-test 聚合 classpath 的候选。
+                + "com.orion.projection.jpa.config.OrionProjectionJpaAutoConfig,"
+                + "com.orion.starter.jpa.OrionProjectionAutoConfig"
 })
 class EventE2EPublishChainIT {
 
