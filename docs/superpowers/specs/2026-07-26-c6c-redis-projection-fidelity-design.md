@@ -53,7 +53,7 @@ public class RedisStreamConsumerAutoConfig { ... }
 ### 2.3 兼容口径（验收文档如实登记，C1–C4）
 
 - **C1** 同 jar 内两配置全量发现场景（starter-redis / starter-all / 壳 `orion-redis` 正常用法）：bean 可用性不变。
-- **C2** 精确 `@ImportAutoConfiguration` / exclude 单个配置类的用法：bean 归属改变。**已核实的精确引用面**（spec review 逐类确认）：`it/event` 六 IT（`ExternalApiIntegrationEventIT`、`PublishedTopicPublishIT`、`PublishedMissingTopicFailFastIT`、`RedisEventBusTopicResolverStandaloneIT/StarterCoreIT/StubIT`，均精确 import 发布配置）+ `it/projection/AsyncProjectionAutoConfigIT`（两配置类都精确 import）——bean 归属改变直接波及，逐一调整；保持绿：`orion-redis` 壳（`OrionRedisAutoConfig` 仅 @Import 发布配置，壳版消费配置不参与自动发现）、`ShimInterfaceCompatTest`、`it.redis.*` 套件、starter-redis 既有 2 个装配单测。
+- **C2** 精确 `@ImportAutoConfiguration` / exclude 单个配置类的用法：bean 归属改变。**已核实的精确引用面**（spec review 逐类确认）：`it/event` 六 IT（`ExternalApiIntegrationEventIT`、`PublishedTopicPublishIT`、`PublishedMissingTopicFailFastIT`、`RedisEventBusTopicResolverStandaloneIT/StarterCoreIT/StubIT`，均精确 import 发布配置）+ `it/projection/AsyncProjectionAutoConfigIT`（对两配置类是精确 **exclude**，FQN 字符串，类名不变 → 零调整；plan review 勘误，原记「双 import」有误）——逐一核对；保持绿：`orion-redis` 壳（`OrionRedisAutoConfig` 仅 @Import 发布配置，壳版消费配置不参与自动发现）、`ShimInterfaceCompatTest`、`it.redis.*` 套件、starter-redis 既有 2 个装配单测。
 - **C3** 纯发布方应用：不再出现无用的 `DeadLetterPublisher`/`IntegrationEventDeserializer` bean，不再被动 `@EnableScheduling`（行为变更但无害；业务方若依赖该副作用开自有 `@Scheduled` 属隐性耦合，登记风险 R2）。
 - **C4** `RedisStreamConsumerAutoConfig` 构造注入 `RedisStreamProperties`：来源仍为发布配置（`after` 保证），不变。
 
