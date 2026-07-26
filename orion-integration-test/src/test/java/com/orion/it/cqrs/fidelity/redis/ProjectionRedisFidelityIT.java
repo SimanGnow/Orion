@@ -106,6 +106,9 @@ import static org.mockito.Mockito.mock;
 class ProjectionRedisFidelityIT {
 
     static final String MAIN_TOPIC = "c6c.fidelity.redis";
+    /** S4 专用：与主 TestApp consumer 隔离的停-投-续 topic/group（共用会被主 ctx 即时吃掉 backlog） */
+    static final String S4_TOPIC = "c6c.fidelity.redis.resume";
+    static final String S4_GROUP = "c6c-fidelity-resume";
 
     @Container
     @ServiceConnection
@@ -242,6 +245,250 @@ class ProjectionRedisFidelityIT {
                             .as("checkpoint 精确 = 该消息 RecordId").isEqualTo(recordId);
                     assertThat(pendingCount()).as("重投成功后 ACK，PEL 清空").isZero();
                 });
+    }
+
+    // ---------- S4 / S5 ----------
+
+    @Test
+    @Order(4)
+    @DisplayName("S4：停-投-续——重启 lastConsumed 续传，波①不重投影，checkpoint=停机期 RecordId")
+    void s4_stopPublishResume() throws Exception {
+        String s4StreamKey;
+        S4ResumeEvent wave1 = new S4ResumeEvent();
+        String recordId1;
+
+        try (org.springframework.context.ConfigurableApplicationContext ctx1 = startS4App()) {
+            s4StreamKey = ctx1.getBean(RedisStreamProperties.class).buildStreamKey(S4_TOPIC);
+            S4ResumeProjection projection1 = ctx1.getBean(S4ResumeProjection.class);
+            ctx1.getBean(IntegrationEventBus.class)
+                    .publish(new S4ResumeEventData("env-s4-w1-" + wave1.getId(), wave1)).join();
+
+            String finalKey = s4StreamKey;
+            org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10))
+                    .pollInterval(java.time.Duration.ofMillis(200))
+                    .untilAsserted(() -> {
+                        assertThat(projection1.count(wave1.getId())).as("波① 投影一次").isEqualTo(1);
+                        assertThat(checkpointPosition(ctx1, "S4ResumeProjection", "redis:" + finalKey))
+                                .isNotNull();
+                    });
+            recordId1 = checkpointPosition(ctx1, "S4ResumeProjection", "redis:" + s4StreamKey);
+        }
+        // ctx1 关闭：消费者停
+
+        // 停机窗口：直连生产 RedisStreamService（独立 Lettuce 工厂，不取 ctx bean）写 backlog
+        S4ResumeEvent downtime = new S4ResumeEvent();
+        String recordId2;
+        var standaloneFactory = new org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory(
+                new org.springframework.data.redis.connection.RedisStandaloneConfiguration(
+                        REDIS.getHost(), REDIS.getMappedPort(RedisContainerFixture.REDIS_PORT)));
+        standaloneFactory.afterPropertiesSet();
+        try {
+            StringRedisTemplate standalone = new StringRedisTemplate();
+            standalone.setConnectionFactory(standaloneFactory);
+            standalone.setDefaultSerializer(new org.springframework.data.redis.serializer.StringRedisSerializer());
+            standalone.afterPropertiesSet();
+            String json = new com.orion.eventbus.redis.codec.GsonEventJsonCodec()
+                    .encode(new S4ResumeEventData("env-s4-dt-" + downtime.getId(), downtime));
+            recordId2 = new com.orion.eventbus.redis.RedisStreamService(standalone)
+                    .sendMessage(s4StreamKey, json).getValue();
+        } finally {
+            standaloneFactory.destroy();
+        }
+
+        // 续：ctx2 从消费组位点续传
+        try (org.springframework.context.ConfigurableApplicationContext ctx2 = startS4App()) {
+            S4ResumeProjection projection2 = ctx2.getBean(S4ResumeProjection.class);
+            String finalKey = s4StreamKey;
+            org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10))
+                    .pollInterval(java.time.Duration.ofMillis(200))
+                    .untilAsserted(() -> {
+                        assertThat(projection2.count(downtime.getId()))
+                                .as("停机期 backlog 续传投影一次").isEqualTo(1);
+                        assertThat(projection2.count(wave1.getId()))
+                                .as("波① 不重投影（位点续传 + received_event 双保险）").isZero();
+                        assertThat(checkpointPosition(ctx2, "S4ResumeProjection", "redis:" + finalKey))
+                                .as("checkpoint = 停机期 RecordId").isEqualTo(recordId2);
+                        var pending = ctx2.getBean(StringRedisTemplate.class).opsForStream()
+                                .pending(finalKey, "consumer:group:" + S4_GROUP);
+                        assertThat(pending == null ? -1 : pending.getTotalPendingMessages())
+                                .as("S4 消费组 PEL 清空").isZero();
+                    });
+        }
+        assertThat(comparableRecordId(recordId2))
+                .as("停机期 RecordId 晚于波①").isGreaterThan(comparableRecordId(recordId1));
+    }
+
+    @Test
+    @Order(5)
+    @DisplayName("S5：DLQ 边界——超 max-delivery-count 转 DLQ，投影不再触发、checkpoint 不推进")
+    void s5_dlqBoundary() throws Exception {
+        C6cRedisEvent payload = new C6cRedisEvent("s5-value");
+        projection.failRemaining.put(payload.getId(), new AtomicInteger(Integer.MAX_VALUE));
+        eventBus.publish(new C6cRedisEventData("env-s5-" + payload.getId(), payload, Instant.now()))
+                .join();
+        String recordId = lastRecordId();
+        String dlqKey = mainStreamKey() + ".dlq";
+
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10))
+                .pollInterval(java.time.Duration.ofMillis(200))
+                .untilAsserted(() -> assertThat(projection.attempts(payload.getId()))
+                        .as("首投到达").isGreaterThanOrEqualTo(1));
+
+        // 反复 runOnce 直至 deliveryCount 达阈值转 DLQ（max-delivery-count=3）
+        Long dlqSize = 0L;
+        for (int i = 0; i < 6 && (dlqSize == null || dlqSize == 0); i++) {
+            Thread.sleep(300);
+            recoveryScheduler.runOnce();
+            dlqSize = redisTemplate.opsForStream().size(dlqKey);
+        }
+
+        assertThat(dlqSize).as("超限消息转 DLQ").isEqualTo(1L);
+        assertThat(pendingCount()).as("原 stream PEL 已转移并 ACK").isZero();
+        assertThat(projection.attempts(payload.getId()))
+                .as("投递次数封顶于 max-delivery-count").isEqualTo(3);
+        assertThat(readRepo.findById(payload.getId()))
+                .as("始终失败：读模型零脏写").isEmpty();
+        assertThat(comparableRecordId(checkpointPosition("redis:" + mainStreamKey())))
+                .as("checkpoint 不推进到 DLQ 消息").isLessThan(comparableRecordId(recordId));
+        projection.failRemaining.remove(payload.getId());
+    }
+
+    // ---------- S4 专用 App 与 fixtures ----------
+
+    private static org.springframework.context.ConfigurableApplicationContext startS4App() {
+        // 命令行参数优先于 classpath 上 example-bootstrap application.yaml（C6b startResumeApp 同款）
+        String[] args = {
+                "--spring.datasource.url=" + MYSQL.getJdbcUrl(),
+                "--spring.datasource.username=" + MYSQL.getUsername(),
+                "--spring.datasource.password=" + MYSQL.getPassword(),
+                "--spring.datasource.driver-class-name=com.mysql.cj.jdbc.Driver",
+                "--spring.jpa.hibernate.ddl-auto=update",
+                "--spring.jpa.show-sql=false",
+                "--spring.main.web-application-type=none",
+                "--spring.sql.init.mode=never",
+                "--spring.data.redis.host=" + REDIS.getHost(),
+                "--spring.data.redis.port=" + REDIS.getMappedPort(RedisContainerFixture.REDIS_PORT),
+                "--orion.redis.stream.consumer-group=" + S4_GROUP,
+                "--orion.redis.stream.recovery.min-idle-time-ms=200",
+                "--orion.redis.stream.recovery.scan-interval-ms=300000",
+                "--orion.event.consumer-id=" + S4_GROUP,
+                "--orion.outbox.enabled=false",
+                "--orion.projection.enabled=true",
+                "--orion.jpa.domain-repository=com.orion.it.cqrs.fidelity.redis.__no_domain_resume__",
+                // 禁止 AutoConfigurationPackages 扫到本 IT 的 @QueryHandler（需 JPA repo，S4 app 未启用）
+                "--orion.handler.scan-packages=com.orion.it.cqrs.fidelity.redis.__no_handlers_resume__",
+                "--spring.autoconfigure.exclude="
+                        + "org.springframework.boot.autoconfigure.mongo.MongoAutoConfiguration,"
+                        + "org.springframework.boot.autoconfigure.data.mongo.MongoDataAutoConfiguration,"
+                        + "org.springframework.boot.autoconfigure.web.servlet.WebMvcAutoConfiguration,"
+                        + "com.orion.eventbus.kafka.config.OrionEventBusKafkaAutoConfig,"
+                        + "com.orion.eventbus.kafka.config.KafkaConsumerAutoConfig,"
+                        + "com.orion.eventbus.kafka.config.KafkaTopicAdminAutoConfig,"
+                        + "com.orion.outbox.jpa.config.OutboxJpaAutoConfig,"
+                        + "org.redisson.spring.starter.RedissonAutoConfigurationV2"
+        };
+        return new org.springframework.boot.builder.SpringApplicationBuilder(S4ResumeApp.class).run(args);
+    }
+
+    static String checkpointPosition(org.springframework.context.ApplicationContext appCtx,
+                                     String projectionName, String shard) {
+        TransactionTemplate localTx = appCtx.getBean(TransactionTemplate.class);
+        return localTx.execute(status -> appCtx.getBean(EntityManager.class).createQuery(
+                        "SELECT e.lastProcessedPosition FROM ProjectionCheckpointEntity e "
+                                + "WHERE e.projectionName = :n AND e.shard = :s", String.class)
+                .setParameter("n", projectionName)
+                .setParameter("s", shard)
+                .getResultStream().findFirst().orElse(null));
+    }
+
+    @Subscribe(S4_TOPIC)
+    public static class S4ResumeEvent extends IntegrationEvent {
+        public S4ResumeEvent() {
+            super();
+        }
+    }
+
+    public static class S4ResumeEventData implements IntegrationEventData<S4ResumeEvent> {
+        private final String eventId;
+        private final S4ResumeEvent payload;
+
+        public S4ResumeEventData(String eventId, S4ResumeEvent payload) {
+            this.eventId = eventId;
+            this.payload = payload;
+        }
+
+        @Override public String getEventId() { return eventId; }
+        @Override public S4ResumeEvent getPayload() { return payload; }
+        @Override public Instant getTimestamp() { return Instant.now(); }
+        @Override public String getTopic() { return S4_TOPIC; }
+        @Override public Class<S4ResumeEvent> getType() { return S4ResumeEvent.class; }
+    }
+
+    /** S4 in-memory 计数投影（checkpoint 走生产 store，读模型语义 S1 已证，不重复）。 */
+    public static class S4ResumeProjection implements Projection<S4ResumeEvent> {
+        private final ConcurrentHashMap<String, AtomicInteger> counts = new ConcurrentHashMap<>();
+
+        @Override
+        public void on(S4ResumeEvent event) {
+            counts.computeIfAbsent(event.getId(), k -> new AtomicInteger()).incrementAndGet();
+        }
+
+        @Override
+        public String projectionName() {
+            return "S4ResumeProjection";
+        }
+
+        int count(String payloadId) {
+            AtomicInteger n = counts.get(payloadId);
+            return n == null ? 0 : n.get();
+        }
+    }
+
+    @SpringBootConfiguration
+    @EnableAutoConfiguration
+    static class S4ResumeApp {
+
+        @Bean
+        @Primary
+        IntegrationEventTopicProvider topicProvider() {
+            return () -> Set.of(S4_TOPIC);
+        }
+
+        @Bean
+        @Primary
+        IntegrationEventTypeResolver typeResolver() {
+            return topic -> S4_TOPIC.equals(topic) ? S4ResumeEvent.class : null;
+        }
+
+        @Bean
+        S4ResumeProjection s4ResumeProjection() {
+            return new S4ResumeProjection();
+        }
+
+        @Bean
+        OutboxEventRepository outboxEventRepository() {
+            return mock(OutboxEventRepository.class);
+        }
+
+        @Bean
+        OutboxEventFactory outboxEventFactory() {
+            return mock(OutboxEventFactory.class);
+        }
+
+        @Bean
+        OutboxEventService outboxEventService() {
+            return mock(OutboxEventService.class);
+        }
+
+        @Bean
+        WorkerIdGenerator workerIdGenerator() {
+            return mock(WorkerIdGenerator.class);
+        }
+
+        @Bean
+        com.orion.event.bus.EventBus eventBus() {
+            return mock(com.orion.event.bus.EventBus.class);
+        }
     }
 
     // ---------- 断言辅助 ----------

@@ -152,9 +152,40 @@ public class RedisStreamConsumerAutoConfig {
                     redisStreamListener);
         });
 
-        container.start();
+        // 2.1-C6c S4 发现：不得在本 @Bean 方法内手动 container.start()——bean 创建期早于
+        // AsyncProjectionRegistrar / CoreEventConfig handler 注册（均 refresh 末段），启动前积压的
+        // backlog 会被「无 handler 空消费 + ACK + 记 received_event」，此后重投也被幂等挡，消息对
+        // 投影/handler 永久丢失。启动交由下方 SmartLifecycle（refresh 完成后、注册器全就位才 start；
+        // 实测 DefaultStreamMessageListenerContainer 不参与 lifecycle 自动启动，须显式桥接）。
+        // 回归守卫：ProjectionRedisFidelityIT S4。
 
         return container;
+    }
+
+    /**
+     * 容器启动桥（2.1-C6c S4）：LifecycleProcessor 在 refresh 完成后 start（晚于全部
+     * SmartInitializingSingleton 注册器，消除「早启动空消费」丢失窗口）；关闭时先 stop 消费
+     * 再销毁依赖 bean（改善在途 poll 的关闭竞态）。
+     */
+    @Bean
+    public org.springframework.context.SmartLifecycle redisStreamListenerContainerLifecycle(
+            StreamMessageListenerContainer<String, ObjectRecord<String, String>> listenerContainer) {
+        return new org.springframework.context.SmartLifecycle() {
+            @Override
+            public void start() {
+                listenerContainer.start();
+            }
+
+            @Override
+            public void stop() {
+                listenerContainer.stop();
+            }
+
+            @Override
+            public boolean isRunning() {
+                return listenerContainer.isRunning();
+            }
+        };
     }
 
 }

@@ -144,7 +144,9 @@ grep -rn "OrionEventBusRedisAutoConfig\|RedisStreamConsumerAutoConfig" --include
 - [ ] **Step 4.4** IT 模块回归：
 
 ```bash
-mvn -pl orion-integration-test test -Dtest='com.orion.it.redis.*IT,com.orion.it.event.*IT' -Dsurefire.failIfNoSpecifiedTests=false
+mvn -pl orion-integration-test -am test -Dtest='com.orion.it.redis.*IT,com.orion.it.event.*IT' -Dsurefire.failIfNoSpecifiedTests=false
+# 执行期勘误：必须带 -am（或先 install 改动模块）——无 -am 从 ~/.m2 解析 orion-* jar，
+# stale jar 会让自动装配候选静默缺类（AsyncProjectionAutoConfigIT 误红实录，见验收）
 ```
 
 Expected: PASS。
