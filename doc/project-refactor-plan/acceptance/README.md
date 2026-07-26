@@ -90,6 +90,7 @@
 | 2.1-C5 投影自动装配分层（并入 starter-jpa · 方案 A） | ✅ 已验收（2026-07-25；S-P1-tdd 双段豁免；Fidelity→C6） | [2.1-c5-projection-starter.md](./2.1-c5-projection-starter.md) | `5c82255` + `0307653` + `5233e1a` + `f174255` + `e832ef9` |
 | 2.1-C6a CQRS 投影 Fidelity design（非编码门禁） | ✅ 已验收（2026-07-25；design 全文已批） | [2.1-c6a-projection-fidelity-design.md](./2.1-c6a-projection-fidelity-design.md) | `34d7795` + `7ba6935` + `70c28df` + `c19cf51` |
 | 2.1-C6b CQRS 投影 Fidelity IT + GATE/5x | ✅ 已验收（2026-07-26；§4.1 事后回归豁免已批；N=10 + GATE 43） | [2.1-c6b-projection-fidelity.md](./2.1-c6b-projection-fidelity.md) | `4bf54e1` + `e61992c` |
+| 2.1-C6c Redis Stream 异步投影 Fidelity + #13 装配时序收口 | ✅ 已验收（2026-07-26；#13 归并迁移 RED→GREEN；S4 发现并修复容器早启动丢消息缺陷；S1–S6 事后回归豁免随 design r1 批） | [2.1-c6c-redis-projection-fidelity.md](./2.1-c6c-redis-projection-fidelity.md) | `d6888a9` + `9b26f3d` + `9409c2d` + `bd58e2e` + `d7da123` + `32db247` + `b644b3f` |
 
 ## 跨任务通用遗留
 
@@ -147,10 +148,10 @@
    - kafka 模块 `RecordingCodec`/`FixedPayloadCodec`/`NoOpCodec` + integration-test 既有 `RecordingCodec`，对 `decodeToLatest` 覆写不一致；接口演进时漏改的 fake 会静默编译到 stale default。`orion-test-support-core` 现有 `FakeEventJsonCodec` 为 Map-based API、非 drop-in。
    - **触发清理**：下次 `orion-test-support-core` 演进任务收敛为单一可配置 double。
 
-13. **Redis 消费自动配置存在同型时序风险**（2.1-K3 review followup #2 暴露）
+13. ✅ **Redis 消费自动配置存在同型时序风险**（2.1-K3 review followup #2 暴露，**2.1-C6c 收口**）
    - `RedisStreamConsumerAutoConfig` 与 `OrionEventBusRedisAutoConfig.redisStreamListener` 使用 `@ConditionalOnBean(IntegrationEventConsumer.class)`，但未声明晚于提供该 bean 的 `OrionJpaStarterAutoConfig`；生产 imports 同时注册时，可能因自动配置排序过早求值而静默跳过 Redis 消费组件。
    - 与 K3 无强绑定：Kafka 侧已由 `4e1ab4d` 增加 `afterName` 和真实 starter 组合测试；Redis 属已发布 GA 链路，本任务仅登记，不跨 adapter 修改。
-   - **触发清理**：下次触碰 Redis 消费自动配置时补 `afterName` 与 starter-jpa 组合装配回归测试；最迟在下一次 Redis adapter 发布前清理。**已指派 → 2.1-C6c**（2026-07-26 修订纳入其范围②，见 [`../09-execution-plan-2.1-cqrs.md`](../09-execution-plan-2.1-cqrs.md) §3 C6c）。
+   - **触发清理**：下次触碰 Redis 消费自动配置时补 `afterName` 与 starter-jpa 组合装配回归测试；最迟在下一次 Redis adapter 发布前清理。**已指派 → 2.1-C6c**（2026-07-26 修订纳入其范围②，见 [`../09-execution-plan-2.1-cqrs.md`](../09-execution-plan-2.1-cqrs.md) §3 C6c）。✅ **2.1-C6c 收口**（`9b26f3d`）：消费组件归并迁移到 `RedisStreamConsumerAutoConfig` 单一求值点（类级 `@ConditionalOnBean` + `afterName`，镜像 Kafka `4e1ab4d` 手法）+ `StarterRedisBootIT` 全量自动发现组合回归（修复前确定性 RED：`listenerContainer` 静默缺席）。同任务顺带修复 S4 发现的容器早启动丢消息缺陷（`b644b3f`，见 C6c 验收 §设计偏差 3）。
 
 14. ✅ **Kafka publisher bootstrap 仍读 `spring.kafka.*`**（2.1-K4 review followup 收窄后残留，**2.1-K5 收口**）
    - 2.1-K4 review followup#3 已修 DLT/admin 一致：DLT recoverer 自建 producer + `orionKafkaAdmin` 权威，均走 `orion.kafka.*||spring.kafka.*`（与 consumer 同集群，失败闭环不破）。**残留**：publisher（`KafkaEventBus` 用 Boot `KafkaTemplate`）仍读 `spring.kafka.*`，与 consumer（`orion.kafka.*` 覆盖）可能分叉--非失败闭环路径（publisher/consumer 分叉致 publish/consume 错集群，非 DLT 掩埋）。
@@ -162,3 +163,11 @@
    - 2.1-K6 **Path A 闭合**了 listener 运行态信号：容器事件（`setApplicationEventPublisher`）+ `spring.kafka.listener` observation 指标（`setApplicationContext`+`setObservationEnabled`，registrar 手工容器经 context 查 `ObservationRegistry`），不重写 `KafkaListenerEndpointRegistry`。
    - **残留**：若业务接入 `spring-boot-actuator` 后需 per-container 健康端点（`/actuator/health` 暴露 listener 容器状态），须自定义 `HealthIndicator` 遍历 `KafkaConsumerEndpointRegistrar` 容器（手工容器不在 `KafkaListenerEndpointRegistry`，Boot 无内建指示器）。
    - **触发清理**：业务首次接入 actuator 并需 listener 健康端点时单独立任务（非 K6 隐式遗留；K6 已闭合观测面事件+指标）。ADR-0005 §2.6 / K3/K4 acceptance #3 口径已修正。
+
+16. **stale ~/.m2 暴露的 C3a/C5 存量漏网 ×2**（2.1-C6c 全量 install 时暴露，bisect 证非 C6c 引入）
+   - 背景：本机 ~/.m2 的 orion-* jar 自 7-23 未刷新（C3a AutoConfig / C5 starter-jpa 改造均晚于此）；此后所有无 `-am` 的 `-pl orion-integration-test` 单跑均用旧 jar，两处漏网因此从未暴露。C6c 全量 `mvn -DskipTests install` 刷新后确定性复现；**基线 `f999a63`（C6b tip）+ 新鲜 m2 同红**（bisect 实证，非 C6c 改动引入）。
+   - **16a `projection_checkpoint` schema 校验失败（5 errors）**：`ExampleBootstrapIT` / `EventE2EPublishChainIT` / `StarterAllAggregationShellIT` 的 ExampleApp ctx 起不来——orion-integration-test classpath 含 projection-jpa（C5 classpath opt-in）→ `OrionProjectionJpaAutoConfig` `@EntityScan` 将 `ProjectionCheckpointEntity` 纳入持久化单元 → Hibernate `validate` 要求 `projection_checkpoint` 表，而 ExampleApp 的 Flyway 迁移面未含 `V2_0_0_060__projection_checkpoint.sql`（projection-jpa 的迁移脚本未挂入 example 组合的 locations）。
+   - **16b `StarterModulesBoundaryTest.starterJpaOnlyAllowedDeps` 违例（1 failure）**：C5 方案 A 使 `OrionProjectionAutoConfig`（starter-jpa）引用 `com.orion.projection.ProjectionCheckpointStore`，但冻结规则「starter-jpa 仅 Outbox/JPA」的 allow-list 未随 C5 更新（2 处违例）。
+   - 复现：全量 install 后 `mvn -pl orion-integration-test test -Dtest='ExampleBootstrapIT,StarterModulesBoundaryTest' -Dsurefire.failIfNoSpecifiedTests=false`。
+   - 与当前任务关系：无关（C6c 改动面 = Redis 消费装配；bisect 已证正交），但 C6c 的 m2 刷新使其显形；亦说明 C5/C6b 的 IT 模块级验证存在 stale-classpath 盲区（全量 reactor `mvn test` 口径不受影响的部分才可信）。
+   - **触发清理**：**2.1 合流/收口阶段必须修**（SR-2 启动前）：16b = arch allow-list 一行补 `com.orion.projection..`（对照 C5 设计裁决回写）；16a = example 组合 Flyway locations 挂 projection-jpa 迁移或 ExampleApp 显式排除投影自动装配（二选一，归 C5 派生决策）。
