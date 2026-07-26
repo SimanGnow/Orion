@@ -85,10 +85,10 @@ Orion 2.0
 ├── orion-compiler                  APT 生成 META-INF/orion-metadata.json
 ├── orion-aggregate-naming          NamedAggregate + 多租户路由
 ├── orion-event-stream              完整 DomainEventStream + atomic batch
-├── orion-event-bus-kafka           Kafka EventBus（2.1 在建，见 ADR-0005）
+├── orion-event-bus-kafka           Kafka EventBus（2.1 已落地，见 ADR-0005）
 ├── orion-event-bus-rabbitmq        RabbitMQ EventBus
-├── orion-projection-core           CQRS 投影 SPI：Projection / ProjectionStore / ProjectionCheckpoint / ProjectionCheckpointStore（2.1 在建，见 ADR-0006）
-├── orion-projection-jpa            JPA 投影参考实现 + projection_checkpoint（2.1 在建，见 ADR-0006）
+├── orion-projection-core           CQRS 投影 SPI：Projection / ProjectionStore / ProjectionCheckpoint / ProjectionCheckpointStore（2.1 已落地，见 ADR-0006）
+├── orion-projection-jpa            JPA 投影参考实现 + projection_checkpoint（2.1 已落地，见 ADR-0006）
 ├── orion-outbox-mongo              Mongo Outbox 适配
 ├── orion-persistence-mongo         Mongo 聚合仓储 + DomainEventStore（Mongo 版本）
 ├── orion-spring-boot-starter-mongo Mongo 全家桶 starter
@@ -99,7 +99,7 @@ Orion 2.0
 └── orion-compensation-dashboard    补偿可视化前端
 ```
 
-> **2.1 进展**：`orion-event-bus-kafka` 已从「预留」转「2.1 在建」——[ADR-0005](./adr/0005-kafka-event-bus-adapter.md) Accepted，任务清单见 [`09-execution-plan-2.1.md`](./09-execution-plan-2.1.md)。`orion-projection-core` / `orion-projection-jpa` 同从「预留」转「2.1 在建」——[ADR-0006](./adr/0006-cqrs-projection-abstraction.md) Accepted（与 Kafka adapter 平行的 additive 主线），任务清单见 [`09-execution-plan-2.1-cqrs.md`](./09-execution-plan-2.1-cqrs.md)。
+> **2.1 收口口径（M0）**：`orion-event-bus-kafka` 已由 [ADR-0005](./adr/0005-kafka-event-bus-adapter.md) 的 K0–K6 技术验证落地；`orion-projection-core` / `orion-projection-jpa` 已由 [ADR-0006](./adr/0006-cqrs-projection-abstraction.md) 的 C0–C6c additive 主线落地。任务清单分别见 [`09-execution-plan-2.1.md`](./09-execution-plan-2.1.md) 与 [`09-execution-plan-2.1-cqrs.md`](./09-execution-plan-2.1-cqrs.md)。二者均不触发 ADR-0002 的破坏性总线合并门禁。
 
 ---
 
@@ -189,12 +189,14 @@ flowchart LR
 | Starter | AutoConfiguration 内容 | 默认条件 |
 | --- | --- | --- |
 | `starter-core` | Mediator、FilterChain、内置 Filter、`orion-event-bus-inmemory`、ID Generator | 总是启用 |
-| `starter-jpa` | `BaseRepositoryFactory`、`JpaOutboxEventStore`、Flyway migration（可选）、`DomainEventStore`（可选开关） | `@ConditionalOnClass(EntityManager.class)` + `orion.jpa.enabled=true` |
+| `starter-jpa` | `BaseRepositoryFactory`、`JpaOutboxEventStore`、Flyway migration（可选）、`DomainEventStore`（可选开关）；C5 投影 registrar 装配缝 | `@ConditionalOnClass(EntityManager.class)` + `orion.jpa.enabled=true`；投影另需显式 `orion-projection-jpa` classpath |
 | `starter-redis` | `RedisEventBus`、`RedissonDistributedLock`、Stream Consumer Container | `@ConditionalOnClass(RedisTemplate.class)` + `orion.redis.enabled=true` |
 | `starter-all` | 仅作为聚合 jar，依赖 starter-core/jpa/redis；等价当前 `orion-spring-boot-starter` | 向后兼容当前业务 |
 
 > **Mongo 查询**（`orion-query-mongo`）以独立 jar 形式发布，业务工程按需直接依赖；2.0 不提供 starter 包装。
 > `orion-spring-boot-starter-mongo`（完整 Mongo 持久化 + Outbox）随 `orion-persistence-mongo` 在 2.1+ 一同立项。
+
+> **C5 投影 opt-in 契约（2.1）**：`starter-jpa` 只持有 `OrionProjectionAutoConfig` 的装配缝，**不传递依赖** `orion-projection-jpa`。业务应用要启用投影，须显式声明 `orion-projection-jpa`，再由 `orion.projection.enabled`（默认 true）控制；未声明该依赖的应用保持既有 JPA/Outbox 行为。聚合 IT 若为这类未 opt-in 应用模拟完整 `@SpringBootApplication` classpath，须在**测试配置**排除两项投影自动配置，不能把测试 classpath 偶然携带的 `projection-jpa` 变成应用隐式能力（M0 #16）。
 
 启动配置示例（**2.0 GA 实际生效的配置 key**，未列出的均为 2.1+ 预案，详见 [`08-future-evolution.md`](./08-future-evolution.md)）：
 
