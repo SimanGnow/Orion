@@ -1,7 +1,7 @@
 package com.orion.it.event;
 
 import com.orion.api.event.data.IntegrationEventData;
-import com.orion.core.application.annotation.Subscribe;
+import com.orion.api.annotation.Subscribe;
 import com.orion.core.event.integration.IntegrationEvent;
 import com.orion.core.event.integration.IntegrationHandler;
 import com.orion.jpa.repository.JpaReceivedEventRepository;

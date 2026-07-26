@@ -1,7 +1,6 @@
 package com.orion.core.domain;
 
 import com.orion.core.domain.AggregateRoot;
-import com.orion.core.domain.EntityId;
 import org.springframework.data.repository.NoRepositoryBean;
 import org.springframework.data.repository.Repository;
 
@@ -70,14 +69,14 @@ import java.util.Optional;
  * </ul>
  *
  * @param <T>  聚合根类型，必须继承 {@link AggregateRoot}
- * @param <ID> 实体 ID 类型，必须继承 {@link EntityId}
+ * @param <ID> 实体 ID 类型，必须继承 {@link com.orion.api.domain.EntityId}
  * @author Orion Framework Team
  * @since 1.0.0
  * @see AggregateRoot
- * @see EntityId
+ * @see com.orion.api.domain.EntityId
  */
 @NoRepositoryBean
-public interface DomainRepository<T extends AggregateRoot<ID>, ID extends EntityId>
+public interface DomainRepository<T extends AggregateRoot<ID>, ID extends com.orion.api.domain.EntityId>
         extends Repository<T, ID> {
 
     /**

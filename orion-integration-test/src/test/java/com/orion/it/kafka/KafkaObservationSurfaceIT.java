@@ -125,7 +125,7 @@ class KafkaObservationSurfaceIT {
 
     // ---------- fixtures ----------
 
-    @com.orion.core.application.annotation.Subscribe(TOPIC)
+    @com.orion.api.annotation.Subscribe(TOPIC)
     public static class ObsEvent extends com.orion.core.event.integration.IntegrationEvent {
     }
 

@@ -1,7 +1,7 @@
 package com.orion.it.redis;
 
 import com.orion.api.event.data.IntegrationEventData;
-import com.orion.core.event.bus.IntegrationEventBus;
+import com.orion.event.bus.IntegrationEventBus;
 import com.orion.core.event.integration.IntegrationEvent;
 import com.orion.event.core.integration.IntegrationEventConsumer;
 import com.orion.event.core.integration.IntegrationEventTopicProvider;
@@ -185,7 +185,7 @@ class RedisStreamFidelityIT {
 
     // ---------- 真实测试用 IntegrationEvent + Data + Handler ----------
 
-    @com.orion.core.application.annotation.Subscribe(TOPIC)
+    @com.orion.api.annotation.Subscribe(TOPIC)
     public static class FidelityEvent extends IntegrationEvent {
         private String payload;
 

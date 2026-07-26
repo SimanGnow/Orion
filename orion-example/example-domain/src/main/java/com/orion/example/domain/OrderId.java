@@ -1,6 +1,6 @@
 package com.orion.example.domain;
 
-import com.orion.core.domain.EntityId;
+import com.orion.api.domain.EntityId;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 

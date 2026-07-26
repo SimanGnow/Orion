@@ -1,8 +1,8 @@
 package com.orion.example.application.command;
 
-import com.orion.core.application.Command;
+import com.orion.api.command.Command;
 import com.orion.core.application.RequestHandler;
-import com.orion.core.application.annotation.CommandHandler;
+import com.orion.api.annotation.CommandHandler;
 import com.orion.example.domain.Order;
 import com.orion.example.domain.OrderId;
 import com.orion.example.domain.OrderRepository;
