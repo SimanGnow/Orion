@@ -89,7 +89,7 @@
 | 2.1-C4 一致性两正交轴 + 读侧 QueryHandler 打通 | ✅ 已验收（2026-07-25；S-P1-tdd 双豁免；5x→C6b） | [2.1-c4-consistency-queryhandler.md](./2.1-c4-consistency-queryhandler.md) | `5f2caf5` + `781f6d3` + `a1ad049` + `4205fd0` + `2f16fe1` |
 | 2.1-C5 投影自动装配分层（并入 starter-jpa · 方案 A） | ✅ 已验收（2026-07-25；S-P1-tdd 双段豁免；Fidelity→C6） | [2.1-c5-projection-starter.md](./2.1-c5-projection-starter.md) | `5c82255` + `0307653` + `5233e1a` + `f174255` + `e832ef9` |
 | 2.1-C6a CQRS 投影 Fidelity design（非编码门禁） | ✅ 已验收（2026-07-25；design 全文已批） | [2.1-c6a-projection-fidelity-design.md](./2.1-c6a-projection-fidelity-design.md) | `34d7795` + `7ba6935` + `70c28df` + `c19cf51` |
-| 2.1-C6b CQRS 投影 Fidelity IT + GATE/5x | ✅ 已验收（2026-07-26；§4.1 事后回归豁免已批；N=10 + GATE 43） | [2.1-c6b-projection-fidelity.md](./2.1-c6b-projection-fidelity.md) | （待 hash 回填） |
+| 2.1-C6b CQRS 投影 Fidelity IT + GATE/5x | ✅ 已验收（2026-07-26；§4.1 事后回归豁免已批；N=10 + GATE 43） | [2.1-c6b-projection-fidelity.md](./2.1-c6b-projection-fidelity.md) | `4bf54e1` + `e61992c` |
 
 ## 跨任务通用遗留
 
