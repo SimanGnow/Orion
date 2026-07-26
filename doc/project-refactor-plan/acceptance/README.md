@@ -90,7 +90,7 @@
 | 2.1-C5 投影自动装配分层（并入 starter-jpa · 方案 A） | ✅ 已验收（2026-07-25；S-P1-tdd 双段豁免；Fidelity→C6） | [2.1-c5-projection-starter.md](./2.1-c5-projection-starter.md) | `5c82255` + `0307653` + `5233e1a` + `f174255` + `e832ef9` |
 | 2.1-C6a CQRS 投影 Fidelity design（非编码门禁） | ✅ 已验收（2026-07-25；design 全文已批） | [2.1-c6a-projection-fidelity-design.md](./2.1-c6a-projection-fidelity-design.md) | `34d7795` + `7ba6935` + `70c28df` + `c19cf51` |
 | 2.1-C6b CQRS 投影 Fidelity IT + GATE/5x | ✅ 已验收（2026-07-26；§4.1 事后回归豁免已批；N=10 + GATE 43） | [2.1-c6b-projection-fidelity.md](./2.1-c6b-projection-fidelity.md) | `4bf54e1` + `e61992c` |
-| 2.1-C6c Redis Stream 异步投影 Fidelity + #13 装配时序收口 | ✅ 已验收（2026-07-26；#13 归并迁移 RED→GREEN；S4 发现并修复容器早启动丢消息缺陷；S1–S6 事后回归豁免随 design r1 批） | [2.1-c6c-redis-projection-fidelity.md](./2.1-c6c-redis-projection-fidelity.md) | `d6888a9` + `9b26f3d` + `9409c2d` + `bd58e2e` + `d7da123` + `32db247` + `b644b3f` |
+| 2.1-C6c Redis Stream 异步投影 Fidelity + #13 装配时序收口 | ✅ 已验收（2026-07-26；#13 归并迁移 RED→GREEN；S4 发现并修复容器早启动丢消息缺陷；S1–S6 事后回归豁免随 design r1 批） | [2.1-c6c-redis-projection-fidelity.md](./2.1-c6c-redis-projection-fidelity.md) | `d6888a9` + `9b26f3d` + `9409c2d` + `bd58e2e` + `d7da123` + `32db247` + `b644b3f` + 验收 `a1c8550` |
 
 ## 跨任务通用遗留
 
