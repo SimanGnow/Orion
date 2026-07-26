@@ -202,6 +202,48 @@ class ProjectionRedisFidelityIT {
                         .as("重复消息也应被 ACK（fast-path 跳过后确认），无 PEL 残留").isZero());
     }
 
+    // ---------- S3 ----------
+
+    @Test
+    @Order(3)
+    @DisplayName("S3：投影失败不 ACK 保留 PEL、三写同滚；恢复重投后成功 + checkpoint 精确推进")
+    void s3_failureKeepsPelThenRecoveryRedispatches() throws Exception {
+        C6cRedisEvent payload = new C6cRedisEvent("s3-value");
+        projection.failRemaining.put(payload.getId(), new AtomicInteger(1));
+        eventBus.publish(new C6cRedisEventData("env-s3-" + payload.getId(), payload, Instant.now()))
+                .join();
+        String recordId = lastRecordId();
+
+        // 首投失败：invoker 事务回滚 → 读模型无行、checkpoint 不推进到失败记录、消息留 PEL
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10))
+                .pollInterval(java.time.Duration.ofMillis(200))
+                .untilAsserted(() -> assertThat(projection.attempts(payload.getId()))
+                        .as("首投应到达投影并抛错").isEqualTo(1));
+        assertThat(readRepo.findById(payload.getId()))
+                .as("失败事务回滚：读模型零脏写").isEmpty();
+        String positionDuringFailure = checkpointPosition("redis:" + mainStreamKey());
+        assertThat(comparableRecordId(positionDuringFailure))
+                .as("失败期间 checkpoint 不得推进到失败记录")
+                .isLessThan(comparableRecordId(recordId));
+        assertThat(pendingCount()).as("失败消息保留 PEL").isEqualTo(1);
+
+        // 恢复：min-idle(200ms) 过后 runOnce XCLAIM 重投 → 成功 ACK
+        Thread.sleep(300);
+        recoveryScheduler.runOnce();
+
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10))
+                .pollInterval(java.time.Duration.ofMillis(200))
+                .untilAsserted(() -> {
+                    assertThat(projection.attempts(payload.getId()))
+                            .as("recovery 重投到达投影").isEqualTo(2);
+                    assertThat(readRepo.findById(payload.getId()))
+                            .as("恢复后读模型落行").isPresent();
+                    assertThat(checkpointPosition("redis:" + mainStreamKey()))
+                            .as("checkpoint 精确 = 该消息 RecordId").isEqualTo(recordId);
+                    assertThat(pendingCount()).as("重投成功后 ACK，PEL 清空").isZero();
+                });
+    }
+
     // ---------- 断言辅助 ----------
 
     String lastRecordId() {
