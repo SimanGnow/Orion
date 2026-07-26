@@ -144,7 +144,84 @@ class ProjectionRedisFidelityIT {
                 .isFalse();
     }
 
+    // ---------- S1 / S2 ----------
+
+    @Test
+    @Order(1)
+    @DisplayName("S1：主链路——publish → 真容器 → 生产 invoker → 投影 → QueryHandler 读回 + checkpoint=RecordId")
+    void s1_mainChainProjectsAndCheckpoints() {
+        C6cRedisEvent payload = new C6cRedisEvent("s1-value");
+        // 注意：publish future 的值 = envelope eventId（非 RecordId）；真实位点从 stream 尾部取
+        eventBus.publish(new C6cRedisEventData("env-s1-" + payload.getId(), payload, Instant.now()))
+                .join();
+        String recordId = lastRecordId();
+
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10))
+                .pollInterval(java.time.Duration.ofMillis(200))
+                .untilAsserted(() -> {
+                    assertThat(projection.attempts(payload.getId()))
+                            .as("投影应恰好执行一次").isEqualTo(1);
+                    Optional<String> readBack = mediator.send(new C6cRedisRowQuery(payload.getId()));
+                    assertThat(readBack)
+                            .as("读侧经真实 IMediator+QueryHandler 命中读模型")
+                            .isEqualTo(Optional.of("s1-value"));
+                    assertThat(checkpointPosition("redis:" + mainStreamKey()))
+                            .as("checkpoint 位点 = publish 返回的 RecordId（shard 带 redis: 前缀）")
+                            .isEqualTo(recordId);
+                });
+    }
+
+    @Test
+    @Order(2)
+    @DisplayName("S2：同 event 重投幂等——Projection.on 仅一次、读模型 1 行、checkpoint 不回退、无 PEL 残留")
+    void s2_redeliveryIsIdempotent() throws Exception {
+        C6cRedisEvent payload = new C6cRedisEvent("s2-value");
+        String envelopeId = "env-s2-" + payload.getId();
+        eventBus.publish(new C6cRedisEventData(envelopeId, payload, Instant.now())).join();
+
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10))
+                .pollInterval(java.time.Duration.ofMillis(200))
+                .untilAsserted(() -> assertThat(projection.attempts(payload.getId())).isEqualTo(1));
+        String positionAfterFirst = checkpointPosition("redis:" + mainStreamKey());
+
+        // 重投等价：同 envelope（同 eventId + 同 payload.getId()）二次 publish（Redis 无 broker 级去重）
+        eventBus.publish(new C6cRedisEventData(envelopeId, payload, Instant.now())).join();
+        Thread.sleep(1500);
+
+        assertThat(projection.attempts(payload.getId()))
+                .as("received_event 幂等挡住重复投影").isEqualTo(1);
+        assertThat(readRepo.findById(payload.getId())).isPresent();
+        String positionAfterSecond = checkpointPosition("redis:" + mainStreamKey());
+        assertThat(positionAfterSecond)
+                .as("checkpoint 不回退（单调守卫）").isNotNull();
+        assertThat(comparableRecordId(positionAfterSecond))
+                .isGreaterThanOrEqualTo(comparableRecordId(positionAfterFirst));
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(5))
+                .pollInterval(java.time.Duration.ofMillis(200))
+                .untilAsserted(() -> assertThat(pendingCount())
+                        .as("重复消息也应被 ACK（fast-path 跳过后确认），无 PEL 残留").isZero());
+    }
+
     // ---------- 断言辅助 ----------
+
+    String lastRecordId() {
+        var records = redisTemplate.opsForStream()
+                .range(mainStreamKey(), org.springframework.data.domain.Range.unbounded());
+        assertThat(records).as("stream 应已有记录").isNotEmpty();
+        return records.get(records.size() - 1).getId().getValue();
+    }
+
+    long pendingCount() {
+        var summary = redisTemplate.opsForStream()
+                .pending(mainStreamKey(), streamProperties.getFullConsumerGroup());
+        return summary == null ? -1 : summary.getTotalPendingMessages();
+    }
+
+    /** RecordId "<ms>-<seq>" → 可比较 long 对（ms*1e6+seq，测试断言用）。 */
+    static long comparableRecordId(String recordId) {
+        String[] parts = recordId.split("-");
+        return Long.parseLong(parts[0]) * 1_000_000L + Long.parseLong(parts[1]);
+    }
 
     String mainStreamKey() {
         return streamProperties.buildStreamKey(MAIN_TOPIC);
