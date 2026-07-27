@@ -36,10 +36,9 @@ import org.springframework.data.redis.serializer.StringRedisSerializer;
 public class OrionEventBusRedisAutoConfig {
 
     /**
-     * P1-6 review followup：显式注册 {@code RedisStreamProperties} 并标记 {@code @Primary}。
-     * <p>这样 orion-redis 兼容壳可额外注册旧类型 {@code com.orion.redis.config.properties.RedisStreamProperties}
-     * bean（其 {@code extends} 本类型）而<b>不会</b>让按新类型注入产生歧义——新类型注入命中本 primary bean，
-     * 旧类型注入命中兼容壳的旧 bean。</p>
+     * 显式注册 {@code RedisStreamProperties}。
+     * <p>{@code @Primary} 系 P1-6 为「旧聚合壳另注册一个 extends 本类型的旧 bean」保留的消歧标记；
+     * SR-2 退役该壳后仓内只剩本 bean，标记保留以兼容仍自行注册子类型属性 bean 的业务方。</p>
      */
     @Bean
     @Primary

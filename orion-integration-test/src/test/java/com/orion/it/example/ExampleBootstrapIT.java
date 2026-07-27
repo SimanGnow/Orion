@@ -27,7 +27,6 @@ import org.testcontainers.mysql.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
-import java.util.Arrays;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -43,9 +42,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * <ul>
  *   <li>不再用 {@code ddl-auto=create-drop} 覆盖——走真 {@code validate} 路径，使 schema.sql 漂移即 IT 红，
  *       与生产保持一致；schema.sql 由 {@code spring.sql.init.mode=always} 在 Hibernate validate 前初始化。</li>
- *   <li>显式排除 {@code OrionRedisAutoConfig}（orion-integration-test classpath 含 @Deprecated 聚合壳，
- *       仅供其它旧 IT），并断言 IntegrationEventBus 是新模块的 {@link RedisEventBus}、上下文不存在
- *       {@code com.orion.redis.*} bean，钉死「bootstrap 只靠 starter-redis + 新 redis 模块」。</li>
+ *   <li>断言 IntegrationEventBus 是新模块的 {@link RedisEventBus}，钉死「bootstrap 只靠
+ *       starter-redis + 新 redis 模块」。SR-2 起旧聚合壳 {@code orion-redis} 已整模块退役，
+ *       无需再排除其 auto-config。</li>
  * </ul>
  * 数据源 / Redis 由 {@code @DynamicPropertySource} 直接注入容器坐标（覆盖 yaml 的 ${ORION_*_PASSWORD} 占位）。
  */
@@ -56,12 +55,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @TestPropertySource(properties = {
         // orion-integration-test 的 classpath 含：
         //   1) orion-query-mongo（供其它 IT），示例本身不用 Mongo
-        //   2) orion-redis（P1-6 @Deprecated 聚合壳，供 RedisLockReleaseIT 等其它 IT）
-        //   3) orion-projection-jpa（供 CQRS IT；真实 example-bootstrap 未声明此 optional 依赖）
+        //   2) orion-projection-jpa（供 CQRS IT；真实 example-bootstrap 未声明此 optional 依赖）
         // 全量 @SpringBootApplication 装配时会拉它们入场——排除以保证本 IT 反映「真实 example 部署」边界。
         "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.mongo.MongoAutoConfiguration,"
                 + "org.springframework.boot.autoconfigure.data.mongo.MongoDataAutoConfiguration,"
-                + "com.orion.redis.config.OrionRedisAutoConfig,"
                 // 2.1-K5 双 broker 守卫：orion-integration-test classpath 含 orion-event-bus-kafka（供 Kafka 单测 / 选择性 import IT），
                 // 本 Redis 全栈 IT 排除 Kafka auto-config，避免 KafkaBrokerExclusivityGuard 误 fire（Redis 路径不激活 Kafka）。
                 + "com.orion.eventbus.kafka.config.OrionEventBusKafkaAutoConfig,"
@@ -107,23 +104,11 @@ class ExampleBootstrapIT {
     private ApplicationContext applicationContext;
 
     @Test
-    void integrationEventBusIsNewRedisModule_noLegacyOrionRedisBeans() {
-        // 钉死「bootstrap 使用 Redis」由新模块满足，而不是 NoOp / 旧聚合壳
+    void integrationEventBusIsNewRedisModule() {
+        // 钉死「bootstrap 使用 Redis」由新模块满足，而不是 NoOp 兜底
         assertThat(integrationEventBus)
                 .as("IntegrationEventBus 应由新 starter-redis 链路提供的 RedisEventBus 装配")
                 .isInstanceOf(RedisEventBus.class);
-
-        // 钉死「无旧 com.orion.redis.* 兼容壳参与关键 bean 装配」
-        String[] beanNames = applicationContext.getBeanDefinitionNames();
-        String[] legacyBeans = Arrays.stream(beanNames)
-                .filter(name -> {
-                    Class<?> type = applicationContext.getType(name);
-                    return type != null && type.getName().startsWith("com.orion.redis.");
-                })
-                .toArray(String[]::new);
-        assertThat(legacyBeans)
-                .as("ExampleBootstrap 上下文不应包含 com.orion.redis.* 旧聚合壳 bean")
-                .isEmpty();
     }
 
     @Test

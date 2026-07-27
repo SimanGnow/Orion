@@ -8,10 +8,14 @@ import org.junit.jupiter.api.Test;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 
 /**
- * P1-4: infrastructure 拆解后的模块边界守卫。
+ * 适配器模块边界守卫：每个 adapter 模块只许依赖自己那层的技术栈。
+ *
+ * <p>P1-4/P1-5/P1-6 拆分期以 {@code InfrastructureSplitBoundaryTest} 之名建立；SR-2 退役
+ * {@code orion-infrastructure} 后 split 语境消失，两个 infra 残留专用例随壳删除，其余用例
+ * 作为长期边界守卫保留并更名。</p>
  */
-@DisplayName("P1-4 infrastructure split 模块边界")
-class InfrastructureSplitBoundaryTest {
+@DisplayName("适配器模块边界")
+class AdapterModulesBoundaryTest {
 
     private static final ClassFileImporter IMPORTER = new ClassFileImporter()
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS);
@@ -70,21 +74,5 @@ class InfrastructureSplitBoundaryTest {
     void springAdapterNoConcreteInfraDeps() {
         ArchitectureRules.springAdapterNoConcreteInfraDeps()
                 .check(IMPORTER.importPackages("com.orion.spring"));
-    }
-
-    @Test
-    @DisplayName("orion-infrastructure: 仅剩 event/bus 残留实现")
-    void infrastructureOnlyEventBusResidualDeps() {
-        ArchitectureRules.infrastructureOnlyEventBusResidual()
-                .check(IMPORTER.importPackages("com.orion.infrastructure"));
-    }
-
-    @Test
-    @DisplayName("orion-infrastructure: 所有类必须位于 event.bus 包")
-    void infrastructureOnlyEventBusResidualClasses() {
-        classes()
-                .should().resideInAPackage("com.orion.infrastructure.event.bus..")
-                .as("orion-infrastructure should only retain event/bus/* before P1-6")
-                .check(IMPORTER.importPackages("com.orion.infrastructure"));
     }
 }

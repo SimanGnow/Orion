@@ -284,18 +284,6 @@ public final class ArchitectureRules {
             "org.apache.commons.lang3.."
     };
 
-    /** orion-infrastructure P1-4 收缩后仅允许残留 event/bus 实现依赖。 */
-    public static final String[] INFRASTRUCTURE_RESIDUAL_ALLOWED_PACKAGES = {
-            "com.orion.infrastructure.event.bus..",
-            "com.orion.eventbus.inmemory..",
-            "com.orion.api..",
-            "com.orion.core..",
-            "com.orion.event..",
-            "java..",
-            "org.slf4j..",
-            "lombok.."
-    };
-
     /** orion-core 中属于"应迁移到 *-core / *-jpa / *-query 子模块"的外部基础设施包（基线冻结） */
     public static final String[] CORE_BASELINE_BANNED_PACKAGES = {
             "org.springframework.data..",
@@ -466,12 +454,6 @@ public final class ArchitectureRules {
     public static ArchRule springAdapterNoConcreteInfraDeps() {
         return onlyAllowedDeps(SPRING_ADAPTER_ALLOWED_PACKAGES,
                 "orion-spring must not depend on Boot, JPA, Redis, or concrete infrastructure modules");
-    }
-
-    /** orion-infrastructure: P1-4 后仅剩 event/bus 残留。 */
-    public static ArchRule infrastructureOnlyEventBusResidual() {
-        return onlyAllowedDeps(INFRASTRUCTURE_RESIDUAL_ALLOWED_PACKAGES,
-                "orion-infrastructure must only contain residual event bus implementation dependencies");
     }
 
     // ============ P1-9 Step 1：starter / example / shell 现状守卫 ============

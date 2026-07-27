@@ -65,7 +65,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 @TestPropertySource(properties = {
         "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.mongo.MongoAutoConfiguration,"
                 + "org.springframework.boot.autoconfigure.data.mongo.MongoDataAutoConfiguration,"
-                + "com.orion.redis.config.OrionRedisAutoConfig,"
                 // #16a：benchmark 同样以未 opt-in projection-jpa 的 ExampleApp 为测量对象。
                 + "com.orion.projection.jpa.config.OrionProjectionJpaAutoConfig,"
                 + "com.orion.starter.jpa.OrionProjectionAutoConfig"

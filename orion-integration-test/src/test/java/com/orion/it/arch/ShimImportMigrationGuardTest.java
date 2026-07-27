@@ -56,7 +56,6 @@ class ShimImportMigrationGuardTest {
     /** 兼容语义载体白名单（留 SR-2 / SR-3a / SR-3b，路径相对仓根，/ 分隔）。 */
     private static final Set<String> CARRIER_WHITELIST = Set.of(
             "orion-event-bus-redis/src/main/java/com/orion/eventbus/redis/RedisEventBus.java",
-            "orion-infrastructure/src/main/java/com/orion/infrastructure/event/bus/SimpleEventBusManager.java",
             "orion-integration-test/src/test/java/com/orion/it/starter/StarterAllAggregationShellIT.java",
             "orion-integration-test/src/test/java/com/orion/it/event/RedisEventBusTopicResolverStubIT.java",
             "orion-integration-test/src/test/java/com/orion/it/event/RedisEventBusTopicResolverStandaloneIT.java",
