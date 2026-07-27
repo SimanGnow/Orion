@@ -2,7 +2,7 @@ package com.orion.it.event;
 
 import com.orion.api.event.IntegrationEvent;
 import com.orion.api.event.data.IntegrationEventData;
-import com.orion.core.event.bus.IntegrationEventBus;
+import com.orion.event.bus.IntegrationEventBus;
 import com.orion.core.event.integration.ReceivedEventRepository;
 import com.orion.event.core.integration.IntegrationEventConsumer;
 import com.orion.event.core.integration.IntegrationEventTopicProvider;
@@ -110,7 +110,7 @@ class RedisEventBusTopicResolverStubIT {
 
         @Bean
         IntegrationEventConsumer integrationEventConsumer(ReceivedEventRepository repo) {
-            return new IntegrationEventHandlerInvoker(repo);
+            return new IntegrationEventHandlerInvoker(repo, "__default__");
         }
     }
 

@@ -26,7 +26,7 @@
             <groupId>com.orion</groupId>
             <artifactId>orion-lock-core</artifactId>
         </dependency>
-        <!-- P1-4: orion-event-core 总线端口（core.event.bus.* 旧路径 extends 之，shim 兼容） -->
+        <!-- P1-4 / SR-3a: orion-event-core 事件处理策略与总线端口 -->
         <dependency>
             <groupId>com.orion</groupId>
             <artifactId>orion-event-core</artifactId>

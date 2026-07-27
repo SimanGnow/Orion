@@ -2,7 +2,7 @@ package com.orion.it.event;
 
 import com.orion.api.event.IntegrationEvent;
 import com.orion.api.event.data.IntegrationEventData;
-import com.orion.core.event.bus.IntegrationEventBus;
+import com.orion.event.bus.IntegrationEventBus;
 import com.orion.eventbus.redis.config.OrionEventBusRedisAutoConfig;
 import com.orion.eventbus.redis.config.properties.RedisStreamProperties;
 import com.orion.it.fixture.RedisContainerFixture;
@@ -49,8 +49,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p><b>覆盖的兼容路径</b>：外部 SDK / 业务方直接 {@code implements com.orion.api.event.IntegrationEvent}
  * （不继承 {@code core.event.integration.IntegrationEvent} 抽象基类）的代码，在 2.0-GA 下编译 + 运行不破坏。
+ * SR-3a 后发布端口使用 {@code com.orion.event.bus.IntegrationEventBus}；旧 core alias 不再支持注入。
  */
-@SuppressWarnings("deprecation") // GA-4 ②(c)：com.orion.core.event.bus.IntegrationEventBus 已 @Deprecated（P1-4 迁移到 com.orion.event.bus），此处刻意验证旧类型注入仍可用
 @DisplayName("GA-4 ②(c) 外部直接实现 api.IntegrationEvent——default 兜底编译+运行")
 @SpringBootTest(classes = ExternalApiIntegrationEventIT.TestApp.class)
 @Testcontainers

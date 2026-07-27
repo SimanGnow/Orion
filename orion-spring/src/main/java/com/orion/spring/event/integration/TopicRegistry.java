@@ -31,10 +31,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * {@link IntegrationEventTypeResolver}（topic → 具体类映射），
  * 供 Redis / Kafka 等消息队列模块在消费端做 typed 反序列化使用。
  *
- * <p>P1-9 Step 4B：同时实现新旧接口以保证 Spring 运行期注入兼容。
- * 旧 {@code core.event.integration.*} extends 新 {@code event.core.integration.*}，
- * 方法签名一致；实现接口冗余但不可或缺——仅实现新接口时，旧类型 {@code @Autowired} 拿不到 bean。
- * 下一大版本删除旧接口时同步移除本 implements 子句。</p>
+ * <p>SR-3a：仅实现 event-core 的 topic 端口。已退役的 core 兼容接口不再支持注入。</p>
  *
  * <p>支持两种 Topic 发现方式：
  * <ul>
@@ -48,8 +45,6 @@ import java.util.concurrent.ConcurrentHashMap;
 @Slf4j
 public class TopicRegistry implements IntegrationEventTopicProvider,
         IntegrationEventTypeResolver,
-        com.orion.core.event.integration.IntegrationEventTopicProvider,
-        com.orion.core.event.integration.IntegrationEventTypeResolver,
         ApplicationListener<ContextRefreshedEvent> {
 
     /**
@@ -64,11 +59,9 @@ public class TopicRegistry implements IntegrationEventTopicProvider,
     private final ApplicationContext applicationContext;
     private final Set<String> TOPICS = new HashSet<>();
     /**
-     * Topic→class 映射。泛型绑定用 {@code core.IntegrationEvent}（old extends new 的子类型），
-     * 以同时满足新旧两版 {@code IntegrationEventTypeResolver.resolveType()} 返回类型：
-     * 新版返回 {@code Class<? extends api.IntegrationEvent>}，旧版返回 {@code Class<? extends core.IntegrationEvent>}。
-     * 由于 {@code core.IntegrationEvent extends api.IntegrationEvent}，{@code Class<? extends core.IntegrationEvent>}
-     * 是 {@code Class<? extends api.IntegrationEvent>} 的合法协变。
+     * Topic→class 映射保留 core {@code IntegrationEvent} 子类约束：该基类是红线类型，且
+     * {@code Class<? extends core.IntegrationEvent>} 可协变满足新端口返回的
+     * {@code Class<? extends api.IntegrationEvent>}。
      */
     private final Map<String, Class<? extends com.orion.core.event.integration.IntegrationEvent>> topicToClass = new ConcurrentHashMap<>();
 

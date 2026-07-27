@@ -10,6 +10,8 @@ import com.orion.eventbus.redis.DeadLetterPublisher;
 import com.orion.eventbus.redis.RedisStreamListener;
 import com.orion.eventbus.redis.RedisStreamPendingRecoveryScheduler;
 import com.orion.eventbus.redis.RedisStreamService;
+import com.orion.eventbus.redis.codec.GsonEventJsonCodec;
+import com.orion.eventbus.redis.codec.IntegrationEventDeserializer;
 import com.orion.eventbus.redis.config.properties.RedisStreamProperties;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterAll;
@@ -74,6 +76,7 @@ class RedisStreamRecoveryIT {
     private static IntegrationEventTypeResolver typeResolver;
     private static DeadLetterPublisher dlqPublisher;
     private static ControllableConsumer consumer;
+    private static IntegrationEventDeserializer deserializer;
     private static RedisStreamListener listener;
     private static RedisStreamPendingRecoveryScheduler recoveryScheduler;
 
@@ -107,9 +110,10 @@ class RedisStreamRecoveryIT {
         typeResolver = topic -> TOPIC.equals(topic) ? P07TestEvent.class : null;
         dlqPublisher = new DeadLetterPublisher(redisTemplate, properties);
         consumer = new ControllableConsumer();
-        listener = new RedisStreamListener(consumer, redisTemplate, properties, typeResolver);
+        deserializer = new IntegrationEventDeserializer(new GsonEventJsonCodec());
+        listener = new RedisStreamListener(consumer, redisTemplate, properties, typeResolver, deserializer);
         recoveryScheduler = new RedisStreamPendingRecoveryScheduler(
-                redisTemplate, topicProvider, consumer, properties, dlqPublisher, typeResolver);
+                redisTemplate, topicProvider, consumer, properties, dlqPublisher, typeResolver, deserializer);
     }
 
     @AfterAll

@@ -15,8 +15,8 @@ import java.util.Set;
  *
  * <p>该接口遵循依赖倒置原则（DIP），允许 Redis、Kafka 等技术模块依赖抽象而非具体实现。
  *
- * <p>P1-9 Step 3 (2/2)：从 {@code com.orion.core.event.integration.IntegrationEventTopicProvider}
- * 迁入 orion-event-core。旧位置保留 {@code @Deprecated extends} 兼容壳。</p>
+ * <p>P1-9 Step 3 (2/2)：从旧 core topic 提供者接口迁入 orion-event-core。
+ * SR-3a 已删除旧位置的兼容壳。</p>
  *
  * @since 1.0
  */

@@ -22,14 +22,11 @@ import java.util.concurrent.CopyOnWriteArrayList;
 /**
  * 集成事件处理器调用器
  *
- * <p>P1-9 Step 4B：同时实现新旧接口以保证 Spring 运行期注入兼容。
- * 旧 {@code core.event.integration.IntegrationEventConsumer extends event.core.integration.IntegrationEventConsumer}，
- * 两者方法签名一致；实现接口冗余但不可或缺——仅实现新接口时，旧类型 {@code @Autowired} 拿不到 bean。
- * 下一大版本删除旧接口时同步移除本 implements 子句。</p>
+ * <p>SR-3a：仅实现 event-core 的 {@link IntegrationEventConsumer} 端口。
+ * 已退役的 core 兼容接口不再支持注入；消费者应依赖该新端口。</p>
  */
 @Slf4j
-public class IntegrationEventHandlerInvoker implements IntegrationEventConsumer,
-        com.orion.core.event.integration.IntegrationEventConsumer {
+public class IntegrationEventHandlerInvoker implements IntegrationEventConsumer {
 
     private final Map<Class<?>, List<IntegrationHandler<?>>> handlerRepository = new ConcurrentHashMap<>();
 
@@ -53,14 +50,6 @@ public class IntegrationEventHandlerInvoker implements IntegrationEventConsumer,
     public IntegrationEventHandlerInvoker(ReceivedEventRepository receivedEventRepository, String consumerId) {
         this.receivedEventRepository = receivedEventRepository;
         this.consumerId = (consumerId == null || consumerId.isBlank()) ? "__default__" : consumerId;
-    }
-
-    /**
-     * @deprecated P2-7 起以带 {@code consumerId} 的构造为主入口；本构造按 {@code __default__} 消费者落库，兼容旧调用/测试。
-     */
-    @Deprecated
-    public IntegrationEventHandlerInvoker(ReceivedEventRepository receivedEventRepository) {
-        this(receivedEventRepository, "__default__");
     }
 
     /** 本调用器写入 received_event 的消费者标识（P2-7）。 */

@@ -1,7 +1,7 @@
 package com.orion.test.eventbus;
 
-import com.orion.core.event.bus.IntegrationEventBus;
 import com.orion.api.event.data.IntegrationEventData;
+import com.orion.event.bus.IntegrationEventBus;
 
 import java.util.List;
 import java.util.concurrent.CompletableFuture;

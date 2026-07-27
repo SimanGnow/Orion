@@ -13,11 +13,11 @@ import com.orion.api.event.IntegrationEvent;
  * </ul>
  * 没有 typed payload，handler 不会被调用，消息会被静默 ACK 丢弃。
  *
- * <p>P1-9 Step 3 (2/2)：从 {@code com.orion.core.event.integration.IntegrationEventTypeResolver}
- * 迁入 orion-event-core；返回类型绑定 {@code com.orion.api.event.IntegrationEvent}（pure contract），
+ * <p>P1-9 Step 3 (2/2)：从旧 core 类型解析器接口迁入 orion-event-core；
+ * 返回类型绑定 {@code com.orion.api.event.IntegrationEvent}（pure contract），
  * 切断对 orion-core 的依赖。orion-core 中的 {@code IntegrationEvent} 抽象类已 implements api 契约，
  * 既有 resolver 实现（如 {@code TopicRegistry}）扫描 api 契约子类即可。
- * 旧位置保留 {@code @Deprecated extends} 兼容壳（重写方法以协变缩窄返回类型）。</p>
+ * SR-3a 已删除旧位置的兼容壳。</p>
  */
 public interface IntegrationEventTypeResolver {
 

@@ -1,7 +1,7 @@
 package com.orion.it.starter;
 
-import com.orion.core.event.bus.IntegrationEventBus;
 import com.orion.event.bus.EventBus;
+import com.orion.event.bus.IntegrationEventBus;
 import com.orion.eventbus.redis.RedisEventBus;
 import com.orion.eventbus.redis.config.properties.RedisStreamProperties;
 import com.orion.example.ExampleApp;
@@ -24,12 +24,11 @@ import org.testcontainers.mysql.MySQLContainer;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * GA-4 验收 ②(b)：starter-all 聚合壳启动——「仅切 artifactId 不改业务码」兼容路径。
+ * GA-4 验收 ②(b)：starter-all 聚合模块启动与当前总线端口装配。
  *
  * <p>P1-7 拆分 starter 后，旧 artifactId {@code orion-spring-boot-starter} 保留为聚合壳
- * （starter-core + starter-jpa + starter-redis），与 1.x 全家桶等价。本 IT 验证：
- * 1.x 业务方仅将 {@code <artifactId>orion-spring-boot-starter</artifactId>} 的 version 从 1.x
- * 升到 2.0-GA，<b>不改任何业务码 / 配置</b>，应用即可正常启动且三个 starter 的关键 bean 全部就位。
+ * （starter-core + starter-jpa + starter-redis）。本 IT 验证当前聚合模块启动后，三个 starter 的关键 bean
+ * 全部就位；SR-3a 后总线注入统一使用 {@code com.orion.event.bus} 端口。
  *
  * <p><b>验收链路</b>（[09-GA §GA-4 ②(b)]、[acceptance/p1-7-split-starter.md]）：
  * <ul>
@@ -42,12 +41,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  *   <li>starter-redis 的 {@link RedisStreamProperties} bean 存在</li>
  * </ul>
  *
- * <p><b>1.x → 2.0-GA 兼容路径</b>：本 IT 是「仅切 artifactId」路径的端到端验证——
- * 若聚合壳装配断裂（autoconfig ordering / bean 冲突 / 缺依赖），本 IT 将在启动期 fail-fast，
- * 防止 2.0-GA 发布后 1.x 用户升级即炸。
+ * <p><b>2.2 破坏性窗口</b>：旧 {@code core.event.bus} alias 已退役，不再验证旧类型注入；
+ * 若聚合模块装配断裂（autoconfig ordering / bean 冲突 / 缺依赖），本 IT 将在启动期 fail-fast。
  */
-@SuppressWarnings("deprecation") // GA-4 ②(b)：com.orion.core.event.bus.IntegrationEventBus 已 @Deprecated（P1-4 迁移到 com.orion.event.bus），此处刻意验证旧 IntegrationEventBus 类型注入仍可用（RedisEventBus 显式 implements 旧接口，1.x 兼容路径）。EventBus 则注入新类型 com.orion.event.bus.EventBus——SimpleEventBusManager（新）未 implements 旧 com.orion.core.event.bus.EventBus，旧 EventBus 注入路径不支持（见验收文档「设计偏差①」）。
-@DisplayName("GA-4 ②(b) starter-all 聚合壳启动——仅切 artifactId 业务码不改")
+@DisplayName("GA-4 ②(b) starter-all 聚合模块启动")
 @SpringBootTest(classes = ExampleApp.class, webEnvironment = SpringBootTest.WebEnvironment.MOCK)
 @Testcontainers
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
@@ -97,7 +94,7 @@ class StarterAllAggregationShellIT {
     @Test
     void contextLoads_withAggregationShell_allStartersActive() {
         // ① starter-core：EventBus bean 存在（领域事件总线 + 集成事件总线聚合入口）
-        //    注：注入新类型 com.orion.event.bus.EventBus（SimpleEventBusManager 未 implements 旧 core.event.bus.EventBus）
+        //    注入当前 event.bus.EventBus 端口。
         assertThat(eventBus)
                 .as("starter-core 应装配 EventBus bean（聚合壳启动成功）")
                 .isNotNull();

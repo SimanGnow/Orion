@@ -1,8 +1,8 @@
 package com.orion.core.event.process;
 
-import com.orion.core.event.EventProcessingStrategy;
 import com.orion.api.event.data.DomainEventData;
 import com.orion.api.event.data.EventData;
+import com.orion.event.core.EventProcessingStrategy;
 import lombok.extern.slf4j.Slf4j;
 
 import java.time.Duration;

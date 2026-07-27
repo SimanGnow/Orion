@@ -1,8 +1,8 @@
 package com.orion.eventbus.redis;
 
-import com.orion.core.event.bus.IntegrationEventBus;
 import com.orion.api.event.IntegrationEvent;
 import com.orion.api.event.data.IntegrationEventData;
+import com.orion.event.bus.IntegrationEventBus;
 import com.orion.event.core.codec.EventJsonCodec;
 import com.orion.event.core.integration.DefaultTopicResolver;
 import com.orion.event.core.integration.TopicResolver;

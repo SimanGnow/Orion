@@ -37,9 +37,9 @@ public class CoreEventConfig {
     @Bean
     @ConditionalOnMissingBean(com.orion.event.core.domain.EventHandlerInvoker.class)
     @ConditionalOnProperty(prefix = "orion.event.bus", name = "enabled", havingValue = "true", matchIfMissing = true)
-    public com.orion.core.event.domain.EventHandlerInvoker eventHandlerInvoker() {
+    public EventHandlerInvoker eventHandlerInvoker() {
         log.info("Configuring event handling component");
-        return new com.orion.core.event.domain.EventHandlerInvoker();
+        return new EventHandlerInvoker();
     }
 
     @Bean

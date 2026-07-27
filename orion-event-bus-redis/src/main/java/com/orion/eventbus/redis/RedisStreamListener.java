@@ -2,7 +2,6 @@ package com.orion.eventbus.redis;
 
 import com.orion.api.event.data.IntegrationEventData;
 import com.orion.event.core.integration.IntegrationEventConsumer;
-import com.orion.eventbus.redis.codec.GsonEventJsonCodec;
 import com.orion.eventbus.redis.codec.IntegrationEventDeserializer;
 import com.orion.eventbus.redis.codec.RedisReceivedIntegrationEventData;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
@@ -40,22 +39,6 @@ public class RedisStreamListener implements StreamListener<String, ObjectRecord<
     private final IntegrationEventTypeResolver typeResolver;
     /** P2-8 followup [P1]：注入的反序列化器（持装配的 EventJsonCodec），替代原 static 工具内硬编码的 codec。 */
     private final IntegrationEventDeserializer deserializer;
-
-    /**
-     * @deprecated 兼容旧 4 参签名；SR-2 退役旧 Redis 聚合壳后，仓内仅剩 RedisStreamRecoveryIT /
-     *             RedisReplayIdempotencyIT 两处直接构造调用（SR-3a 删除本构造器时须一并改造）。默认注入无升级链的
-     *             {@link GsonEventJsonCodec}。生产装配走 {@link #RedisStreamListener(IntegrationEventConsumer,
-     *             StringRedisTemplate, RedisStreamProperties, IntegrationEventTypeResolver, IntegrationEventDeserializer)}
-     *             以使用配置的 codec bean。
-     */
-    @Deprecated
-    public RedisStreamListener(IntegrationEventConsumer eventConsumer,
-                               StringRedisTemplate redisTemplate,
-                               RedisStreamProperties properties,
-                               IntegrationEventTypeResolver typeResolver) {
-        this(eventConsumer, redisTemplate, properties, typeResolver,
-                new IntegrationEventDeserializer(new GsonEventJsonCodec()));
-    }
 
     @Override
     public void onMessage(ObjectRecord<String, String> message) {

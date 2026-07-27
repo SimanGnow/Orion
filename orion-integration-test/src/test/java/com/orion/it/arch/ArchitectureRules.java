@@ -197,14 +197,13 @@ public final class ArchitectureRules {
      * <p>P2-8 消化 carve-out #7：{@code IntegrationEventDeserializer} + {@code ReceivedIntegrationEventData}
      * 已迁入本模块（{@code com.orion.eventbus.redis.codec..}），{@code GsonKit} 迁至 orion-outbox-jpa；
      * 本模块自此<b>自持 Gson</b>（{@code com.google.gson..}，经 {@code EventJsonCodec}/{@code GsonEventJsonCodec}），
-     * {@code com.orion.core.kit..} 依赖移除。残留 orion-core 单点收窄为两处：{@code .event.bus..}
-     * （IntegrationEventBus 转发壳）、{@code .event.integration..}（IntegrationEvent 等核心事件基类型）。</p>
+     * {@code com.orion.core.kit..} 依赖移除。SR-3a 删除 event/bus 转发壳后，残留 orion-core 单点
+     * 仅为 {@code .event.integration..}（IntegrationEvent 等核心事件基类型）。</p>
      */
     public static final String[] EVENT_BUS_REDIS_ALLOWED_PACKAGES = {
             "com.orion.eventbus.redis..",
             "com.orion.api..",
             "com.orion.event..",
-            "com.orion.core.event.bus..",
             "com.orion.core.event.integration..",
             "com.google.gson..",
             "java..",

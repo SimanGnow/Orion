@@ -101,7 +101,7 @@ class RedisStreamFidelityIT {
 
         @Bean
         IntegrationEventConsumer integrationEventConsumer(ReceivedEventRepository repo) {
-            return new IntegrationEventHandlerInvoker(repo);
+            return new IntegrationEventHandlerInvoker(repo, "__default__");
         }
 
         @Bean

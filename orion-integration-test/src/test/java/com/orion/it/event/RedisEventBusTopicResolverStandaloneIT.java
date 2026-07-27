@@ -1,7 +1,7 @@
 package com.orion.it.event;
 
 import com.orion.api.event.data.IntegrationEventData;
-import com.orion.core.event.bus.IntegrationEventBus;
+import com.orion.event.bus.IntegrationEventBus;
 import com.orion.core.event.integration.IntegrationEvent;
 import com.orion.eventbus.redis.RedisStreamService;
 import com.orion.eventbus.redis.config.OrionEventBusRedisAutoConfig;

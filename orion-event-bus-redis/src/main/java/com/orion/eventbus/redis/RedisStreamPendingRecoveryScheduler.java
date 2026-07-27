@@ -2,7 +2,6 @@ package com.orion.eventbus.redis;
 
 import com.orion.api.event.data.IntegrationEventData;
 import com.orion.event.core.integration.IntegrationEventConsumer;
-import com.orion.eventbus.redis.codec.GsonEventJsonCodec;
 import com.orion.eventbus.redis.codec.IntegrationEventDeserializer;
 import com.orion.eventbus.redis.codec.RedisReceivedIntegrationEventData;
 import com.orion.event.core.integration.IntegrationEventTopicProvider;
@@ -49,22 +48,6 @@ public class RedisStreamPendingRecoveryScheduler {
     private final IntegrationEventTypeResolver typeResolver;
     /** P2-8 followup [P1]：注入的反序列化器（持装配的 EventJsonCodec），替代原 static 工具内硬编码的 codec。 */
     private final IntegrationEventDeserializer deserializer;
-
-    /**
-     * @deprecated 兼容旧 6 参签名；SR-2 退役旧 Redis 聚合壳后，仓内仅剩 RedisStreamRecoveryIT /
-     *             RedisReplayIdempotencyIT 两处直接构造调用（SR-3a 删除本构造器时须一并改造）。默认注入无升级链的
-     *             {@link GsonEventJsonCodec}。生产装配走全参构造以使用配置的 codec bean。
-     */
-    @Deprecated
-    public RedisStreamPendingRecoveryScheduler(StringRedisTemplate redisTemplate,
-                                               IntegrationEventTopicProvider topicProvider,
-                                               IntegrationEventConsumer eventConsumer,
-                                               RedisStreamProperties properties,
-                                               DeadLetterPublisher deadLetterPublisher,
-                                               IntegrationEventTypeResolver typeResolver) {
-        this(redisTemplate, topicProvider, eventConsumer, properties, deadLetterPublisher, typeResolver,
-                new IntegrationEventDeserializer(new GsonEventJsonCodec()));
-    }
 
     /**
      * 周期扫描所有 topic 的 PEL，接管 idle 过长 / 投递超限的 entry。

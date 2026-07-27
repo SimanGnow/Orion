@@ -24,9 +24,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>裁决基线：[ADR-0007](../doc/project-refactor-plan/adr/0007-shim-retirement.md) +
  * [09-2.x §SR-1](../doc/project-refactor-plan/09-execution-plan-2.x-shim-retirement.md)。
  * SR-1 把仓内对 §0.2 别名的<strong>非载体</strong> import 切到新包；兼容语义载体
- * （RedisEventBus / Fake*EventBus / SimpleEventBusManager / StarterAllAggregationShellIT /
- * ExternalApiIntegrationEventIT / RedisEventBusTopicResolver*IT / LegacyCoreSubscribeEvent）
- * 留 SR-2 / SR-3a / SR-3b 摘 implements / 删除，故白名单。
+ * （SR-3a 已迁移 RedisEventBus、Fake*EventBus 与相关装配/IT；仅
+ * LegacyCoreSubscribeEvent 仍由 SR-3b 处置）保留在白名单。
  *
  * <p><b>为何源码扫描而非 ArchUnit</b>：orion-integration-test 不依赖 orion-example，
  * ArchUnit（classpath）扫不到 {@code com.orion.example.*}；SR-1 范围恰含 orion-example 的
@@ -53,16 +52,8 @@ class ShimImportMigrationGuardTest {
             Pattern.compile("@com\\.orion\\.core\\.application\\.annotation\\.Subscribe")
     );
 
-    /** 兼容语义载体白名单（留 SR-2 / SR-3a / SR-3b，路径相对仓根，/ 分隔）。 */
+    /** SR-3b 仍保留的 legacy @Subscribe 语义载体（路径相对仓根，/ 分隔）。 */
     private static final Set<String> CARRIER_WHITELIST = Set.of(
-            "orion-event-bus-redis/src/main/java/com/orion/eventbus/redis/RedisEventBus.java",
-            "orion-integration-test/src/test/java/com/orion/it/starter/StarterAllAggregationShellIT.java",
-            "orion-integration-test/src/test/java/com/orion/it/event/RedisEventBusTopicResolverStubIT.java",
-            "orion-integration-test/src/test/java/com/orion/it/event/RedisEventBusTopicResolverStandaloneIT.java",
-            "orion-integration-test/src/test/java/com/orion/it/event/RedisEventBusTopicResolverStarterCoreIT.java",
-            "orion-integration-test/src/test/java/com/orion/it/event/ExternalApiIntegrationEventIT.java",
-            "orion-test-support-core/src/main/java/com/orion/test/eventbus/FakeDomainEventBus.java",
-            "orion-test-support-core/src/main/java/com/orion/test/eventbus/FakeIntegrationEventBus.java",
             "orion-integration-test/src/test/java/com/orion/it/event/LegacyCoreSubscribeEvent.java"
     );
 

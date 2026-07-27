@@ -167,9 +167,9 @@ class RedisReplayIdempotencyIT {
         invoker = new IntegrationEventHandlerInvoker(receivedEventRepository, CONSUMER_ID);
         invoker.registerHandler(handler);
         deserializer = new IntegrationEventDeserializer(new GsonEventJsonCodec());
-        listener = new RedisStreamListener(invoker, redisTemplate, properties, typeResolver);
+        listener = new RedisStreamListener(invoker, redisTemplate, properties, typeResolver, deserializer);
         recoveryScheduler = new RedisStreamPendingRecoveryScheduler(
-                redisTemplate, () -> Set.of(TOPIC), invoker, properties, dlqPublisher, typeResolver);
+                redisTemplate, () -> Set.of(TOPIC), invoker, properties, dlqPublisher, typeResolver, deserializer);
 
         streamService.streamBindingGroup(streamKey, fullConsumerGroup);
     }

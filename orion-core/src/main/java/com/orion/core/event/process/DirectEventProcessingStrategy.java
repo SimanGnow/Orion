@@ -1,7 +1,7 @@
 package com.orion.core.event.process;
 
-import com.orion.core.event.EventProcessingStrategy;
 import com.orion.api.event.data.EventData;
+import com.orion.event.core.EventProcessingStrategy;
 import jakarta.annotation.Nonnull;
 
 import java.util.List;

@@ -1,7 +1,6 @@
 package com.orion.core.event.integration;
 
 import com.google.common.base.CaseFormat;
-import com.orion.core.event.Event;
 import com.orion.core.uid.policy.UuidGenerator;
 import lombok.Getter;
 import org.apache.commons.lang3.StringUtils;
@@ -21,7 +20,7 @@ import static java.time.Instant.now;
  * 不支持 resolver 注入的旧调用点使用。下一个大版本随类型合并（§7.1 受控步骤）退役。
  */
 @Getter
-public abstract class IntegrationEvent implements com.orion.api.event.IntegrationEvent, Event {
+public abstract class IntegrationEvent implements com.orion.api.event.IntegrationEvent {
     /** 事件ID，不能为空 */
     private final String id;
 
