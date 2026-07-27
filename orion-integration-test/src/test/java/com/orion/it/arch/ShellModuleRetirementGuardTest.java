@@ -38,12 +38,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("SR-2 守卫：orion-redis / orion-infrastructure 壳模块已退役")
 class ShellModuleRetirementGuardTest {
 
-    /** 退役对象：旧包名与旧 artifactId。 */
+    /**
+     * 退役对象：旧包名与旧 artifactId。
+     *
+     * <p>artifactId 用<b>明文</b>词边界匹配而非 {@code <artifactId>} 标签形式（followup #1）：
+     * 验收标准①的字面口径是「两 artifactId 零命中」，标签形式只抓构建接线，抓不到 javadoc /
+     * pom {@code <description>} 里指向已退役模块的悬空提及——那类文本会成为后续 SR-3a
+     * 判断「谁还在用旧构造器」的错误输入。词边界排除 {@code orion-lock-redis} /
+     * {@code orion-event-bus-redis} 等承载模块（它们不含 {@code orion-redis} 子串）。</p>
+     */
     private static final List<Pattern> RETIRED_PATTERNS = List.of(
             Pattern.compile("com\\.orion\\.redis\\b"),
             Pattern.compile("com\\.orion\\.infrastructure\\b"),
-            Pattern.compile("<(artifactId|module)>orion-redis</(artifactId|module)>"),
-            Pattern.compile("<(artifactId|module)>orion-infrastructure</(artifactId|module)>")
+            Pattern.compile("(?<![\\w-])orion-redis(?![\\w-])"),
+            Pattern.compile("(?<![\\w-])orion-infrastructure(?![\\w-])")
     );
 
     private static final Set<String> SKIP_DIRS = Set.of("target", ".git", ".idea", "graphify-out", "node_modules");

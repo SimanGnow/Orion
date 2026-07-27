@@ -42,7 +42,8 @@ public class RedisStreamListener implements StreamListener<String, ObjectRecord<
     private final IntegrationEventDeserializer deserializer;
 
     /**
-     * @deprecated 兼容旧 4 参签名（含 orion-redis 转发壳 / 既有测试）；默认注入无升级链的
+     * @deprecated 兼容旧 4 参签名；SR-2 退役旧 Redis 聚合壳后，仓内仅剩 RedisStreamRecoveryIT /
+     *             RedisReplayIdempotencyIT 两处直接构造调用（SR-3a 删除本构造器时须一并改造）。默认注入无升级链的
      *             {@link GsonEventJsonCodec}。生产装配走 {@link #RedisStreamListener(IntegrationEventConsumer,
      *             StringRedisTemplate, RedisStreamProperties, IntegrationEventTypeResolver, IntegrationEventDeserializer)}
      *             以使用配置的 codec bean。

@@ -10,7 +10,7 @@
 
     <artifactId>orion-query-mongo</artifactId>
     <packaging>jar</packaging>
-    <description>Orion Query MongoDB — Mongo 查询工具（P1-4 从 orion-infrastructure 拆出）</description>
+    <description>Orion Query MongoDB — Mongo 查询工具（P1-4 从旧 infrastructure 聚合模块拆出，该模块已于 SR-2 退役）</description>
 
     <dependencies>
         <dependency>

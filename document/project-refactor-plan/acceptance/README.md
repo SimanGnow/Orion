@@ -94,13 +94,13 @@
 | 2.x-SR-0 立 ADR-0007（@Deprecated 兼容壳整批退役裁决）+ 冻结删除/保留 manifest + migration §3.7 口径修订（ADR，非编码） | ✅ 已验收（review 已 followup ×3） | [2x-sr0-shim-retirement-adr.md](./2x-sr0-shim-retirement-adr.md) | `aa801f7` + `48b54e6` + `01e0476` + `f9c512d` + `24bdb6c` + `d6a6263` |
 | 2.x-SR-1 仓内旧 import 迁移（additive 零删除）- EntityId/event.bus/Subscribe/Command/CommandHandler/DomainEventHandler 非载体切新包 | ✅ 已验收（review 已 followup ×3；M0 §0.5 重扫闭合） | [2x-sr1-import-migration.md](./2x-sr1-import-migration.md) | `26b6c8f` + `e2b540a` + `f59715e` + `3602b1f` |
 | 2.1-M0 复审整改 → SR-0/SR-1 合流与 §0.5 重扫 → 2.1.0 收口 | ✅ 已验收（C0 M0-A、#16、版本、5x 门禁、main fast-forward） | [2.1-m0-release-closure.md](./2.1-m0-release-closure.md) | `72d694d` + `9999ea3` + `3602b1f` + `1cd01a6` |
-| 2.x-SR-2 退役 orion-redis / orion-infrastructure 壳模块（**破坏性**：旧 artifactId 与旧包不再存在）+ 边界守卫拆分更名 | ✅ 已验收（2026-07-27；ShellModuleRetirementGuardTest RED→GREEN；全量 310 tests 零红） | [2x-sr2-shell-module-retirement.md](./2x-sr2-shell-module-retirement.md) | `223b195` |
+| 2.x-SR-2 退役 orion-redis / orion-infrastructure 壳模块（**破坏性**：旧 artifactId 与旧包不再存在）+ 边界守卫拆分更名 | ✅ 已验收（review 已 followup ×1；2026-07-27；守卫 RED→GREEN ×2；全量 520→517 tests 零红） | [2x-sr2-shell-module-retirement.md](./2x-sr2-shell-module-retirement.md) | `223b195` + `64bc863` + followup |
 
 ## 跨任务通用遗留
 
 下列问题与具体任务无强绑定，记于此处避免在各任务文档中重复出现。每条标注**触发清理动作的最早任务**。
 
-0. **2.x 退役期测试基线随删随变** — SR-2 起每个 SR-* 任务都会删除兼容测试，全量 reactor 测试数持续下降（K6 基线 258 → 2.1 C 链后 → SR-2 后 **310**）；期间不以「测试数」作回归判据，只以「零红 + 删除清单可解释」判定。**触发清理**：`SR-4b`（§范围③ 基线重定 + 以新基线跑 5x 门禁）。
+0. **2.x 退役期测试基线随删随变** — SR-2 起每个 SR-* 任务都会删除兼容测试，测试数持续下降。**口径务必分清**：`mvn clean install` 日志末尾的聚合行是 `orion-integration-test` **单模块**数，不是全量（SR-2 验收初稿即在此误标，followup #1 订正）。同命令实测：pre-SR-2 全量 **520** / integration-test **312** → SR-2 后 **517** / **310**。期间不以「测试数」作回归判据，只以「零红 + 删除清单逐项对得上 delta」判定。**触发清理**：`SR-4b`（§范围③ 基线重定 + 以新基线跑 5x 门禁）。
 
 0a. **doc / acceptance / migration 仍含已退役的旧坐标与旧包名** — SR-2 退役 `orion-redis` / `orion-infrastructure` 后，文档中的历史记述（含 migration 升级指南的对照表）尚未反映终态；按 §SR-2 验收标准①，历史记述不在零命中扫描范围。**触发清理**：`SR-4b`（migration 指南收口 + 新旧包对照表终版）。
 

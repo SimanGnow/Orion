@@ -10,7 +10,7 @@
 
     <artifactId>orion-lock-redis</artifactId>
     <packaging>jar</packaging>
-    <description>Orion Lock Redis — Redisson 分布式锁实现（P1-6 从 orion-redis 拆出）</description>
+    <description>Orion Lock Redis — Redisson 分布式锁实现（P1-6 从旧 Redis 聚合模块拆出，该模块已于 SR-2 退役）</description>
 
     <dependencies>
         <dependency>

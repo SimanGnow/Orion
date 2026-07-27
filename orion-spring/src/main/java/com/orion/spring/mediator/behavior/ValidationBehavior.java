@@ -16,7 +16,7 @@ import java.util.stream.Collectors;
 
 /**
  * 参数校验行为 - 使用 JSR-303 验证请求参数。
- * P1-4: 从 orion-infrastructure 迁入 orion-spring（依赖 @Validated 属于 Spring）。
+ * P1-4: 从旧 infrastructure 聚合模块迁入 orion-spring（依赖 @Validated 属于 Spring）。
  */
 @Slf4j
 @RequiredArgsConstructor

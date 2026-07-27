@@ -10,7 +10,7 @@
 
     <artifactId>orion-event-bus-inmemory</artifactId>
     <packaging>jar</packaging>
-    <description>Orion EventBus InMemory — 内存事件总线实现（P1-6 从 orion-infrastructure 拆出）</description>
+    <description>Orion EventBus InMemory — 内存事件总线实现（P1-6 从旧 infrastructure 聚合模块拆出，该模块已于 SR-2 退役）</description>
 
     <dependencies>
         <dependency>
