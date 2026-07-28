@@ -20,6 +20,7 @@
 > 修订:r16(2026-07-27)--**SR-2 review followup #1**:① §SR-4b 范围② 补 owner——`project-architecture-review-2.1.md` §3/§4/§6 与 `migration/2.0-ga-config-reference.md` §CI 守卫表(此前无任务认领的失效面,均引用已删/已更名的壳守卫类);② 验收标准① 的「两 artifactId 零命中」以**明文词边界**为口径(标签形式抓不到 javadoc / pom `<description>` 的悬空提及,后者会成为 SR-3a 判断旧构造器调用方的错误输入);③ SR-2 测试基线以同命令实测记账:pre-SR-2 全量 520 / integration-test 312 -> SR-2 后 517 / 310(SR-4b 基线重定的起算点)。
 > 修订:r17(2026-07-28)--**SR-3a 执行回写**:① 11 个 core event/bus manifest shim 全删，活跃实现/装配/IT 改用 api、event-core 与 event.bus 端口；② 保留 `DomainEvent`、`IntegrationEvent`、data wrapper 与 `ReceivedEventRepository` 红线，仅摘 `core.event.Event` 三条依赖边；③ 新增源码退役守卫（manifest + 精确 FQN/字符串 + 同包简单名 + 三条边），先 RED 后 GREEN；P2-3 默认 invoker 行为和红线包装契约从旧 shim 测试独立保留；④ `PackageCycleTest` frozen 记录经 ArchUnit 官方 refreeze 自动收窄计数 58→56，随后关闭 refreeze 复验；⑤ 全量 `mvn clean install` exit=0，详见 [`acceptance/2x-sr3a-event-bus-shim-retirement.md`](./acceptance/2x-sr3a-event-bus-shim-retirement.md)。
 > 修订:r18(2026-07-28)--**SR-3b 执行回写**:① 14 个 core lock/application/outbox manifest shim 原子删除，`orion-core → orion-outbox-core` shim-only 依赖同时摘除；② Logging/Validation/CommandLock 迁为直接 Filter（100/150/200），HandlerRegistry 与 registrar 仅识别 API handler 注解，`PipelineBehaviorRegistry` 仅保留 Filter 核心；③ legacy `core.@Subscribe` 反射和 SR-1 carrier fixture 删除，Redis/Kafka 继续使用 `resolved != null && !resolved.isEmpty()`；④ ArchUnit 官方 refreeze 将旧 cycle UUID 写为空、恢复 `freeze.refreeze=false`，随后 `PackageCycleTest` 改为直接 `beFreeOfCycles()`；⑤ 14-file guard RED→GREEN、真实 Redis/MySQL Testcontainers 与完整 `mvn clean install` 均 exit=0，详见 [`acceptance/2x-sr3b-lock-application-outbox-shim-retirement.md`](./acceptance/2x-sr3b-lock-application-outbox-shim-retirement.md)。
+> 修订:r19(2026-07-28)--**SR-4a 扩展裁决**:用户确认不存在外部 `OutboxEventEntity` 实现及 `orion-query-jpa.{ReadDb,QueryDslHelper}` 内外部消费者；故 SR-4a 删除两处 `getEventType()` 契约、`OutboxEvent` 旧 override、两组 jpa/query-JPA 类及其专属测试/依赖边。`QuerydslWrapper` 与 `orion-query-jpa` 模块保留，`ReceivedEventRepository` 仍为永久红线；r10/r11 的旧保留判断由本裁决取代。
 
 ## 0. 定位与红线
 
@@ -37,7 +38,6 @@
 | `core.event.data.{EventData,DomainEventData,IntegrationEventData}` 包装家族 | 3+ | Outbox/EventPublisherListener 路由类型(P3-1a §2.1.1) |
 | `core.event.integration.IntegrationEventConverter` / `ConversionManager` | 3 | ADR-0002 §5 阶段三 `ExternalContractFilter` 落地后才退役 |
 | **`core.event.integration.ReceivedEventRepository`** | 多处(jpa/spring/starter/IT) | **非壳·永久红线(SR-0 裁决,ADR-0007 §3.3)**:无类级 `@Deprecated`(仅 `save` L35/`exists` L54 旧单参 default 方法 deprecated),`orion-event-core` 无对应新接口,属 SPI 收敛非壳退役。**2.x 不动、不立项 SPI 迁移 ADR**;未来有真实需求再另起 ADR。migration §3.7 口径已修订(移出别名集群) |
-| `OutboxEventEntity.getEventType()` 抽象兼容锚点 | - | P2-4 外部实现兼容;**SR-0 裁决:留至 3.0**(抽象方法,外部 impl 契约;仓内仅测试直调,`getEventKind()` 默认委托;SR-4a 登记跨任务通用遗留) |
 
 ### 0.2 删除集 manifest(SR-0 产出终版)
 
@@ -49,7 +49,7 @@
 - **core application 别名**:`core.application.{Command,Query,Request}`、`core.application.annotation.{CommandHandler,QueryHandler,Subscribe}`、`core.application.mediator.PipelineBehavior`、`core.domain.EntityId`。**注意(r3):`PipelineBehaviorRegistry` 不在整类删除集**——它是活跃核心实现(`addFilter`/`getFilters` 为现行 Filter 链,`MediatorAutoConfig` 装配并注入 `Mediator`),仅其 `@Deprecated` 成员 `addBehavior`/`getBehaviors` 入 §0.4 成员级清单。
 - **core outbox 别名**(r2 补,原清单漏列;外部 import 均为 0):`core.outbox.{WorkerIdGenerator,DefaultWorkerIdGenerator,OutboxRepository}`。
 - **jpa 转发壳**:`orion-jpa` 的 `extension.{ReadDb,QueryDslHelper}`。
-- **按 SR-0 裁决(ADR-0007 §3.6,已冻结)**:① `ReceivedEvent(IntegrationEventData)` 旧构造 -> **删(SR-4a,零仓内调用)**;② `OutboxEventEntity.getEventType()` 锚点 -> **留至 3.0**(见 §0.1);③ `orion-query-jpa` 的 `ReadDb`/`QueryDslHelper` -> **保留**(类级 `@Deprecated` 真实实现、P1-5 保留供外部使用,非壳;原措辞「deprecated 成员」勘误为「类级」)。
+- **按 SR-4a 扩展裁决（ADR-0007 §3.4/§3.6，r19）**:① `ReceivedEvent(IntegrationEventData)` 旧构造 -> **删**；② `OutboxEventEntity.getEventType()` -> **删**（`orion-core` 与 `orion-outbox-core` 两处声明及 `OutboxEvent` override，`getEventKind()` 成为唯一抽象契约）；③ `orion-jpa` 转发壳与 `orion-query-jpa.{ReadDb,QueryDslHelper}` -> **删**（用户确认无内外部消费者）。`QuerydslWrapper` 与 `orion-query-jpa` 模块保留，`ReceivedEventRepository` 继续留红线。
 
 ### 0.3 任务链
 
@@ -59,7 +59,7 @@
 
 SR-4b 的终态扫描要求「剩余 `@Deprecated` 与保留 manifest 严格一致」,因此**方法/构造器级** deprecated 也须逐项裁决(删除 or 保留至下一窗口),不能只盘类级。当前盘点(2026-07-18,SR-0 复核冻结):
 
-| 成员 | 位置 | 裁决（SR-0 冻结，见 ADR-0007 §3.7/§3.8） |
+| 成员 | 位置 | 裁决（SR-0 冻结，SR-4a 扩展裁决见 ADR-0007 §3.4/§3.6/§3.7/§3.8） |
 | --- | --- | --- |
 | `PipelineBehaviorRegistry.addBehavior/getBehaviors` | `orion-core` | **删**(SR-3b，旧 `PipelineBehavior` 兼容分支，宿主类保留) |
 | `RedisStreamListener` 旧 4 参构造器 | `orion-event-bus-redis` L49 | **删**(SR-3a，参数类型 `IntegrationEventConsumer`/`Resolver` 为删除集) |
@@ -68,13 +68,13 @@ SR-4b 的终态扫描要求「剩余 `@Deprecated` 与保留 manifest 严格一�
 | `IntegrationEvent.generateTopic()` | `orion-core`(P3-1b 迁 `TopicResolver`) | **删**(SR-3b，宿主红线保留；随旧 `@Subscribe` 删清 L66 反射回退) |
 | `ReceivedEventRepository` 旧单参 default 方法(`save` L35/`exists` L54) | `orion-core`(P2-7) | **留红线**(随 §0.1 宿主永久红线) |
 | `ReceivedEvent(IntegrationEventData)` 旧构造 | `orion-jpa` | **删**(SR-4a，零仓内调用) |
-| `OutboxEventEntity.getEventType()` 锚点 | `orion-core`/`orion-outbox-core` | **留至 3.0**(SR-4a 登记；外部 impl 契约) |
+| `OutboxEventEntity.getEventType()` 锚点 | `orion-core`/`orion-outbox-core` | **删**(SR-4a；用户确认无外部实现，`getEventKind()` 成为唯一抽象契约) |
 | `OrionHandlerBeanDefinitionRegistrar` L51 旧 CommandHandler 分支 | `orion-spring` L51 | **代码分支清理**(SR-3b；**非 `@Deprecated` 注解**，L51 是 JavaDoc 标记的 FQN 识别分支) |
 | `ReceivedEventRepository.exists(String)` L54（r10 新发现） | `orion-core` | **留红线**(随宿主，原表仅列 `save`) |
 | `DomainEventBus.publish(oldMode,…)` L18（r10 新发现） | `orion-core` | **随类删**(SR-3a，宿主在删除集) |
 | `OutboxRowFixtures.preparedRow(String)` L28（r10 新发现） | `orion-test-support-jpa` | **删**(SR-4b，`forRemoval=true`，P0-3 遗留) |
-| `orion-query-jpa.ReadDb` 类级 L30（r10 新发现） | `orion-query-jpa` | **保留**(真实实现，见 §0.2 尾③) |
-| `orion-query-jpa.QueryDslHelper` 类级 L16（r10 新发现） | `orion-query-jpa` | **保留**(真实实现，见 §0.2 尾③) |
+| `orion-query-jpa.ReadDb` 类级 L30（r10 新发现） | `orion-query-jpa` | **删**(SR-4a；用户确认无内外部消费者，见 §0.2 尾③) |
+| `orion-query-jpa.QueryDslHelper` 类级 L16（r10 新发现） | `orion-query-jpa` | **删**(SR-4a；用户确认无内外部消费者，见 §0.2 尾③) |
 
 > 本表非穷尽——SR-0 以 `grep -rn "@Deprecated" orion-*/src/main` 全量重盘为准,新增项补入本表后再冻结。
 
@@ -158,11 +158,11 @@ SR-4b 的终态扫描要求「剩余 `@Deprecated` 与保留 manifest 严格一�
 - **依赖**:SR-3a。
 - **引用**:`2.0-ga-upgrade.md` §3.7 第 3~4 条、§194 frozen 循环注记。
 
-## SR-4a · jpa 转发壳退役 + SR-0 裁决项落地
+## SR-4a · JPA shim 与 deprecated contract 退役
 
-- **范围**:① 删 `orion-jpa` 的 `extension.{ReadDb,QueryDslHelper}` 转发壳(真实实现在 `orion-query-jpa`,**不动**);② 按 SR-0 裁决落地:`ReceivedEvent(IntegrationEventData)` 旧构造、`OutboxEventEntity.getEventType()` 锚点、`orion-query-jpa` deprecated 成员——裁决保留的逐项登记 `acceptance/README.md` §跨任务通用遗留并注明下一窗口;③ 同 SR-3a 的 §0.5 四路扫描(jpa 范围,(a)(b) 归零)。
-- **影响文件**:`orion-jpa/src/main/java/com/orion/jpa/extension/{ReadDb,QueryDslHelper}.java`(删)、`orion-jpa/.../entity/ReceivedEvent.java`(按裁决)、`orion-outbox-core`/`orion-core` 的 `getEventType()` 锚点(按裁决)、`acceptance/README.md`。
-- **验收标准**:① manifest jpa 条目销账;② 裁决保留项在 §跨任务通用遗留登记齐备;③ 全量 reactor 零红。
+- **范围**:① 删除 `orion-jpa` 的 `extension.{ReadDb,QueryDslHelper}` 转发壳及 `orion-query-jpa.{ReadDb,QueryDslHelper}` 实际 deprecated API；② 删除 `ReceivedEvent(IntegrationEventData)` 旧构造、两处 `OutboxEventEntity#getEventType()` 契约和 `OutboxEvent` 旧 override，使 `getEventKind()` 成为唯一抽象契约；③ 删除仅服务上述 API 的 `ReadDbJpaTest`、`Sample`、`persistence.xml`、外部实现兼容测试，以及 `orion-jpa → orion-query-jpa` shim-only 依赖、query-JPA 的 H2 测试依赖与 Enforcer allow-list；④ 不删除 `QuerydslWrapper`、`orion-query-jpa` 模块、`ReceivedEventRepository`、schema/Flyway 或 SR-4b 收口工作。
+- **影响文件**:`orion-jpa/src/main/java/com/orion/jpa/extension/{ReadDb,QueryDslHelper}.java`、`orion-query-jpa/src/main/java/com/orion/query/jpa/{ReadDb,QueryDslHelper}.java`、其专属测试资源、`orion-jpa/.../entity/ReceivedEvent.java`、`orion-outbox-core`/`orion-core` 两处 `OutboxEventEntity`、`OutboxEvent`、`OutboxRowFixturesTest` 与两份 POM。
+- **验收标准**:① 退役守卫先 RED 后 GREEN，精确 FQN 在活跃源码、资源和 POM 中归零；② `QuerydslWrapper` 回归与 `orion-query-jpa` 模块边界仍绿；③ received-event 持久化与 outbox mapper/test-support 回归绿；④ Testcontainers 目标集与全量 reactor 零红。
 - **依赖**:SR-3b、SR-0(裁决项)。
 - **引用**:`2.0-ga-upgrade.md` §3.6、§3.7 第 5 条。
 

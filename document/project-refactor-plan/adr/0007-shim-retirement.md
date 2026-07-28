@@ -56,7 +56,7 @@
 
 ### 3.4 `OutboxEventEntity.getEventType()` 兼容锚点
 
-**留至 3.0。** 抽象方法（`orion-outbox-core`/`orion-core` 两处），外部自定义 `OutboxEventEntity` 实现已实现它；仓内仅测试直调（`UpgradeOnReadIT:135`、`OutboxRowFixturesTest:19`），`getEventKind()` 默认方法委托它。2.x 删除会破坏外部 impl 且无迁移路径。SR-4a 登记到 `acceptance/README.md` §跨任务通用遗留，下一 major（3.0）外部 impl 迁移 ADR 后再退役。
+**SR-4a 删除。** 用户已确认不存在外部 `OutboxEventEntity` 实现；因此删除 `orion-outbox-core` 与 `orion-core` 两处 `getEventType()` 声明，以及 `OutboxEvent` 的旧 override。`getEventKind()` 变为两处接口唯一的抽象事件种类契约。该变更在 2.2 对旧方法调用方和外部实现均构成有意的源码/二进制不兼容；确认范围内无下游消费者，仓内测试改为验证 `getEventKind()`。
 
 ### 3.5 `core.event.DomainEvent` 19 处引用
 
@@ -67,8 +67,8 @@
 | 项 | 裁决 | 落地任务 | 依据 |
 | --- | --- | --- | --- |
 | ① `ReceivedEvent(IntegrationEventData)` 旧构造 | **删** | SR-4a | 零仓内调用（`JpaReceivedEventRepository:25` 用 2 参新构造） |
-| ② `OutboxEventEntity.getEventType()` 锚点 | **留至 3.0** | SR-4a 登记 | 见 §3.4 |
-| ③ `orion-query-jpa` `ReadDb`/`QueryDslHelper` | **保留**（真实实现，非壳） | - | 类级 `@Deprecated`（非「成员」）；零仓内使用，为外部消费者留；转发壳在 `orion-jpa/extension` 随 SR-4a 删 |
+| ② `OutboxEventEntity.getEventType()` 锚点 | **删** | SR-4a | 用户确认无外部实现；`getEventKind()` 成为唯一正式抽象 API，见 §3.4 |
+| ③ `orion-query-jpa` `ReadDb`/`QueryDslHelper` | **删** | SR-4a | 用户确认无内外部消费者；连同 `orion-jpa/extension` 转发壳一并删除；`QuerydslWrapper` 与 `orion-query-jpa` 模块保留 |
 
 > 勘误：§0.2 尾③原措辞「deprecated 成员」不准确，实为**类级** `@Deprecated`（`ReadDb.java:30`、`QueryDslHelper.java:16`）。本 ADR 一并修订。
 
@@ -83,7 +83,7 @@
 | `IntegrationEvent.generateTopic()` | 删（宿主红线保留） | SR-3b | 随旧 `@Subscribe` 注解删除，清 `IntegrationEvent:66` 反射回退分支 |
 | `ReceivedEventRepository` 旧单参 default 方法（`save` L35 / `exists` L54） | 留红线 | - | 随 §3.3 宿主永久红线 |
 | `ReceivedEvent(IntegrationEventData)` 旧构造 | 删 | SR-4a | 见 §3.6 ① |
-| `OutboxEventEntity.getEventType()` 锚点 | 留至 3.0 | SR-4a 登记 | 见 §3.4 |
+| `OutboxEventEntity.getEventType()` 锚点 | 删 | SR-4a | 用户确认无外部实现；见 §3.4 |
 | `OrionHandlerBeanDefinitionRegistrar` L51 旧 `CommandHandler` 分支 | 代码分支清理（非注解） | SR-3b | L51 是 JavaDoc 注释标记的 FQN 识别分支，非 `@Deprecated` |
 
 ### 3.8 §0.4 新发现（SR-0 全量重盘补入）
@@ -93,8 +93,8 @@
 | `ReceivedEventRepository.exists(String)` L54 | 留红线 | - | 随 §3.3（第二个旧单参 default 方法，原 §0.4 仅列 `save`） |
 | `DomainEventBus.publish(oldMode, …)` L18 | 随类删 | SR-3a | 宿主 `DomainEventBus` 在删除集，旧 `EventProcessingMode` 兼容重载随类消失 |
 | `OutboxRowFixtures.preparedRow(String)` L28 | 删 | SR-4b | `@Deprecated(forRemoval=true)`；P0-3 `PREPARED->PROCESSING` 重命名遗留；`orion-test-support-jpa/src/main` |
-| `orion-query-jpa.ReadDb` 类级 L30 | 保留 | - | 随 §3.6 ③ |
-| `orion-query-jpa.QueryDslHelper` 类级 L16 | 保留 | - | 随 §3.6 ③ |
+| `orion-query-jpa.ReadDb` 类级 L30 | 删 | SR-4a | 用户确认无内外部消费者；见 §3.6 ③ |
+| `orion-query-jpa.QueryDslHelper` 类级 L16 | 删 | SR-4a | 用户确认无内外部消费者；见 §3.6 ③ |
 
 ## 4. manifest 冻结
 
@@ -103,14 +103,14 @@
 ## 5. 后果（Consequences）
 
 - **2.2 破坏性版本**承载退役；SR-1 additive 先行（2.1 窗口），SR-2 ~ SR-4b 破坏性（2.1 GA 后）。
-- 保留项（`getEventType()` / `ReceivedEventRepository` / `orion-query-jpa` 两个类）留红线至下一窗口；终态 `@Deprecated` 扫描须与 §0.1 类级 + §0.4 成员级保留 manifest 严格一致（SR-4b 验收：多一即失败）。
+- `ReceivedEventRepository` 及其两个旧单参 default 方法仍是永久红线；`QuerydslWrapper`、`orion-query-jpa` 模块及其现有 QueryDSL/JPA 能力继续保留。`getEventType()` 与两项 query-JPA 类不再属于保留 manifest，终态 `@Deprecated` 扫描须与更新后的 §0.1 类级 + §0.4 成员级保留 manifest 严格一致（SR-4b 验收：多一即失败）。
 - [`migration/2.0-ga-upgrade.md`](../migration/2.0-ga-upgrade.md) §3.7 中 `ReceivedEventRepository` 的口径已修订：移出「别名集群」清单，标注为红线 SPI 类型（非壳退役对象）。
-- SR-4b 追加「2.x 退役已完成」章节：旧包 -> 新包对照表终版 + 业务侧升级步骤 + SR-3a 破坏面说明（旧类型注入编译期失败）。
+- SR-4b 仍负责追加「2.x 退役已完成」章节、重定测试基线与 5x flaky 门禁；SR-4a 不提前宣称这些收口工作完成。
 
 ## 6. 风险（Risks）
 
 - **C* 链交织**：C1~C6b 在建，可能新增对删除集类型的引用 -> SR-2 freeze 前必须重跑 §0.5 四路扫描；2.x 分支基线为 `ed75b14`，2.1 GA 后 SR-2+ 须 rebase 到最终 2.1 tip。
-- **外部 impl 契约**：`getEventType()` 留至 3.0；若 3.0 前 `ReceivedEventRepository`/外部 outbox impl 的 SPI 迁移 ADR 未立，则相关红线项永久留存。
+- **有意契约破坏**：SR-4a 在 2.2 删除 `getEventType()`，旧调用方和外部实现会源码/二进制失败；该风险由用户确认无外部实现及无 query-JPA API 消费者限定。`ReceivedEventRepository` 仍为永久红线，不随本次变更收敛。
 - **测试基线下降**：退役删除兼容测试，全量测试数从 K6 基线 258 下降 -> SR-4b 重定基线并跑 5x 门禁 5/5 零 flaky。
 
 ## 7. Refs
