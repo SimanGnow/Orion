@@ -8,8 +8,7 @@ import java.lang.annotation.Target;
 /**
  * 声明 Filter 适用的交换类型。
  *
- * <p>未声明时，新 Filter 默认适用于所有交换类型；旧 {@code PipelineBehavior}
- * 兼容路径默认仅适用于命令。</p>
+ * <p>未声明时，Filter 默认适用于所有交换类型。</p>
  *
  * <p>使用红线：</p>
  * <ul>

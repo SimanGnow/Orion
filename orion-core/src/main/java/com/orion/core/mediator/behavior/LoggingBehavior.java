@@ -1,9 +1,11 @@
 package com.orion.core.mediator.behavior;
 
 import com.orion.api.command.Request;
+import com.orion.api.filter.Exchange;
 import com.orion.api.filter.ExchangeType;
+import com.orion.api.filter.Filter;
+import com.orion.api.filter.FilterChain;
 import com.orion.api.filter.FilterType;
-import com.orion.core.application.mediator.PipelineBehavior;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -12,20 +14,23 @@ import lombok.extern.slf4j.Slf4j;
  */
 @Slf4j
 @FilterType({ExchangeType.COMMAND, ExchangeType.QUERY})
-public class LoggingBehavior implements PipelineBehavior<Request, Object> {
+public class LoggingBehavior implements Filter<Exchange<Request>> {
 
     @Override
-    public Object handle(Request request, Next<Request, Object> next) {
+    public void filter(Exchange<Request> exchange, FilterChain<Exchange<Request>> next) throws Exception {
+        Request request = exchange.request();
         String requestName = request.getClass().getSimpleName();
         log.info("Processing request: {}", requestName);
         long start = System.currentTimeMillis();
         try {
-            Object result = next.invoke(request);
+            next.next(exchange);
             log.info("Request {} completed in {} ms", requestName, System.currentTimeMillis() - start);
-            return result;
         } catch (RuntimeException ex) {
             log.error("Request {} failed after {} ms", requestName, System.currentTimeMillis() - start, ex);
             throw ex;
+        } catch (Exception ex) {
+            log.error("Request {} failed after {} ms", requestName, System.currentTimeMillis() - start, ex);
+            throw new RuntimeException(ex);
         }
     }
 

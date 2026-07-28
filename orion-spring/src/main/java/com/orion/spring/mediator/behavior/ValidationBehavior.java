@@ -1,9 +1,11 @@
 package com.orion.spring.mediator.behavior;
 
 import com.orion.api.command.Request;
+import com.orion.api.filter.Exchange;
 import com.orion.api.filter.ExchangeType;
+import com.orion.api.filter.Filter;
+import com.orion.api.filter.FilterChain;
 import com.orion.api.filter.FilterType;
-import com.orion.core.application.mediator.PipelineBehavior;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
 import lombok.RequiredArgsConstructor;
@@ -21,12 +23,13 @@ import java.util.stream.Collectors;
 @Slf4j
 @RequiredArgsConstructor
 @FilterType({ExchangeType.COMMAND, ExchangeType.QUERY})
-public class ValidationBehavior implements PipelineBehavior<Request, Object> {
+public class ValidationBehavior implements Filter<Exchange<Request>> {
 
     private final Validator validator;
 
     @Override
-    public Object handle(Request request, Next<Request, Object> next) {
+    public void filter(Exchange<Request> exchange, FilterChain<Exchange<Request>> next) throws Exception {
+        Request request = exchange.request();
         Class<? extends Request> clazz = request.getClass();
 
         if (clazz.isAnnotationPresent(Validated.class)) {
@@ -42,7 +45,13 @@ public class ValidationBehavior implements PipelineBehavior<Request, Object> {
                 throw new IllegalArgumentException("参数校验失败: " + errors);
             }
         }
-        return next.invoke(request);
+        try {
+            next.next(exchange);
+        } catch (RuntimeException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            throw new RuntimeException(exception);
+        }
     }
 
     @Override

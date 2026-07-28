@@ -11,7 +11,6 @@ import com.orion.api.filter.Filter;
 import com.orion.api.filter.FilterChain;
 import com.orion.api.filter.FilterType;
 import com.orion.core.application.RequestHandler;
-import com.orion.core.application.mediator.PipelineBehavior;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.support.GenericApplicationContext;
 
@@ -56,18 +55,6 @@ class MediatorFilterChainTest {
 
         assertThat(result).isEqualTo("query-result");
         assertThat(query.trace()).containsExactly("query-command-filter", "query-handler");
-    }
-
-    @Test
-    void legacyPipelineBehaviorDefaultsToCommandOnly() {
-        LegacyBehavior behavior = new LegacyBehavior();
-        PipelineBehaviorRegistry registry = new PipelineBehaviorRegistry().addBehavior(behavior);
-        Mediator mediator = mediatorWith(registry, CommandTestHandler.class, QueryTestHandler.class);
-
-        mediator.send(new TraceCommand(new ArrayList<>()));
-        mediator.send(new TraceQuery(new ArrayList<>()));
-
-        assertThat(behavior.invoked).isEqualTo(1);
     }
 
     @Test
@@ -168,16 +155,6 @@ class MediatorFilterChainTest {
             TraceQuery query = (TraceQuery) exchange.request();
             query.trace().add("query-command-filter");
             next.next(exchange);
-        }
-    }
-
-    static class LegacyBehavior implements PipelineBehavior<Request, Object> {
-        private int invoked;
-
-        @Override
-        public Object handle(Request request, Next<Request, Object> next) {
-            invoked++;
-            return next.invoke(request);
         }
     }
 

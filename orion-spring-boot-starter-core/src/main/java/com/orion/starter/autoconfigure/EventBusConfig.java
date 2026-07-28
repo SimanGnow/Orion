@@ -3,7 +3,6 @@ package com.orion.starter.autoconfigure;
 import com.orion.api.event.EventProcessingMode;
 import com.orion.api.filter.Exchange;
 import com.orion.api.filter.Filter;
-import com.orion.core.application.mediator.PipelineBehavior;
 import com.orion.core.event.process.AsyncEventProcessingStrategy;
 import com.orion.core.event.process.DirectEventProcessingStrategy;
 import com.orion.event.bus.DomainEventBus;
@@ -44,13 +43,7 @@ public class EventBusConfig {
         strategies.put(EventProcessingMode.ASYNC, asyncStrategy);
         strategies.put(EventProcessingMode.AUTO, DirectEventProcessingStrategy.INSTANCE);
 
-        return new InMemoryEventBus(eventHandlerInvoker, strategies, eventFilters(filters));
-    }
-
-    private static List<Filter<? extends Exchange<?>>> eventFilters(List<Filter<? extends Exchange<?>>> filters) {
-        return filters.stream()
-                .filter(filter -> !(filter instanceof PipelineBehavior<?, ?>))
-                .toList();
+        return new InMemoryEventBus(eventHandlerInvoker, strategies, filters);
     }
 
     @Bean

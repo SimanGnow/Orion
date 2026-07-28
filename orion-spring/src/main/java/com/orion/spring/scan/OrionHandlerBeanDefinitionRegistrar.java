@@ -24,10 +24,9 @@ import java.util.Set;
 /**
  * P1-2: Orion handler 扫描注册器——替代旧 {@code @Service} 元注解的 Spring 组件发现。
  *
- * <p>主动扫描两套包路径并注册为 Spring Bean：</p>
+ * <p>主动扫描 API annotation 并注册为 Spring Bean：</p>
  * <ul>
  *   <li>新路径：{@code com.orion.api.annotation.CommandHandler} / {@code QueryHandler}</li>
- *   <li>旧路径：{@code com.orion.core.application.annotation.CommandHandler} / {@code QueryHandler}</li>
  * </ul>
  *
  * <p>触发方式：</p>
@@ -42,17 +41,11 @@ public class OrionHandlerBeanDefinitionRegistrar implements ImportBeanDefinition
 
     private static final Logger log = LoggerFactory.getLogger(OrionHandlerBeanDefinitionRegistrar.class);
 
-    /** P1-2 起 orion-api 提供的纯业务契约 CommandHandler（无 @Service） */
-    private static final Class<com.orion.api.annotation.CommandHandler> NEW_COMMAND_HANDLER =
+    /** orion-api 提供的纯业务契约 CommandHandler（无 @Service） */
+    private static final Class<com.orion.api.annotation.CommandHandler> COMMAND_HANDLER =
             com.orion.api.annotation.CommandHandler.class;
-    private static final Class<com.orion.api.annotation.QueryHandler> NEW_QUERY_HANDLER =
+    private static final Class<com.orion.api.annotation.QueryHandler> QUERY_HANDLER =
             com.orion.api.annotation.QueryHandler.class;
-
-    /** 旧路径 CommandHandler（@Deprecated，P1-9 删除） */
-    private static final Class<com.orion.core.application.annotation.CommandHandler> OLD_COMMAND_HANDLER =
-            com.orion.core.application.annotation.CommandHandler.class;
-    private static final Class<com.orion.core.application.annotation.QueryHandler> OLD_QUERY_HANDLER =
-            com.orion.core.application.annotation.QueryHandler.class;
 
     private Environment environment;
     private ListableBeanFactory beanFactory;
@@ -107,10 +100,8 @@ public class OrionHandlerBeanDefinitionRegistrar implements ImportBeanDefinition
     private ClassPathScanningCandidateComponentProvider createScanner() {
         ClassPathScanningCandidateComponentProvider scanner =
                 new ClassPathScanningCandidateComponentProvider(false, environment);
-        scanner.addIncludeFilter(new AnnotationTypeFilter(NEW_COMMAND_HANDLER, true, true));
-        scanner.addIncludeFilter(new AnnotationTypeFilter(NEW_QUERY_HANDLER, true, true));
-        scanner.addIncludeFilter(new AnnotationTypeFilter(OLD_COMMAND_HANDLER, true, true));
-        scanner.addIncludeFilter(new AnnotationTypeFilter(OLD_QUERY_HANDLER, true, true));
+        scanner.addIncludeFilter(new AnnotationTypeFilter(COMMAND_HANDLER, true, true));
+        scanner.addIncludeFilter(new AnnotationTypeFilter(QUERY_HANDLER, true, true));
         return scanner;
     }
 
@@ -185,18 +176,10 @@ public class OrionHandlerBeanDefinitionRegistrar implements ImportBeanDefinition
      */
     private String resolveBeanName(AnnotatedBeanDefinition definition) {
         Map<String, Object> annotationAttrs =
-                definition.getMetadata().getAnnotationAttributes(NEW_COMMAND_HANDLER.getName());
+                definition.getMetadata().getAnnotationAttributes(COMMAND_HANDLER.getName());
         if (annotationAttrs == null) {
             annotationAttrs = definition.getMetadata()
-                    .getAnnotationAttributes(NEW_QUERY_HANDLER.getName());
-        }
-        if (annotationAttrs == null) {
-            annotationAttrs = definition.getMetadata()
-                    .getAnnotationAttributes(OLD_COMMAND_HANDLER.getName());
-        }
-        if (annotationAttrs == null) {
-            annotationAttrs = definition.getMetadata()
-                    .getAnnotationAttributes(OLD_QUERY_HANDLER.getName());
+                    .getAnnotationAttributes(QUERY_HANDLER.getName());
         }
         if (annotationAttrs != null && annotationAttrs.containsKey("value")) {
             Object value = annotationAttrs.get("value");

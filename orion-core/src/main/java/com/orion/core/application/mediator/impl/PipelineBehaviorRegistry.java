@@ -4,11 +4,8 @@ import com.orion.api.filter.Exchange;
 import com.orion.api.filter.ExchangeType;
 import com.orion.api.filter.Filter;
 import com.orion.api.filter.FilterType;
-import com.orion.core.application.mediator.PipelineBehavior;
 import lombok.extern.slf4j.Slf4j;
 
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
@@ -16,7 +13,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Stream;
 
 /**
- * Filter / legacy PipelineBehavior 注册器。
+ * Filter 注册器。
  */
 @Slf4j
 public class PipelineBehaviorRegistry {
@@ -44,14 +41,6 @@ public class PipelineBehaviorRegistry {
         return this;
     }
 
-    /**
-     * @deprecated P2-2 起迁移到 {@link #addFilter(Filter)}。
-     */
-    @Deprecated
-    public PipelineBehaviorRegistry addBehavior(PipelineBehavior<?, ?> behavior) {
-        return addFilter(behavior);
-    }
-
     @SuppressWarnings("unchecked")
     public synchronized <T extends Exchange<?>> List<Filter<T>> getFilters(ExchangeType type) {
         if (type == null) {
@@ -77,27 +66,7 @@ public class PipelineBehaviorRegistry {
 
     private boolean supports(Filter<? extends Exchange<?>> filter, ExchangeType type) {
         FilterType annotation = filter.getClass().getAnnotation(FilterType.class);
-        if (annotation != null) {
-            return Stream.of(annotation.value()).anyMatch(type::equals);
-        }
-        if (filter instanceof PipelineBehavior<?, ?>) {
-            return type == ExchangeType.COMMAND;
-        }
-        return true;
-    }
-
-    /**
-     * @deprecated P2-2 起迁移到 {@link #getFilters(ExchangeType)}。
-     */
-    @Deprecated
-    public List<PipelineBehavior<?, ?>> getBehaviors() {
-        List<PipelineBehavior<?, ?>> behaviors = new ArrayList<>();
-        for (Filter<? extends Exchange<?>> filter : filters) {
-            if (filter instanceof PipelineBehavior<?, ?> behavior) {
-                behaviors.add(behavior);
-            }
-        }
-        return Collections.unmodifiableList(behaviors);
+        return annotation == null || Stream.of(annotation.value()).anyMatch(type::equals);
     }
 
     public int size() {

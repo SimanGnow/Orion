@@ -10,9 +10,9 @@ import com.orion.api.filter.Exchange;
 import com.orion.api.filter.ExchangeType;
 import com.orion.api.filter.Filter;
 import com.orion.api.filter.FilterChain;
+import com.orion.api.filter.FilterType;
 import com.orion.core.application.RequestHandler;
 import com.orion.core.application.mediator.IMediator;
-import com.orion.core.application.mediator.PipelineBehavior;
 import com.orion.core.application.mediator.impl.PipelineBehaviorRegistry;
 import com.orion.event.bus.DomainEventBus;
 import com.orion.event.bus.EventBus;
@@ -68,22 +68,22 @@ class StarterCoreAutoConfigurationTest {
     }
 
     @Test
-    @DisplayName("legacy PipelineBehavior bean 不进入事件 Filter 链")
-    void legacyPipelineBehaviorBeanSkippedByEventChain() {
-        runner.withUserConfiguration(LegacyPipelineBehaviorConfig.class).run(context -> {
+    @DisplayName("仅命令 Filter bean 不进入事件 Filter 链")
+    void commandOnlyFilterBeanSkippedByEventChain() {
+        runner.withUserConfiguration(CommandOnlyStarterFilterConfig.class).run(context -> {
             assertThat(context).hasNotFailed();
 
-            LegacyPipelineBehavior behavior = context.getBean(LegacyPipelineBehavior.class);
+            CommandOnlyStarterFilter filter = context.getBean(CommandOnlyStarterFilter.class);
             PipelineBehaviorRegistry registry = context.getBean(PipelineBehaviorRegistry.class);
             assertThat(registry.getFilters(ExchangeType.COMMAND).stream()
-                    .anyMatch(filter -> filter == (Object) behavior)).isTrue();
+                    .anyMatch(candidate -> candidate == (Object) filter)).isTrue();
             assertThat(registry.getFilters(ExchangeType.EVENT).stream()
-                    .noneMatch(filter -> filter == (Object) behavior)).isTrue();
+                    .noneMatch(candidate -> candidate == (Object) filter)).isTrue();
 
             context.getBean(DomainEventBus.class)
-                    .publish(EventProcessingMode.SYNC, domainEventData(new StarterDomainEvent("legacy")));
+                    .publish(EventProcessingMode.SYNC, domainEventData(new StarterDomainEvent("command-only")));
 
-            assertThat(behavior.invoked()).isZero();
+            assertThat(filter.invoked()).isZero();
         });
     }
 
@@ -114,20 +114,21 @@ class StarterCoreAutoConfigurationTest {
     }
 
     @Configuration(proxyBeanMethods = false)
-    static class LegacyPipelineBehaviorConfig {
+    static class CommandOnlyStarterFilterConfig {
         @Bean
-        LegacyPipelineBehavior legacyPipelineBehavior() {
-            return new LegacyPipelineBehavior();
+        CommandOnlyStarterFilter commandOnlyStarterFilter() {
+            return new CommandOnlyStarterFilter();
         }
     }
 
-    static final class LegacyPipelineBehavior implements PipelineBehavior<Request, Object> {
+    @FilterType(ExchangeType.COMMAND)
+    static final class CommandOnlyStarterFilter implements Filter<Exchange<Request>> {
         private final AtomicInteger invoked = new AtomicInteger();
 
         @Override
-        public Object handle(Request request, Next<Request, Object> next) {
+        public void filter(Exchange<Request> exchange, FilterChain<Exchange<Request>> next) throws Exception {
             invoked.incrementAndGet();
-            return next.invoke(request);
+            next.next(exchange);
         }
 
         int invoked() {
