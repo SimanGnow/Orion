@@ -81,9 +81,12 @@
           "orion-outbox/orion-outbox-jpa/src/main/java/com/orion/outbox/jpa/entity/OutboxEvent.java",
           "orion-test-support-jpa/src/test/java/com/orion/test/jpa/outbox/OutboxRowFixturesTest.java"
   );
+
+  private static final Pattern LEGACY_EVENT_TYPE_METHOD =
+          Pattern.compile("\\bgetEventType\\s*\\(");
   ```
 
-  Implement these six tests; the guard itself is excluded from its FQN scan so its string constants do not self-match:
+  Implement these seven tests: six retirement checks and one positive check that the explicitly retained query-JPA module and `QuerydslWrapper` surface remain. The guard itself is excluded from its FQN scan so its string constants do not self-match:
 
   ```java
   @Test
@@ -143,7 +146,7 @@
       Path root = findRepoRoot();
       List<String> offenders = new ArrayList<>();
       for (String path : EVENT_TYPE_CALL_SITES) {
-          if (stripComments(Files.readString(root.resolve(path))).contains("getEventType")) {
+          if (LEGACY_EVENT_TYPE_METHOD.matcher(stripComments(Files.readString(root.resolve(path)))).find()) {
               offenders.add(path);
           }
       }
@@ -159,6 +162,19 @@
       assertThat(jpaPom).doesNotContain("<artifactId>orion-query-jpa</artifactId>");
       assertThat(queryJpaPom).doesNotContain("<artifactId>h2</artifactId>");
       assertThat(queryJpaPom).doesNotContain("<include>com.h2database:h2</include>");
+  }
+
+  @Test
+  void retainedQueryJpaSurfaceRemains() throws IOException {
+      Path root = findRepoRoot();
+      assertThat(Files.readString(root.resolve("pom.xml")))
+              .contains("<module>orion-query-jpa</module>");
+      assertThat(Files.isRegularFile(root.resolve(
+              "orion-query-jpa/src/main/java/com/orion/query/jpa/QuerydslWrapper.java")))
+              .isTrue();
+      assertThat(Files.isRegularFile(root.resolve(
+              "orion-query-jpa/src/test/java/com/orion/query/jpa/QuerydslWrapperTest.java")))
+              .isTrue();
   }
   ```
 
@@ -443,7 +459,7 @@
     -Dsurefire.failIfNoSpecifiedTests=false test
   ```
 
-  Expected: all commands are GREEN. The guard’s six methods prove the exact same conditions that produced its recorded RED, `JpaOutboxEventMapperTest` proves DOMAIN/INTEGRATION kind behavior, `OutboxRowFixturesTest` proves fixture use of the canonical accessor, and `QuerydslWrapperTest` proves the retained active helper.
+  Expected: all commands are GREEN. The guard’s six retirement methods prove the exact same removed conditions that produced its recorded RED, while its seventh method proves the retained query-JPA module and `QuerydslWrapper` surface still exist. `JpaOutboxEventMapperTest` proves DOMAIN/INTEGRATION kind behavior, `OutboxRowFixturesTest` proves fixture use of the canonical accessor, and `QuerydslWrapperTest` proves the retained active helper.
 
 - [ ] **Step 6: Commit the atomic source/contract/dependency removal.**
 

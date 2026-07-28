@@ -26,7 +26,7 @@
 - `core.domain.EntityId`
 - `core.outbox.{WorkerIdGenerator,DefaultWorkerIdGenerator,OutboxRepository}`
 
-红线保留：`core.event.integration.IntegrationEvent`、`ReceivedEventRepository`、event-data 包装家族、`core.outbox.OutboxEventEntity`、`OutboxEventFactory`、`RequestHandler`、`IMediator`、`CommandLock`、`LockConfig`、`PipelineBehaviorRegistry` 与真实 query-JPA 类型。`OutboxEventEntity#getEventType()` 按 ADR 保留至 3.0。
+红线保留：`core.event.integration.IntegrationEvent`、`ReceivedEventRepository`、event-data 包装家族、`core.outbox.OutboxEventEntity`、`OutboxEventFactory`、`RequestHandler`、`IMediator`、`CommandLock`、`LockConfig`、`PipelineBehaviorRegistry` 与真实 query-JPA 类型。前述 query-JPA / `OutboxEventEntity#getEventType()` 表述是 SR-3b 验收当日的范围快照：`getEventType()` 当时按 ADR 保留至 3.0，`ReadDb` / `QueryDslHelper` 当时不在 SR-3b 删除集；该两项结论已被 ADR-0007 于 2026-07-28 作出的 SR-4a 扩展裁决取代。SR-4a 实际删除了旧方法与四个 JPA/query-JPA API，而 `QuerydslWrapper` 和 `orion-query-jpa` 模块仍保留。
 
 新增 `LockApplicationOutboxShimRetirementGuardTest`，持续检查 14 个源文件、精确 FQN/反射或资源/POM 引用、同包简单名继承边，以及 `PipelineBehaviorRegistry` / legacy `@Subscribe` 运行时分支均不存在。守卫自身是精确 FQN 扫描的唯一排除项；Java 注释会先剥离，文档历史命中不被误判为活跃引用。
 
@@ -138,8 +138,8 @@ python3 .claude/skills/review-followup-closure/scripts/consistency_sweep.py \
 ## 已知遗留
 
 1. `ReceivedEventRepository` 是 ADR-0007 的永久红线；不属于 SR-3b 删除集。
-2. `OutboxEventEntity#getEventType()` 是外部实现兼容锚点，按 ADR 保留至 3.0；SR-4a 负责登记其后续裁决项。
-3. jpa 转发壳、migration 终态收口、测试基线重定和 5x 门禁仍分别属于 SR-4a / SR-4b，本任务未宣称完成。
+2. （历史快照）`OutboxEventEntity#getEventType()` 在 SR-3b 当时是外部实现兼容锚点，并按 ADR 登记至 3.0；该项已被 ADR-0007 于 2026-07-28 作出的 SR-4a 扩展裁决取代，SR-4a 已删除两份声明及 `OutboxEvent` 的兼容覆盖。
+3. （历史快照）jpa 转发壳当时仍属于 SR-4a 后续范围；SR-4a 已完成 JPA/query-JPA API 退役，最终 migration 指南收口、测试基线重定和 5x 门禁仍属于 SR-4b，本任务未宣称完成。
 
 ## Refs
 
