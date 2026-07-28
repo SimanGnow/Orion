@@ -71,6 +71,24 @@
 | ④⑥（可观察行为与红线） | —（从被删 shim 测试迁出的既有覆盖） | `DefaultInvokerDispatchIT` + `EventRedlineContractTest` 先于删除执行 GREEN，随后全量回归仍绿 |
 | ⑦（ArchUnit baseline） | 首次全量构建暴露 frozen cycle 的摘要从 58 变为 56，`PackageCycleTest` 因旧精确记录失效而红；未将 store 清空或手改扩大 | 临时启用 `freeze.refreeze=true` 由 ArchUnit 重生成记录、恢复 `false` 后单测 GREEN；最终全量 `clean install` exit=0 |
 
+## Review followup closure（2026-07-28）
+
+本次按 `57b4568..908a3d8` 复核 SR-3a。可追溯的上游 P0 是 SR-0 r11 的「SR-3a 不得把删除集测试编译断链留给 SR-3b」；本次同时修复了复核发现的验收追溯问题。三个原子事项均已关闭，未使用例外。
+
+| Finding | 处置 | 关闭证据 |
+| --- | --- | --- |
+| SR3A-P0-01（SR-3a→SR-3b 测试编译闭合） | ✅ CLOSED | `f527568` 已删除 `ShimInterfaceCompatTest` / shim 部分 `EventTypeShimCompatTest`，并把三个 `RedisEventBusTopicResolver*IT` 的总线注入迁到新端口；`EventBusShimRetirementGuardTest`、`ShimImportMigrationGuardTest` 及包含三条 Topic Resolver IT 的 Redis/MySQL 回归均绿。 |
+| SR3A-P1-02（执行/验收追溯一致性） | ✅ CLOSED | 实施计划 26 个已执行步骤均已回填；本记录与验收索引同时列出实现 commit `f527568` 和验收记录 commit `908a3d8`。 |
+| SR3A-P2-03（执行日期） | ✅ CLOSED | r17 与验收索引均改为提交事实日期 2026-07-28（`f527568` / `908a3d8` 的 author timestamp）。 |
+
+复核命令与结果：
+
+- `mvn -q -Dmaven.repo.local=/Users/simanone/Developer/Java/EAAS/.m2/repository -pl orion-integration-test -am -Dtest=DefaultInvokerDispatchIT,EventRedlineContractTest,EventBusShimRetirementGuardTest,ShimImportMigrationGuardTest -Dsurefire.failIfNoSpecifiedTests=false test` → exit=0。
+- 含 `StarterAllAggregationShellIT`、`ExternalApiIntegrationEventIT`、三个 `RedisEventBusTopicResolver*IT`、`RedisStreamRecoveryIT`、`RedisReplayIdempotencyIT` 与 `RedisStreamFidelityIT` 的 Testcontainers 回归 → exit=0。
+- `StarterRedisAutoConfigurationTest`、`StarterRedisCoreCompositionTest`、`StarterRedisBootIT` 的 Redis/MySQL Testcontainers 装配回归 → exit=0。
+- `PackageCycleTest` → exit=0；删除集精确 FQN 的 Java（排除退役守卫自身）与 pom/resource 扫描均无输出。
+- `python3 .claude/skills/review-followup-closure/scripts/consistency_sweep.py --root /Users/simanone/Developer/Java/Orion --config /private/tmp/sr3a-consistency-sweep.json` → 15/15 PASS。
+
 ## 已知遗留
 
 1. **SR-3b 语义仍保留** — `core.@Subscribe` 的反射读取与 `LegacyCoreSubscribeEvent` 不属于本任务，白名单只为这一条保留，待 SR-3b 处理。
@@ -79,6 +97,7 @@
 
 ## Refs
 
-- 主 commit：`f527568`
+- 实现 commit：`f527568`
+- 验收记录 commit：`908a3d8`
 - 上游：SR-0（ADR-0007）、SR-1（import 迁移）、SR-2（壳模块退役）
 - 下游：SR-3b（lock/application/outbox 别名与 legacy `@Subscribe`）；SR-4b（migration 收口与基线重定）

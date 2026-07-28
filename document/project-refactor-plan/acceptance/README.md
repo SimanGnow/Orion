@@ -95,7 +95,7 @@
 | 2.x-SR-1 仓内旧 import 迁移（additive 零删除）- EntityId/event.bus/Subscribe/Command/CommandHandler/DomainEventHandler 非载体切新包 | ✅ 已验收（review 已 followup ×3；M0 §0.5 重扫闭合） | [2x-sr1-import-migration.md](./2x-sr1-import-migration.md) | `26b6c8f` + `e2b540a` + `f59715e` + `3602b1f` |
 | 2.1-M0 复审整改 → SR-0/SR-1 合流与 §0.5 重扫 → 2.1.0 收口 | ✅ 已验收（C0 M0-A、#16、版本、5x 门禁、main fast-forward） | [2.1-m0-release-closure.md](./2.1-m0-release-closure.md) | `72d694d` + `9999ea3` + `3602b1f` + `1cd01a6` |
 | 2.x-SR-2 退役 orion-redis / orion-infrastructure 壳模块（**破坏性**：旧 artifactId 与旧包不再存在）+ 边界守卫拆分更名 | ✅ 已验收（review 已 followup ×1；2026-07-27；守卫 RED→GREEN ×2；全量 520→517 tests 零红） | [2x-sr2-shell-module-retirement.md](./2x-sr2-shell-module-retirement.md) | `223b195` + `64bc863` + followup |
-| 2.x-SR-3a 退役 core event/bus 别名 + 活跃调用方迁移 + 双接口兼容路径摘除（**破坏性**：11 个旧类型不再存在） | ✅ 已验收（2026-07-27；11 文件守卫 RED→GREEN；全量 reactor 零红） | [2x-sr3a-event-bus-shim-retirement.md](./2x-sr3a-event-bus-shim-retirement.md) | `f527568` |
+| 2.x-SR-3a 退役 core event/bus 别名 + 活跃调用方迁移 + 双接口兼容路径摘除（**破坏性**：11 个旧类型不再存在） | ✅ 已验收（review 已 followup ×1；2026-07-28；11 文件守卫 RED→GREEN；全量 reactor 零红） | [2x-sr3a-event-bus-shim-retirement.md](./2x-sr3a-event-bus-shim-retirement.md) | `f527568` + `908a3d8` |
 
 ## 跨任务通用遗留
 

@@ -50,7 +50,7 @@
 - Create: `orion-integration-test/src/test/java/com/orion/it/event/EventRedlineContractTest.java`
 - Read: `orion-integration-test/src/test/java/com/orion/it/arch/EventTypeShimCompatTest.java:92-117`
 
-- [ ] **Step 1: Add the independent behavior test using only API/event-core types.**
+- [x] **Step 1: Add the independent behavior test using only API/event-core types.**
 
 ```java
 @Test
@@ -67,7 +67,7 @@ void pureApiDomainEventIsDispatchedByDefaultInvoker() {
 
 Use a local nested API-only event/data implementation (or the exact prior anonymous implementations); do not import `com.orion.core.event.*`.
 
-- [ ] **Step 2: Move the retained-redline assertions into a separate contract test before deleting the shim test.**
+- [x] **Step 2: Move the retained-redline assertions into a separate contract test before deleting the shim test.**
 
 Keep the following intentional contracts, which are not themselves aliases being retired:
 
@@ -90,7 +90,7 @@ assertThat(com.orion.api.event.Event.class)
 
 Also preserve the prior `coreDataInstanceFlowsThroughNewBusPort` assertion under this redline contract test: retained legacy data-wrapper instances must still flow through the new `com.orion.event.bus.DomainEventBus` method signature.
 
-- [ ] **Step 3: Run both transfer tests before deleting their source test.**
+- [x] **Step 3: Run both transfer tests before deleting their source test.**
 
 Run:
 `mvn -q -Dmaven.repo.local=/Users/simanone/Developer/Java/EAAS/.m2/repository -pl orion-integration-test -am -Dtest=DefaultInvokerDispatchIT,EventRedlineContractTest -Dsurefire.failIfNoSpecifiedTests=false test`
@@ -102,7 +102,7 @@ Expected: GREEN. This is a preservation transfer, not the RED for a new behavior
 **Files:**
 - Create: `orion-integration-test/src/test/java/com/orion/it/arch/EventBusShimRetirementGuardTest.java`
 
-- [ ] **Step 1: Write a source-level guard that: (a) asserts the eleven manifest source files are absent; (b) scans Java production/test sources, excluding itself and stripped comments, for exact deleted FQNs using lexical token boundaries; (c) checks all three `core.event.Event` dependency edges; (d) performs the manifest-wide §0.5(a3) same-package simple-name scan.**
+- [x] **Step 1: Write a source-level guard that: (a) asserts the eleven manifest source files are absent; (b) scans Java production/test sources, excluding itself and stripped comments, for exact deleted FQNs using lexical token boundaries; (c) checks all three `core.event.Event` dependency edges; (d) performs the manifest-wide §0.5(a3) same-package simple-name scan.**
 
 ```java
 private static final Set<String> RETIRED_TYPES = Set.of(
@@ -120,7 +120,7 @@ Use the repository-root discovery pattern from `ShellModuleRetirementGuardTest`;
 
 The three explicit edges are: `DomainEvent implements ..., Event`; `IntegrationEvent`'s import and `implements ..., Event`; and `EventData<T extends Event>`'s import/bound. The §0.5(a3) scan also examines every deleted type's own package for simple-name `extends`, `implements`, and generic-bound references; it is not limited to those three known edges.
 
-- [ ] **Step 2: Run the guard before production edits.**
+- [x] **Step 2: Run the guard before production edits.**
 
 Run:
 `mvn -q -Dmaven.repo.local=/Users/simanone/Developer/Java/EAAS/.m2/repository -pl orion-integration-test -am -Dtest=EventBusShimRetirementGuardTest -Dsurefire.failIfNoSpecifiedTests=false test`
@@ -137,7 +137,7 @@ Expected: RED because the manifest files and active compatibility references sti
 - Modify: `orion-core/src/main/java/com/orion/core/event/data/EventData.java`
 - Verify: `orion-core/src/main/java/com/orion/core/event/data/{DomainEventData,IntegrationEventData}.java`
 
-- [ ] **Step 1: Remove only the old `Event` edge from the two redline base classes.**
+- [x] **Step 1: Remove only the old `Event` edge from the two redline base classes.**
 
 ```java
 public abstract class DomainEvent implements com.orion.api.event.DomainEvent { }
@@ -146,7 +146,7 @@ public abstract class IntegrationEvent implements com.orion.api.event.Integratio
 
 Remove the core `Event` import from `IntegrationEvent`; preserve its topic behavior and legacy `@Subscribe` fallback for SR-3b.
 
-- [ ] **Step 2: Change the retained legacy event-data wrapper's bound to the API interface.**
+- [x] **Step 2: Change the retained legacy event-data wrapper's bound to the API interface.**
 
 ```java
 import com.orion.api.event.Event;
@@ -155,7 +155,7 @@ public interface EventData<T extends Event> extends com.orion.api.event.data.Eve
 
 Keep `DomainEventData` and `IntegrationEventData` as retained wrappers; confirm their existing generic bounds remain valid via compilation.
 
-- [ ] **Step 3: Run core compilation and wrapper tests.**
+- [x] **Step 3: Run core compilation and wrapper tests.**
 
 Run:
 `mvn -q -Dmaven.repo.local=/Users/simanone/Developer/Java/EAAS/.m2/repository -pl orion-core -am test`
@@ -171,7 +171,7 @@ Expected: GREEN before deleting aliases.
 - Modify: `orion-spring/src/main/java/com/orion/spring/event/integration/{TopicRegistry,IntegrationEventHandlerInvoker}.java`
 - Modify: `orion-test-support-core/src/main/java/com/orion/test/eventbus/Fake{Domain,Integration}EventBus.java`
 
-- [ ] **Step 1: Change imports/declared bean types to the matching new ports.**
+- [x] **Step 1: Change imports/declared bean types to the matching new ports.**
 
 ```java
 // strategies
@@ -182,7 +182,7 @@ public EventHandlerInvoker eventHandlerInvoker() { return new EventHandlerInvoke
 import com.orion.event.bus.IntegrationEventBus; // or DomainEventBus
 ```
 
-- [ ] **Step 2: Remove only old-interface `implements` clauses from `TopicRegistry` and `IntegrationEventHandlerInvoker`; retain their new interfaces and all behavior.**
+- [x] **Step 2: Remove only old-interface `implements` clauses from `TopicRegistry` and `IntegrationEventHandlerInvoker`; retain their new interfaces and all behavior.**
 
 ```java
 public class TopicRegistry implements IntegrationEventTopicProvider,
@@ -192,7 +192,7 @@ public class IntegrationEventHandlerInvoker implements IntegrationEventConsumer 
 
 At the same time rewrite their stale Javadocs: they must no longer claim dual-interface injection compatibility. Preserve references to redline `core.IntegrationEvent`, `ReceivedEventRepository`, and legacy `@Subscribe` behavior where they describe behavior still owned by SR-3b.
 
-- [ ] **Step 3: Remove approved deprecated constructors and migrate every in-repository call to the full/new signature.**
+- [x] **Step 3: Remove approved deprecated constructors and migrate every in-repository call to the full/new signature.**
 
 ```java
 new RedisStreamListener(consumer, redisTemplate, properties, typeResolver, deserializer);
@@ -203,11 +203,11 @@ new IntegrationEventHandlerInvoker(repository, "explicit-consumer-id");
 
 For test-only consumers use stable, descriptive IDs; do not retain an overload merely for test convenience. Use `"__default__"` specifically for `RedisEventBusTopicResolverStubIT` and `RedisStreamFidelityIT` to preserve the deleted overload's semantics. In `RedisStreamRecoveryIT` and `RedisReplayIdempotencyIT`, pass an explicit `IntegrationEventDeserializer(new GsonEventJsonCodec())` to the full listener/recovery constructors (reuse the existing `deserializer` in replay) so their old default-codec behavior remains equivalent.
 
-- [ ] **Step 4: Make direct module dependencies and documentation truthful.**
+- [x] **Step 4: Make direct module dependencies and documentation truthful.**
 
 Add direct `orion-event-core` dependency to `orion-test-support-core/pom.xml` because fake buses now import its event-bus ports; do not rely on a transitive dependency. Update the obsolete shim-oriented comment in `orion-core/pom.xml` to describe the remaining event-core dependency rather than a retired compatibility relationship.
 
-- [ ] **Step 5: Run focused adapter and fake tests.**
+- [x] **Step 5: Run focused adapter and fake tests.**
 
 Run:
 `mvn -q -Dmaven.repo.local=/Users/simanone/Developer/Java/EAAS/.m2/repository -pl orion-test-support-core,orion-spring,orion-event-bus-redis,orion-spring-boot-starter-core -am test`
@@ -219,12 +219,12 @@ Expected: GREEN.
 **Files:**
 - Delete: the eleven files enumerated in “Scope and fixed decisions”.
 
-- [ ] **Step 1: Delete the manifest classes/interfaces; do not delete redline classes or data wrappers.**
-- [ ] **Step 2: Tighten architecture policy to match the removal.**
+- [x] **Step 1: Delete the manifest classes/interfaces; do not delete redline classes or data wrappers.**
+- [x] **Step 2: Tighten architecture policy to match the removal.**
 
 Remove `com.orion.core.event.bus..` from `ArchitectureRules.EVENT_BUS_REDIS_ALLOWED_PACKAGES` and rewrite the accompanying “residual shim” comment/Javadoc. The boundary rule must no longer allow an already-retired package.
 
-- [ ] **Step 3: Compile the dependent reactor slice to discover any unlisted active reference.**
+- [x] **Step 3: Compile the dependent reactor slice to discover any unlisted active reference.**
 
 Run:
 `mvn -q -Dmaven.repo.local=/Users/simanone/Developer/Java/EAAS/.m2/repository -pl orion-core,orion-event-bus-redis,orion-spring,orion-spring-boot-starter-core,orion-test-support-core -am test`
@@ -242,17 +242,17 @@ Expected: GREEN; any old-type compilation error is a scope-owned migration, not 
 - Delete: `orion-integration-test/src/test/java/com/orion/it/arch/EventTypeShimCompatTest.java`
 - Delete: `orion-integration-test/src/test/java/com/orion/it/arch/ShimInterfaceCompatTest.java`
 
-- [ ] **Step 1: Use `com.orion.event.bus.IntegrationEventBus` for retained test injection.**
+- [x] **Step 1: Use `com.orion.event.bus.IntegrationEventBus` for retained test injection.**
 
 Keep the legacy `@Subscribe` scenarios intact, since they are explicitly owned by SR-3b; only their removed bus-type injection must change now.
 
 Remove the now-false old-type injection comments and `@SuppressWarnings("deprecation")` annotations from `StarterAllAggregationShellIT` and `ExternalApiIntegrationEventIT`. State the intended 2.2 source-breaking contract instead; do not retain “1.x code unchanged” claims.
 
-- [ ] **Step 2: Use the full listener/recovery constructors and explicit invoker consumer IDs in every remaining direct test construction.**
+- [x] **Step 2: Use the full listener/recovery constructors and explicit invoker consumer IDs in every remaining direct test construction.**
 
-- [ ] **Step 3: Delete tests whose only contract is old shim assignability, after the standalone P2-3 test is green.**
+- [x] **Step 3: Delete tests whose only contract is old shim assignability, after the standalone P2-3 test is green.**
 
-- [ ] **Step 4: Run the affected test suites, with containers enabled for fidelity tests.**
+- [x] **Step 4: Run the affected test suites, with containers enabled for fidelity tests.**
 
 Run:
 `env JAVA_HOME=/Users/simanone/.sdkman/candidates/java/21.0.9-amzn PATH=/Users/simanone/.sdkman/candidates/java/21.0.9-amzn/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin mvn -q -Dmaven.repo.local=/Users/simanone/Developer/Java/EAAS/.m2/repository -pl orion-integration-test -am -Dskip.testcontainers=false -Dtest=DefaultInvokerDispatchIT,EventRedlineContractTest,StarterAllAggregationShellIT,ExternalApiIntegrationEventIT,RedisEventBusTopicResolverStandaloneIT,RedisEventBusTopicResolverStarterCoreIT,RedisEventBusTopicResolverStubIT,RedisStreamRecoveryIT,RedisReplayIdempotencyIT,RedisStreamFidelityIT -Dsurefire.failIfNoSpecifiedTests=false test`
@@ -269,7 +269,7 @@ Run the starter-redis composition/boot tests too, because `RedisStreamConsumerAu
 - Modify: `ShimImportMigrationGuardTest.java` to remove all SR-3a carrier entries.
 - Test: `EventBusShimRetirementGuardTest.java`
 
-- [ ] **Step 1: Re-run the exact guard that was RED.**
+- [x] **Step 1: Re-run the exact guard that was RED.**
 
 Before the run, remove these eight paths from `CARRIER_WHITELIST`: `RedisEventBus`, `StarterAllAggregationShellIT`, all three `RedisEventBusTopicResolver*IT`, `ExternalApiIntegrationEventIT`, and both fake buses. Keep the SR-3b-owned `LegacyCoreSubscribeEvent` entry. Update the guard's Javadoc to make that ownership split explicit.
 
@@ -278,7 +278,7 @@ Run:
 
 Expected: GREEN.
 
-- [ ] **Step 2: Run and record the §0.5 four routes with reproducible roots and token-safe patterns.**
+- [x] **Step 2: Run and record the §0.5 four routes with reproducible roots and token-safe patterns.**
 
 Use the exact manifest FQNs and `(?<![\\w$])...(?![\\w$])` token boundaries. Record separate outputs for:
 1. **(a1) compile references:** `*.java` under every module `src/main` and `src/test` (imports, FQN code references);
@@ -288,7 +288,7 @@ Use the exact manifest FQNs and `(?<![\\w$])...(?![\\w$])` token boundaries. Rec
 
 Expected: deleted-type compile and reflection/string routes are empty. Redline references are reviewed, comments are not blockers.
 
-- [ ] **Step 3: Run the full reactor verification.**
+- [x] **Step 3: Run the full reactor verification.**
 
 Run:
 `env JAVA_HOME=/Users/simanone/.sdkman/candidates/java/21.0.9-amzn PATH=/Users/simanone/.sdkman/candidates/java/21.0.9-amzn/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin mvn -q -Dmaven.repo.local=/Users/simanone/Developer/Java/EAAS/.m2/repository clean install`
@@ -304,9 +304,9 @@ Expected: exit 0.
 - Modify: `document/project-refactor-plan/acceptance/README.md`
 - Modify: `document/project-refactor-plan/09-execution-plan-2.x-shim-retirement.md` only for factual status/scan evidence updates
 
-- [ ] **Step 1: Record the design authority, exact deletion manifest, redline preservation, all test results, and the RED/GREEN commands/results.**
-- [ ] **Step 2: Update the acceptance index with the implementation and documentation commit hashes.**
-- [ ] **Step 3: Make intentional commits: code/tests first, then acceptance/index documentation.**
+- [x] **Step 1: Record the design authority, exact deletion manifest, redline preservation, all test results, and the RED/GREEN commands/results.**
+- [x] **Step 2: Update the acceptance index with the implementation and documentation commit hashes.**
+- [x] **Step 3: Make intentional commits: code/tests first, then acceptance/index documentation.**
 
 Suggested commit messages:
 
