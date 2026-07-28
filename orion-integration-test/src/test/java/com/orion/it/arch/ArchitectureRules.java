@@ -109,13 +109,12 @@ public final class ArchitectureRules {
      * orion-projection-jpa 仅允许依赖的包（2.1-C2 + C3a AutoConfig）。
      *
      * <p>ADR-0006 §2.11：依赖 {@code orion-projection-core}（{@link com.orion.projection.TransactionalProjectionStore} SPI）
-     * + {@code orion-query-jpa}（{@code EntityManager} 经 spring-boot-starter-data-jpa 传递；{@code QuerydslWrapper} 供 C4 读侧）；
-     * 不依赖 {@code orion-core}。{@code jakarta.persistence..} 承载 {@code JpaProjectionStore}/{@code JpaProjectionCheckpointStore}。
+     * + 直接声明的 {@code spring-boot-starter-data-jpa}；不依赖 {@code orion-core}。
+     * {@code jakarta.persistence..} 承载 {@code JpaProjectionStore}/{@code JpaProjectionCheckpointStore}。
      * C3a {@code OrionProjectionJpaAutoConfig} 需 spring-boot autoconfigure / context（镜像 query-mongo 允许列表）。</p>
      */
     public static final String[] PROJECTION_JPA_ALLOWED_PACKAGES = {
             "com.orion.projection..",
-            "com.orion.query.jpa..",
             "com.orion.api..",
             "java..",
             "jakarta.persistence..",
@@ -137,23 +136,6 @@ public final class ArchitectureRules {
             "org.springframework.data.domain..",
             "org.springframework.data.mongodb..",
             "lombok.."
-    };
-
-    /** orion-query-jpa 仅允许 QueryDSL/JPA 查询工具相关依赖（P1-5 硬性规则）。 */
-    public static final String[] QUERY_JPA_ALLOWED_PACKAGES = {
-            "com.orion.query.jpa..",
-            "com.orion.api..",
-            "java..",
-            "com.querydsl..",
-            "jakarta.annotation..",
-            "jakarta.persistence..",
-            "org.apache.commons.lang3..",
-            "org.slf4j..",
-            "org.springframework.beans..",
-            "org.springframework.context..",
-            "org.springframework.data.domain..",
-            "org.springframework.data.jpa..",
-            "org.springframework.transaction.."
     };
 
     /**
@@ -404,25 +386,19 @@ public final class ArchitectureRules {
     }
 
     /**
-     * orion-projection-jpa: 仅 orion-projection-core + orion-query-jpa + jakarta.persistence + slf4j + lombok（2.1-C2）。
+     * orion-projection-jpa: 仅 projection-core + 直接 JPA/Boot API + slf4j + lombok（2.1-C2）。
      * <p>ADR-0006 §2.11：不依赖 orion-core。{@code JpaProjectionStore} 实现 {@link com.orion.projection.TransactionalProjectionStore}
      * （同事务写契约，C2 参考实现）。</p>
      */
     public static ArchRule projectionJpaOnlyAllowedDeps() {
         return onlyAllowedDeps(PROJECTION_JPA_ALLOWED_PACKAGES,
-                "orion-projection-jpa must only depend on orion-projection-core + orion-query-jpa + jakarta.persistence (not orion-core)");
+                "orion-projection-jpa must only depend on projection-core + direct JPA/Boot APIs (not orion-core)");
     }
 
     /** orion-query-mongo: 仅 Mongo 查询工具相关依赖，禁止 JPA / Redis / Mediator。 */
     public static ArchRule queryMongoOnlyAllowedDeps() {
         return onlyAllowedDeps(QUERY_MONGO_ALLOWED_PACKAGES,
                 "orion-query-mongo must only depend on Mongo query APIs and Spring Mongo integration");
-    }
-
-    /** orion-query-jpa: 仅 QueryDSL/JPA 查询工具相关依赖，禁止 Redis / Mediator / 业务实现模块。 */
-    public static ArchRule queryJpaOnlyAllowedDeps() {
-        return onlyAllowedDeps(QUERY_JPA_ALLOWED_PACKAGES,
-                "orion-query-jpa must only depend on QueryDSL/JPA query APIs and Spring Data JPA");
     }
 
     /** orion-event-bus-inmemory: 仅内存事件总线依赖，禁止 Redis / Redisson / JPA。 */

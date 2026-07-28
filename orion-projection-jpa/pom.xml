@@ -18,11 +18,10 @@
             <groupId>com.orion</groupId>
             <artifactId>orion-projection-core</artifactId>
         </dependency>
-        <!-- orion-query-jpa：QueryDSL/JPA 工具（EntityManager 经 spring-boot-starter-data-jpa 传递；
-             QuerydslWrapper 供 C4 读侧经 QueryHandler 查读模型，ADR-0006 §2.11）。 -->
+        <!-- SR-4c：直接拥有 JPA/Boot 编译期契约；不再经已退役的 query-JPA 模块传递。 -->
         <dependency>
-            <groupId>com.orion</groupId>
-            <artifactId>orion-query-jpa</artifactId>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-jpa</artifactId>
         </dependency>
         <!-- Lombok -->
         <dependency>
@@ -55,8 +54,8 @@
     </dependencies>
     <build>
         <plugins>
-            <!-- 2.1-C2: enforcer allow-list - orion-projection-core + orion-query-jpa + lombok
-                 （jakarta.persistence 经 orion-query-jpa 传递；orion-core 不引入，ADR-0006 §2.11） -->
+            <!-- 2.1-C2: enforcer allow-list - projection-core + direct JPA starter + lombok
+                 （orion-core 不引入，ADR-0006 §2.11） -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-enforcer-plugin</artifactId>
@@ -74,7 +73,7 @@
                                     </excludes>
                                     <includes>
                                         <include>com.orion:orion-projection-core</include>
-                                        <include>com.orion:orion-query-jpa</include>
+                                        <include>org.springframework.boot:spring-boot-starter-data-jpa</include>
                                         <include>org.projectlombok:lombok</include>
                                         <include>org.junit.jupiter:junit-jupiter</include>
                                         <include>org.mockito:mockito-core</include>

@@ -16,7 +16,7 @@ import static com.tngtech.archunit.library.freeze.FreezingArchRule.freeze;
  * <ul>
  *   <li><b>orion-core 基线规则（frozen）</b>：锁定 orion-core 已存在的外部依赖违规
  *       （P1-5 后：{@code spring-data-commons}、{@code jakarta.persistence-api}；
- *       {@code querydsl-*} 已随 orion-query-jpa 迁出），允许存在但<b>禁止新增</b>。违规清单由 ArchUnit 自动写入
+ *       {@code querydsl-*} 已在 SR-4c 随退役模块移除，禁带保留以防回流），允许存在但<b>禁止新增</b>。违规清单由 ArchUnit 自动写入
  *       {@code arch-violations-store/}，无需手工维护。</li>
  *   <li><b>orion-api 硬性规则（disabled）</b>：orion-api 禁止依赖任何基础设施包
  *       （Spring / JPA / Redis / QueryDSL / Reactor）。P1-2 创建 orion-api 后激活。</li>
@@ -54,7 +54,7 @@ class ModuleBoundaryTest {
      * <ul>
      *   <li>{@code spring-data-commons} — 待后续 orion-persistence-jpa 迁出</li>
      *   <li>{@code jakarta.persistence-api} — 待后续 orion-persistence-jpa 迁出</li>
-     *   <li>{@code querydsl-core} / {@code querydsl-jpa} — ✅ P1-5 已迁至 orion-query-jpa</li>
+     *   <li>{@code querydsl-core} / {@code querydsl-jpa} — ✅ P1-5 已迁出，SR-4c 已随退役模块移除；禁带保留防止回流</li>
      * </ul>
      *
      * <p>P1-3 / P1-5 清理完成后通过 {@code -Dfreeze.refreeze=true} 收窄 baseline。</p>

@@ -152,30 +152,12 @@ class JpaShimAndContractRetirementGuardTest {
     }
 
     @Test
-    @DisplayName("Maven edges used only by retired JPA APIs are absent")
-    void obsoleteMavenEdgesAreGone() throws IOException {
+    @DisplayName("the obsolete JPA API Maven edge is absent")
+    void obsoleteMavenEdgeIsGone() throws IOException {
         Path root = findRepoRoot();
         String jpaPom = Files.readString(root.resolve("orion-jpa/pom.xml"));
-        String queryJpaPom = Files.readString(root.resolve("orion-query-jpa/pom.xml"));
 
         assertThat(jpaPom).doesNotContain("<artifactId>orion-query-jpa</artifactId>");
-        assertThat(queryJpaPom).doesNotContain("<artifactId>h2</artifactId>");
-        assertThat(queryJpaPom).doesNotContain("<include>com.h2database:h2</include>");
-    }
-
-    @Test
-    @DisplayName("the retained query-JPA module and Querydsl wrapper surface remain")
-    void retainedQueryJpaSurfaceRemains() throws IOException {
-        Path root = findRepoRoot();
-
-        assertThat(Files.readString(root.resolve("pom.xml")))
-                .contains("<module>orion-query-jpa</module>");
-        assertThat(Files.isRegularFile(root.resolve(
-                "orion-query-jpa/src/main/java/com/orion/query/jpa/QuerydslWrapper.java")))
-                .isTrue();
-        assertThat(Files.isRegularFile(root.resolve(
-                "orion-query-jpa/src/test/java/com/orion/query/jpa/QuerydslWrapperTest.java")))
-                .isTrue();
     }
 
     private static List<String> findRetiredFqnReferences(Path root) throws IOException {

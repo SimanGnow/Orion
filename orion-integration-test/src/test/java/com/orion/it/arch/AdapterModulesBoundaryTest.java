@@ -28,14 +28,7 @@ class AdapterModulesBoundaryTest {
     }
 
     @Test
-    @DisplayName("orion-query-jpa: 仅 QueryDSL/JPA 查询工具依赖（P1-5）")
-    void queryJpaOnlyAllowedDeps() {
-        ArchitectureRules.queryJpaOnlyAllowedDeps()
-                .check(IMPORTER.importPackages("com.orion.query.jpa"));
-    }
-
-    @Test
-    @DisplayName("orion-projection-jpa: 仅 projection-core + query-jpa + jakarta.persistence (2.1-C2)")
+    @DisplayName("orion-projection-jpa: 仅 projection-core + 直接 JPA/Boot API (2.1-C2)")
     void projectionJpaOnlyAllowedDeps() {
         ArchitectureRules.projectionJpaOnlyAllowedDeps()
                 .check(IMPORTER.importPackages("com.orion.projection.jpa"));

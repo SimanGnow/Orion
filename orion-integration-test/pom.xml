@@ -131,11 +131,6 @@
         </dependency>
         <dependency>
             <groupId>com.orion</groupId>
-            <artifactId>orion-query-jpa</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>com.orion</groupId>
             <artifactId>orion-event-bus-inmemory</artifactId>
             <scope>test</scope>
         </dependency>
