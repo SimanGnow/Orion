@@ -68,13 +68,17 @@
 | --- | --- | --- | --- |
 | ① `ReceivedEvent(IntegrationEventData)` 旧构造 | **删** | SR-4a | 零仓内调用（`JpaReceivedEventRepository:25` 用 2 参新构造） |
 | ② `OutboxEventEntity.getEventType()` 锚点 | **删** | SR-4a | 用户确认无外部实现；`getEventKind()` 成为唯一正式抽象 API，见 §3.4 |
-| ③ `orion-query-jpa` 旧 API 与模块 | **SR-4a 已删旧 API；SR-4c 将删模块** | SR-4a / SR-4c | 用户确认无内外部消费者；SR-4a 已连同 `orion-jpa/extension` 转发壳删除 `ReadDb`/`QueryDslHelper`，SR-4c 将删除 `QuerydslWrapper` 与整个 artifact |
+| ③ `orion-query-jpa` 旧 API 与模块 | **SR-4a 已删旧 API；SR-4c 已删模块** | SR-4a / SR-4c | 用户确认无内外部消费者；SR-4a 已连同 `orion-jpa/extension` 转发壳删除 `ReadDb`/`QueryDslHelper`，SR-4c 已删除 `QuerydslWrapper` 与整个 artifact |
 
 > 勘误：§0.2 尾③原措辞「deprecated 成员」不准确，实为**类级** `@Deprecated`（`ReadDb.java:30`、`QueryDslHelper.java:16`）。本 ADR 一并修订。
 
-### 3.6.1 SR-4c Query-JPA 模块扩展裁决（2026-07-29）
+### 3.6.1 SR-4c Query-JPA 模块扩展裁决（2026-07-29，r20 历史裁决）
 
-**SR-4c 将删除。** 用户已确认 `QuerydslWrapper` 和 `com.orion:orion-query-jpa` 均无仓内或外部消费者；SR-4c 因而将删除整个 artifact，而不提供兼容 jar、替代查询抽象或迁移 shim。`orion-projection-jpa` 不使用 QueryDSL，但此前经该 artifact 偶然获得 JPA/Spring Boot 编译类路径；它将改为直接声明 `spring-boot-starter-data-jpa`，以保持既有投影 JPA 自动配置与持久化语义。删除 Maven 坐标和 `com.orion.query.jpa.*` FQN 是有意的 2.2 源码/二进制破坏；确认的零消费者范围覆盖该风险。
+**裁决时（r20）：SR-4c 将删除。** 用户已确认 `QuerydslWrapper` 和 `com.orion:orion-query-jpa` 均无仓内或外部消费者；SR-4c 因而将删除整个 artifact，而不提供兼容 jar、替代查询抽象或迁移 shim。`orion-projection-jpa` 不使用 QueryDSL，但此前经该 artifact 偶然获得 JPA/Spring Boot 编译类路径；它将改为直接声明 `spring-boot-starter-data-jpa`，以保持既有投影 JPA 自动配置与持久化语义。删除 Maven 坐标和 `com.orion.query.jpa.*` FQN 是有意的 2.2 源码/二进制破坏；确认的零消费者范围覆盖该风险。
+
+### 3.6.2 SR-4c 完成续记（2026-07-29）
+
+SR-4c 已完成：整个 artifact、`QuerydslWrapper` 和专属测试已删除；root reactor、BOM、starter-JPA、projection-JPA 与 integration-test 的专属 Maven 边已销账，projection-JPA 已直接拥有 `spring-boot-starter-data-jpa`。独立 retirement guard 已先 RED 后 GREEN，真实 projection Testcontainers 与一次完整 reactor `clean install` 均 exit=0。该完成续记不改变 `ReceivedEventRepository` 及其两个旧单参 default 方法的永久红线，也不把一次全量结果提升为 SR-4b 的测试基线或 5x 门禁。见 [`acceptance/2x-sr4c-query-jpa-module-retirement.md`](../acceptance/2x-sr4c-query-jpa-module-retirement.md)。
 
 ### 3.7 §0.4 成员级 `@Deprecated` 逐项裁决
 
@@ -104,12 +108,12 @@
 
 §0.1 保留 manifest、§0.2 删除集 manifest、§0.4 成员级 manifest 经 SR-0 逐项 grep 复核冻结（证据见 §2 + 各任务验收时重扫）。**SR-2 前置门**：§0.5 四路扫描对删除集的 (a) 编译引用 + (b) 反射/字符串引用两路归零（红线保留类型 (c) 与注释 (d) 不计）；SR-2 freeze 前若 C* 链（C1~C6b）新增删除集引用，须重跑 §0.5 并更新本表。
 
-**SR-4c 补充删除 manifest（2026-07-29，待执行）**：`orion-query-jpa/pom.xml`、`QuerydslWrapper.java` 与其专属测试，以及根 reactor、BOM、starter-JPA、projection-JPA、integration-test 中仅为该 artifact 存在的 Maven 边；`orion-projection-jpa` 将直接拥有 `spring-boot-starter-data-jpa`。该补充不改变 `ReceivedEventRepository` 及其两个旧单参 default 方法的永久红线。
+**SR-4c 补充删除 manifest（2026-07-29，已完成）**：`orion-query-jpa/pom.xml`、`QuerydslWrapper.java` 与其专属测试，以及根 reactor、BOM、starter-JPA、projection-JPA、integration-test 中仅为该 artifact 存在的 Maven 边均已删除；`orion-projection-jpa` 已直接拥有 `spring-boot-starter-data-jpa`。该补充不改变 `ReceivedEventRepository` 及其两个旧单参 default 方法的永久红线。
 
 ## 5. 后果（Consequences）
 
 - **2.2 破坏性版本**承载退役；SR-1 additive 先行（2.1 窗口），SR-2 ~ SR-4a、SR-4c、SR-4b 破坏性（2.1 GA 后）。
-- `ReceivedEventRepository` 及其两个旧单参 default 方法仍是永久红线。SR-4a 已使 `getEventType()` 与两项 query-JPA 旧类退出删除例外；SR-4c 将使 `QuerydslWrapper` 与整个 `orion-query-jpa` artifact 退出构建图，并把 projection-JPA 的 JPA/Spring Boot 依赖显式化为直接 `spring-boot-starter-data-jpa`。
+- `ReceivedEventRepository` 及其两个旧单参 default 方法仍是永久红线。SR-4a 已使 `getEventType()` 与两项 query-JPA 旧类退出删除例外；SR-4c 已使 `QuerydslWrapper` 与整个 `orion-query-jpa` artifact 退出构建图，并把 projection-JPA 的 JPA/Spring Boot 依赖显式化为直接 `spring-boot-starter-data-jpa`。
 - 终态 `@Deprecated` 扫描须与更新后的 §0.1 类级 + §0.4 成员级 manifest 严格一致（SR-4b 验收：多一即失败）。
 - [`migration/2.0-ga-upgrade.md`](../migration/2.0-ga-upgrade.md) §3.7 中 `ReceivedEventRepository` 的口径已修订：移出「别名集群」清单，标注为红线 SPI 类型（非壳退役对象）。
 - SR-4b 仍负责追加「2.x 退役已完成」章节、重定测试基线与 5x flaky 门禁；SR-4c 不提前宣称这些收口工作完成。
@@ -117,7 +121,7 @@
 ## 6. 风险（Risks）
 
 - **C* 链交织**：C1~C6b 在建，可能新增对删除集类型的引用 -> SR-2 freeze 前必须重跑 §0.5 四路扫描；2.x 分支基线为 `ed75b14`，2.1 GA 后 SR-2+ 须 rebase 到最终 2.1 tip。
-- **有意契约破坏**：SR-4a 已在 2.2 删除 `getEventType()`，旧调用方和外部实现会源码/二进制失败。SR-4c 将删除 `com.orion:orion-query-jpa` 坐标与 `com.orion.query.jpa.QuerydslWrapper` FQN，旧依赖方同样会源码/二进制失败；用户确认无内外部消费者，且 projection-JPA 将改为直接 JPA starter 以维持原有运行边界。`ReceivedEventRepository` 仍为永久红线，不随本次变更收敛。
+- **有意契约破坏**：SR-4a 已在 2.2 删除 `getEventType()`，旧调用方和外部实现会源码/二进制失败。SR-4c 已删除 `com.orion:orion-query-jpa` 坐标与 `com.orion.query.jpa.QuerydslWrapper` FQN，旧依赖方同样会源码/二进制失败；用户确认无内外部消费者，且 projection-JPA 已改为直接 JPA starter 以维持原有运行边界。`ReceivedEventRepository` 仍为永久红线，不随本次变更收敛。
 - **测试基线下降**：退役删除兼容测试，全量测试数从 K6 基线 258 下降 -> SR-4b 重定基线并跑 5x 门禁 5/5 零 flaky。
 
 ## 7. Refs

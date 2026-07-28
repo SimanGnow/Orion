@@ -115,3 +115,7 @@ SR-4b 仍负责最终 migration-guide 收口、测试基线重定，以及 5 次
 - ADR：ADR-0007 2026-07-28 扩展裁决
 - 上游：SR-3b（历史验收中的后续裁决项已由本次取代）
 - 下游：SR-4b（migration、基线与 5x 门禁）
+
+## 2026-07-29 SR-4c 取代说明
+
+本记录中 `QuerydslWrapper`、`QuerydslWrapperTest` 与根 POM query-JPA 模块入口「明确保留」的陈述，准确反映 2026-07-28 SR-4a 的验收时点；原始 7 项 guard、commits 和测试结果不作改写。2026-07-29 用户批准且实际完成的 SR-4c 已取代该保留面：整个 `orion-query-jpa` artifact 与 `QuerydslWrapper` 已删除，SR-4a guard 现只持续证明其 JPA/Outbox/received-event 契约。详见 [SR-4c 验收记录](./2x-sr4c-query-jpa-module-retirement.md)。

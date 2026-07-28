@@ -105,3 +105,7 @@ commit：`3e1b23f` fix(query): P1-5 review followup — orion-jpa 废弃路径�
 - review followup commit：`3e1b23f`（[P1] 转发壳 + [P2] ReadDb 构造注入）
 - 前置任务：P1-2（orion-api）
 - 下游任务：P1-7 starter 拆分引入 `orion-query-jpa`；后续 `orion-persistence-jpa` 清 baseline 第 1/2 项
+
+## 2026-07-29 SR-4c 取代说明
+
+本记录中的 commit、测试数量和当日「抽出并保留 query-JPA」事实均保持为 P1-5 历史证据，不作回写。2026-07-29 用户批准且实际完成的 SR-4c 已取代当时的保留结论：`QuerydslWrapper`、`orion-query-jpa` artifact 及其 QueryDSL Maven 管理项已删除，projection-JPA 改为直接拥有 `spring-boot-starter-data-jpa`。详见 [SR-4c 验收记录](./2x-sr4c-query-jpa-module-retirement.md)。

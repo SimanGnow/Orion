@@ -98,6 +98,7 @@
 | 2.x-SR-3a 退役 core event/bus 别名 + 活跃调用方迁移 + 双接口兼容路径摘除（**破坏性**：11 个旧类型不再存在） | ✅ 已验收（review 已 followup ×1；2026-07-28；11 文件守卫 RED→GREEN；全量 reactor 零红） | [2x-sr3a-event-bus-shim-retirement.md](./2x-sr3a-event-bus-shim-retirement.md) | `f527568` + `908a3d8` |
 | 2.x-SR-3b 退役 core lock/application/outbox 别名 + 直接 Filter / API handler / topic 收口 + 直接包循环规则（**破坏性**：14 个旧类型不再存在） | ✅ 已验收（2026-07-28；14 文件 guard RED→GREEN；真实 Redis/MySQL Testcontainers 与全量 reactor 零红） | [2x-sr3b-lock-application-outbox-shim-retirement.md](./2x-sr3b-lock-application-outbox-shim-retirement.md) | `c3bed17` + `ebd0775` + `cea8268` |
 | 2.x-SR-4a 退役 JPA 转发壳、无消费者 query-JPA API 与 `getEventType()` 旧契约（**破坏性**：4 个旧 API、旧构造和旧方法不再存在） | ✅ 已验收（2026-07-28；7 项守卫 RED→GREEN；真实 MySQL Testcontainers 与全量 reactor 零红） | [2x-sr4a-jpa-contract-retirement.md](./2x-sr4a-jpa-contract-retirement.md) | `996b60f` + `de2f5c8` + `c9f9bde` |
+| 2.x-SR-4c 退役 `QuerydslWrapper` 与整个 query-JPA 模块（**破坏性**：artifact、FQN 与 QueryDSL 管理项不再存在） | ✅ 已验收（2026-07-29；4 项 guard RED→GREEN；真实 projection Testcontainers 与全量 reactor 零红） | [2x-sr4c-query-jpa-module-retirement.md](./2x-sr4c-query-jpa-module-retirement.md) | `43be878` + `48d85b8` + `9cd651a` |
 
 ## 跨任务通用遗留
 

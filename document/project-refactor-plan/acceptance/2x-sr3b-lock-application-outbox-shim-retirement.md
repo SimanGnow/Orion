@@ -146,3 +146,7 @@ python3 .claude/skills/review-followup-closure/scripts/consistency_sweep.py \
 - 实现 commits：`c3bed17`、`ebd0775`、`cea8268`
 - 上游：SR-0（ADR-0007）、SR-1（import 迁移）、SR-3a（event/bus shim 退役）
 - 下游：SR-4a（jpa 壳与已裁决项）、SR-4b（migration、基线与 5x 门禁）
+
+## 2026-07-29 SR-4c 取代说明
+
+本记录中「SR-4a 后仍保留 `QuerydslWrapper` 与 `orion-query-jpa`」描述是 2026-07-28 的历史范围快照，原始 commits、测试证据和 SR-3b 结论均不改写。2026-07-29 用户批准且实际完成的 SR-4c 已取代该保留状态：模块、artifact 与 `QuerydslWrapper` 均已删除，projection-JPA 改为直接拥有 JPA starter。详见 [SR-4c 验收记录](./2x-sr4c-query-jpa-module-retirement.md)。
