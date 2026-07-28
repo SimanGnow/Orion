@@ -10,6 +10,7 @@ import com.orion.eventbus.kafka.config.properties.KafkaEventBusProperties;
 import com.orion.it.event.ApiSubscribeEvent;
 import com.orion.it.event.DefaultTopicEvent;
 import com.orion.it.event.PublishedDistributedEvent;
+import com.orion.it.violation.PublishedDistributedNoTopicWithSubscribeEvent;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.clients.producer.RecordMetadata;
 import org.apache.kafka.common.header.Header;
@@ -107,8 +108,13 @@ class KafkaEventBusPublishTest {
 
     @SuppressWarnings("unchecked")
     private KafkaEventBus newBusWithStubResolver() {
+        return newBusWithResolver(eventClass -> STUB_TOPIC);
+    }
+
+    @SuppressWarnings("unchecked")
+    private KafkaEventBus newBusWithResolver(TopicResolver resolver) {
         ObjectProvider<TopicResolver> stubProvider = mock(ObjectProvider.class);
-        when(stubProvider.getIfAvailable()).thenReturn(eventClass -> STUB_TOPIC);
+        when(stubProvider.getIfAvailable()).thenReturn(resolver);
         return new KafkaEventBus(kafkaTemplate, properties, codec, stubProvider);
     }
 
@@ -121,6 +127,37 @@ class KafkaEventBusPublishTest {
                 .as("stub resolver 应让发布走 STUB_TOPIC，非事件固有 @Published.topic")
                 .isEqualTo(STUB_TOPIC)
                 .isNotEqualTo("order.published");
+    }
+
+    @Test
+    @DisplayName("① custom resolver 接管空 @Published.topic；空白值原样作为 Kafka topic")
+    void customResolverOwnsBlankPublishedTopicIncludingWhitespace() {
+        ProducerRecord<String, String> custom = publishAndCapture(
+                newBusWithResolver(eventClass -> "sr3b.kafka.custom"),
+                new PublishedDistributedNoTopicWithSubscribeEvent(), "eid-blank-custom");
+        assertThat(custom.topic()).isEqualTo("sr3b.kafka.custom");
+
+        ProducerRecord<String, String> whitespace = publishAndCapture(
+                newBusWithResolver(eventClass -> "   "),
+                new PublishedDistributedNoTopicWithSubscribeEvent(), "eid-blank-whitespace");
+        assertThat(whitespace.topic()).isEqualTo("   ");
+    }
+
+    @Test
+    @DisplayName("① custom resolver 返回 null 或空串时，空 @Published.topic 仍 fail-fast")
+    void nullAndEmptyCustomResolverTopicsPreservePublishedFailFast() {
+        assertPublishedMissingTopicFails(newBusWithResolver(eventClass -> null), "eid-null");
+        assertPublishedMissingTopicFails(newBusWithResolver(eventClass -> ""), "eid-empty");
+    }
+
+    private void assertPublishedMissingTopicFails(KafkaEventBus target, String eventId) {
+        CompletableFuture<String> result = target.publish(new StubEventData(
+                eventId, new PublishedDistributedNoTopicWithSubscribeEvent(), Instant.now()));
+
+        assertThat(result).isCompletedExceptionally();
+        assertThatThrownBy(result::join)
+                .hasCauseInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("缺失 topic");
     }
 
     // ---------- ② @Published.topic / @Subscribe / 类名兜底 解析与 redis 等价 ----------
@@ -148,10 +185,10 @@ class KafkaEventBusPublishTest {
         assertThat(headerValue(versioned.headers(), "eventType")).isEqualTo("order.published".getBytes(StandardCharsets.UTF_8));
         assertThat(headerValue(versioned.headers(), "schemaVersion")).isEqualTo("2".getBytes(StandardCharsets.UTF_8));
 
-        // 非 @RegisteredEvent（ApiSubscribeEvent 无 @RegisteredEvent）-> 无 version header（legacy 分支）
-        ProducerRecord<String, String> legacy = publishAndCapture(bus, new ApiSubscribeEvent(), "eid-n");
-        assertThat(headerValue(legacy.headers(), "eventType")).isNull();
-        assertThat(headerValue(legacy.headers(), "schemaVersion")).isNull();
+        // 非 @RegisteredEvent（ApiSubscribeEvent 无 @RegisteredEvent）-> 无 version header（未版本化分支）
+        ProducerRecord<String, String> unversioned = publishAndCapture(bus, new ApiSubscribeEvent(), "eid-n");
+        assertThat(headerValue(unversioned.headers(), "eventType")).isNull();
+        assertThat(headerValue(unversioned.headers(), "schemaVersion")).isNull();
     }
 
     // ---------- ④ partitionKey = arId -> event_id（非 null，Kafka 同分区保序前提） ----------

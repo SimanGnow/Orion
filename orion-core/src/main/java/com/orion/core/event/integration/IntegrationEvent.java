@@ -16,8 +16,8 @@ import static java.time.Instant.now;
  *
  * <p>P3-1b：topic 解析已迁出为 {@link com.orion.event.core.integration.TopicResolver}（event-core），
  * 发布路径由 {@code RedisEventBus} 优先走 resolver、不命中再 fallback {@link #getTopic()}（ADR-0003 §2.2 裁决二）。
- * 本构造函数 {@link #generateTopic()} 保留为 legacy 兼容路径——旧子类构造期仍写 topic 字段，供 fallback 与
- * 不支持 resolver 注入的旧调用点使用。下一个大版本随类型合并（§7.1 受控步骤）退役。
+ * 本构造函数 {@link #generateTopic()} 保留 topic 字段的构造期初始化，供 resolver 未命中时的
+ * {@link #getTopic()} fallback 使用。它只识别 API {@code @Subscribe}；未标注时按类名推断。
  */
 @Getter
 public abstract class IntegrationEvent implements com.orion.api.event.IntegrationEvent {
@@ -38,13 +38,11 @@ public abstract class IntegrationEvent implements com.orion.api.event.Integratio
 
     /**
      * P3-1b @Deprecated：topic 解析已迁出到 {@link com.orion.event.core.integration.TopicResolver}。
-     * 本私有路径仅在构造期写 topic 字段，作为 {@link RedisEventBus} 的 fallback 兜底维持旧子类行为等价
-     * （api {@code @Subscribe} → legacy {@code core.@Subscribe} → 类名，类名最内层）。
-     * 下一个大版本随类型合并退役；不要新写依赖此方法的代码。
+     * 本私有路径仅在构造期写 topic 字段，作为 {@link RedisEventBus} 的 fallback 兜底；解析顺序为
+     * API {@code @Subscribe} → 类名。
      */
     @Deprecated
     private String generateTopic() {
-        // P1-2: 同时检查新旧两套 @Subscribe（兼容期）
         String customTopic = resolveCustomTopic();
         if (StringUtils.isNotBlank(customTopic)) {
             return customTopic;
@@ -52,20 +50,11 @@ public abstract class IntegrationEvent implements com.orion.api.event.Integratio
         return generateDefaultTopic();
     }
 
-    /**
-     * P1-2: 优先使用新路径 {@code com.orion.api.annotation.Subscribe}，
-     * 回退到旧路径 {@code com.orion.core.application.annotation.Subscribe}。
-     */
     private String resolveCustomTopic() {
-        com.orion.api.annotation.Subscribe newAnno =
+        com.orion.api.annotation.Subscribe annotation =
                 this.getClass().getAnnotation(com.orion.api.annotation.Subscribe.class);
-        if (newAnno != null && StringUtils.isNotBlank(newAnno.value())) {
-            return newAnno.value();
-        }
-        com.orion.core.application.annotation.Subscribe oldAnno =
-                this.getClass().getAnnotation(com.orion.core.application.annotation.Subscribe.class);
-        if (oldAnno != null && StringUtils.isNotBlank(oldAnno.value())) {
-            return oldAnno.value();
+        if (annotation != null && StringUtils.isNotBlank(annotation.value())) {
+            return annotation.value();
         }
         return null;
     }

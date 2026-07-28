@@ -188,10 +188,9 @@ public class TopicRegistry implements IntegrationEventTopicProvider,
      *   <li><b>{@code @Published} 事件</b>：topic = {@code @Published.topic} 非空白值；缺失/空白时
      *       <b>不回退</b> {@code @Subscribe}/类名（遵 10 §7.4.2 红线），返回 {@code null} 让调用方
      *       （{@code RedisEventBus}）决定 fail-fast 或回退。</li>
-     *   <li><b>legacy 非 {@code @Published} 事件</b>：{@code api.@Subscribe}（委托 {@link DefaultTopicResolver}）
-     *       → legacy {@code core.application.annotation.@Subscribe}（本类补，依赖 {@code orion-core}，spring 模块允许）
-     *       → {@code null}（类名兜底交 {@code RedisEventBus} 回退 {@code payload.getTopic()}，
-     *       由 {@code core.IntegrationEvent} 负责类名推断；类名最内层、绝不先于 legacy，§8 #16②）。</li>
+ *   <li><b>非 {@code @Published} 事件</b>：{@code api.@Subscribe}（委托 {@link DefaultTopicResolver}）
+ *       → {@code null}（类名兜底交 {@code RedisEventBus} 回退 {@code payload.getTopic()}，
+ *       由 {@code core.IntegrationEvent} 负责类名推断）。</li>
      * </ol>
      *
      * @param eventClass 集成事件类（api 契约类型）
@@ -206,18 +205,8 @@ public class TopicRegistry implements IntegrationEventTopicProvider,
         if (published != null) {
             return !published.topic().isBlank() ? published.topic() : null;
         }
-        // P3-1b：legacy 非 @Published 事件——api.@Subscribe（委托 DefaultTopicResolver）
-        String fromApi = DEFAULT_API_RESOLVER.resolveTopic(eventClass);
-        if (StringUtils.isNotBlank(fromApi)) {
-            return fromApi;
-        }
-        // legacy core.@Subscribe（spring 模块允许依赖 core 注解）
-        com.orion.core.application.annotation.Subscribe legacy =
-                eventClass.getAnnotation(com.orion.core.application.annotation.Subscribe.class);
-        if (legacy != null && StringUtils.isNotBlank(legacy.value())) {
-            return legacy.value();
-        }
-        return null;
+        // 非 @Published 事件仅委托 API resolver；未命中交由调用方回退 payload.getTopic()。
+        return DEFAULT_API_RESOLVER.resolveTopic(eventClass);
     }
 
     private String extractTopicFromEventClass(Class<?> eventClass) {

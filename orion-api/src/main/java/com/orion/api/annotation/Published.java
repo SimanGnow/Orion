@@ -35,9 +35,8 @@ import java.lang.annotation.Target;
  * <h3>topic 解析优先级（ADR-0003 §2.2 裁决二 + §8 #16）</h3>
  * <ol>
  *   <li>{@code @Published.topic}（最高，仅当 {@code delivery≠LOCAL} 必显式）</li>
- *   <li>{@code api.@Subscribe}（legacy 非 {@code @Published} 事件分支）</li>
- *   <li>legacy {@code core.application.annotation.@Subscribe}（spring 适配装饰器补）</li>
- *   <li>类名兜底（{@code core.IntegrationEvent.getTopic()} 内部，最内层）</li>
+ *   <li>{@code api.@Subscribe}（非 {@code @Published} 事件分支）</li>
+ *   <li>类名兜底（调用方经 {@code core.IntegrationEvent.getTopic()}，未标注时采用）</li>
  * </ol>
  * P3-2a 把 {@code @Published.topic} 接为 {@code TopicResolver} 最高优先级（而非仅在 MetadataResolver 内前置——
  * 否则发布路径 {@code RedisEventBus→TopicResolver} 取不到 {@code @Published.topic}，评审 round5 补漏）。

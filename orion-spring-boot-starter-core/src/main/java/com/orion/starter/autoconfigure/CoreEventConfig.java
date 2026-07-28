@@ -57,7 +57,7 @@ public class CoreEventConfig {
      * 抛 {@code NoUniqueBeanDefinitionException}）。改用本 adapter：业务自定义 resolver 存在时
      * {@code @ConditionalOnMissingBean(TopicResolver.class)} 让 adapter 退让，只有业务 resolver 参与
      * publish 路径；无自定义时 adapter 委托 {@link TopicRegistry#resolveTopic}（{@code @Published.topic}（P3-2a 最高）→
-     * api @Subscribe → legacy core @Subscribe → null，类名兜底交 {@code RedisEventBus} 回退 {@code getTopic()}）。
+     * api @Subscribe → null，类名兜底交 {@code RedisEventBus} 回退 {@code getTopic()}）。
      */
     @Bean
     @ConditionalOnMissingBean(TopicResolver.class)

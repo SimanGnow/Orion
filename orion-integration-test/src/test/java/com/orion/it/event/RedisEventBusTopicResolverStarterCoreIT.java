@@ -30,26 +30,25 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * P3-1b review followup #2 验收 ⑧ 真实链路：starter-core + starter-redis 装配下 publish
- * 路径走 {@link TopicResolver}（adapter 委托 {@link TopicRegistry}），legacy
- * {@code core.application.annotation.@Subscribe} 事件解析为自定义 topic。
+ * 路径走 {@link TopicResolver}（adapter 委托 {@link TopicRegistry}），api
+ * {@code @Subscribe} 事件解析为自定义 topic。
  *
  * <p>覆盖原 {@link RedisEventBusTopicResolverStubIT} 未触达的真实 starter-core 装配链：
  * 本 IT 加载完整 {@link OrionAutoConfig}（含 {@link CoreEventConfig} 注册 {@link TopicRegistry}
  * + adapter {@link TopicResolver}）+ {@link OrionEventBusRedisAutoConfig}，发布
- * {@link LegacyCoreSubscribeEvent}（legacy {@code core.@Subscribe("legacy.core.subscribe.topic")}），
+ * {@link ApiSubscribeEvent}（api {@code @Subscribe("api.subscribe.topic")}），
  * 断言：
  * <ol>
- *   <li>publish stream key = {@code buildStreamKey("legacy.core.subscribe.topic")}——证明
- *       {@link TopicResolver} adapter（委托 {@link TopicRegistry#resolveTopic}，读 legacy
- *       {@code core.@Subscribe}）在发布路径生效，非 {@link com.orion.event.core.integration.DefaultTopicResolver}
- *       的对象级兜底（Default resolver 不读 legacy 注解，会回退 {@code payload.getTopic()}）。</li>
+ *   <li>publish stream key = {@code buildStreamKey("api.subscribe.topic")}——证明
+ *       {@link TopicResolver} adapter（委托 {@link TopicRegistry#resolveTopic}，读 api
+ *       {@code @Subscribe}）在发布路径生效。</li>
  *   <li>{@link TopicResolver} 注入候选 = adapter bean（非 {@link TopicRegistry} 自身）——证明
  *       starter-core {@link CoreEventConfig#topicResolver(TopicRegistry)} adapter 装配成功。</li>
  * </ol>
  *
  * <p>与 {@link RedisEventBusTopicResolverStandaloneIT}（standalone redis，无 starter-core）互补：
- * 那里 legacy topic 由 {@code payload.getTopic()} fallback 兜底；这里由 starter-core adapter
- * 直接解析，证明两条路径都到同一 stream key（验收⑧「starter-redis 场景 publish 实际用
+ * 那里 api topic 由默认 resolver 解析；这里由 starter-core adapter
+ * 直接解析，证明两条装配路径都到同一 stream key（验收⑧「starter-redis 场景 publish 实际用
  * starter-core 装饰 resolver」）。
  */
 @SpringBootTest(classes = RedisEventBusTopicResolverStarterCoreIT.TestApp.class)
@@ -76,7 +75,7 @@ class RedisEventBusTopicResolverStarterCoreIT {
         // 完整 starter-core + starter-redis 装配链：
         // - OrionAutoConfig → CoreEventConfig 注册 TopicRegistry + adapter @ConditionalOnMissingBean(TopicResolver)
         // - OrionEventBusRedisAutoConfig 注册 RedisEventBus（持 ObjectProvider<TopicResolver>）
-        // 无 stub resolver——adapter 委托 TopicRegistry::resolveTopic，读 legacy core.@Subscribe。
+        // 无 stub resolver——adapter 委托 TopicRegistry::resolveTopic，读 api.@Subscribe。
     }
 
     @Autowired
@@ -97,35 +96,35 @@ class RedisEventBusTopicResolverStarterCoreIT {
     }
 
     /**
-     * ⑧：starter-core + starter-redis 装配下，publish {@link LegacyCoreSubscribeEvent}
-     * （legacy {@code core.@Subscribe("legacy.core.subscribe.topic")}）→ stream key 反映
-     * legacy 自定义 topic。证明 {@link TopicResolver} adapter（委托 {@link TopicRegistry}，
-     * 读 legacy 注解）在发布路径生效。
+     * ⑧：starter-core + starter-redis 装配下，publish {@link ApiSubscribeEvent}
+     * （api {@code @Subscribe("api.subscribe.topic")}）→ stream key 反映
+     * api 自定义 topic。证明 {@link TopicResolver} adapter（委托 {@link TopicRegistry}）
+     * 在发布路径生效。
      *
      * <p>关键断言：{@link TopicResolver} 注入候选 = adapter bean（非 {@link TopicRegistry} 自身），
      * 证明 {@link CoreEventConfig#topicResolver(TopicRegistry)} 装配成功、未被 fallback 抢占。
      */
     @Test
-    void starterCoreAdapterResolvesLegacyCoreSubscribeTopic() {
+    void starterCoreAdapterResolvesApiSubscribeTopic() {
         // 装配断言：TopicResolver 是 adapter（method reference 代理），非 TopicRegistry 自身
         assertThat(topicResolver)
                 .as("TopicResolver 注入候选 = adapter bean，非 TopicRegistry 自身（review followup #1 修复）")
                 .isNotInstanceOf(TopicRegistry.class);
 
-        // adapter 应读 legacy core.@Subscribe
-        String resolved = topicResolver.resolveTopic(LegacyCoreSubscribeEvent.class);
+        // adapter 应读 api.@Subscribe
+        String resolved = topicResolver.resolveTopic(ApiSubscribeEvent.class);
         assertThat(resolved)
-                .as("starter-core adapter（委托 TopicRegistry::resolveTopic）应读 legacy core.@Subscribe")
-                .isEqualTo("legacy.core.subscribe.topic");
+                .as("starter-core adapter（委托 TopicRegistry::resolveTopic）应读 api.@Subscribe")
+                .isEqualTo("api.subscribe.topic");
 
-        // publish 端到端：stream key 反映 legacy 自定义 topic
-        publish(new LegacyCoreSubscribeEvent());
+        // publish 端到端：stream key 反映 api 自定义 topic
+        publish(new ApiSubscribeEvent());
 
-        String legacyStreamKey = properties.buildStreamKey("legacy.core.subscribe.topic");
-        assertThat(redisTemplate.hasKey(legacyStreamKey))
-                .as("starter-core + starter-redis 装配下 publish 走 adapter resolver，stream key 反映 legacy topic")
+        String streamKey = properties.buildStreamKey("api.subscribe.topic");
+        assertThat(redisTemplate.hasKey(streamKey))
+                .as("starter-core + starter-redis 装配下 publish 走 adapter resolver，stream key 反映 api topic")
                 .isTrue();
-        assertThat(redisTemplate.opsForStream().size(legacyStreamKey))
+        assertThat(redisTemplate.opsForStream().size(streamKey))
                 .as("stream 至少一条 entry").isGreaterThan(0);
     }
 

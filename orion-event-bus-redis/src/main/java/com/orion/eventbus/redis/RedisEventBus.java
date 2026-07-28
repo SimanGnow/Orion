@@ -30,7 +30,7 @@ import java.util.concurrent.CompletableFuture;
  * 会抢先 starter-core 装饰 resolver，验收⑦⑧），改为持 {@code ObjectProvider<TopicResolver>} 在 publish 时
  * 惰性 {@code getIfAvailable(DefaultTopicResolver::new)}（对象级兜底，非构造期解析）。standalone redis
  * （无 starter-core）下取不到 bean → 用 {@link DefaultTopicResolver}（仅 api `@Subscribe`）→ 未命中再回退
- * {@code payload.getTopic()}（含 legacy {@code core.@Subscribe} → 类名，类名最内层，§8 #16②）。
+ * {@code payload.getTopic()}（API {@code @Subscribe} 或核心事件基类的类名 fallback）。
  */
 @Slf4j
 public class RedisEventBus implements IntegrationEventBus {
@@ -88,7 +88,7 @@ public class RedisEventBus implements IntegrationEventBus {
 
     /**
      * P3-1b + P3-2a review followup topic 解析：优先 {@link TopicResolver}，未命中回退 {@code payload.getTopic()}
-     * （{@code core.IntegrationEvent.getTopic()}，含 legacy {@code core.@Subscribe} → 类名）。
+     * （{@code core.IntegrationEvent.getTopic()}，其构造期采用 API {@code @Subscribe} → 类名）。
      *
      * <p>P3-2a 红线（ADR-0003 §2.2 裁决二 + 10 §7.4.2）：{@code @Published} 事件不回退 {@code @Subscribe}/类名。
      * {@link TopicResolver}（{@link DefaultTopicResolver} / {@code TopicRegistry} adapter）对 {@code @Published}
@@ -98,8 +98,10 @@ public class RedisEventBus implements IntegrationEventBus {
      *       到 {@code getTopic()}；P3-2b 补启动扫描兜底）。</li>
      *   <li>{@code @Published(delivery=LOCAL)} + topic 空白 → 回退 {@code getTopic()}（LOCAL 事件不发 Redis，
      *       但若被发到 Redis bus 则走 legacy topic——silent fallback 无害，因 LOCAL 事件不应跨进程）。</li>
-     *   <li>无 {@code @Published} → legacy 链（resolver → {@code getTopic()}）不变。</li>
+     *   <li>无 {@code @Published} → resolver 未命中时回退 {@code getTopic()}。</li>
      * </ul>
+     * 选中的自定义 resolver 返回非 {@code null} 且非空字符串时始终接管 topic；纯空白字符串按既有
+     * {@code !isEmpty()} 语义原样保留。
      *
      * <p>类名兜底由 {@code getTopic()} 负责而非 {@link DefaultTopicResolver} —— event-core enforcer
      * 不允许 guava/commons-lang3（{@code CaseFormat} / {@code StringUtils}）依赖。
@@ -136,7 +138,7 @@ public class RedisEventBus implements IntegrationEventBus {
             return event.getPayload().getTopic();
         }
 
-        // legacy 非 @Published 事件：resolver → getTopic() fallback
+        // 非 @Published 事件：resolver → getTopic() fallback
         String resolved = null;
         if (IntegrationEvent.class.isAssignableFrom(payloadClass)) {
             resolved = resolver.resolveTopic((Class<? extends IntegrationEvent>) payloadClass);

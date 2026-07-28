@@ -37,8 +37,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * （{@code @Published(topic="order.published")}）→ stream key = {@code buildStreamKey("order.published")}，
  * 不回退 {@code @Subscribe}/类名。
  *
- * <p>回归保证：{@link RedisStreamFidelityIT}（legacy {@code core.@Subscribe} 行为不变）+
- * {@link RedisEventBusTopicResolverStandaloneIT}（api @Subscribe / legacy core @Subscribe 行为不变）。
+ * <p>回归保证：{@link RedisStreamFidelityIT}（Redis Stream 行为不变）+
+ * {@link RedisEventBusTopicResolverStandaloneIT}（API {@code @Subscribe} 与类名 fallback 行为不变）。
  */
 @SpringBootTest(classes = PublishedTopicPublishIT.TestApp.class)
 @Testcontainers

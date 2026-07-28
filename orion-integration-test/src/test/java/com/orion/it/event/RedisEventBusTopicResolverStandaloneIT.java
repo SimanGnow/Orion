@@ -33,13 +33,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>切片：仅 {@link RedisAutoConfiguration} + {@link OrionEventBusRedisAutoConfig}，无任何
  * {@link com.orion.event.core.integration.TopicResolver} bean（验收⑦：对象级兜底）。验证
  * {@link com.orion.event.core.integration.DefaultTopicResolver} 仅读 api @{@code @Subscribe}，
- * 未命中走 {@code payload.getTopic()} legacy fallback（api → legacy core → 类名，类名最内层，§8 #16②）。
+ * 未命中走 {@code payload.getTopic()} 的类名 fallback。
  *
  * <ol>
  *   <li>① api @{@code @Subscribe} 自定义 topic → 发布 stream key = api 注解值（Default resolver 命中）。</li>
- *   <li>⑨ legacy core @{@code @Subscribe} 自定义 topic → 发布 stream key = legacy 注解值 <b>不回退类名</b>
- *       （Default resolver 不读 legacy，返回 null → {@link com.orion.eventbus.redis.RedisEventBus}
- *       回退 {@code payload.getTopic()} 取 legacy 注解值）。</li>
+ *   <li>⑨ 无注解事件 → 发布 stream key = {@code IntegrationEvent} 构造期生成的类名 topic。</li>
  * </ol>
  */
 @SpringBootTest(classes = RedisEventBusTopicResolverStandaloneIT.TestApp.class)
@@ -104,22 +102,19 @@ class RedisEventBusTopicResolverStandaloneIT {
     }
 
     /**
-     * ⑨：{@link LegacyCoreSubscribeEvent} 带 legacy {@code core.application.annotation.Subscribe
-     * ("legacy.core.subscribe.topic")}（无 api @Subscribe）。Default resolver 不读 legacy → 返回 null；
-     * {@code payload.getTopic()} fallback 取 legacy 注解值 → stream key 反映 legacy 自定义 topic
-     * （而非类名兜底 {@code legacy_core_subscribe_event...EVENT}，修正 v5 类名抢先缺陷，§8 #16②）。
+     * ⑨：{@link DefaultTopicEvent} 无注解。Default resolver 返回 null，发布路径回退
+     * {@code payload.getTopic()}，保留 {@code IntegrationEvent} 的类名 topic。
      */
     @Test
-    void legacyCoreSubscribeTopicNotOverriddenByClassNameFallback() {
-        String legacyTopic = "legacy.core.subscribe.topic";
-        LegacyCoreSubscribeEvent event = new LegacyCoreSubscribeEvent();
+    void unannotatedEventFallsBackToIntegrationEventClassNameTopic() {
+        DefaultTopicEvent event = new DefaultTopicEvent();
         publish(event);
 
-        String legacyStreamKey = properties.buildStreamKey(legacyTopic);
-        assertThat(redisTemplate.hasKey(legacyStreamKey))
-                .as("legacy core @Subscribe 自定义 topic 应正确落到对应 stream key（不回退类名）")
+        String streamKey = properties.buildStreamKey(event.getTopic());
+        assertThat(redisTemplate.hasKey(streamKey))
+                .as("无注解事件应通过 payload.getTopic() 类名 fallback 发布")
                 .isTrue();
-        assertThat(redisTemplate.opsForStream().size(legacyStreamKey))
+        assertThat(redisTemplate.opsForStream().size(streamKey))
                 .as("stream 至少一条 entry").isGreaterThan(0);
     }
 

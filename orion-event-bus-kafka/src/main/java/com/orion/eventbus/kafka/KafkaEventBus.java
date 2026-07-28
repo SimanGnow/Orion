@@ -139,10 +139,13 @@ public class KafkaEventBus implements IntegrationEventBus {
      *
      * <p>优先 {@link TopicResolver}，未命中回退 {@code payload.getTopic()}。{@code @Published} 事件不回退
      * {@code @Subscribe}/类名：{@code delivery≠LOCAL} + topic 空白 -> fail-fast；{@code delivery=LOCAL} + topic 空白
-     * -> 回退 {@code getTopic()}（LOCAL 事件不发 Kafka，silent fallback 无害）。无 {@code @Published} -> legacy 链不变。
+     * -> 回退 {@code getTopic()}（LOCAL 事件不发 Kafka，silent fallback 无害）。无 {@code @Published} 时
+     * resolver 未命中才回退 {@code getTopic()}。
      *
      * <p>类名兜底由 {@code getTopic()} 负责（{@link DefaultTopicResolver} 不做类名推断，event-core enforcer 禁 guava/commons-lang3）。
      * 与 redis 对拍（验收②）：两 resolver 路径等价，K6 dual-path 对拍固化。
+     * 选中的自定义 resolver 返回非 {@code null} 且非空字符串时始终接管 topic；纯空白字符串按既有
+     * {@code !isEmpty()} 语义原样保留。
      */
     @SuppressWarnings("unchecked")
     private String resolveTopic(IntegrationEventData<?> event) {
@@ -176,7 +179,7 @@ public class KafkaEventBus implements IntegrationEventBus {
             return event.getPayload().getTopic();
         }
 
-        // legacy 非 @Published 事件：resolver -> getTopic() fallback
+        // 非 @Published 事件：resolver -> getTopic() fallback
         String resolved = null;
         if (IntegrationEvent.class.isAssignableFrom(payloadClass)) {
             resolved = resolver.resolveTopic((Class<? extends IntegrationEvent>) payloadClass);

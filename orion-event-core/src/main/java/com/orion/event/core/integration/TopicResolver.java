@@ -9,8 +9,8 @@ import com.orion.api.event.IntegrationEvent;
  * （[ADR-0003](../../../../../doc/project-refactor-plan/adr/0003-event-metadata-window.md) §2.2 裁决二）。
  * 发布路径（{@code RedisEventBus}）与 metadata header 取自同一 {@code TopicResolver}，避免 resolver 成死代码。
  *
- * <p>P3-1b 默认实现读 {@code api.annotation.Subscribe} + {@code getTopic()} fallback
- * （legacy {@code core.application.annotation.Subscribe} → 类名，类名最内层、绝不先于 legacy，§8 #16②）。
+ * <p>P3-1b 默认实现读取 {@code api.annotation.Subscribe}；调用方在未命中时可回退
+ * {@code getTopic()}，由保留的 {@code core.IntegrationEvent} 负责类名推断。
  * P3-2a 扩展把 {@code @Published.topic} 接为最高优先级（经同一 {@code TopicResolver} 参与 Redis stream
  * topic 决策、非仅 metadata header）。
  *
@@ -26,8 +26,8 @@ public interface TopicResolver {
      * 解析集成事件的 topic。
      *
      * <p>解析优先级链（ADR-0003 §2.2 裁决二 + §8 #16）：
-     * {@code @Published.topic}（P3-2a 最高）→ {@code api.@Subscribe} → {@code getTopic()}
-     * （其内部 legacy {@code core.@Subscribe} → 类名，类名最内层）。
+ * {@code @Published.topic}（P3-2a 最高）→ {@code api.@Subscribe} → {@code getTopic()}
+ * （由调用方 fallback，核心事件基类在未标注时按类名推断）。
      *
      * @param eventClass 集成事件类（api 契约类型）
      * @return topic 名称；解析失败返回 {@code null}（调用方回退 {@code getTopic()} 或 fail-fast）

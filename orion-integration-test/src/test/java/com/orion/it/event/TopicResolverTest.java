@@ -14,7 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * P3-1b + P3-2a {@link DefaultTopicResolver} 单测：验证 event-core 默认实现解析优先级链
  * （{@code @Published.topic}（P3-2a 最高）→ {@code api.@Subscribe} → null）。
  *
- * <p>不读 legacy {@code core.@Subscribe}（event-core enforcer 不允许依赖 core 注解）、不做类名兜底
+ * <p>默认 resolver 只读 API {@code @Subscribe}，不做类名兜底
  * （类名兜底由 {@code RedisEventBus} publish 链的 {@code payload.getTopic()} fallback 负责，
  * 见 {@code RedisEventBusTopicResolverStandaloneIT}）。
  *
@@ -39,15 +39,17 @@ class TopicResolverTest {
     }
 
     @Test
-    @DisplayName("③ legacy core.@Subscribe 不被识别 → 返回 null（legacy topic 由 TopicRegistry 装饰器 / getTopic() fallback 兜底）")
-    void defaultResolverDoesNotReadLegacyCoreSubscribe() {
-        assertThat(resolver.resolveTopic(LegacyCoreSubscribeEvent.class)).isNull();
+    @DisplayName("③ api.@Subscribe 命中即返回，不触发类名兜底")
+    void apiSubscribeBeatsClassName() {
+        assertThat(resolver.resolveTopic(DualAnnotationEvent.class)).isEqualTo("dual.api.first");
     }
 
     @Test
-    @DisplayName("④ api.@Subscribe 命中即返回，不触发类名兜底")
-    void apiSubscribeBeatsClassName() {
-        assertThat(resolver.resolveTopic(DualAnnotationEvent.class)).isEqualTo("dual.api.first");
+    @DisplayName("④ IntegrationEvent 构造期仅使用 api.@Subscribe，未标注时保留类名 topic")
+    void integrationEventInitializesApiSubscribeOrClassNameTopic() {
+        assertThat(new ApiSubscribeEvent().getTopic()).isEqualTo("api.subscribe.topic");
+        assertThat(new DefaultTopicEvent().getTopic()).isNotBlank();
+        assertThat(new BlankTopicEvent().getTopic()).isNotBlank().isNotEqualTo("   ");
     }
 
     @Test
