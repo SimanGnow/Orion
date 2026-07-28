@@ -14,8 +14,7 @@ import com.orion.lock.LockAdapter;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 命令锁行为 - 处理分布式锁逻辑。
- * P1-2: bound 从旧 {@code com.orion.core.application.Request} 切换到新 {@code com.orion.api.command.Request}。
+ * 命令锁行为 - 处理 API 请求的分布式锁逻辑。
  */
 @RequiredArgsConstructor
 @FilterType(ExchangeType.COMMAND)

@@ -1,5 +1,6 @@
-package com.orion.core.outbox;
+package com.orion.it.outbox;
 
+import com.orion.outbox.core.port.DefaultWorkerIdGenerator;
 import org.junit.jupiter.api.Test;
 
 import java.util.regex.Pattern;
@@ -42,10 +43,10 @@ class DefaultWorkerIdGeneratorTest {
 
     @Test
     void distinctInstancesProduceDistinctWorkerIds() {
-        DefaultWorkerIdGenerator a = new DefaultWorkerIdGenerator();
-        DefaultWorkerIdGenerator b = new DefaultWorkerIdGenerator();
+        DefaultWorkerIdGenerator first = new DefaultWorkerIdGenerator();
+        DefaultWorkerIdGenerator second = new DefaultWorkerIdGenerator();
 
-        assertThat(a.currentWorkerId()).isNotEqualTo(b.currentWorkerId());
-        assertThat(a.currentHostname()).isEqualTo(b.currentHostname());
+        assertThat(first.currentWorkerId()).isNotEqualTo(second.currentWorkerId());
+        assertThat(first.currentHostname()).isEqualTo(second.currentHostname());
     }
 }

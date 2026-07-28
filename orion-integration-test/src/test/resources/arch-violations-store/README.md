@@ -16,14 +16,25 @@ orion-core 模块存在以下外部基础设施依赖，已由 `ModuleBoundaryTe
 
 > **注**：`org.springframework.*` (`spring-context`) 当前**不**在 baseline 违规列表中——它将在 P1-2（移除 `@Service` 元注解）+ P1-3（抽出 `orion-event-core` / `orion-outbox-core` / `orion-lock-core`）阶段清理；随后 P1-9 收口时将 `spring-context` 加入 orion-core 硬性 banned 列表。
 
+## SR-3b 包循环收口
+
+`PackageCycleTest` 现在直接执行 `slices().matching("com.orion.(*)..").should().beFreeOfCycles()`；
+不再使用 `FreezingArchRule`。SR-3b 删除 `core.outbox` 的兼容壳后，曾经的
+`core → outbox → core` 循环已不存在。
+
+为保持 ArchUnit store 的生成历史可审计，收口时曾按官方流程临时开启 `freeze.refreeze` 并运行
+`PackageCycleTest`。ArchUnit 因而保留了 `stored.rules` 中的旧 key，同时把对应 UUID 文件写为空。
+该记录已不被直接规则读取；不要手工删除或编辑它。
+
 ## Refreeze 操作指南
 
-消除一项 baseline 违规后（如 P1-5 移除 `querydsl-jpa`），在本地执行：
+消除仍由 `ModuleBoundaryTest` 冻结的一项 baseline 违规后（如 P1-5 移除 `querydsl-jpa`），在本地执行：
 
 ```bash
+# 临时把 archunit.properties 中 freeze.refreeze 改为 true
 mvn -pl orion-integration-test -am test \
-    -Dtest=ModuleBoundaryTest \
-    -Dfreeze.refreeze=true
+    -Dtest=ModuleBoundaryTest
+# 随即把 archunit.properties 改回 false
 ```
 
 ArchUnit 会重新扫描 orion-core，仅保留仍存在的违规。提交生成的 store 变更 + 同步更新本文档的违规表格。
@@ -32,7 +43,7 @@ ArchUnit 会重新扫描 orion-core，仅保留仍存在的违规。提交生成
 
 - `freeze.refreeze` 在 CI 上**默认关闭**——仅本地清理任务时短暂启用。
 - 日常 PR：已有违规不阻塞 CI（通过 WARN 日志列出），**新增违规**直接失败。
-- P1-9 收口：移除 freeze 包装，违规直接失败（硬性规则）。
+- `PackageCycleTest` 已在 SR-3b 收口为直接规则，任何新增包循环直接失败。
 
 ## 相关文件
 

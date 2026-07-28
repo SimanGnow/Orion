@@ -8,7 +8,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
-import static com.tngtech.archunit.library.freeze.FreezingArchRule.freeze;
 
 /**
  * P1-9 Step 2 辅助规则：ArchUnit 包级循环依赖检测。
@@ -24,11 +23,8 @@ import static com.tngtech.archunit.library.freeze.FreezingArchRule.freeze;
  * <p>切片粒度：{@code com.orion.(*)..}——按 {@code com.orion.<顶级包名>} 切片。
  * orion-test-support-* 测试模块不在主源码扫描范围。</p>
  *
- * <p><b>Freeze 基线</b>：当前已知 5 处包级"循环"来自 P1-3 / P1-4 / P1-6 的 {@code @Deprecated}
- * 兼容壳（如 {@code com.orion.core.lock.DistributedLock} extends {@code com.orion.lock.DistributedLock}
- * 形成 core↔lock 反向引用）。这些是**设计性兼容窗口**而非真循环，沿用
- * {@link ModuleBoundaryTest} 的 freeze 基线模式锁定——已有违规允许，新增违规即红。
- * 兼容壳在下一大版本删除后通过 {@code -Dfreeze.refreeze=true} 收窄基线。</p>
+ * <p>SR-3b 已删除造成历史 core↔outbox 反向依赖的兼容壳；因此本规则不再冻结历史违规，
+ * 任何包级循环都会直接失败。</p>
  */
 @DisplayName("ArchUnit 包级循环依赖检测 (P1-9 Step 2 辅助规则)")
 class PackageCycleTest {
@@ -39,11 +35,11 @@ class PackageCycleTest {
             .importPackages("com.orion");
 
     @Test
-    @DisplayName("com.orion.<顶级包> 之间无包循环依赖（@Deprecated 兼容壳形成的循环 frozen）")
+    @DisplayName("com.orion.<顶级包> 之间无包循环依赖")
     void noPackageLevelCyclesAcrossOrionTopLevelPackages() {
-        ArchRule rule = freeze(slices()
+        ArchRule rule = slices()
                 .matching("com.orion.(*)..")
-                .should().beFreeOfCycles());
+                .should().beFreeOfCycles();
         rule.check(CLASSES);
     }
 }

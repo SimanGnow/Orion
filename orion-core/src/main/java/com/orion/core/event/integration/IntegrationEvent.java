@@ -16,7 +16,7 @@ import static java.time.Instant.now;
  *
  * <p>P3-1b：topic 解析已迁出为 {@link com.orion.event.core.integration.TopicResolver}（event-core），
  * 发布路径由 {@code RedisEventBus} 优先走 resolver、不命中再 fallback {@link #getTopic()}（ADR-0003 §2.2 裁决二）。
- * 本构造函数 {@link #generateTopic()} 保留 topic 字段的构造期初始化，供 resolver 未命中时的
+ * 本构造函数 {@link #initialTopic()} 保留 topic 字段的构造期初始化，供 resolver 未命中时的
  * {@link #getTopic()} fallback 使用。它只识别 API {@code @Subscribe}；未标注时按类名推断。
  */
 @Getter
@@ -33,16 +33,14 @@ public abstract class IntegrationEvent implements com.orion.api.event.Integratio
     protected IntegrationEvent() {
         this.raisedAt = now();
         this.id = "iEvent-" + UuidGenerator.newShortUuid();
-        this.topic = generateTopic();
+        this.topic = initialTopic();
     }
 
     /**
-     * P3-1b @Deprecated：topic 解析已迁出到 {@link com.orion.event.core.integration.TopicResolver}。
      * 本私有路径仅在构造期写 topic 字段，作为 {@link RedisEventBus} 的 fallback 兜底；解析顺序为
      * API {@code @Subscribe} → 类名。
      */
-    @Deprecated
-    private String generateTopic() {
+    private String initialTopic() {
         String customTopic = resolveCustomTopic();
         if (StringUtils.isNotBlank(customTopic)) {
             return customTopic;

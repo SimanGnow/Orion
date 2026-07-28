@@ -12,8 +12,7 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Redisson 实现的分布式锁。
- * P1-3: 实现旧 {@link DistributedLock}（extends 新 {@code com.orion.lock.DistributedLock}），
- * 兼容旧注入方 {@code @Autowired com.orion.core.lock.DistributedLock} 和新注入方。
+ * 实现正式 {@link DistributedLock} 端口。
  * <p>
  * P0-6 修复：{@link #release(Object)} 改用 {@link RLock#isHeldByCurrentThread()} 判定，
  * 不再用 {@link RLock#isLocked()}（后者只问「锁是否被任意线程持有」，不能验证当前线程身份）。
@@ -27,7 +26,6 @@ import java.util.concurrent.TimeUnit;
  */
 @Slf4j
 @AllArgsConstructor
-@SuppressWarnings("deprecation")
 public class RedisDistributedLock implements DistributedLock {
     private final RedissonClient redisson;
     private final static String LOCK_KEY_PREFIX = "LOCK_KEY";

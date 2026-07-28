@@ -31,11 +31,6 @@
             <groupId>com.orion</groupId>
             <artifactId>orion-event-core</artifactId>
         </dependency>
-        <!-- P1-4 followup: orion-outbox-core 端口模块（core.outbox.* 旧路径 extends 之，shim 兼容） -->
-        <dependency>
-            <groupId>com.orion</groupId>
-            <artifactId>orion-outbox-core</artifactId>
-        </dependency>
         <dependency>
             <groupId>jakarta.annotation</groupId>
             <artifactId>jakarta.annotation-api</artifactId>
