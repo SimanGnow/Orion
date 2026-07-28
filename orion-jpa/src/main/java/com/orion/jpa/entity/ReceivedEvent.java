@@ -59,11 +59,4 @@ public class ReceivedEvent {
         this.consumerId = (consumerId == null || consumerId.isBlank()) ? "__default__" : consumerId;
     }
 
-    /**
-     * @deprecated P2-7 起以带 {@code consumerId} 的构造为主入口；本构造按 {@code __default__} 消费者落库，兼容旧调用。
-     */
-    @Deprecated
-    public ReceivedEvent(IntegrationEventData<?> eventData) {
-        this(eventData, "__default__");
-    }
 }

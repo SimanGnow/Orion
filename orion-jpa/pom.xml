@@ -30,12 +30,6 @@
             <version>2.2.0-SNAPSHOT</version>
         </dependency>
 
-        <!-- P1-5: orion-query-jpa（旧 extension.ReadDb / QueryDslHelper 转发壳依赖目标） -->
-        <dependency>
-            <groupId>com.orion</groupId>
-            <artifactId>orion-query-jpa</artifactId>
-        </dependency>
-
         <!-- Spring Data JPA -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

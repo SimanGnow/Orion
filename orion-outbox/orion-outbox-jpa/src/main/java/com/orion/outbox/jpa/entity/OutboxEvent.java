@@ -164,18 +164,6 @@ public class OutboxEvent implements OutboxEventEntity {
         this.schemaVersion = 1;
     }
 
-    // 实现OutboxEventEntity接口的便捷方法
-
-    /**
-     * 兼容主入口：返回事件种类（= {@link #getEventKind()}，列 event_kind）。
-     * 接口将 {@code getEventType()} 保留为抽象兼容锚点，本实体字段名为 {@code eventKind}，故显式覆盖。
-     */
-    @Override
-    @Deprecated
-    public OutboxEventEntity.EventType getEventType() {
-        return eventKind;
-    }
-
     @Override
     public void setErrorMessage(String errorMessage) {
         this.errorMessage = errorMessage;

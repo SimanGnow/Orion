@@ -16,7 +16,7 @@ class OutboxRowFixturesTest {
         assertThat(row.getState()).isEqualTo(OutboxEventEntity.EventState.INIT);
         assertThat(row.getRetryCount()).isZero();
         assertThat(row.getMaxRetries()).isEqualTo(3);
-        assertThat(row.getEventType()).isEqualTo(OutboxEventEntity.EventType.INTEGRATION);
+        assertThat(row.getEventKind()).isEqualTo(OutboxEventEntity.EventType.INTEGRATION);
     }
 
     @Test

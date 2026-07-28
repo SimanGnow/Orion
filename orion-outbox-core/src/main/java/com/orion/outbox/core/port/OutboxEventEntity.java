@@ -23,23 +23,9 @@ public interface OutboxEventEntity {
     String getEventData();
 
     /**
-     * 获取事件种类（DOMAIN / INTEGRATION）。
-     *
-     * <p>P2-4：业务事件类型字符串改用 {@link #getEventTypeName()}（列 {@code event_type}）；
-     * 本枚举语义为「种类」，列改名 {@code event_kind}，新代码推荐用别名 {@link #getEventKind()}。
-     * 本方法<b>保留为抽象兼容主入口</b>——旧自定义实现已实现它，零源码/二进制破坏。</p>
-     *
-     * @deprecated 语义迁移到 {@link #getEventKind()}；本方法保留为兼容锚点，下一大版本删除。
+     * 获取事件种类（DOMAIN / INTEGRATION，列 {@code event_kind}）。
      */
-    @Deprecated
-    EventType getEventType();
-
-    /**
-     * 获取事件种类（DOMAIN / INTEGRATION）。默认委托 {@link #getEventType()}，旧实现无需改动即得本方法。
-     */
-    default EventType getEventKind() {
-        return getEventType();
-    }
+    EventType getEventKind();
 
     /**
      * 获取业务事件类型（如 {@code order.created}，列 {@code event_type}）：替代 className 做反序列化路由
