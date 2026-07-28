@@ -68,8 +68,8 @@
 
 - `IntegrationEvent` 构造时仍初始化 `topic`，但只采用 API `@Subscribe`，未标注时采用现有类名推导；
 - `TopicRegistry` 对非 `@Published` 事件只委托 API resolver；没有 API annotation 时返回 `null`，由既有适配器按当前规则回退到 `payload.getTopic()`；
-- Redis 与 Kafka 均先使用当前选中的 `TopicResolver`（业务自定义 bean 存在时即为该 bean；否则为默认 resolver）。其返回非空值时始终为最终 topic——包括 `@Published.topic` 为空的事件；这是自定义 resolver 的显式接管，不是 annotation/class-name fallback；
-- 当前 resolver 返回空值时，`@Published.topic` 为空仍不回退到 API `@Subscribe` 或类名：`delivery != LOCAL` 继续 fail-fast，`delivery == LOCAL` 继续返回 `payload.getTopic()`；默认 resolver 对 `@Published.topic` 非空时返回该值。业务自定义 resolver 返回空值时不会再级联调用默认 resolver，保持既有注入语义；
+- Redis 与 Kafka 均先使用当前选中的 `TopicResolver`（业务自定义 bean 存在时即为该 bean；否则为默认 resolver）。其返回非 `null` 且非空字符串时始终为最终 topic——包括 `@Published.topic` 为空的事件；这是自定义 resolver 的显式接管，不是 annotation/class-name fallback。适配器当前使用 `!isEmpty()`，所以业务 resolver 返回纯空白字符串也原样作为 topic 使用；SR-3b 不改变该既有语义；
+- 当前 resolver 返回 `null` 或空字符串时，`@Published.topic` 为空仍不回退到 API `@Subscribe` 或类名：`delivery != LOCAL` 继续 fail-fast，`delivery == LOCAL` 继续返回 `payload.getTopic()`；默认 resolver 会把空白 `@Published.topic` 归一为 `null`，非空时返回该值。业务自定义 resolver 返回 `null` 或空字符串时不会再级联调用默认 resolver，保持既有注入语义；
 - 无 `@Published` 且 resolver 返回空值时，适配器继续回退 `payload.getTopic()`；该值由 `IntegrationEvent` 的 API `@Subscribe` → 类名链生成。
 
 删除 `LegacyCoreSubscribeEvent` 与只证明 legacy 行为的断言；将需要保留的 topic 行为改为 API annotation 或无注解类名 fallback 的回归覆盖。
@@ -83,7 +83,7 @@
 ## Failure Semantics
 
 - 过滤器继续传播现有异常：日志记录后重抛 runtime；下游 checked exception 在 Filter 的 `next` 边界包装为 `RuntimeException`；校验失败抛参数错误且不执行下游；锁未获得时抛出 `CommandLockedException`，成功获取的锁必关闭一次，获取/释放锁的 checked exception 保持声明异常上传。
-- `@Published` 缺失 topic 的错误边界不变：选中 resolver 给出非空 topic 时采用该值；否则 `delivery != LOCAL` fail-fast，不会因为删除 legacy annotation 而悄悄降级为 API annotation 或类名 topic；`LOCAL` 保持 `payload.getTopic()` 回退。
+- `@Published` 缺失 topic 的错误边界不变：选中 resolver 给出非 `null` 且非空字符串时采用该值（包括业务 resolver 的纯空白值）；否则 `delivery != LOCAL` fail-fast，不会因为删除 legacy annotation 而悄悄降级为 API annotation 或类名 topic；`LOCAL` 保持 `payload.getTopic()` 回退。
 - 缺少 API `@Subscribe` 的普通 `IntegrationEvent` 继续获得类名 fallback，不会产生空 topic。
 - 旧注解与旧 shim 的业务代码在 2.2 编译期失败，这是本任务明确的破坏性契约。
 
@@ -91,7 +91,7 @@
 
 1. 对 retirement guard 和 legacy-source absence 得到可解释的 RED，再在迁移/删除后以相同命令 GREEN。
 2. 为三个直接 Filter 增加独立行为测试：Logging 以 log appender 断言失败记录和 checked-exception 包装；Validation 断言失败短路；CommandLock 以 fake/mock lock 断言未获得锁、下游一次与 release/close 一次，并分别锁定「下游 checked → `RuntimeException`」及「获取/释放锁 checked → 原异常直接上传」的 cause 链。再用 `MediatorFilterChainTest` 证明 filter 顺序、query 排除 command-only filter、缓存失效与最终 `Mediator#send` 异常包装；用 starter-core 回归证明 Filter 装配和事件链隔离。
-3. 用 `TopicResolverTest`、Redis TopicResolver IT、stub resolver IT、Kafka/Published 回归证明 API annotation、类名 fallback、custom resolver 与 `@Published` 优先级；其中 Redis 和 Kafka 均须覆盖「空 `@Published.topic` + 自定义 resolver 返回非空 topic」的既有接管语义，及 resolver 返回空值时仍 fail-fast 的分支。
+3. 用 `TopicResolverTest`、Redis TopicResolver IT、stub resolver IT、Kafka/Published 回归证明 API annotation、类名 fallback、custom resolver 与 `@Published` 优先级；其中 Redis 和 Kafka 均须覆盖「空 `@Published.topic` + 自定义 resolver 返回非 `null`/非空字符串 topic」的既有接管语义，及 resolver 返回 `null` 或空字符串时仍 fail-fast 的分支。
 4. 用 `PackageCycleTest` 的 direct rule、module boundary/enforcer 测试和全 reactor 构建证明没有借由 frozen baseline 隐藏 cycle。
 5. 以 Testcontainers 运行真实 Redis/MySQL 适配器路径，不以 mock 替代 broker 或持久化语义。
 
