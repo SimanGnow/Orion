@@ -2,10 +2,10 @@
 
 > 状态：**已接受（Accepted）** · 起草日期：2026-07-18 · 阶段：2.x 破坏性版本（与 2.1 additive 主线隔离）
 > 前置 ADR：[ADR-0002](./0002-unified-event-bus-design.md)（统一事件总线，Proposed）· [ADR-0004](./0004-event-type-hierarchy-merge.md)（受控类型合并）· [ADR-0005](./0005-kafka-event-bus-adapter.md)（Kafka adapter）· [ADR-0006](./0006-cqrs-projection-abstraction.md)（CQRS 投影）
-> 驱动任务：[`../09-execution-plan-2.x-shim-retirement.md`](../09-execution-plan-2.x-shim-retirement.md) SR-0 ~ SR-4b
+> 驱动任务：[`../09-execution-plan-2.x-shim-retirement.md`](../09-execution-plan-2.x-shim-retirement.md) SR-0 ~ SR-4b（含 SR-4c 前置任务）
 > 驱动文档：[`../migration/2.0-ga-upgrade.md`](../migration/2.0-ga-upgrade.md) §3.7（退役动作清单）· [`../../project-architecture-review-2.1.md`](../../project-architecture-review-2.1.md) §5
 
-本 ADR 是 **SR-0 非编码任务**，目的：把 2.x 壳退役的**承载版本窗口、SR 链基线、外部消费者确认、删除/保留双 manifest 冻结、§0.4 成员级 `@Deprecated` 逐项裁决、`ReceivedEventRepository` SPI 处置**写死，作为 SR-1 ~ SR-4b 编码任务的范围基线。一旦接受，后续任务不得在未另起 ADR 的情况下扩大到「SPI 收敛迁移」「破坏性总线合并」「读侧另造查询抽象」--这三项分别归 `ReceivedEventRepository` 未来 SPI ADR、[ADR-0002](./0002-unified-event-bus-design.md) §4 阶段三/四、既有 `Query`/`QueryHandler` 面。
+本 ADR 是 **SR-0 非编码任务**，目的：把 2.x 壳退役的**承载版本窗口、SR 链基线、外部消费者确认、删除/保留双 manifest 冻结、§0.4 成员级 `@Deprecated` 逐项裁决、`ReceivedEventRepository` SPI 处置**写死，作为 SR-1 ~ SR-4b（含 SR-4c）编码任务的范围基线。一旦接受，后续任务不得在未另起 ADR 的情况下扩大到「SPI 收敛迁移」「破坏性总线合并」「读侧另造查询抽象」--这三项分别归 `ReceivedEventRepository` 未来 SPI ADR、[ADR-0002](./0002-unified-event-bus-design.md) §4 阶段三/四、既有 `Query`/`QueryHandler` 面。
 
 > 本 ADR 是 2.x 计划的 brainstorming 门输出。计划文件（r11 任务拆解）本身**不是已批准设计**；经本 ADR 裁决冻结后，状态翻为「已裁决，SR-1 可启动；SR-2+ 受 2.1 GA 门禁」。
 
@@ -41,7 +41,7 @@
 
 - **承载版本：2.2 破坏性 minor**。
 - **SR-0 + SR-1 现行**于当前 2.1 tip（`refactor/2.1-c0-adr-0006-cqrs-projection` @ `ed75b14`，= K6 收口 + C0）：SR-0 为本 ADR（非编码），SR-1 为 additive import 迁移（零删除、2.1 窗口允许）。
-- **SR-2 ~ SR-4b 破坏性变更**等 **2.1 GA**（CQRS C1~C6b 完成）后在**最终 2.1 tip** 上执行，落在 2.2 破坏性窗口。
+- **SR-2 ~ SR-4a、SR-4c、SR-4b 破坏性变更**等 **2.1 GA**（CQRS C1~C6b 完成）后在**最终 2.1 tip** 上执行，落在 2.2 破坏性窗口。
 - 与 C* 链并行不交织：2.x 分支基线含 2.1 祖先（必然），但破坏性变更不入 2.1 发行。
 
 ### 3.2 外部消费者
@@ -68,9 +68,13 @@
 | --- | --- | --- | --- |
 | ① `ReceivedEvent(IntegrationEventData)` 旧构造 | **删** | SR-4a | 零仓内调用（`JpaReceivedEventRepository:25` 用 2 参新构造） |
 | ② `OutboxEventEntity.getEventType()` 锚点 | **删** | SR-4a | 用户确认无外部实现；`getEventKind()` 成为唯一正式抽象 API，见 §3.4 |
-| ③ `orion-query-jpa` `ReadDb`/`QueryDslHelper` | **删** | SR-4a | 用户确认无内外部消费者；连同 `orion-jpa/extension` 转发壳一并删除；`QuerydslWrapper` 与 `orion-query-jpa` 模块保留 |
+| ③ `orion-query-jpa` 旧 API 与模块 | **SR-4a 已删旧 API；SR-4c 将删模块** | SR-4a / SR-4c | 用户确认无内外部消费者；SR-4a 已连同 `orion-jpa/extension` 转发壳删除 `ReadDb`/`QueryDslHelper`，SR-4c 将删除 `QuerydslWrapper` 与整个 artifact |
 
 > 勘误：§0.2 尾③原措辞「deprecated 成员」不准确，实为**类级** `@Deprecated`（`ReadDb.java:30`、`QueryDslHelper.java:16`）。本 ADR 一并修订。
+
+### 3.6.1 SR-4c Query-JPA 模块扩展裁决（2026-07-29）
+
+**SR-4c 将删除。** 用户已确认 `QuerydslWrapper` 和 `com.orion:orion-query-jpa` 均无仓内或外部消费者；SR-4c 因而将删除整个 artifact，而不提供兼容 jar、替代查询抽象或迁移 shim。`orion-projection-jpa` 不使用 QueryDSL，但此前经该 artifact 偶然获得 JPA/Spring Boot 编译类路径；它将改为直接声明 `spring-boot-starter-data-jpa`，以保持既有投影 JPA 自动配置与持久化语义。删除 Maven 坐标和 `com.orion.query.jpa.*` FQN 是有意的 2.2 源码/二进制破坏；确认的零消费者范围覆盖该风险。
 
 ### 3.7 §0.4 成员级 `@Deprecated` 逐项裁决
 
@@ -100,22 +104,25 @@
 
 §0.1 保留 manifest、§0.2 删除集 manifest、§0.4 成员级 manifest 经 SR-0 逐项 grep 复核冻结（证据见 §2 + 各任务验收时重扫）。**SR-2 前置门**：§0.5 四路扫描对删除集的 (a) 编译引用 + (b) 反射/字符串引用两路归零（红线保留类型 (c) 与注释 (d) 不计）；SR-2 freeze 前若 C* 链（C1~C6b）新增删除集引用，须重跑 §0.5 并更新本表。
 
+**SR-4c 补充删除 manifest（2026-07-29，待执行）**：`orion-query-jpa/pom.xml`、`QuerydslWrapper.java` 与其专属测试，以及根 reactor、BOM、starter-JPA、projection-JPA、integration-test 中仅为该 artifact 存在的 Maven 边；`orion-projection-jpa` 将直接拥有 `spring-boot-starter-data-jpa`。该补充不改变 `ReceivedEventRepository` 及其两个旧单参 default 方法的永久红线。
+
 ## 5. 后果（Consequences）
 
-- **2.2 破坏性版本**承载退役；SR-1 additive 先行（2.1 窗口），SR-2 ~ SR-4b 破坏性（2.1 GA 后）。
-- `ReceivedEventRepository` 及其两个旧单参 default 方法仍是永久红线；`QuerydslWrapper`、`orion-query-jpa` 模块及其现有 QueryDSL/JPA 能力继续保留。`getEventType()` 与两项 query-JPA 类不再属于保留 manifest，终态 `@Deprecated` 扫描须与更新后的 §0.1 类级 + §0.4 成员级保留 manifest 严格一致（SR-4b 验收：多一即失败）。
+- **2.2 破坏性版本**承载退役；SR-1 additive 先行（2.1 窗口），SR-2 ~ SR-4a、SR-4c、SR-4b 破坏性（2.1 GA 后）。
+- `ReceivedEventRepository` 及其两个旧单参 default 方法仍是永久红线。SR-4a 已使 `getEventType()` 与两项 query-JPA 旧类退出删除例外；SR-4c 将使 `QuerydslWrapper` 与整个 `orion-query-jpa` artifact 退出构建图，并把 projection-JPA 的 JPA/Spring Boot 依赖显式化为直接 `spring-boot-starter-data-jpa`。
+- 终态 `@Deprecated` 扫描须与更新后的 §0.1 类级 + §0.4 成员级 manifest 严格一致（SR-4b 验收：多一即失败）。
 - [`migration/2.0-ga-upgrade.md`](../migration/2.0-ga-upgrade.md) §3.7 中 `ReceivedEventRepository` 的口径已修订：移出「别名集群」清单，标注为红线 SPI 类型（非壳退役对象）。
-- SR-4b 仍负责追加「2.x 退役已完成」章节、重定测试基线与 5x flaky 门禁；SR-4a 不提前宣称这些收口工作完成。
+- SR-4b 仍负责追加「2.x 退役已完成」章节、重定测试基线与 5x flaky 门禁；SR-4c 不提前宣称这些收口工作完成。
 
 ## 6. 风险（Risks）
 
 - **C* 链交织**：C1~C6b 在建，可能新增对删除集类型的引用 -> SR-2 freeze 前必须重跑 §0.5 四路扫描；2.x 分支基线为 `ed75b14`，2.1 GA 后 SR-2+ 须 rebase 到最终 2.1 tip。
-- **有意契约破坏**：SR-4a 在 2.2 删除 `getEventType()`，旧调用方和外部实现会源码/二进制失败；该风险由用户确认无外部实现及无 query-JPA API 消费者限定。`ReceivedEventRepository` 仍为永久红线，不随本次变更收敛。
+- **有意契约破坏**：SR-4a 已在 2.2 删除 `getEventType()`，旧调用方和外部实现会源码/二进制失败。SR-4c 将删除 `com.orion:orion-query-jpa` 坐标与 `com.orion.query.jpa.QuerydslWrapper` FQN，旧依赖方同样会源码/二进制失败；用户确认无内外部消费者，且 projection-JPA 将改为直接 JPA starter 以维持原有运行边界。`ReceivedEventRepository` 仍为永久红线，不随本次变更收敛。
 - **测试基线下降**：退役删除兼容测试，全量测试数从 K6 基线 258 下降 -> SR-4b 重定基线并跑 5x 门禁 5/5 零 flaky。
 
 ## 7. Refs
 
-- 任务清单：[`../09-execution-plan-2.x-shim-retirement.md`](../09-execution-plan-2.x-shim-retirement.md)（SR-0 ~ SR-4b）
+- 任务清单：[`../09-execution-plan-2.x-shim-retirement.md`](../09-execution-plan-2.x-shim-retirement.md)（SR-0 ~ SR-4b，含 SR-4c 前置任务）
 - 迁移指南：[`../migration/2.0-ga-upgrade.md`](../migration/2.0-ga-upgrade.md) §3.6 / §3.7
 - 架构评审：[`../../project-architecture-review-2.1.md`](../../project-architecture-review-2.1.md) §2 壳行 / §5-D2
 - 相关 ADR：[ADR-0002](./0002-unified-event-bus-design.md) · [ADR-0004](./0004-event-type-hierarchy-merge.md) · [ADR-0005](./0005-kafka-event-bus-adapter.md) · [ADR-0006](./0006-cqrs-projection-abstraction.md)
