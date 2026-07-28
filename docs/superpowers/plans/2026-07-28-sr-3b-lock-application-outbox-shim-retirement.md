@@ -8,6 +8,8 @@
 
 **Tech Stack:** Java 21, Maven multi-module reactor, JUnit 5, AssertJ, Mockito, Logback test appender, Spring Boot, ArchUnit, Testcontainers (Redis/MySQL).
 
+> **Execution status (2026-07-28):** Completed. The retained-port Worker ID test is named `DefaultWorkerIdGeneratorTest` after relocation to `orion-integration-test`; it replaces the planned shim-test name, not a second shim test.
+
 ---
 
 ## Scope and fixed decisions
@@ -53,7 +55,7 @@
 - Create: `orion-integration-test/src/test/java/com/orion/it/arch/LockApplicationOutboxShimRetirementGuardTest.java`
 - Read/reference: `orion-integration-test/src/test/java/com/orion/it/arch/EventBusShimRetirementGuardTest.java`
 
-- [ ] **Step 1: Write the manifest and source-absence test.**
+- [x] **Step 1: Write the manifest and source-absence test.**
 
 Use the SR-3a guard's repository-root discovery and comment stripping, but give this test its own 14-item source manifest and type manifest:
 
@@ -77,7 +79,7 @@ private static final Set<String> RETIRED_TYPES = Set.of(
 
 `RETIRED_SOURCE_FILES` must contain the fourteen exact paths listed in **Scope and fixed decisions**. `manifestSourceFilesAreGone()` resolves each path against the discovered repository root and fails with the sorted list of remaining files.
 
-- [ ] **Step 2: Add token-safe reference and simple-name-edge scans.**
+- [x] **Step 2: Add token-safe reference and simple-name-edge scans.**
 
 Scan every `src/main/java` and `src/test/java` Java file, every `src/main/resources` and `src/test/resources` file, and every module/root `pom.xml`. Strip comments only for Java source. Exclude only this guard's own file; do not exclude production or test callers. Use lexical FQN boundaries:
 
@@ -89,7 +91,7 @@ private static Pattern exactTypePattern(String type) {
 
 Keep string literals in the scan so reflective/configuration references are caught. For each retired type, scan Java files in its former package for `extends`, `implements`, and generic `extends` simple-name edges, following the `findSimpleNameEdges(...)` implementation in `EventBusShimRetirementGuardTest`.
 
-- [ ] **Step 3: Add explicit runtime-compatibility branch assertions to the guard.**
+- [x] **Step 3: Add explicit runtime-compatibility branch assertions to the guard.**
 
 After manifest deletion the following source conditions must all be false; express them as `assertNoMatch(...)` checks over comment-stripped code so a later reintroduction fails even if it avoids an import:
 
@@ -107,7 +109,7 @@ assertNoMatch(repoRoot,
 
 Do not make `IntegrationEvent`, `OutboxEventEntity`, `OutboxEventFactory`, `RequestHandler`, `IMediator`, `CommandLock`, or `LockConfig` part of the manifest or these absence assertions.
 
-- [ ] **Step 4: Run the guard before changing production code and record the RED evidence.**
+- [x] **Step 4: Run the guard before changing production code and record the RED evidence.**
 
 Run:
 
@@ -129,11 +131,11 @@ Expected: RED, listing the present manifest sources and/or active references. Sa
 - Create: `orion-core/src/test/java/com/orion/core/mediator/behavior/CommandLockBehaviorTest.java`
 - Create: `orion-spring/src/test/java/com/orion/spring/mediator/behavior/ValidationBehaviorTest.java`
 
-- [ ] **Step 1: Add a test-only Logback binding managed by the repository BOM.**
+- [x] **Step 1: Add a test-only Logback binding managed by the repository BOM.**
 
 Add a `logback.version` property set to `1.5.12` and a managed `ch.qos.logback:logback-classic` dependency in `orion-bom/pom.xml`. Add that artifact with `<scope>test</scope>` in `orion-core/pom.xml`; leave all production dependency scopes unchanged. This gives the logging characterization a real `ListAppender` without adding a production logging implementation.
 
-- [ ] **Step 2: Write `LoggingBehaviorTest` against `filter(...)`, not `handle(...)`.**
+- [x] **Step 2: Write `LoggingBehaviorTest` against `filter(...)`, not `handle(...)`.**
 
 Attach a `ListAppender<ILoggingEvent>` to the Logback logger for `LoggingBehavior`, invoke `filter(...)` with a minimal `Exchange<Request>` and a next-chain lambda, and detach/stop the appender in `finally`. Cover both paths:
 
@@ -147,7 +149,7 @@ assertThat(appender.list)
 
 For a checked `IOException` from `next.next(exchange)`, assert the thrown value is `RuntimeException` with that `IOException` as its direct cause and that the error log is present. For success, assert `next` is called exactly once and the completed log is present.
 
-- [ ] **Step 3: Write the Validation direct-filter tests.**
+- [x] **Step 3: Write the Validation direct-filter tests.**
 
 Use Mockito's existing `Validator` test dependency in `orion-spring`. A `@Validated` request with one mocked `ConstraintViolation<Request>` must throw `IllegalArgumentException` and leave a next-call counter at zero. A valid `@Validated` request calls the next chain once. A checked exception from next must become a `RuntimeException` whose direct cause is the checked exception:
 
@@ -157,7 +159,7 @@ RuntimeException thrown = assertThrows(RuntimeException.class,
 assertInstanceOf(IOException.class, thrown.getCause());
 ```
 
-- [ ] **Step 4: Write the CommandLock direct-filter tests with a local fake lock.**
+- [x] **Step 4: Write the CommandLock direct-filter tests with a local fake lock.**
 
 Create a local `RecordingDistributedLock implements com.orion.lock.DistributedLock` and construct its successful adapter as `new LockAdapter("token", recordingLock)`. Cover all five cases:
 
@@ -175,7 +177,7 @@ record LockedCommand(LockConfig config) implements Command<String>, CommandLock 
 
 The final two cases are a compatibility assertion for the old `@SneakyThrows` path, not a new error policy.
 
-- [ ] **Step 5: Run the focused characterization tests.**
+- [x] **Step 5: Run the focused characterization tests.**
 
 Run:
 
@@ -203,7 +205,7 @@ Expected: GREEN on the pre-migration behavior. The deliberately RED condition fo
 - Modify: `orion-core/src/main/java/com/orion/core/application/{RequestHandler.java,mediator/IMediator.java}`
 - Modify: `orion-api/src/main/java/com/orion/api/filter/FilterType.java`
 
-- [ ] **Step 1: Convert and verify `LoggingBehavior` alone.**
+- [x] **Step 1: Convert and verify `LoggingBehavior` alone.**
 
 Replace `PipelineBehavior<Request, Object>` with `Filter<Exchange<Request>>`, retain `@FilterType({COMMAND, QUERY})` and `order() == 100`, and read the request from `exchange.request()`. Preserve the start/completion/error timing messages around this direct chain:
 
@@ -235,7 +237,7 @@ mvn -q -Dmaven.repo.local=/Users/simanone/Developer/Java/EAAS/.m2/repository \
 
 Expected: GREEN, including ListAppender assertions for success and failure logs.
 
-- [ ] **Step 2: Convert and verify `ValidationBehavior` alone.**
+- [x] **Step 2: Convert and verify `ValidationBehavior` alone.**
 
 Replace `PipelineBehavior<Request, Object>` with `Filter<Exchange<Request>>`, retain `@FilterType({COMMAND, QUERY})` and order `150`, execute validation before continuing, then use the same runtime-pass-through / checked-wrap pattern only around `next.next(exchange)`. Do not invoke the next chain after `IllegalArgumentException` from validation.
 
@@ -248,7 +250,7 @@ mvn -q -Dmaven.repo.local=/Users/simanone/Developer/Java/EAAS/.m2/repository \
 
 Expected: GREEN: invalid requests remain short-circuited and checked downstream exceptions remain wrapped once.
 
-- [ ] **Step 3: Convert and verify `CommandLockBehavior` alone.**
+- [x] **Step 3: Convert and verify `CommandLockBehavior` alone.**
 
 Replace `PipelineBehavior<Request, Object>` with `Filter<Exchange<Request>>`, retain `@FilterType(COMMAND)` and order `200`, and remove Lombok `@SneakyThrows`. Keep lock acquisition and the try-with-resources *outside* the next-chain exception adapter:
 
@@ -281,7 +283,7 @@ mvn -q -Dmaven.repo.local=/Users/simanone/Developer/Java/EAAS/.m2/repository \
 
 Expected: GREEN, including the exact direct-cause assertions for downstream vs. acquisition/release checked exceptions.
 
-- [ ] **Step 4: Reduce `PipelineBehaviorRegistry` to a Filter registry.**
+- [x] **Step 4: Reduce `PipelineBehaviorRegistry` to a Filter registry.**
 
 Remove the `PipelineBehavior` import, `addBehavior`, `getBehaviors`, and the `instanceof PipelineBehavior` command-only branch. Retain `addFilter`, `getFilters`, cache invalidation, `@FilterType` filtering, ordering, `size`, and `isEmpty`. Its fallback support rule becomes:
 
@@ -294,7 +296,7 @@ private boolean supports(Filter<? extends Exchange<?>> filter, ExchangeType type
 
 Rename only stale comments/log text; do not rename the class or alter `MediatorAutoConfig`'s bean wiring.
 
-- [ ] **Step 5: Update mediator/starter regression tests for real Filters.**
+- [x] **Step 5: Update mediator/starter regression tests for real Filters.**
 
 Remove `LegacyBehavior`, `legacyPipelineBehaviorDefaultsToCommandOnly`, and all old imports from `MediatorFilterChainTest`. Retain order, query-selection, cache invalidation, and short-circuit assertions.
 
@@ -313,19 +315,19 @@ static final class CommandOnlyStarterFilter implements Filter<Exchange<Request>>
 
 Expose that exact type from a `@Bean` method. Assert it is registered for COMMAND but absent from EVENT; publish a domain event and assert `invoked` remains zero. This proves `EventBusConfig` now passes all Filter beans through and `InMemoryEventBus` itself enforces the `@FilterType(EVENT)` boundary.
 
-- [ ] **Step 6: Remove the legacy `instanceof` exclusion from `EventBusConfig`.**
+- [x] **Step 6: Remove the legacy `instanceof` exclusion from `EventBusConfig`.**
 
 Delete the `PipelineBehavior` import and private `eventFilters(...)` method. Pass the injected `filters` list directly to `new InMemoryEventBus(...)`. Do not add a replacement type check; the event bus's existing `supportsEvent(...)` is the sole authority.
 
-- [ ] **Step 7: Make handler recognition API-only and retain API custom bean names.**
+- [x] **Step 7: Make handler recognition API-only and retain API handler discovery.**
 
-In `HandlerRegistry`, make `isCommandHandler` and `isQueryHandler` test only `com.orion.api.annotation.*`; change the warning to omit “old or new path”. In `OrionHandlerBeanDefinitionRegistrar`, remove `OLD_*` constants, their scanner filters, and their bean-name metadata fallbacks. Keep API annotation custom bean names, explicit scan packages, environment property scanning, and Spring Boot package inference unchanged.
+In `HandlerRegistry`, make `isCommandHandler` and `isQueryHandler` test only `com.orion.api.annotation.*`; change the warning to omit “old or new path”. In `OrionHandlerBeanDefinitionRegistrar`, remove `OLD_*` constants, their scanner filters, and their bean-name metadata fallbacks. Keep API annotation discovery, explicit scan packages, environment property scanning, and Spring Boot package inference unchanged.
 
-Add an API-only registrar regression in `StarterCoreAutoConfigurationTest`: declare a second handler with a non-default value such as `@QueryHandler("apiNamedQueryHandler")`, run the existing scan-package configuration, assert the context contains that exact bean name, and send its distinct query through `IMediator`. This prevents the old-metadata cleanup from regressing the retained API annotation path.
+The API `CommandHandler` and `QueryHandler` annotations intentionally have no `value` member. Keep their default Spring bean-name behavior and exercise an API-only handler through `IMediator`; do not add an unsupported custom bean-name member merely to test the legacy-path removal. This prevents the old-metadata cleanup from regressing the retained API annotation path.
 
 Update the stale old-path Javadocs in `RequestHandler`, `IMediator`, and `FilterType`; do not remove those retained interfaces/classes.
 
-- [ ] **Step 8: Run the mediator and starter slice, then commit the green migration.**
+- [x] **Step 8: Run the mediator and starter slice, then commit the green migration.**
 
 Run:
 
@@ -378,7 +380,7 @@ The name-only output must exactly match the explicit Task-3 add list above. If i
 - Modify: `orion-integration-test/src/test/java/com/orion/it/event/{TopicResolverTest,RedisEventBusTopicResolverStandaloneIT,RedisEventBusTopicResolverStarterCoreIT,RedisEventBusTopicResolverStubIT}.java`
 - Modify: `orion-integration-test/src/test/java/com/orion/it/kafka/KafkaEventBusPublishTest.java`
 
-- [ ] **Step 1: Make `IntegrationEvent` construct its fallback topic from API `@Subscribe` or class name only.**
+- [x] **Step 1: Make `IntegrationEvent` construct its fallback topic from API `@Subscribe` or class name only.**
 
 Replace `generateTopic()` / `resolveCustomTopic()` with a non-deprecated private helper such as `resolveInitialTopic()`:
 
@@ -394,7 +396,7 @@ private String resolveInitialTopic() {
 
 Set `this.topic = resolveInitialTopic()` in the constructor. Delete the `core.application.annotation.Subscribe` reflection and the deprecated method/comment; retain `generateDefaultTopic()`, `IntegrationEvent` itself, and the existing API annotation behavior.
 
-- [ ] **Step 2: Make `TopicRegistry` and documentation API-only.**
+- [x] **Step 2: Make `TopicRegistry` and documentation API-only.**
 
 For non-`@Published` events, keep `DEFAULT_API_RESOLVER.resolveTopic(eventClass)` and return that value (or `null`). Delete the subsequent core-annotation lookup. Do not implement class-name resolution in `TopicRegistry`; Redis/Kafka continue to fall back to `payload.getTopic()`.
 
@@ -408,7 +410,7 @@ otherwise, payload.getTopic() fallback.
 
 Do not change either adapter's `!isEmpty()` condition to `!isBlank()`.
 
-- [ ] **Step 3: Replace legacy-only topic tests with retained API/class-name cases.**
+- [x] **Step 3: Replace legacy-only topic tests with retained API/class-name cases.**
 
 Delete `LegacyCoreSubscribeEvent`. Remove its unit assertion from `TopicResolverTest`; retain API `@Subscribe`, blank API annotation, `@Published`, and null-class cases.
 
@@ -416,7 +418,7 @@ In `RedisEventBusTopicResolverStandaloneIT`, replace the legacy event test with 
 
 In `RedisEventBusTopicResolverStarterCoreIT`, replace the legacy scenario with `ApiSubscribeEvent`. Keep the assertion that the injected resolver is not a `TopicRegistry`, assert `topicResolver.resolveTopic(ApiSubscribeEvent.class)` equals `"api.subscribe.topic"`, and verify the corresponding real Redis stream key after publish. This preserves the adapter wiring proof without asserting deleted behavior.
 
-- [ ] **Step 4: Add explicit custom-resolver precedence coverage for both adapters.**
+- [x] **Step 4: Add explicit custom-resolver precedence coverage for both adapters.**
 
 In `RedisEventBusTopicResolverStubIT`, make the registered resolver return `STUB_TOPIC` for ordinary classes and `""` for `PublishedDistributedBlankTopicEvent.class`. Add two cases:
 
@@ -427,7 +429,7 @@ Keep the existing `ApiSubscribeEvent` override proof. Do not use a whitespace cu
 
 In `KafkaEventBusPublishTest`, generalize the helper to accept a supplied `TopicResolver`. Add the same two assertions using `PublishedDistributedNoTopicWithSubscribeEvent` and `PublishedDistributedBlankTopicEvent`: a non-empty custom resolver produces `STUB_TOPIC`; a resolver returning `""` makes `publish(...)` return an exceptionally completed future whose `join()` cause is `IllegalStateException`. Existing default-resolver tests continue to cover `null` from the default resolver.
 
-- [ ] **Step 5: Run the API-topic and adapter suite with real Redis.**
+- [x] **Step 5: Run the API-topic and adapter suite with real Redis.**
 
 Run:
 
@@ -443,7 +445,7 @@ env JAVA_HOME=/Users/simanone/.sdkman/candidates/java/21.0.9-amzn \
 
 Expected: GREEN. Redis cases run through Testcontainers; Kafka's publish path remains a unit-level producer-record test, which is appropriate because no broker fidelity behavior changes in SR-3b.
 
-- [ ] **Step 6: Commit the green topic cutover before deleting the manifest.**
+- [x] **Step 6: Commit the green topic cutover before deleting the manifest.**
 
 ```bash
 git add orion-core/src/main/java/com/orion/core/event/integration/IntegrationEvent.java \
@@ -472,28 +474,28 @@ The name-only output must exactly match the explicit Task-4 add list above. If i
 **Files:**
 - Delete: the fourteen exact files enumerated in **Scope and fixed decisions**
 - Delete: `orion-core/src/test/java/com/orion/core/outbox/DefaultWorkerIdGeneratorTest.java`
-- Create: `orion-integration-test/src/test/java/com/orion/it/outbox/DefaultWorkerIdGeneratorPortTest.java`
+- Create: `orion-integration-test/src/test/java/com/orion/it/outbox/DefaultWorkerIdGeneratorTest.java`
 - Modify: `orion-core/pom.xml`
 - Modify: `orion-integration-test/src/test/java/com/orion/it/arch/ShimImportMigrationGuardTest.java`
 - Modify: `orion-core/src/main/java/com/orion/core/outbox/{OutboxEventFactory,OutboxEventEntity}.java`
 - Modify: `orion-lock-core/src/main/java/com/orion/lock/core/exception/OrionLockException.java`
 - Modify: `orion-lock-redis/src/main/java/com/orion/lock/redis/{RedisDistributedLock,config/OrionLockRedisAutoConfig}.java`
 
-- [ ] **Step 1: Move the WorkerId behavioral test to the retained port, then remove only the shim test.**
+- [x] **Step 1: Move the WorkerId behavioral test to the retained port, then remove only the shim test.**
 
-Copy the four existing shape/stability assertions into `DefaultWorkerIdGeneratorPortTest`, importing `com.orion.outbox.core.port.DefaultWorkerIdGenerator`. Keep the same hostname/UUID pattern and same-instance/unique-instance assertions. Delete the old core-package test; it tested a forwarding shim that no longer exists.
+Move the existing shape/stability assertions into `DefaultWorkerIdGeneratorTest`, importing `com.orion.outbox.core.port.DefaultWorkerIdGenerator`. Keep the hostname/UUID and same-instance/unique-instance behavior assertions. Delete the old core-package test; it tested a forwarding shim that no longer exists.
 
-- [ ] **Step 2: Delete all 14 source shims in one edit and remove their sole core dependency.**
+- [x] **Step 2: Delete all 14 source shims in one edit and remove their sole core dependency.**
 
 Delete exactly the fourteen paths from the manifest—do not include `OutboxEventFactory`, `OutboxEventEntity`, `IntegrationEvent`, or any event-data wrapper. Remove only the `orion-outbox-core` dependency block from `orion-core/pom.xml`; retain `orion-lock-core` because `CommandLockBehavior` still uses the real lock port.
 
 Update `OutboxEventFactory` and `OutboxEventEntity` Javadocs to say they are deliberate redline compatibility types retained through 3.0; preserve `OutboxEventEntity#getEventType()` and all enums/default methods. Remove obsolete injection/old-shim claims and unnecessary deprecation suppressions from the lock implementation/autoconfiguration and move `OrionLockException` Javadoc to its final `lock-core` ownership statement.
 
-- [ ] **Step 3: Close the SR-1 carrier exception.**
+- [x] **Step 3: Close the SR-1 carrier exception.**
 
 In `ShimImportMigrationGuardTest`, remove `LegacyCoreSubscribeEvent` from `CARRIER_WHITELIST`. Since SR-3b leaves no carrier, remove the whitelist constant and its skip branch entirely, then revise the class Javadoc/display name to say all SR-1 aliases must now be absent. Do not weaken any regex or add a replacement exception.
 
-- [ ] **Step 4: Compile the full reactor and run the exact guards that were RED.**
+- [x] **Step 4: Compile the full reactor and run the exact guards that were RED.**
 
 First compile all modules without running their tests:
 
@@ -510,13 +512,13 @@ env JAVA_HOME=/Users/simanone/.sdkman/candidates/java/21.0.9-amzn \
   PATH=/Users/simanone/.sdkman/candidates/java/21.0.9-amzn/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin \
   mvn -q -Dmaven.repo.local=/Users/simanone/Developer/Java/EAAS/.m2/repository \
   -pl orion-integration-test -am \
-  -Dtest=LockApplicationOutboxShimRetirementGuardTest,ShimImportMigrationGuardTest,DefaultWorkerIdGeneratorPortTest \
+  -Dtest=LockApplicationOutboxShimRetirementGuardTest,ShimImportMigrationGuardTest,DefaultWorkerIdGeneratorTest \
   -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 
 Expected: both guards are GREEN; `LockApplicationOutboxShimRetirementGuardTest` finds no source file, exact FQN/reference, simple-name edge, old registry member, or old `@Subscribe` reflection. A compilation failure at this point is an in-scope call site to migrate, not a reason to restore a shim.
 
-- [ ] **Step 5: Record the four-route zero-reference check before the deletion commit.**
+- [x] **Step 5: Record the four-route zero-reference check before the deletion commit.**
 
 Use the guard as the comment-stripped, machine-enforced proof. Then run the following four raw, human-auditable routes. The explicit guard exclusion prevents its intentional FQN manifest from masking an active reference. Routes 1–3 are discovery output: a `0` exit is allowed only while every hit is classified as a comment/Javadoc/history record; any non-comment Java, resource, or POM hit is a blocking active reference. Do not add `|| true` or suppress an `rg` error.
 
@@ -548,7 +550,7 @@ rg -n -U --pcre2 \
 Finally, separately capture raw comment/Javadoc/documentation hits for the fourteen FQNs (including intentional historical design/plan records), classify each as historical or stale, and remove/update every stale source Javadoc before this commit **except** `PackageCycleTest`'s frozen-cycle explanation. That one deferred source hit is intentionally updated and staged with the direct-invariant change in Task 6, where the final refreeze result is known; it must not be left after Task 6. The acceptance record must list the route-1 guard exclusion, every raw hit, this one explicit deferral, and its final classification; the required active-reference result remains zero, and comments never count as an exception.
 
 
-- [ ] **Step 6: Commit only the atomic source retirement.**
+- [x] **Step 6: Commit only the atomic source retirement.**
 
 Use `git status --short` to verify no user-owned file is staged. Stage deletions only through an explicit path list—never a repository-wide `git add -u`:
 
@@ -572,7 +574,7 @@ git add -u -- \
 git add orion-core/pom.xml \
   orion-integration-test/src/test/java/com/orion/it/arch/ShimImportMigrationGuardTest.java \
   orion-integration-test/src/test/java/com/orion/it/arch/LockApplicationOutboxShimRetirementGuardTest.java \
-  orion-integration-test/src/test/java/com/orion/it/outbox/DefaultWorkerIdGeneratorPortTest.java \
+  orion-integration-test/src/test/java/com/orion/it/outbox/DefaultWorkerIdGeneratorTest.java \
   orion-core/src/main/java/com/orion/core/outbox/OutboxEventFactory.java \
   orion-core/src/main/java/com/orion/core/outbox/OutboxEventEntity.java \
   orion-lock-core/src/main/java/com/orion/lock/core/exception/OrionLockException.java \
@@ -595,7 +597,7 @@ Expected: the name-only output contains exactly the explicit Task-5 paths, inclu
 - Modify only if generated by ArchUnit: orion-integration-test/src/test/resources/arch-violations-store/{stored.rules,512495d3-3e61-4b9c-9baa-2dd4fbc2e5b4}
 - Modify: orion-integration-test/src/test/resources/arch-violations-store/README.md
 
-- [ ] **Step 1: Establish the no-manual-store precondition.**
+- [x] **Step 1: Establish the no-manual-store precondition.**
 
 Complete Task 5 first: the entire WorkerId shim pair must be gone and its guard must be green. Before changing the freeze setting, inspect the store diff and retain the exact current property values:
 
@@ -606,7 +608,7 @@ git diff -- orion-integration-test/src/test/resources/archunit.properties
 
 freeze.store.default.allowStoreCreation remains false. Do not delete, truncate, rename, or hand-edit either freeze-store file; only ArchUnit may change them.
 
-- [ ] **Step 2: Perform the sanctioned refreeze while the rule is still frozen.**
+- [x] **Step 2: Perform the sanctioned refreeze while the rule is still frozen.**
 
 With apply_patch, temporarily change only freeze.refreeze=false to freeze.refreeze=true in archunit.properties. Leave the freeze wrapper in PackageCycleTest for this run. Then execute:
 
@@ -621,7 +623,7 @@ env JAVA_HOME=/Users/simanone/.sdkman/candidates/java/21.0.9-amzn \
 
 Expected: GREEN. ArchUnit retains the rule mapping in stored.rules and rewrites the mapped UUID violation file to an empty set when the core → outbox → core violation is gone. That inert mapping is intentionally retained; it is not an authorization to hand-delete the entry. If the UUID violation file remains non-empty or a new unexpected violation record appears, stop and diagnose the actual remaining dependency.
 
-- [ ] **Step 3: Restore normal freeze configuration and verify the generated baseline.**
+- [x] **Step 3: Restore normal freeze configuration and verify the generated baseline.**
 
 Use apply_patch to restore freeze.refreeze=false, then immediately repeat the exact PackageCycleTest command from Step 2. Inspect the generated diff:
 
@@ -636,7 +638,7 @@ test ! -s orion-integration-test/src/test/resources/arch-violations-store/512495
 
 Expected: the second frozen run is GREEN, the committed configuration ends at freeze.refreeze=false, the mapped UUID file is empty, and every store change is attributable to the prior ArchUnit run. Do not use rm, git rm, or a direct text edit on the store.
 
-- [ ] **Step 4: Convert PackageCycleTest from a frozen baseline to a hard rule.**
+- [x] **Step 4: Convert PackageCycleTest from a frozen baseline to a hard rule.**
 
 Remove the static freeze import and change the rule to:
 
@@ -661,7 +663,7 @@ env JAVA_HOME=/Users/simanone/.sdkman/candidates/java/21.0.9-amzn \
 
 Expected: GREEN with no freeze call in PackageCycleTest; a future package cycle must fail directly.
 
-- [ ] **Step 5: Update the store audit README and commit the architecture closure.**
+- [x] **Step 5: Update the store audit README and commit the architecture closure.**
 
 In the store README, preserve the general ModuleBoundaryTest refreeze procedure, but add a factual SR-3b note: the core → outbox → core package-cycle violation set was cleared by the sanctioned refreeze, the retained stored.rules mapping/empty UUID file are inert after PackageCycleTest became direct, and PackageCycleTest is no longer a frozen baseline. This completes the one source-Javadoc deferral declared in Task 5.
 
@@ -690,15 +692,15 @@ The name-only output must be a subset of exactly these five paths and must inclu
 - Verify: orion-integration-test/src/test/java/com/orion/it/arch/ExampleModulesBoundaryTest.java
 - Verify: orion-integration-test/src/test/java/com/orion/it/arch/MavenReactorCycleTest.java
 
-- [ ] **Step 1: Audit the actual allow-list usage after source deletion.**
+- [x] **Step 1: Audit the actual allow-list usage after source deletion.**
 
 Search ArchitectureRules.java, the root/module POM files, and the boundary tests for every retired FQN/package plus PipelineBehavior. Treat an exact retired FQN allowance or a dependency entry for removed orion-outbox-core from orion-core as a defect. Do not remove the broad com.orion.core.application.. entries from STARTER_CORE_ALLOWED_PACKAGES or EXAMPLE_APPLICATION_ALLOWED_PACKAGES: retained RequestHandler, IMediator, Mediator implementations, and handler scanning still require that namespace.
 
-- [ ] **Step 2: Make only factual documentation/allow-list changes.**
+- [x] **Step 2: Make only factual documentation/allow-list changes.**
 
 Update the STARTER_CORE_ALLOWED_PACKAGES explanatory comment from Pipeline/Behavior language to retained mediator/handler/filter-routing language. Remove an allow-list item only if the Step-1 scan proves it names a retired type/package and no retained production import needs it. Do not broaden an array, weaken an ArchRule, or alter Maven enforcer configuration merely to accommodate a deletion.
 
-- [ ] **Step 3: Run the architecture slices and commit any resulting factual cleanup.**
+- [x] **Step 3: Run the architecture slices and commit any resulting factual cleanup.**
 
 ~~~bash
 env JAVA_HOME=/Users/simanone/.sdkman/candidates/java/21.0.9-amzn \
@@ -729,20 +731,20 @@ If the Step-1 audit finds no executable allow-list change and only the comment c
 - Modify: document/project-refactor-plan/acceptance/README.md
 - Modify: document/project-refactor-plan/09-execution-plan-2.x-shim-retirement.md
 
-- [ ] **Step 1: Run the final source/architecture regression suite.**
+- [x] **Step 1: Run the final source/architecture regression suite.**
 
 ~~~bash
 env JAVA_HOME=/Users/simanone/.sdkman/candidates/java/21.0.9-amzn \
   PATH=/Users/simanone/.sdkman/candidates/java/21.0.9-amzn/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin \
   mvn -q -Dmaven.repo.local=/Users/simanone/Developer/Java/EAAS/.m2/repository \
   -pl orion-integration-test -am \
-  -Dtest=LockApplicationOutboxShimRetirementGuardTest,ShimImportMigrationGuardTest,DefaultWorkerIdGeneratorPortTest,LoggingBehaviorTest,CommandLockBehaviorTest,ValidationBehaviorTest,MediatorFilterChainTest,StarterCoreAutoConfigurationTest,TopicResolverTest,TopicResolverWiringTest,PackageCycleTest,MavenReactorCycleTest,StarterModulesBoundaryTest,ExampleModulesBoundaryTest \
+  -Dtest=LockApplicationOutboxShimRetirementGuardTest,ShimImportMigrationGuardTest,DefaultWorkerIdGeneratorTest,LoggingBehaviorTest,CommandLockBehaviorTest,ValidationBehaviorTest,MediatorFilterChainTest,StarterCoreAutoConfigurationTest,TopicResolverTest,TopicResolverWiringTest,PackageCycleTest,MavenReactorCycleTest,StarterModulesBoundaryTest,ExampleModulesBoundaryTest \
   -Dsurefire.failIfNoSpecifiedTests=false test
 ~~~
 
 Expected: GREEN. Preserve the Task-1 guard RED excerpt and this final GREEN command/result for the acceptance record.
 
-- [ ] **Step 2: Run the Redis/MySQL Testcontainers regression set against real adapters.**
+- [x] **Step 2: Run the Redis/MySQL Testcontainers regression set against real adapters.**
 
 ~~~bash
 env JAVA_HOME=/Users/simanone/.sdkman/candidates/java/21.0.9-amzn \
@@ -756,7 +758,7 @@ env JAVA_HOME=/Users/simanone/.sdkman/candidates/java/21.0.9-amzn \
 
 Expected: GREEN using real Redis and MySQL containers. Do not replace these with mocks or silently skip them; record any infrastructure prerequisite/failure distinctly from a code failure.
 
-- [ ] **Step 3: Run the complete reactor from a clean lifecycle.**
+- [x] **Step 3: Run the complete reactor from a clean lifecycle.**
 
 ~~~bash
 env JAVA_HOME=/Users/simanone/.sdkman/candidates/java/21.0.9-amzn \
@@ -767,7 +769,7 @@ env JAVA_HOME=/Users/simanone/.sdkman/candidates/java/21.0.9-amzn \
 
 Expected: exit 0. This is the only final all-module compilation/test claim permitted in the acceptance record.
 
-- [ ] **Step 4: Write only factual completion documentation.**
+- [x] **Step 4: Write only factual completion documentation.**
 
 Create the SR-3b acceptance record using SR-3a as the structural template. It must record:
 
@@ -780,7 +782,7 @@ Create the SR-3b acceptance record using SR-3a as the structural template. It mu
 
 Add an SR-3b row to the acceptance README immediately after SR-3a. Update the SR-3b row in the 2.x execution plan from pending wording to completed facts only after every command above is green. Do not alter SR-4a/SR-4b scope or claim their migration/baseline work is complete.
 
-- [ ] **Step 5: Stage only the three acceptance documents and commit them.**
+- [x] **Step 5: Stage only the three acceptance documents and commit them.**
 
 ~~~bash
 git status --short
