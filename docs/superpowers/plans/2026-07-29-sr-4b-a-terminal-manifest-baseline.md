@@ -47,25 +47,25 @@
           Comparator.comparing(DeprecatedDeclaration::path)
                   .thenComparing(DeprecatedDeclaration::declaration);
 
-  private static final Set<DeprecatedDeclaration> EXPECTED = Set.of(
-          new DeprecatedDeclaration(
-                  "orion-core/src/main/java/com/orion/core/event/data/EventData.java", "EventData"),
+  private static final List<DeprecatedDeclaration> EXPECTED = List.of(
           new DeprecatedDeclaration(
                   "orion-core/src/main/java/com/orion/core/event/data/DomainEventData.java", "DomainEventData"),
           new DeprecatedDeclaration(
-                  "orion-core/src/main/java/com/orion/core/event/data/IntegrationEventData.java", "IntegrationEventData"),
+                  "orion-core/src/main/java/com/orion/core/event/data/EventData.java", "EventData"),
           new DeprecatedDeclaration(
-                  "orion-core/src/main/java/com/orion/core/event/integration/IntegrationEventConverter.java",
-                  "IntegrationEventConverter"),
+                  "orion-core/src/main/java/com/orion/core/event/data/IntegrationEventData.java", "IntegrationEventData"),
           new DeprecatedDeclaration(
                   "orion-core/src/main/java/com/orion/core/event/integration/IntegrationEventConversionManager.java",
                   "IntegrationEventConversionManager"),
           new DeprecatedDeclaration(
-                  "orion-core/src/main/java/com/orion/core/event/integration/ReceivedEventRepository.java",
-                  "save(IntegrationEventData<?>)"),
+                  "orion-core/src/main/java/com/orion/core/event/integration/IntegrationEventConverter.java",
+                  "IntegrationEventConverter"),
           new DeprecatedDeclaration(
                   "orion-core/src/main/java/com/orion/core/event/integration/ReceivedEventRepository.java",
-                  "exists(String)"));
+                  "ReceivedEventRepository#exists(String)"),
+          new DeprecatedDeclaration(
+                  "orion-core/src/main/java/com/orion/core/event/integration/ReceivedEventRepository.java",
+                  "ReceivedEventRepository#save(IntegrationEventData<?>)"));
 
   private static boolean isJavaLangDeprecated(AnnotationTree annotation) {
       String type = annotation.getAnnotationType().toString();
@@ -79,11 +79,11 @@
   }
   ```
 
-  Implement generic `scanJavaSources(Path root, List<Path> sources)` using one `JavacTask` with `List.of("--release", "21", "-proc:none")`, a `DiagnosticCollector`, and a `TreePathScanner`. Normalize every AST source URI to a `/`-separated path relative to `root`; sort input files and initialize results with `new TreeSet<>(DECLARATION_ORDER)` for deterministic diagnostics. It must work for arbitrary fixture paths and assert that diagnostics contain no `ERROR` entries. Keep repository-specific `assertExpectedManifestSourcesExist(root)` separate; it verifies all seven expected paths before the production scan only.
+  Implement generic `scanJavaSources(Path root, List<Path> sources)` using one `JavacTask` with `List.of("--release", "21", "-proc:none")`, a `DiagnosticCollector`, and a `TreePathScanner`. Normalize every AST source URI to a `/`-separated path relative to `root`; sort input files, append every visitor occurrence to an `ArrayList`, sort that list with `DECLARATION_ORDER`, and return `List.copyOf(occurrences)`. The output is therefore deterministic while retaining duplicate occurrences; do not collect scanner output in a `Set`. It must work for arbitrary fixture paths and assert that diagnostics contain no `ERROR` entries. Keep repository-specific `assertExpectedManifestSourcesExist(root)` separate; it verifies all seven expected paths before the production scan only.
 
-  In `visitClass`, add a record for the simple class/interface/record name when its `ModifiersTree` has a Java-lang deprecated annotation. In `visitMethod`, use `methodSignature`; in `visitVariable`, use `"field:" + variable.getName()`; in `visitCompilationUnit`, inspect `getPackageAnnotations()` and use `"<package>"`; in `visitModule(ModuleTree, ...)`, use `"<module>"`. Each visitor must call its `super` implementation after recording annotations. This makes a future deprecated field, constructor, local declaration, parameter, package, or module annotation an unexpected manifest entry rather than an unscanned loophole.
+  Make every member identity owner-qualified: a nested type uses its enclosing class chain (for example `Outer.First`), a method/constructor uses `Owner#methodSignature`, and a variable uses its current class or executable owner plus `#field:name`. In `visitClass`, add that type identity when its `ModifiersTree` has a Java-lang deprecated annotation. In `visitMethod`, use `Owner#` plus `methodSignature`; in `visitVariable`, use its current owner plus `#field:` and `variable.getName()`; in `visitCompilationUnit`, inspect `getPackageAnnotations()` and use `"<package>"`; in `visitModule(ModuleTree, ...)`, use `"<module>"`. Each visitor must call its `super` implementation after recording annotations. This makes a future deprecated field, constructor, local declaration, parameter, package, or module annotation an unexpected manifest entry rather than an unscanned loophole. Compare the production result with `containsExactlyElementsOf(EXPECTED)` so both ordering and duplicate occurrence cardinality are asserted.
 
-  Implement these four tests:
+  Implement these five tests:
 
   ```java
   @Test
@@ -91,7 +91,7 @@
       Path root = findRepoRoot();
       assertExpectedManifestSourcesExist(root);
       assertThat(scanJavaSources(root, productionJavaSources(root)))
-              .containsExactlyInAnyOrderElementsOf(EXPECTED);
+              .containsExactlyElementsOf(EXPECTED);
   }
 
   @Test
@@ -120,20 +120,42 @@
               """);
       Files.writeString(packageInfo, "@Deprecated package sample;");
       Files.writeString(moduleInfo, "@Deprecated module sample {}");
-      Set<DeprecatedDeclaration> actual = new TreeSet<>(DECLARATION_ORDER);
+      List<DeprecatedDeclaration> actual = new ArrayList<>();
       actual.addAll(scanJavaSources(tempDir, List.of(source, packageInfo)));
       actual.addAll(scanJavaSources(tempDir, List.of(moduleInfo)));
-      assertThat(actual).containsExactlyInAnyOrder(
-              new DeprecatedDeclaration("sample/Forms.java", "Qualified"),
+      actual.sort(DECLARATION_ORDER);
+      assertThat(actual).containsExactly(
+              new DeprecatedDeclaration("module-info.java", "<module>"),
+              new DeprecatedDeclaration("sample/Forms.java", "Forms#<init>()"),
+              new DeprecatedDeclaration("sample/Forms.java", "Forms#field:field"),
+              new DeprecatedDeclaration("sample/Forms.java", "Forms#method(String)"),
+              new DeprecatedDeclaration("sample/Forms.java", "Forms#method(String)#field:argument"),
+              new DeprecatedDeclaration("sample/Forms.java", "Forms#method(String)#field:local"),
               new DeprecatedDeclaration("sample/Forms.java", "Multiline"),
+              new DeprecatedDeclaration("sample/Forms.java", "Qualified"),
               new DeprecatedDeclaration("sample/Forms.java", "SameLine"),
-              new DeprecatedDeclaration("sample/Forms.java", "field:field"),
-              new DeprecatedDeclaration("sample/Forms.java", "<init>()"),
-              new DeprecatedDeclaration("sample/Forms.java", "method(String)"),
-              new DeprecatedDeclaration("sample/Forms.java", "field:argument"),
-              new DeprecatedDeclaration("sample/Forms.java", "field:local"),
-              new DeprecatedDeclaration("sample/package-info.java", "<package>"),
-              new DeprecatedDeclaration("module-info.java", "<module>"));
+              new DeprecatedDeclaration("sample/package-info.java", "<package>"));
+  }
+
+  @Test
+  void parserRetainsTwoNestedMethodsWithTheSameSimpleSignature(@TempDir Path tempDir) throws Exception {
+      Path packageDir = Files.createDirectories(tempDir.resolve("sample"));
+      Path source = packageDir.resolve("Collision.java");
+      Files.writeString(source, """
+              package sample;
+
+              class Outer {
+                  static class First {
+                      @Deprecated void repeated() {}
+                  }
+                  static class Second {
+                      @Deprecated void repeated() {}
+                  }
+              }
+              """);
+      assertThat(scanJavaSources(tempDir, List.of(source))).containsExactly(
+              new DeprecatedDeclaration("sample/Collision.java", "Outer.First#repeated()"),
+              new DeprecatedDeclaration("sample/Collision.java", "Outer.Second#repeated()"));
   }
 
   @Test
@@ -163,7 +185,7 @@
     -Dsurefire.failIfNoSpecifiedTests=false test
   ```
 
-  Expected: RED with exactly three assertion failures: the AST scan returns the current nine declarations rather than the final seven, `preparedRow(String)` exists, and `CheckpointedProjectionStore.java` exists. The parser-focused test is GREEN; no compilation failure or unrelated test failure is acceptable.
+  The initial five-test RED before the occurrence-preserving collection correction has exactly four assertion failures: the AST scan returns the current nine declarations rather than the final seven, the collision fixture observes its second same-signature method dropped, `preparedRow(String)` exists, and `CheckpointedProjectionStore.java` exists. First run the collision fixture alone against that old collection to prove the cardinality failure. Then make the collision fixture GREEN by owner-qualifying declarations and returning the deterministic occurrence-preserving list; with production APIs still unchanged, rerun the command above and expect exactly five tests / three failures / zero errors: the AST scan still returns the current nine declarations rather than the final seven, `preparedRow(String)` exists, and `CheckpointedProjectionStore.java` exists. Both parser-focused tests are GREEN; no compilation failure or unrelated test failure is acceptable.
 
 - [ ] **Step 3: Commit the independent RED guard.**
 
@@ -200,7 +222,7 @@
 
   Run the Task 1 command unchanged.
 
-  Expected: GREEN, four tests / zero failures / zero errors. The AST scan reports exactly the seven approved declarations.
+  Expected: GREEN, five tests / zero failures / zero errors. The AST scan reports exactly the seven approved declarations.
 
 - [ ] **Step 5: Run focused non-flaky regressions.**
 
@@ -214,7 +236,7 @@
     -Dsurefire.failIfNoSpecifiedTests=false test
   ```
 
-  Expected: exit 0; the fixture regression, all four retirement guard checks, projection Fidelity, and adapter boundary checks pass. Capture individual Surefire counts for later acceptance evidence.
+  Expected: exit 0; the fixture regression, all five retirement guard checks, projection Fidelity, and adapter boundary checks pass. Capture individual Surefire counts for later acceptance evidence.
 
 - [ ] **Step 6: Commit the source retirement and contemporaneous ADR decision.**
 
