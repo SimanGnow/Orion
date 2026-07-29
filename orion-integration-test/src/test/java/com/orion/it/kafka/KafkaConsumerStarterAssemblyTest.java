@@ -1,6 +1,5 @@
 package com.orion.it.kafka;
 
-import com.orion.core.event.integration.IntegrationEventConversionManager;
 import com.orion.core.event.integration.ReceivedEventRepository;
 import com.orion.core.outbox.OutboxEventFactory;
 import com.orion.event.bus.EventBus;
@@ -50,7 +49,6 @@ class KafkaConsumerStarterAssemblyTest {
             // starter-jpa outbox 链依赖的实现 bean（mock 替身，构造期不触库）——同 StarterJpaAutoConfigurationTest
             .withBean(OutboxEventRepository.class, () -> mock(OutboxEventRepository.class))
             .withBean(OutboxEventFactory.class, () -> mock(OutboxEventFactory.class))
-            .withBean(IntegrationEventConversionManager.class, () -> mock(IntegrationEventConversionManager.class))
             .withBean(OutboxEventService.class, () -> mock(OutboxEventService.class))
             .withBean(WorkerIdGenerator.class, () -> mock(WorkerIdGenerator.class))
             .withBean(EventBus.class, () -> mock(EventBus.class))

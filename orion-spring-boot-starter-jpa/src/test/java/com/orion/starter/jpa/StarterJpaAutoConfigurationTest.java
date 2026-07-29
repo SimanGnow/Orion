@@ -2,7 +2,6 @@ package com.orion.starter.jpa;
 
 import com.orion.core.event.DomainEventCollector;
 import com.orion.core.event.domain.TransactionCommittedEventPublisher;
-import com.orion.core.event.integration.IntegrationEventConversionManager;
 import com.orion.core.event.integration.ReceivedEventRepository;
 import com.orion.core.outbox.OutboxEventFactory;
 import com.orion.event.bus.EventBus;
@@ -35,7 +34,6 @@ class StarterJpaAutoConfigurationTest {
             .withConfiguration(AutoConfigurations.of(OrionJpaStarterAutoConfig.class))
             .withBean(OutboxEventRepository.class, () -> mock(OutboxEventRepository.class))
             .withBean(OutboxEventFactory.class, () -> mock(OutboxEventFactory.class))
-            .withBean(IntegrationEventConversionManager.class, () -> mock(IntegrationEventConversionManager.class))
             .withBean(OutboxEventService.class, () -> mock(OutboxEventService.class))
             .withBean(WorkerIdGenerator.class, () -> mock(WorkerIdGenerator.class))
             .withBean(EventBus.class, () -> mock(EventBus.class))

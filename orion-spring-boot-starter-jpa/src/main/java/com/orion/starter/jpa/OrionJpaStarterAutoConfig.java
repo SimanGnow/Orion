@@ -3,7 +3,6 @@ package com.orion.starter.jpa;
 import com.orion.core.event.DomainEventCollector;
 import com.orion.core.event.domain.DomainEventBatchPublisher;
 import com.orion.core.event.domain.TransactionCommittedEventPublisher;
-import com.orion.core.event.integration.IntegrationEventConversionManager;
 import com.orion.core.event.integration.ReceivedEventRepository;
 import com.orion.core.outbox.OutboxEventFactory;
 import com.orion.event.bus.EventBus;
@@ -61,14 +60,11 @@ public class OrionJpaStarterAutoConfig {
 
     @Bean
     @ConditionalOnMissingBean
-    @SuppressWarnings("deprecation") // P3-1a-3：IntegrationEventConversionManager 已 @Deprecated，兼容期内刻意保留装配（0 实现时为 no-op），阶段三 ExternalContractFilter 落地后随版本删除
     public DomainEventBatchProcessor domainEventBatchProcessor(
             OutboxEventRepository outboxRepository,
             OutboxEventFactory outboxEventFactory,
-            IntegrationEventConversionManager integrationEventConversionManager,
             TransactionCommittedEventPublisher transactionCommittedEventPublisher) {
-        return new DomainEventBatchProcessor(outboxRepository, outboxEventFactory,
-                integrationEventConversionManager, transactionCommittedEventPublisher);
+        return new DomainEventBatchProcessor(outboxRepository, outboxEventFactory, transactionCommittedEventPublisher);
     }
 
     @Bean
