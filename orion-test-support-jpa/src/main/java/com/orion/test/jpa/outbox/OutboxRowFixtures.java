@@ -22,14 +22,6 @@ public final class OutboxRowFixtures {
         return rowInState(eventId, OutboxEventEntity.EventState.PROCESSING);
     }
 
-    /**
-     * @deprecated P0-3 起改名为 {@link #processingRow(String)}，对齐 PREPARED→PROCESSING 状态枚举重命名。
-     */
-    @Deprecated(forRemoval = true)
-    public static OutboxEvent preparedRow(String eventId) {
-        return processingRow(eventId);
-    }
-
     public static OutboxEvent succeedRow(String eventId) {
         return rowInState(eventId, OutboxEventEntity.EventState.SUCCEED);
     }

@@ -227,3 +227,17 @@ Orion 无 event store；outbox 是 AFTER_COMMIT「发布即走」+ **仅失败�
 - 定位红线：[`../01-references.md`](../01-references.md) §29（Orion 非强 ES）
 - 复用点：`@ProjectionProcess` / `DomainProjectionRegistrar`（进程内投影雏形）· `IntegrationEventHandlerInvoker`（P2-7 消费幂等）· `Query`/`QueryHandler`/`Mediator`（读侧）· `QuerydslWrapper`（P1-5）/ `MongoQueryExecutor`（读存储）
 - 类型守卫：`EventHandlerInvoker.registerHandler`（ADR-0004 §2.6 站点 #6 fail-fast）· `DomainProjectionRegistrar`（ADR-0004 §2.4 站点 #1 集成事件排除）
+
+---
+
+## 7. 2026-07-29 · 2.2 终态 API 退役增补
+
+用户已确认不存在 `CheckpointedProjectionStore` 的外部实现或引用，故本 ADR 的 2.2 终态裁决删除该 SPI，
+不保留兼容别名或转发接口。
+
+- **替代模型**：异步投影由 `Projection#on(...)` 写入读模型，
+  `ProjectionCheckpointStore#checkpoint(ProjectionCheckpoint)` 持久化位点；两项职责不再由单一 SPI 合并。
+- **兼容性裁决**：本决定取代本 ADR 既有 C1「保留 `CheckpointedProjectionStore` 兼容性」的约定；此前文字保留为
+  当时设计与 C3a 回写的历史记录，不再代表当前公开 API。
+- **语义不变**：C3a 在同一 JPA 资源路径上仍保持 `received_event`、读模型与 checkpoint 由 invoker
+  `@Transactional` 闭合的事务语义；C3b 的 Mongo 等异构读模型仍不参与该 JPA 事务，依赖幂等 upsert 与重投收敛。

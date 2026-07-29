@@ -6,8 +6,8 @@
  *   <li>{@link com.orion.projection.Projection}--事件 -&gt; 读模型变更处理单元</li>
  *   <li>{@link com.orion.projection.ProjectionStore}--读模型持久化端口家族标记（无契约方法）；
  *       {@link com.orion.projection.TransactionalProjectionStore}（同事务写，C2）extends ProjectionStore。</li>
- *   <li>{@link com.orion.projection.ProjectionCheckpointStore}--异步投影 checkpoint-only 端口（C3a，独立接口；
- *       取代 @Deprecated CheckpointedProjectionStore）；不 extends ProjectionStore。</li>
+ *   <li>{@link com.orion.projection.ProjectionCheckpointStore}--异步投影 checkpoint-only 端口（C3a，独立接口）；
+ *       {@code Projection#on(...)} 写读模型，本端口 {@code checkpoint(...)} 持久化位点；不 extends ProjectionStore。</li>
  *   <li>{@link com.orion.projection.ProjectionCheckpoint}--异步投影分片位点（position-based resume；位点 = 不透明 broker token String）</li>
  *   <li>{@link com.orion.projection.ProjectionRegistrar}--中性订阅缝（事件类型 -&gt; 投影，绑定层由 C2/C3a 提供）</li>
  *   <li>{@link com.orion.projection.ProjectionDispatchPhase}--本地投影派发时序（C2，§2.6 轴二：IN_TRANSACTION/AFTER_COMMIT，与 Delivery 正交）</li>

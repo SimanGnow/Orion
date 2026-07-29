@@ -8,11 +8,11 @@ package com.orion.projection;
  * <ul>
  *   <li>{@link TransactionalProjectionStore}--<b>同事务写</b>（同步通道，C2 实现）。
  *       投影写与写模型同事务，投影失败回滚写模型。不提交 checkpoint。</li>
- *   <li><b>异步通道</b>（C3a / C3b）：读模型经 {@link Projection#on} 自持 store 写入；checkpoint 经
+ *   <li><b>异步通道</b>（C3a / C3b）：读模型由 {@code Projection#on(...)} 写入；checkpoint 经
  *       {@link ProjectionCheckpointStore#checkpoint} 独立提交（invoker {@code @Transactional}）。
  *       <b>同一 JPA 资源路径</b>：read model + received_event + checkpoint 同事务闭合（C3a 强一致）。
  *       <b>Mongo 等异构读模型</b>：写不参与 JPA 事务，最终一致 + 幂等 upsert（C3b）。
- *       <b>不再使用 {@link CheckpointedProjectionStore}</b>（@Deprecated，被 ProjectionCheckpointStore 取代）。</li>
+ *       此通道不以单一端口合并读模型写入和位点持久化。</li>
  * </ul>
  *
  * <p>本接口作为端口<b>家族标记</b>--{@link TransactionalProjectionStore} {@code extends ProjectionStore<T>}（同步通道）；

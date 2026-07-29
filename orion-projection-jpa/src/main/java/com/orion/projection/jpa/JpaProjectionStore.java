@@ -15,8 +15,10 @@ import lombok.RequiredArgsConstructor;
  * 投影实现于 {@code Projection.on(event)} 内构造读模型实体并调本方法。更新场景（detached 实体）可由投影实现
  * 直接经其 {@link EntityManager} 处理（{@code merge}），本参考实现只承载新增 {@code persist} 契约。</p>
  *
- * <p><b>不实现 {@link com.orion.projection.ProjectionCheckpointStore}</b>（异步 checkpoint-only，C3a 独立端口，
- * 取代 @Deprecated CheckpointedProjectionStore）；本类仅承载同步同事务写契约（TransactionalProjectionStore）。</p>
+ * <p><b>不实现 {@link com.orion.projection.ProjectionCheckpointStore}</b>（异步 checkpoint-only，C3a 独立端口）。
+ * 异步路径由 {@code Projection#on(...)} 写读模型，并由
+ * {@link com.orion.projection.ProjectionCheckpointStore#checkpoint(com.orion.projection.ProjectionCheckpoint)}
+ * 持久化位点；本类仅承载同步同事务写契约（TransactionalProjectionStore）。</p>
  *
  * @param <T> 读模型实体类型（JPA {@code @Entity}）
  * @since 2.1-C2
