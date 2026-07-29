@@ -80,16 +80,16 @@ TDD 顺序固定为：先提交/运行守卫使其因当前两个额外弃用项
 
 ### SR-4b-a 的一次基线
 
-在工作树无本任务未提交变更、Docker 可用的条件下，使用固定命令：
+在工作树无本任务未提交变更、Docker 可用的条件下，使用固定 Maven 调用（不使用 `-q`，以保留可审计的 Reactor/Surefire 摘要）：
 
 ```bash
 env JAVA_HOME=/Users/simanone/.sdkman/candidates/java/21.0.9-amzn \
   PATH=/Users/simanone/.sdkman/candidates/java/21.0.9-amzn/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin \
-  mvn -q -Dmaven.repo.local=/Users/simanone/Developer/Java/EAAS/.m2/repository \
+  mvn -Dmaven.repo.local=/Users/simanone/Developer/Java/EAAS/.m2/repository \
   -Dskip.testcontainers=false clean install
 ```
 
-从本次构建产生的所有 Surefire `TEST-*.xml` 汇总每个 reactor 模块与全仓的 tests / failures / errors / skipped；不得把 `orion-integration-test` 的单模块汇总行误记为全 Reactor 总数。验收中还须列出 SR-2 至 SR-4b-a 删除或新增的兼容测试/守卫清单，并用提交范围和现有验收记录复核。
+日志重定向仅用于保存每轮证据，可使用不同的临时文件路径；冻结的是上述 Maven 参数、JDK、Maven 本地仓库和 Testcontainers 开关。从本次构建产生的所有 Surefire `TEST-*.xml` 汇总每个 reactor 模块与全仓的 tests / failures / errors / skipped；不得把 `orion-integration-test` 的单模块汇总行误记为全 Reactor 总数。验收中还须列出 SR-2 至 SR-4b-a 删除或新增的兼容测试/守卫清单，并用提交范围和现有验收记录复核。
 
 ### SR-4b-b 的稳定性门禁
 
