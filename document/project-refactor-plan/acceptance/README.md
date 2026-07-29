@@ -101,14 +101,15 @@
 | 2.x-SR-4c 退役 `QuerydslWrapper` 与整个 query-JPA 模块（**破坏性**：artifact、FQN 与 QueryDSL 管理项不再存在） | ✅ 已验收（2026-07-29；4 项 guard RED→GREEN；真实 projection Testcontainers 与全量 reactor 零红） | [2x-sr4c-query-jpa-module-retirement.md](./2x-sr4c-query-jpa-module-retirement.md) | `43be878` + `48d85b8` + `9cd651a` |
 | 2.x-SR-4b-a 删除 `CheckpointedProjectionStore` / `preparedRow(String)`、冻结七项生产 `@Deprecated` manifest、终态文档对账与一次真实 Reactor 基线 | ✅ 已验收（2026-07-29；5-case guard RED→GREEN；全 Reactor **541 / 0 / 0 / 0**；仅一次基线） | [2x-sr4b-a-terminal-manifest-baseline.md](./2x-sr4b-a-terminal-manifest-baseline.md) | `a18c834` + `08a6542` + `9b0977d` + `d32ab53` + `f3d3277` |
 | 2.x-SR-4b-b 冻结 SR-4b-a 候选的 5× 稳定性门禁 | ⏳ 等待：在 `f3d3277` 上以同一环境/命令完成 5/5 总数一致、failures/errors/skipped 均为 0 | [2x-sr4b-a-terminal-manifest-baseline.md](./2x-sr4b-a-terminal-manifest-baseline.md#sr-4b-b--冻结候选的-5-稳定性门禁待执行) | 待执行 |
+| 2.x-SR-4d 最终 Deprecated 契约退役（**破坏性**：三个 core data wrapper、converter/manager 与两个旧 repository default 方法不再存在） | ✅ 已验收（2026-07-29；9-case zero-deprecated guard RED 5 failures → GREEN；全 Reactor **544 / 0 / 0 / 0**） | [2x-sr4d-final-deprecation-retirement.md](./2x-sr4d-final-deprecation-retirement.md) | `6263368` + `19c24ac` + `deb81a9` + `9ea44c9` |
 
 ## 跨任务通用遗留
 
 下列问题与具体任务无强绑定，记于此处避免在各任务文档中重复出现。每条标注**触发清理动作的最早任务**。
 
-0. **2.x 退役期测试基线随删随变** — SR-2 起每个 SR-* 任务都会删除兼容测试，测试数持续下降。**口径务必分清**：`mvn clean install` 日志末尾的聚合行是 `orion-integration-test` **单模块**数，不是全量（SR-2 验收初稿即在此误标，followup #1 订正）。同命令实测：pre-SR-2 全量 **520** / integration-test **312** → SR-2 后 **517** / **310**。SR-4b-a 已在冻结 `f3d3277` 上以 Surefire XML 重定为全 Reactor **541 / 0 / 0 / 0**，并逐范围保存兼容测试差异账本；但本项保持开放，**剩余关闭动作**是 [SR-4b-b](./2x-sr4b-a-terminal-manifest-baseline.md#sr-4b-b--冻结候选的-5-稳定性门禁待执行) 在同一 SHA/环境/命令下完成 5/5、总数一致且 failures/errors/skipped 全零。
+0. **2.x 退役期测试基线随删随变** — SR-2 起每个 SR-* 任务都会删除兼容测试，测试数持续变化。**口径务必分清**：`mvn clean install` 日志末尾的聚合行是 `orion-integration-test` **单模块**数，不是全量（SR-2 验收初稿即在此误标，followup #1 订正）。同命令实测：pre-SR-2 全量 **520** / integration-test **312** → SR-2 后 **517** / **310**；SR-4b-a 在冻结 `f3d3277` 上以 Surefire XML 重定为 **541 / 0 / 0 / 0**，SR-4d 的后续破坏性删除候选 `9ea44c9` 为 **544 / 0 / 0 / 0**。两次计数对应不同源码，后者不是 SR-4b-b 的可比稳定性样本。**本项仍开放**：唯一剩余关闭动作是 [SR-4b-b](./2x-sr4b-a-terminal-manifest-baseline.md#sr-4b-b--冻结候选的-5-稳定性门禁待执行) 在冻结的 SR-4b-a 接受 tip `631f97a`（测量候选 `f3d3277`）上完成 5/5、总数一致且 failures/errors/skipped 全零。
 
-0a. **doc / acceptance / migration 仍含已退役的旧坐标与旧包名** — SR-4b-a 已完成 migration、configuration、architecture review、ADR 与导航的**当前终态**对账，并明确把旧坐标/旧守卫限定在可审计的历史快照中；不倒写 SR-2～SR-4c 的历史验收正文。本项仍保持开放，避免把一次文档对账或单次 build 误写成整个 SR-4b 收口：**剩余关闭动作**同为 [SR-4b-b](./2x-sr4b-a-terminal-manifest-baseline.md#sr-4b-b--冻结候选的-5-稳定性门禁待执行) 在冻结候选上的 5/5 稳定性证据。
+0a. ✅ **doc / acceptance / migration 的当前终态对账** — SR-4d 已把 migration、configuration、architecture review、ADR、执行计划与导航改为当前的零 Deprecated 决策，并把七项 manifest、converter 与旧坐标明确限定为历史快照；不倒写 SR-2～SR-4c 或 SR-4b-a 的验收证据。历史文档中的旧名是可审计记录，不是活跃指导。本项已由 [SR-4d](./2x-sr4d-final-deprecation-retirement.md) 收口；SR-4b-b 的 5× 稳定性门禁仍只由上项 0 跟踪，未被本次文档或一次构建替代。
 
 1. ✅ **`orion-jpa` `OrionJpaAutoConfigTest` 预存在失败** — 已由 P0-9 修复。
    - 根因：`OutboxJpaAutoConfig` 通过 `AutoConfiguration.imports` 泄露到 JPA 模块测试上下文（引入 `EventCompensator` 缺失）+ 属性名 `orion.jpa.domain-repository-base-packages` 与 `@ConditionalOnProperty` 不匹配。

@@ -2,7 +2,7 @@
 
 > 上级文档:[`09-execution-plan.md`](./09-execution-plan.md)
 > 依据:[`migration/2.0-ga-upgrade.md`](./migration/2.0-ga-upgrade.md) §3.7「退役动作清单」 · [`../project-architecture-review-2.1.md`](../project-architecture-review-2.1.md) §5
-> 状态：**执行中**（SR-0 / SR-1 / SR-2 / SR-3a / SR-3b / SR-4a / SR-4c 已验收；2.1.0 定版后 2.1 GA 门禁解除，主干 2.2.0-SNAPSHOT；当前执行 SR-4b-a，SR-4b-b 等待冻结候选；ADR-0007 Accepted 见 [`adr/0007-shim-retirement.md`](./adr/0007-shim-retirement.md)。本清单经 SR-0 brainstorming 门冻结为执行基线）
+> 状态：**执行中**（SR-0 / SR-1 / SR-2 / SR-3a / SR-3b / SR-4a / SR-4c / SR-4b-a / SR-4d 已验收；2.1.0 定版后 2.1 GA 门禁解除，主干 2.2.0-SNAPSHOT；SR-4b-b 仍等待其冻结候选的独立 5× 门禁；ADR-0007 Accepted 见 [`adr/0007-shim-retirement.md`](./adr/0007-shim-retirement.md)。本清单经 SR-0 brainstorming 门冻结为执行基线）
 > 修订:r2(2026-07-18)——review followup #1:InfrastructureSplitBoundaryTest 拆分而非整删、ReceivedEventRepository 移入红线、SR-1 排除兼容语义载体、补 core.outbox 删除集、SR-3/SR-4 拆 a/b、验收 grep 收窄到精确范围、5x 门禁补 258 tests 基线与重定基线要求、依赖图口径统一。
 > 修订:r3(2026-07-18)——review followup #2:PipelineBehaviorRegistry 撤出整类删除集(活跃核心实现,仅删 @Deprecated 成员)、SR-3a/3b 补活跃调用方迁移项(Strategy import/CoreEventConfig/HandlerRegistry,不再是「纯删除」)、EventTypeShimCompatTest 先拆行为测试再删 shim 用例、新增 §0.4 成员级 @Deprecated 裁决清单。
 > 修订:r4(2026-07-18)——review followup #3:补全逐类型全仓引用扫描(§0.5),闭合三组活跃调用方——PipelineBehavior(7 引用:LoggingBehavior/CommandLockBehavior/ValidationBehavior/EventBusConfig 等须迁 Filter)、EntityId(6 引用:DomainRepository/DomainEventEnvelope/BaseRepository/BaseRepositoryFactoryBean 迁 api.domain.EntityId)、event 兼容载体(TopicRegistry/IntegrationEventHandlerInvoker/Fake*EventBus 随旧接口删除同步摘 implements);修正 core.event.DomainEvent 连锁(非壳真实基类,删 Event 父接口须同步改其 implements 子句)。
