@@ -6,6 +6,10 @@
 本文档定义 2.0 GA 的模块清单、依赖方向、CI 强制约束、Starter 拆分细节。
 2.1+/2.2+ 的预留模块在末尾"2.1+ 预留模块"小节列出，**不在 2.0 主线构建**。
 
+> **历史目标边界**：§1～§4 保留 2.0 GA 的目标树、目标依赖图与当时的约束措辞，不能被当作
+> 2.2 reactor 清单。2026-07-29 的当前解释、已交付投影与已退役模块统一见文末 §5；该补充不回写
+> 原图，避免把历史设计证据伪装为现状。
+
 ---
 
 ## 1. 目标模块结构（2.0 GA）
@@ -220,3 +224,77 @@ orion:
       wait-time-ms: 200
       lease-time-ms: 30000
 ```
+
+---
+
+## 5. 2026-07-29 · 2.2 终态补充
+
+本节是当前源码与 root reactor 的补充口径，不替换 §1 的 2.0 目标树或 §2 的历史目标图。投影的
+additive 边界以 [ADR-0006](./adr/0006-cqrs-projection-abstraction.md) 为准；2.2 破坏性退役、精确
+`@Deprecated` manifest 与外部消费者裁决以 [ADR-0007](./adr/0007-shim-retirement.md) 为准。跨文档的
+当前对账见[终态架构评审](../project-architecture-review-2.1.md) §2.1～§6.1。
+
+### 5.1 模块与契约终态
+
+| §1 / §1.1 的历史规划项 | 2.2 当前状态 | 终态影响 |
+| --- | --- | --- |
+| `orion-persistence-jpa` | **未新建**；`orion-jpa` 保持现有持久化 artifact | `BaseRepository`、`DomainEventStore`、`ReceivedEvent` 等能力继续位于 `orion-jpa`；本期不做 relocation。 |
+| 2.0 计划中的 JPA 查询 DSL 模块 | 已在 SR-4c 退役，`QuerydslWrapper` 一并删除 | 不提供兼容 jar、迁移 shim 或替代查询抽象；它不再参与 JPA 持久化或投影依赖图。 |
+| `orion-query-mongo` | 仍为独立、按需的 Mongo 查询工具模块 | 该保留项不改变 JPA 查询 artifact 的已退役事实。 |
+| 两个旧兼容壳 artifact | 已在 SR-2 物理退出 root reactor | 事件/Redis 承载能力由现行 event-bus / lock 模块承担，不能以新壳形式回流。 |
+| `orion-projection-core` | 2.1 已交付 | 仅依赖 api 与 event-core，承载 `Projection`、`ProjectionStore`、`ProjectionCheckpoint`、`ProjectionCheckpointStore`。 |
+| `orion-projection-jpa` | 2.1 已交付 | JPA 投影参考实现直接拥有 JPA starter；不依赖 starter-JPA 传递或已退役的查询模块。 |
+| `CheckpointedProjectionStore` | 2.2 已删除 | `Projection#on(...)` 写入读模型，`ProjectionCheckpointStore#checkpoint(...)` 持久化位点；无 rename shim。 |
+| `orion-spring-boot-starter-jpa` | 保持 JPA / Outbox starter，投影仍显式 opt-in | 该 starter 不传递 `orion-projection-jpa`；应用需要投影时仍须显式声明投影实现。 |
+
+### 5.2 终态相关直接依赖边
+
+下图只重画因投影交付、JPA 归属澄清和退役而需要解释的**当前生产直接依赖**，不是 §2 历史目标图的
+替换版。已退役的壳与 JPA 查询 artifact 均不作为终态节点；每条边都在下表逐项列出。
+
+```mermaid
+flowchart LR
+    API["orion-api"]
+    EVENT_CORE["orion-event-core"]
+    CORE["orion-core"]
+    OUTBOX_JPA["orion-outbox-jpa"]
+    JPA["orion-jpa"]
+    PROJECTION_CORE["orion-projection-core"]
+    PROJECTION_JPA["orion-projection-jpa"]
+    BOOT_JPA["spring-boot-starter-data-jpa"]
+    SPRING["orion-spring"]
+    STARTER_CORE["orion-spring-boot-starter-core"]
+    STARTER_JPA["orion-spring-boot-starter-jpa"]
+
+    PROJECTION_CORE --> API
+    PROJECTION_CORE --> EVENT_CORE
+    PROJECTION_JPA --> PROJECTION_CORE
+    PROJECTION_JPA --> BOOT_JPA
+    JPA --> CORE
+    JPA --> OUTBOX_JPA
+    JPA --> BOOT_JPA
+    SPRING --> PROJECTION_CORE
+    STARTER_CORE --> CORE
+    STARTER_CORE --> SPRING
+    STARTER_JPA --> STARTER_CORE
+    STARTER_JPA --> JPA
+    STARTER_JPA --> OUTBOX_JPA
+```
+
+| 依赖所有者 | 图中当前直接边 | 为什么是终态边界 |
+| --- | --- | --- |
+| `orion-projection-core` | → `orion-api`、`orion-event-core` | 投影 SPI 保持 port 层，不依赖 core 实现或 JPA。 |
+| `orion-projection-jpa` | → `orion-projection-core`、`spring-boot-starter-data-jpa` | **直接**持有 JPA / Spring Boot 编译与运行期边界。 |
+| `orion-jpa` | → `orion-core`、`orion-outbox-jpa`、`spring-boot-starter-data-jpa` | 这是当前持久化 artifact 的实际写侧依赖，不另造同义 artifact。 |
+| `orion-spring` | → `orion-projection-core` | Spring 层持有投影 SPI 的注册/装配缝，而非 JPA 投影实现。 |
+| `orion-spring-boot-starter-core` | → `orion-core`、`orion-spring` | starter-core 继续提供基础装配路径。 |
+| `orion-spring-boot-starter-jpa` | → starter-core、`orion-jpa`、`orion-outbox-jpa` | starter-JPA 保持投影 opt-in，不传递 `orion-projection-jpa`。 |
+
+### 5.3 终态约束的可执行归属
+
+- `CoreModulesBoundaryTest` 与 `AdapterModulesBoundaryTest` 守住 projection core / projection JPA 的依赖边界；
+  `QueryJpaModuleRetirementGuardTest` 守住已退役 JPA 查询 artifact 的缺席与 projection-JPA 的直接 JPA starter。
+- `ShellModuleRetirementGuardTest` 阻止两个旧壳 artifact 回流；
+  `DeprecatedManifestRetirementGuardTest` 将生产 `@Deprecated` 收敛到七项，并验证已删除的 checkpoint SPI 不复现。
+- 完整的当前守卫类清单、15 个模块级 Enforcer 配置和 D3 结论见
+  [终态架构评审 §4.1 / §5.1](../project-architecture-review-2.1.md)。
