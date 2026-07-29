@@ -1,6 +1,6 @@
 package com.orion.jpa.entity;
 
-import com.orion.core.event.data.DomainEventData;
+import com.orion.api.event.data.DomainEventData;
 import com.orion.event.core.registry.RegisteredEvent;
 import com.orion.outbox.jpa.kit.GsonKit;
 import jakarta.persistence.*;

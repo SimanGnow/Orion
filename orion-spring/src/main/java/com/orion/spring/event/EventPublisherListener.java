@@ -1,9 +1,9 @@
 package com.orion.spring.event;
 
 import com.orion.api.event.EventProcessingMode;
+import com.orion.api.event.data.DomainEventData;
+import com.orion.api.event.data.IntegrationEventData;
 import com.orion.event.bus.EventBus;
-import com.orion.core.event.data.DomainEventData;
-import com.orion.core.event.data.IntegrationEventData;
 import com.orion.outbox.core.port.WorkerIdGenerator;
 import com.orion.spring.event.domain.DomainEventTransactionCommittedEvent;
 import com.orion.spring.event.integration.IntegrationEventTransactionCommittedEvent;

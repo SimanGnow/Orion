@@ -2,6 +2,8 @@ package com.orion.it.event;
 
 import com.orion.api.event.EventProcessingMode;
 import com.orion.api.event.data.DomainEventData;
+import com.orion.api.event.data.EventData;
+import com.orion.api.event.data.IntegrationEventData;
 import com.orion.event.bus.DomainEventBus;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -12,28 +14,18 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * SR-3a 红线契约：保留的 core 事件基类与数据包装类型仍须兼容新 API/端口。
- *
- * <p>这些类型不是本任务的删除对象；本测试从 shim 专属测试中独立出来，防止退役测试时
- * 一并丢失对红线边界的覆盖。</p>
+ * SR-4d 契约：core 事件基类仍兼容 API，事件数据包装只使用 API 层级。
  */
-@DisplayName("SR-3a 红线事件契约")
+@DisplayName("SR-4d API 事件契约")
 class EventRedlineContractTest {
 
     @Test
-    @DisplayName("保留的数据包装类型仍兼容 api 类型与原有数据层级")
-    void retainedDataWrappersPreserveApiAndLegacyHierarchy() {
-        assertThat(com.orion.api.event.data.EventData.class)
-                .isAssignableFrom(com.orion.core.event.data.EventData.class);
-        assertThat(com.orion.api.event.data.DomainEventData.class)
-                .isAssignableFrom(com.orion.core.event.data.DomainEventData.class);
-        assertThat(com.orion.api.event.data.IntegrationEventData.class)
-                .isAssignableFrom(com.orion.core.event.data.IntegrationEventData.class);
-
-        assertThat(com.orion.core.event.data.EventData.class)
-                .isAssignableFrom(com.orion.core.event.data.DomainEventData.class);
-        assertThat(com.orion.core.event.data.EventData.class)
-                .isAssignableFrom(com.orion.core.event.data.IntegrationEventData.class);
+    @DisplayName("API 数据包装类型保持共同层级与兄弟关系")
+    void apiDataWrappersPreserveHierarchy() {
+        assertThat(EventData.class).isAssignableFrom(DomainEventData.class);
+        assertThat(EventData.class).isAssignableFrom(IntegrationEventData.class);
+        assertThat(DomainEventData.class.isAssignableFrom(IntegrationEventData.class)).isFalse();
+        assertThat(IntegrationEventData.class.isAssignableFrom(DomainEventData.class)).isFalse();
     }
 
     @Test
@@ -50,10 +42,9 @@ class EventRedlineContractTest {
     }
 
     @Test
-    @DisplayName("保留的 core 数据包装实例仍可传入新总线端口")
-    void retainedCoreDataInstanceFlowsThroughNewBusPort() {
-        com.orion.core.event.data.DomainEventData<com.orion.core.event.DomainEvent> coreData =
-                new com.orion.core.event.data.DomainEventData<>() {
+    @DisplayName("API 数据包装实例仍可传入总线端口")
+    void apiDataInstanceFlowsThroughBusPort() {
+        DomainEventData<com.orion.core.event.DomainEvent> apiData = new DomainEventData<>() {
                     @Override
                     public String getEventId() {
                         return "evt-1";
@@ -73,15 +64,15 @@ class EventRedlineContractTest {
                     public String getArId() {
                         return "ar-1";
                     }
-                };
+        };
 
-        assertThat(coreData).isInstanceOf(com.orion.core.event.data.EventData.class);
+        assertThat(apiData).isInstanceOf(EventData.class);
 
         AtomicReference<DomainEventData<?>> captured = new AtomicReference<>();
         DomainEventBus bus = (mode, events) -> captured.set(events);
 
-        bus.publish(EventProcessingMode.SYNC, coreData);
+        bus.publish(EventProcessingMode.SYNC, apiData);
 
-        assertThat(captured.get()).isSameAs(coreData);
+        assertThat(captured.get()).isSameAs(apiData);
     }
 }

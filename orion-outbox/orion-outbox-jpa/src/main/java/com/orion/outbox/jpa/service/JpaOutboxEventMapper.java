@@ -2,8 +2,8 @@ package com.orion.outbox.jpa.service;
 
 import com.orion.core.event.DomainEvent;
 import com.orion.core.event.integration.IntegrationEvent;
-import com.orion.core.event.data.DomainEventData;
-import com.orion.core.event.data.IntegrationEventData;
+import com.orion.api.event.data.DomainEventData;
+import com.orion.api.event.data.IntegrationEventData;
 import com.orion.outbox.jpa.kit.GsonKit;
 import com.orion.core.outbox.OutboxEventEntity;
 import com.orion.event.core.registry.EventTypeRegistry;
@@ -108,14 +108,14 @@ public class JpaOutboxEventMapper implements OutboxEventMapper {
     private IntegrationEventData<?> mapToIntegrationEventData(OutboxEvent event) throws ClassNotFoundException {
         IntegrationEvent payload = (IntegrationEvent) deserializePayload(event);
 
-        return new IntegrationEventData<>() {
+        return new IntegrationEventData<com.orion.api.event.IntegrationEvent>() {
             @Override
             public String getEventId() {
                 return event.getEventId();
             }
 
             @Override
-            public IntegrationEvent getPayload() {
+            public com.orion.api.event.IntegrationEvent getPayload() {
                 return payload;
             }
 
@@ -130,8 +130,9 @@ public class JpaOutboxEventMapper implements OutboxEventMapper {
             }
 
             @Override
-            public Class<IntegrationEvent> getType() {
-                return (Class<IntegrationEvent>) payload.getClass();
+            @SuppressWarnings("unchecked")
+            public Class<com.orion.api.event.IntegrationEvent> getType() {
+                return (Class<com.orion.api.event.IntegrationEvent>) (Class<?>) payload.getClass();
             }
         };
     }

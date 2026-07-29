@@ -1,7 +1,7 @@
 package com.orion.outbox.jpa.service;
 
 import com.orion.core.event.DomainEvent;
-import com.orion.core.event.data.DomainEventData;
+import com.orion.api.event.data.DomainEventData;
 import com.orion.core.outbox.OutboxEventEntity;
 import com.orion.event.core.registry.DefaultEventTypeRegistry;
 import com.orion.event.core.registry.EventTypeRegistry;

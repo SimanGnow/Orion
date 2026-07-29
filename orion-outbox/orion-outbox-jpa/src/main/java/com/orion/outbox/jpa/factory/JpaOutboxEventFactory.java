@@ -1,6 +1,6 @@
 package com.orion.outbox.jpa.factory;
 
-import com.orion.core.event.data.EventData;
+import com.orion.api.event.data.EventData;
 import com.orion.core.outbox.OutboxEventEntity;
 import com.orion.core.outbox.OutboxEventFactory;
 import com.orion.outbox.jpa.entity.OutboxEvent;

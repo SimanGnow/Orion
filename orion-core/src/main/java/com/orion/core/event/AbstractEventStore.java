@@ -1,6 +1,6 @@
 package com.orion.core.event;
 
-import com.orion.core.event.data.DomainEventData;
+import com.orion.api.event.data.DomainEventData;
 import lombok.extern.slf4j.Slf4j;
 
 import java.time.Instant;

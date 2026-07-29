@@ -210,7 +210,6 @@ class AsyncProjectionRegistrarTest {
         return new ReceivedEventRepository() {
             @Override public void save(IntegrationEventData<?> eventData, String consumerId) { }
             @Override public boolean exists(String consumerId, String eventId) { return false; }
-            @Override public void save(IntegrationEventData<?> eventData) { }
         };
     }
 }

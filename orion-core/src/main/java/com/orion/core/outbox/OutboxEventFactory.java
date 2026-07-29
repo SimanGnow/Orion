@@ -1,6 +1,6 @@
 package com.orion.core.outbox;
 
-import com.orion.core.event.data.EventData;
+import com.orion.api.event.data.EventData;
 
 /**
  * Outbox事件工厂接口

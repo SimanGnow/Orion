@@ -1,8 +1,8 @@
 package com.orion.outbox.jpa.entity;
 
-import com.orion.core.event.data.DomainEventData;
-import com.orion.core.event.data.EventData;
-import com.orion.core.event.data.IntegrationEventData;
+import com.orion.api.event.data.DomainEventData;
+import com.orion.api.event.data.EventData;
+import com.orion.api.event.data.IntegrationEventData;
 import com.orion.outbox.jpa.kit.GsonKit;
 import com.orion.core.outbox.OutboxEventEntity;
 import com.orion.event.core.registry.RegisteredEvent;

@@ -1,6 +1,6 @@
 package com.orion.jpa.store;
 
-import com.orion.core.event.data.DomainEventData;
+import com.orion.api.event.data.DomainEventData;
 import com.orion.core.exception.OrionEventSaveException;
 import com.orion.event.core.registry.EventTypeRegistry;
 import com.orion.jpa.GenericDomainEventData;

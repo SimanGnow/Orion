@@ -138,8 +138,8 @@ class EventBusShimRetirementGuardTest {
     }
 
     @Test
-    @DisplayName("保留类型已摘除 core.event.Event 的三条依赖边")
-    void retainedEventTypesNoLongerDependOnRetiredEvent() throws IOException {
+    @DisplayName("保留 core 事件类型已摘除 core.event.Event 依赖边")
+    void retainedCoreEventTypesNoLongerDependOnRetiredEvent() throws IOException {
         Path repoRoot = findRepoRoot();
         List<String> violations = new ArrayList<>();
 
@@ -149,18 +149,9 @@ class EventBusShimRetirementGuardTest {
                 Pattern.compile("import\\s+com\\.orion\\.core\\.event\\.Event\\s*;"), violations);
         assertNoMatch(repoRoot, "orion-core/src/main/java/com/orion/core/event/integration/IntegrationEvent.java",
                 Pattern.compile("\\bimplements\\b[^\\{;]*\\bEvent\\b"), violations);
-        assertNoMatch(repoRoot, "orion-core/src/main/java/com/orion/core/event/data/EventData.java",
-                Pattern.compile("import\\s+com\\.orion\\.core\\.event\\.Event\\s*;"), violations);
-        String eventData = stripComments(Files.readString(repoRoot.resolve(
-                "orion-core/src/main/java/com/orion/core/event/data/EventData.java")));
-        if (!eventData.contains("import com.orion.api.event.Event;")
-                || !eventData.contains("EventData<T extends Event>")) {
-            violations.add("orion-core/src/main/java/com/orion/core/event/data/EventData.java"
-                    + "  <-  应以 api.event.Event 作为泛型边界");
-        }
 
         assertThat(violations)
-                .as("DomainEvent、IntegrationEvent、EventData 必须全部摘除旧 Event 边：\n%s",
+                .as("DomainEvent、IntegrationEvent 必须全部摘除旧 Event 边：\n%s",
                         violations.isEmpty() ? "(none)" : String.join("\n", violations))
                 .isEmpty();
     }

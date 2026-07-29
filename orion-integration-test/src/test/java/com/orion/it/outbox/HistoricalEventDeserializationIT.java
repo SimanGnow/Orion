@@ -1,6 +1,6 @@
 package com.orion.it.outbox;
 
-import com.orion.core.event.data.IntegrationEventData;
+import com.orion.api.event.data.IntegrationEventData;
 import com.orion.core.outbox.OutboxEventEntity;
 import com.orion.it.fixture.MySqlContainerFixture;
 import com.orion.outbox.jpa.entity.OutboxEvent;
@@ -52,7 +52,6 @@ import static org.assertj.core.api.Assertions.assertThat;
  * （迁移脚本仅加列不回填）。读路径必须回退 {@code event_class} 反射加载——否则历史行加载即炸，
  * 补偿调度无法处理存量失败事件。本 IT 用真 MySQL（非 H2——H2 JSON 列双编码，见 GA-1 教训）验证此路径。
  */
-@SuppressWarnings("deprecation") // GA-4 ②(d)：com.orion.core.outbox.OutboxEventEntity 已 @Deprecated（P1-3 迁移到 com.orion.outbox.core.port），com.orion.core.event.data.IntegrationEventData 已 @Deprecated（P1-4）；此处刻意验证旧类型仍可用
 @DisplayName("GA-4 ②(d) 历史事件 event_type=NULL 反序列化——event_class 回退路径")
 @SpringBootTest(classes = HistoricalEventDeserializationIT.TestApplication.class)
 @Testcontainers

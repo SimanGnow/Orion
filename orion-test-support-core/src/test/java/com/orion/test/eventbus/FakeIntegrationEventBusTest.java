@@ -1,6 +1,6 @@
 package com.orion.test.eventbus;
 
-import com.orion.core.event.data.IntegrationEventData;
+import com.orion.api.event.data.IntegrationEventData;
 import com.orion.core.event.integration.IntegrationEvent;
 import org.junit.jupiter.api.Test;
 

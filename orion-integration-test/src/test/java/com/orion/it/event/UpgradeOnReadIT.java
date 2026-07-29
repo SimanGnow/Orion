@@ -2,8 +2,8 @@ package com.orion.it.event;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.orion.api.event.data.DomainEventData;
 import com.orion.core.event.DomainEvent;
-import com.orion.core.event.data.DomainEventData;
 import com.orion.event.core.registry.DefaultEventTypeRegistry;
 import com.orion.event.core.registry.EventTypeRegistry;
 import com.orion.event.core.registry.EventUpgrader;

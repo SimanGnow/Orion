@@ -1,7 +1,7 @@
 package com.orion.core.event.data;
 
 import com.orion.core.event.integration.IntegrationEvent;
-import com.orion.core.event.data.IntegrationEventData;
+import com.orion.api.event.data.IntegrationEventData;
 import lombok.Getter;
 
 import java.time.Instant;

@@ -1,7 +1,7 @@
 package com.orion.core.event.data;
 
 import com.orion.core.event.DomainEvent;
-import com.orion.core.event.data.DomainEventData;
+import com.orion.api.event.data.DomainEventData;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 

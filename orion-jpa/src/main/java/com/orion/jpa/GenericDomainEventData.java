@@ -1,7 +1,7 @@
 package com.orion.jpa;
 
 import com.orion.core.event.DomainEvent;
-import com.orion.core.event.data.DomainEventData;
+import com.orion.api.event.data.DomainEventData;
 import com.orion.event.core.registry.EventTypeRegistry;
 import com.orion.outbox.jpa.kit.GsonKit;
 import com.orion.jpa.entity.DomainEventRecord;
