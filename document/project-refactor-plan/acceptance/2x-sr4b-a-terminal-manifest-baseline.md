@@ -221,3 +221,12 @@ compatibility test/method 与新增的 retirement guard 分开记录；不从总
 - 上游：[SR-4a](./2x-sr4a-jpa-contract-retirement.md) · [SR-4c](./2x-sr4c-query-jpa-module-retirement.md)
 - 终态权威：[ADR-0006](../adr/0006-cqrs-projection-abstraction.md) · [ADR-0007](../adr/0007-shim-retirement.md) · [2.x 执行计划](../09-execution-plan-2.x-shim-retirement.md)
 - 下游：SR-4b-b 的 5× 稳定性门禁（本记录上一节）
+
+## 2026-07-29 · SR-4d 后续裁决说明
+
+本记录中的 f3d3277 测量 SHA、541 / 0 / 0 / 0 测试总数、精确七项 Deprecated manifest 与一次基线结论均保持
+原样，且只描述 SR-4b-a 当时的冻结候选。后续 SR-4d 在用户确认七项均无下游调用或实现后，已将当前生产
+Deprecated manifest 收敛为零，并删除了三项 core data 契约、converter/manager 与两个旧仓储 default 方法。
+当前权威与验证证据见 SR-4d acceptance 和 ADR-0007 §8。
+
+此后续裁决不使 SR-4b-b 完成，也不改变其必须在 631f97a 冻结候选上独立执行 5× 稳定性门禁的条件。

@@ -33,14 +33,18 @@
 
 以下类型仍被运行时绑定或**没有替代物**,删除属于 SPI 收敛(另立 ADR),不属于壳退役:
 
+> **历史边界说明（SR-4d 覆盖）**：下表保留 SR-0 / SR-4b-a 的裁决快照。SR-4d 已删除 core event-data
+> 包装、converter/manager 与两个旧 ReceivedEventRepository 单参 default 方法；当前状态以本文件 SR-4d
+> 任务和 ADR-0007 §8 为准。
+
 | 类型 | 仓内非 core 模块 import 数 | 原因 |
 | --- | --- | --- |
 | `core.event.integration.IntegrationEvent` | 44 | `IntegrationHandler<E extends core.IntegrationEvent>` 类型绑定(D2 泄漏,ADR-0005 §2.7) |
 | **`core.event.DomainEvent`**(r9 补) | 19 | 同族抽象基类:无类级 `@Deprecated`、不在 migration §3.7 退役清单,P3-1a 保留口径与 `IntegrationEvent` 一致;仅其 `implements ..., Event` 子句随 Event 删除连锁修改(SR-3a) |
 | `core.outbox.OutboxEventEntity` / `OutboxEventFactory` | 12 | outbox-jpa 实体契约(P3-1a 保留 core 抽象基类) |
-| `core.event.data.{EventData,DomainEventData,IntegrationEventData}` 包装家族 | 3+ | Outbox/EventPublisherListener 路由类型(P3-1a §2.1.1) |
-| `core.event.integration.IntegrationEventConverter` / `ConversionManager` | 3 | ADR-0002 §5 阶段三 `ExternalContractFilter` 落地后才退役 |
-| **`core.event.integration.ReceivedEventRepository`** | 多处(jpa/spring/starter/IT) | **非壳·永久红线(SR-0 裁决,ADR-0007 §3.3)**:无类级 `@Deprecated`(仅 `save` L35/`exists` L54 旧单参 default 方法 deprecated),`orion-event-core` 无对应新接口,属 SPI 收敛非壳退役。**2.x 不动、不立项 SPI 迁移 ADR**;未来有真实需求再另起 ADR。migration §3.7 口径已修订(移出别名集群) |
+| `core.event.data.{EventData,DomainEventData,IntegrationEventData}` 包装家族 | 3+ | **历史：SR-4d 已删除**；活跃路由直接使用 api.event.data。 |
+| `core.event.integration.IntegrationEventConverter` / `ConversionManager` | 3 | **历史：SR-4d 已删除**；未来 ExternalContractFilter 只能由 P3-3 独立设计。 |
+| **`core.event.integration.ReceivedEventRepository`** | 多处(jpa/spring/starter/IT) | 宿主 SPI 保留；**SR-4d 已删除旧 `save` / `exists` 单参 default 方法**，只保留 consumer-aware 正式签名。 |
 
 ### 0.2 删除集 manifest(SR-0 产出终版)
 
@@ -83,9 +87,10 @@ SR-4b-a 的终态扫描要求「剩余 `@Deprecated` 与保留 manifest 严格�
 
 > 本表非穷尽——SR-0 以 `grep -rn "@Deprecated" orion-*/src/main` 全量重盘为准,新增项补入本表后再冻结。该历史过程与 61 项计数保留为证据；SR-4b-a 的可执行终态验收只使用下一节的七项精确 manifest。
 
-### 0.4.1 SR-4b-a 终态 `@Deprecated` manifest（r22）
+### 0.4.1 SR-4b-a 历史 `@Deprecated` manifest（r22；已由 SR-4d 覆盖）
 
-`r10/r11` 记录的 **61** 项是 SR-0 当时的扫描快照，不是当前验收阈值。SR-4b-a 对 `orion-*/src/main` 做源码 AST 扫描时，只允许下列七项真实注解；任何 AST 扫描到的类型、方法/构造器、变量（字段/形参/局部）、包或模块出现第八项均失败：
+`r10/r11` 记录的 **61** 项是 SR-0 当时的扫描快照，不是当前验收阈值。下列七项是 SR-4b-a
+冻结候选上的历史 AST 期望；SR-4d 后，现行 AST 期望为零项，五个类型和两个旧单参方法也必须缺席：
 
 | 源码相对路径 | 声明 | 保留理由 |
 | --- | --- | --- |
@@ -97,7 +102,8 @@ SR-4b-a 的终态扫描要求「剩余 `@Deprecated` 与保留 manifest 严格�
 | `orion-core/src/main/java/com/orion/core/event/integration/ReceivedEventRepository.java` | `ReceivedEventRepository#exists(String)` | 同上 |
 | `orion-core/src/main/java/com/orion/core/event/integration/ReceivedEventRepository.java` | `ReceivedEventRepository#save(IntegrationEventData<?>)` | 永久红线 SPI 的旧单参 default 委托 |
 
-这不是 `ReceivedEventRepository` SPI 收敛授权：宿主接口和表中两个旧单参 default 方法继续是 §0.1 / ADR-0007 §3.3 的永久红线。
+这不是 `ReceivedEventRepository` SPI 收敛授权：历史表中的宿主接口仍保留，但表中两个旧单参
+default 方法已由 SR-4d 删除；现行 SPI 只接受 consumerId + eventId 的明确调用。
 
 ### 0.5 删除集逐类型全仓引用扫描(r4 新增,SR-0 冻结前重跑)
 
@@ -231,3 +237,45 @@ flowchart LR
 ```
 
 > SR-0 与 SR-1 并行、互不依赖;SR-1 是唯一可在 2.1 窗口内先行落库的任务(零破坏)。SR-2 起必须落在 SR-0 裁决的破坏性版本窗口。
+
+---
+
+## SR-4d · 最终 Deprecated 契约退役 ✅ 已执行（2026-07-29）
+
+### 当前状态覆盖
+
+SR-4b-a 的七项精确 manifest、ReceivedEventRepository 两个旧单参 default 方法的永久红线，以及 converter
+兼容窗口，均已被 SR-4d 的用户确认零消费者裁决覆盖。七项表和 SR-4b-a 的一次基线继续作为 631f97a
+候选的历史事实；当前生产 Deprecated 预算为零。SR-4b-b 仍只适用于该冻结候选的 5× 稳定性门禁，保持待执行。
+
+### 范围
+
+删除三项 core event-data 包装契约、IntegrationEventConverter、IntegrationEventConversionManager 与
+ReceivedEventRepository 的两个旧单参 default 方法。所有活跃包装使用点迁至 api.event.data；
+DomainEventBatchProcessor 收敛为只写领域 Outbox 并发布领域事务事件。不提供 ExternalContractFilter、
+converter rename shim、空 Bean 或 schema 改造。
+
+### 影响文件
+
+涉及 core/JPA/Spring/Outbox 的 event-data 使用点、ReceivedEventRepository、CoreEventConfig、
+OrionJpaStarterAutoConfig、DomainEventBatchProcessor 及其 starter/E2E/架构守卫测试；当前状态文档见
+ADR-0007、ADR-0002、ADR-0004、迁移/配置/架构评审和 SR-4d acceptance。
+
+### 验收标准
+
+1. 活跃生产源码 AST 不含任何 Deprecated；五个已删类型的源码/FQN 与两个旧仓储签名均缺席。
+2. API 数据包装路由、领域 Outbox/事务发布、consumer-aware 幂等和 starter 装配均有 GREEN 回归。
+3. 自动 domain-to-integration 转换不再存在；直接集成事件路径、数据库 schema 与 consumer-id 语义不变。
+4. SR-4b-a 历史证据不改写，SR-4b-b 不被标记完成。
+
+### 依赖
+
+以 SR-4b-a 的 631f97a 冻结基线为历史前置；SR-4d 是后续独立破坏性任务，不复用也不改变 SR-4b-b 的
+5× 候选与状态。
+
+### 引用
+
+[SR-4d 设计](../../docs/superpowers/specs/2026-07-29-sr-4d-final-deprecation-retirement-design.md) ·
+[SR-4d 计划](../../docs/superpowers/plans/2026-07-29-sr-4d-final-deprecation-retirement.md) ·
+[ADR-0007](./adr/0007-shim-retirement.md) §8 ·
+[SR-4b-a 历史基线](./acceptance/2x-sr4b-a-terminal-manifest-baseline.md)。

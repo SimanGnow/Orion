@@ -196,3 +196,15 @@ redis 通道消息到达
 - P2 地基：[`../09-execution-plan-p2.md`](../09-execution-plan-p2.md)（Filter 链 / 元数据 / Registry / Upgrader / Codec / 消费幂等）
 - P3 本期执行计划：[`../09-execution-plan-p3.md`](../09-execution-plan-p3.md)（窗口期 additive 三任务 + 受控步骤 §7.1 + 门禁后里程碑 §7.2）
 - P3-1a 受控步骤执行计划：[`../09-execution-plan-p3-1a.md`](../09-execution-plan-p3-1a.md)（4 任务 P3-1a-0/-1/-2/-3）
+
+## 7. SR-4d 对转换器历史描述的覆盖（2026-07-29）
+
+本 ADR 中把 converter 标为可选兼容物的段落，是 P3-1a-3 当时的历史记录，不能再被理解为当前发布路径。
+SR-4d 已在用户确认零下游调用/实现后删除 IntegrationEventConverter、IntegrationEventConversionManager、
+CoreEventConfig 的 manager Bean 以及 DomainEventBatchProcessor 的自动转换分支。
+
+当前批处理链只生成领域事件数据包装、DOMAIN Outbox 行并发布领域事务事件；直接发布的集成事件及其既有补偿
+路径不受影响。不存在领域事件自动派生 INTEGRATION Outbox 行的活动实现。
+
+ExternalContractFilter 仍只是 P3-3 发生真实外部 schema 映射需求时应单独设计的发布边界能力；它不是 converter 的
+改名、兼容 shim 或恢复条件。P3-3 触发门禁和单总线决策不因本次删除而提前完成。

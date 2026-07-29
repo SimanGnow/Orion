@@ -196,3 +196,13 @@ public interface IntegrationEvent extends DomainEvent {
 - schemaVersion 锚点：[ADR-0003](./0003-event-metadata-window.md) §2.3 + [09-P3 §8 #7](../09-execution-plan-p3.md)
 - 既有任务基线：[P3-0](../acceptance/p3-0-adr-0003-window-additive.md) / [P3-1b](../acceptance/p3-1b-topic-resolver-publish-path.md) / [P3-2a](../acceptance/p3-2a-published-headers.md) / [P3-2b](../acceptance/p3-2b-contract-validation.md)（窗口期 additive 全 ✅）
 - 性能基线延后：[P0-9](../acceptance/p0-9-fault-injection-it-suite.md) §已知遗留 1 · [`../05-roadmap.md`](../05-roadmap.md) §2
+
+## 9. SR-4d 对 P3-1a-3 converter 兼容期的续记（2026-07-29）
+
+§2.5、§4 与 §6 中有关 converter/manager 保留一个大版本的叙述，是 P3-1a-3 已完成时的兼容窗口历史，
+不是当前契约。用户后来确认没有任何下游实现或调用这两个类型，SR-4d 因而删除了 converter、manager、
+starter 装配与领域事件自动转换分支。
+
+类型层级合并本身仍有效：API IntegrationEvent 仍继承 DomainEvent，现行数据包装改为直接实现 API data
+contracts。本次不实现 ExternalContractFilter，也不以空实现、反射或新的 SPI 恢复旧转换行为。若将来确有
+外部 schema 映射需求，应在 P3-3 的独立设计中定义其边界、失败语义与迁移方案。

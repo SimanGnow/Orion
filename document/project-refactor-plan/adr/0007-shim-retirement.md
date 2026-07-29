@@ -116,9 +116,10 @@ SR-4c 已完成：整个 artifact、`QuerydslWrapper` 和专属测试已删除�
 
 **SR-4c 补充删除 manifest（2026-07-29，已完成）**：`orion-query-jpa/pom.xml`、`QuerydslWrapper.java` 与其专属测试，以及根 reactor、BOM、starter-JPA、projection-JPA、integration-test 中仅为该 artifact 存在的 Maven 边均已删除；`orion-projection-jpa` 已直接拥有 `spring-boot-starter-data-jpa`。该补充不改变 `ReceivedEventRepository` 及其两个旧单参 default 方法的永久红线。
 
-### 4.1 SR-4b-a 终态 `@Deprecated` manifest（2026-07-29）
+### 4.1 SR-4b-a 历史 `@Deprecated` manifest（2026-07-29；已由 SR-4d 覆盖）
 
-`§2.3` 的 **61** 是 `ed75b14` 上 2026-07-18 的 SR-0 历史盘点证据，保留该快照但**不再作为终态验收计数**。SR-4b-a 之后，对 `orion-*/src/main` 的源码 AST 扫描只允许以下七个真实注解；任何 AST 扫描到的类型、方法/构造器、变量（字段/形参/局部）、包或模块出现第八项即失败：
+`§2.3` 的 **61** 是 `ed75b14` 上 2026-07-18 的 SR-0 历史盘点证据，保留该快照但**不再作为终态验收计数**。
+下表是 SR-4b-a 冻结候选当时允许的七项真实注解；SR-4d 后，现行源码 AST 期望为空集：
 
 | 源码相对路径 | 声明 | 保留理由 |
 | --- | --- | --- |
@@ -133,6 +134,9 @@ SR-4c 已完成：整个 artifact、`QuerydslWrapper` 和专属测试已删除�
 该七项是 SR-4b-a 的唯一可执行 deprecation authority；`ReceivedEventRepository` 宿主接口及上述两个旧单参 default 方法继续遵守 §3.3 的永久红线，不能借由本 manifest 扩展为 SPI 收敛工作。
 
 ## 5. 后果（Consequences）
+
+> **历史层说明**：本节中关于七项 manifest、converter 兼容期和两个旧单参 repository 方法永久红线的
+> 表述，记录的是 SR-4d 之前的裁决。当前契约以 §8 为准。
 
 - **2.2 破坏性版本**承载退役；SR-1 additive 先行（2.1 窗口），SR-2 ~ SR-4a、SR-4c、SR-4b-a / SR-4b-b 破坏性（2.1 GA 后）。
 - `ReceivedEventRepository` 及其两个旧单参 default 方法仍是永久红线。SR-4a 已使 `getEventType()` 与两项 query-JPA 旧类退出删除例外；SR-4c 已使 `QuerydslWrapper` 与整个 `orion-query-jpa` artifact 退出构建图，并把 projection-JPA 的 JPA/Spring Boot 依赖显式化为直接 `spring-boot-starter-data-jpa`。
@@ -152,3 +156,27 @@ SR-4c 已完成：整个 artifact、`QuerydslWrapper` 和专属测试已删除�
 - 迁移指南：[`../migration/2.0-ga-upgrade.md`](../migration/2.0-ga-upgrade.md) §3.6 / §3.7
 - 架构评审：[`../../project-architecture-review-2.1.md`](../../project-architecture-review-2.1.md) §2 壳行 / §5-D2
 - 相关 ADR：[ADR-0002](./0002-unified-event-bus-design.md) · [ADR-0004](./0004-event-type-hierarchy-merge.md) · [ADR-0005](./0005-kafka-event-bus-adapter.md) · [ADR-0006](./0006-cqrs-projection-abstraction.md)
+
+## 8. SR-4d 最终零弃用覆盖裁决（2026-07-29）
+
+本节是对 §3.3、§3.7、§4.1 与 SR-4b-a 当前结论的后续覆盖，不倒写 SR-0 盘点或 SR-4b-a 的
+冻结候选证据。用户已确认下游不存在下列契约的调用方或实现，并接受 2.2 的源码与二进制不兼容：
+
+- 删除 core 事件数据包装契约 EventData、DomainEventData、IntegrationEventData；活跃调用方直接使用
+  api.event.data 的同名契约。
+- 删除 IntegrationEventConverter 与 IntegrationEventConversionManager，以及领域事件到集成事件的自动转换
+  分支和 starter 兼容装配。
+- 删除 ReceivedEventRepository 的旧单参 save(IntegrationEventData<?>) 与 exists(String) default 方法。
+
+当前生产源码的 Deprecated manifest 为**空集**。DeprecatedManifestRetirementGuardTest 除了 AST 零注解断言，
+还验证上述五个类型的源码与类均不存在，并验证两个旧仓储签名不存在。SR-4b-a §4.1 的七项表仍是
+631f97a 冻结候选上的历史测量，不再是当前保留或验收指令。
+
+ReceivedEventRepository 宿主接口仍保留；正式 SPI 仅为
+save(IntegrationEventData<?>, String consumerId) 与 exists(String consumerId, String eventId)。消费端的
+(consumer_id, event_id) 幂等语义、consumer-id 配置解析与默认值没有改变；被移除的只是遗漏 consumerId 时
+隐式委托到默认消费者的旧入口。
+
+未来若外部 schema 与内部事件模型需要映射，须在 P3-3 以独立 ADR/设计引入发布边界能力；不得复活 converter
+SPI、空 Bean、反射 fallback 或领域事件自动转换链。SR-4b-b 对 631f97a 的 5× 稳定性门禁仍是独立历史候选，
+不因 SR-4d 的后续删除而完成、替代或重测。

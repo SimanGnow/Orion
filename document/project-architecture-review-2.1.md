@@ -216,7 +216,7 @@ flowchart LR
 | 拓扑与事件契约 | `PackageCycleTest`、`MavenReactorCycleTest`、`DomainEventHandlerTypeGuardTest`、`PublishedEventContractRulesTest` | 包与 reactor 无环、事件 handler 类型约束、`@Published` 契约。 |
 | SR-1、SR-3a、SR-3b 退役 | `ShimImportMigrationGuardTest`、`EventBusShimRetirementGuardTest`、`LockApplicationOutboxShimRetirementGuardTest` | 已删 import、event/bus、lock/application/outbox 兼容面不得回流。 |
 | SR-2、SR-4a、SR-4c 退役 | `ShellModuleRetirementGuardTest`、`JpaShimAndContractRetirementGuardTest`、`QueryJpaModuleRetirementGuardTest` | 壳 artifact、JPA 旧契约及 JPA 查询 artifact 均不得回流；最后一项同时验证 projection-JPA 的直接 JPA starter 所有权。 |
-| SR-4b-a 终态 manifest | `DeprecatedManifestRetirementGuardTest` | AST 精确七项生产 `@Deprecated` manifest，以及 `CheckpointedProjectionStore` 与 `OutboxRowFixtures.preparedRow(String)` 的缺席。 |
+| SR-4b-a 历史 manifest / SR-4d 当前终态 | `DeprecatedManifestRetirementGuardTest` | SR-4b-a 的 AST 精确七项历史 manifest；SR-4d 的生产零项、五个类型与两个旧 SPI 签名缺席。两者都继续验证 `CheckpointedProjectionStore` 与 `OutboxRowFixtures.preparedRow(String)` 不复现。 |
 
 `ArchitectureRules.java` 继续集中维护允许包、禁带与规则工厂；它不能被当成第 18 个测试类。Maven Enforcer
 的 15 个启用模块配置不把根聚合 POM 计入，避免把历史的模块计数误当成终态事实。
@@ -265,10 +265,20 @@ flowchart LR
 | 兼容层退出 | 原先仅退化为转发层的两个壳 artifact 已物理退出 reactor；`ShellModuleRetirementGuardTest` 使其不能以目录、生产源码或 POM 引用形式回流。 |
 | JPA 查询依赖收口 | 已删的 JPA 查询 artifact 与 `QuerydslWrapper` 不再占据模块图；投影 JPA 所需的 Spring Boot JPA 类路径改为自身直接声明，不引入替代查询抽象。 |
 | CQRS 投影交付 | `orion-projection-core` / `orion-projection-jpa` 已在 [ADR-0006](./project-refactor-plan/adr/0006-cqrs-projection-abstraction.md) 的 additive 边界内落地；starter-JPA 仍是 opt-in，不会把投影实现隐式带入应用。 |
-| 终态兼容 API 预算 | `DeprecatedManifestRetirementGuardTest` 将生产 `@Deprecated` 预算锁为七项，同时拒绝已裁决删除的 checkpoint SPI 和 fixture 转发方法回流。 |
+| 终态兼容 API 预算 | SR-4b-a 曾将生产 `@Deprecated` 预算锁为七项；SR-4d 已收敛为零，同时拒绝已裁决删除的 checkpoint SPI、fixture 转发方法和最终 deprecated 契约回流。 |
 | 可执行架构证据 | 17 个当前 guard 类与 15 个启用的模块 Enforcer 配置使模块、依赖、退役和循环约束可执行；本节不把后续 SR-4b-b 的 5 次稳定性门禁提前宣称为已完成。 |
 
 ## 7. 待办建议
 
 1. 回写 `02-architecture.md`：§3 补 D1/D2 例外口径（各一句 + ADR 链接）；§1 标注 orion-jpa ≈ persistence-jpa、test-support 拆分、starter-kafka。
 2. 2.1 CQRS 主线（C1+）建 `orion-projection-core/-jpa` 时，按本文 §4 的守卫模式（enforcer include-list + ArchUnit allow-list）同步接入，避免出现新的未裁决 core 泄漏。
+
+## 8. SR-4d 终态续记（2026-07-29）
+
+本续记覆盖本文 §4.1 与 §6.1 中 SR-4b-a 七项 Deprecated manifest 的“当前”表述，但不改写其历史测试、
+SHA 或 SR-4b-b 冻结候选。当前 DeprecatedManifestRetirementGuardTest 要求生产源码零 Deprecated，并验证
+三项 core event-data 包装、converter/manager 及两个旧 ReceivedEventRepository 单参方法均缺席。
+
+事件数据调用方已直接依赖 api.event.data。DomainEventBatchProcessor 只生成领域 Outbox 和领域事务事件；
+自动 domain-to-integration 转换不再存在。直接集成事件消费、consumerId + eventId 幂等、Outbox schema 和
+补偿状态机保持不变。未来外部 schema 映射必须作为 P3-3 的独立设计，不能恢复 converter 兼容链。

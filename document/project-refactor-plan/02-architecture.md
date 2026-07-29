@@ -295,6 +295,17 @@ flowchart LR
 - `CoreModulesBoundaryTest` 与 `AdapterModulesBoundaryTest` 守住 projection core / projection JPA 的依赖边界；
   `QueryJpaModuleRetirementGuardTest` 守住已退役 JPA 查询 artifact 的缺席与 projection-JPA 的直接 JPA starter。
 - `ShellModuleRetirementGuardTest` 阻止两个旧壳 artifact 回流；
-  `DeprecatedManifestRetirementGuardTest` 将生产 `@Deprecated` 收敛到七项，并验证已删除的 checkpoint SPI 不复现。
+  `DeprecatedManifestRetirementGuardTest` 的 SR-4b-a 历史基线曾为七项；SR-4d 当前要求生产零项，并验证
+  已删除的 checkpoint SPI 与最终 deprecated 契约不复现。
 - 完整的当前守卫类清单、15 个模块级 Enforcer 配置和 D3 结论见
   [终态架构评审 §4.1 / §5.1](../project-architecture-review-2.1.md)。
+
+### 5.4 SR-4d 当前事件契约（2026-07-29）
+
+SR-4d 将生产 Deprecated 预算从 SR-4b-a 的历史七项收敛为零。事件数据包装的唯一公开层级是
+api.event.data；core 的同名包装壳、converter/manager 和 ReceivedEventRepository 的旧单参入口均不存在。
+DeprecatedManifestRetirementGuardTest 将这些缺席与零注解作为可执行约束。
+
+DomainEventBatchProcessor 现在只创建领域数据包装、持久化 DOMAIN Outbox 行并发布领域事务事件。直接集成事件的
+发布和补偿链仍在各自端口中工作；本次没有形成自动转换的替代实现、ExternalContractFilter、数据库迁移或新的
+模块边。
