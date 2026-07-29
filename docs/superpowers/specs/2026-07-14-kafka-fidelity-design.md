@@ -1,7 +1,7 @@
 # Kafka Fidelity IT + 5x Gate K6 Design
 
-> 驱动：[`doc/project-refactor-plan/09-execution-plan-2.1.md`](../../../doc/project-refactor-plan/09-execution-plan-2.1.md) §2.1-K6 · ADR-0005 §5
-> 前置任务：[K5](../../../doc/project-refactor-plan/acceptance/2.1-k5-starter-kafka-shell.md) · [K4](../../../doc/project-refactor-plan/acceptance/2.1-k4-kafka-dlt-recovery.md) · [K3](../../../doc/project-refactor-plan/acceptance/2.1-k3-kafka-consumer.md)
+> 驱动：[`doc/project-refactor-plan/09-execution-plan-2.1.md`](../../../document/project-refactor-plan/09-execution-plan-2.1.md) §2.1-K6 · ADR-0005 §5
+> 前置任务：[K5](../../../document/project-refactor-plan/acceptance/2.1-k5-starter-kafka-shell.md) · [K4](../../../document/project-refactor-plan/acceptance/2.1-k4-kafka-dlt-recovery.md) · [K3](../../../document/project-refactor-plan/acceptance/2.1-k3-kafka-consumer.md)
 > 分支基线：`refactor/2.1-k5-starter-kafka-shell`（链式，非 `main`）
 > 修订：r6（实现偏差回写：并发事务 IT 的确定性协调由 `CyclicBarrier` 改为 `SaveCountingRepository` save-latch。Barrier 只保证两线程同抵 `exists=false` 栅栏，**保证不了 winner 先于 loser `save()` 提交**--该 happens-before 正是本用例制造竞态（loser INSERT 撞 winner 已提交行）的必要条件，Barrier 后仍须 sleep/自旋等 winner 提交，重引时序 flaky。save-latch（`awaitSavesEntered(2)` + handler 内 `blockFirst` 持事务开）提供该确定性顺序，是 5x 门禁零 flaky 的原因。正文各处已同步改写并留 r6 标注）
 > 修订：r5（review r4 反馈：scope 回写须实际落盘（plan/ADR/acceptance/README 已改）、并发验收改为独立事务 IT（无 Kafka ACK）、spike 仅作设计证据。已 spike/dep:tree/字节码核实）

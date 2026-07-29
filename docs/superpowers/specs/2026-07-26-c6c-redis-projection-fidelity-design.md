@@ -1,6 +1,6 @@
 # 2.1-C6c Redis Stream 异步投影 Fidelity + #13 装配时序收口 · Design
 
-> 任务：[`../../../doc/project-refactor-plan/09-execution-plan-2.1-cqrs.md`](../../../doc/project-refactor-plan/09-execution-plan-2.1-cqrs.md) §3 2.1-C6c（2026-07-26 修订版：纳入跨任务通用遗留 #13，design 门禁升格必须）
+> 任务：[`../../../doc/project-refactor-plan/09-execution-plan-2.1-cqrs.md`](../../../document/project-refactor-plan/09-execution-plan-2.1-cqrs.md) §3 2.1-C6c（2026-07-26 修订版：纳入跨任务通用遗留 #13，design 门禁升格必须）
 > 状态：**r2 已批准**（2026-07-26；r1 全文批准含 §5 过程豁免；r2 = 合并稿，经会话接管裁决）
 > 承接：C6a design（`2026-07-25-cqrs-projection-fidelity-design.md`）§8/D4 · `acceptance/README.md` §跨任务通用遗留 #13 · ADR-0005 §2.4/§2.5 · ADR-0006 §2.7 · C3b「Redis 保序 N/A」裁决
 >
