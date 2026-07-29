@@ -1,5 +1,7 @@
 package com.orion.it.arch;
 
+import com.orion.api.event.data.IntegrationEventData;
+import com.orion.core.event.integration.ReceivedEventRepository;
 import com.orion.test.jpa.outbox.OutboxRowFixtures;
 import com.sun.source.tree.AnnotationTree;
 import com.sun.source.tree.ClassTree;
@@ -20,59 +22,114 @@ import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
 import java.io.IOException;
+import java.nio.file.FileVisitResult;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.List;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 import static java.util.stream.Collectors.joining;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * SR-4b-a guard: the terminal production-source {@code @Deprecated} manifest is exact.
+ * SR-4d guard: the final deprecated-contract retirement remains complete.
  */
-@DisplayName("SR-4b-a guard: terminal deprecated manifest is exact")
+@DisplayName("SR-4d guard: final deprecated contracts are retired")
 class DeprecatedManifestRetirementGuardTest {
 
     private static final Comparator<DeprecatedDeclaration> DECLARATION_ORDER =
             Comparator.comparing(DeprecatedDeclaration::path)
                     .thenComparing(DeprecatedDeclaration::declaration);
 
-    private static final List<DeprecatedDeclaration> EXPECTED = List.of(
-            new DeprecatedDeclaration(
-                    "orion-core/src/main/java/com/orion/core/event/data/DomainEventData.java", "DomainEventData"),
-            new DeprecatedDeclaration(
-                    "orion-core/src/main/java/com/orion/core/event/data/EventData.java", "EventData"),
-            new DeprecatedDeclaration(
-                    "orion-core/src/main/java/com/orion/core/event/data/IntegrationEventData.java",
-                    "IntegrationEventData"),
-            new DeprecatedDeclaration(
-                    "orion-core/src/main/java/com/orion/core/event/integration/IntegrationEventConversionManager.java",
-                    "IntegrationEventConversionManager"),
-            new DeprecatedDeclaration(
-                    "orion-core/src/main/java/com/orion/core/event/integration/IntegrationEventConverter.java",
-                    "IntegrationEventConverter"),
-            new DeprecatedDeclaration(
-                    "orion-core/src/main/java/com/orion/core/event/integration/ReceivedEventRepository.java",
-                    "ReceivedEventRepository#exists(String)"),
-            new DeprecatedDeclaration(
-                    "orion-core/src/main/java/com/orion/core/event/integration/ReceivedEventRepository.java",
-                    "ReceivedEventRepository#save(IntegrationEventData<?>)"));
+    private static final List<DeprecatedDeclaration> EXPECTED = List.of();
+
+    private static final List<String> RETIRED_SOURCE_FILES = List.of(
+            "orion-core/src/main/java/com/orion/core/event/data/EventData.java",
+            "orion-core/src/main/java/com/orion/core/event/data/DomainEventData.java",
+            "orion-core/src/main/java/com/orion/core/event/data/IntegrationEventData.java",
+            "orion-core/src/main/java/com/orion/core/event/integration/IntegrationEventConverter.java",
+            "orion-core/src/main/java/com/orion/core/event/integration/IntegrationEventConversionManager.java");
+
+    private static final List<String> RETIRED_TYPES = List.of(
+            "com.orion.core.event.data.EventData",
+            "com.orion.core.event.data.DomainEventData",
+            "com.orion.core.event.data.IntegrationEventData",
+            "com.orion.core.event.integration.IntegrationEventConverter",
+            "com.orion.core.event.integration.IntegrationEventConversionManager");
+
+    private static final Set<String> SKIP_DIRECTORIES = Set.of(
+            "target", ".git", ".idea", "graphify-out", "node_modules");
+
+    private static final String SELF =
+            "orion-integration-test/src/test/java/com/orion/it/arch/DeprecatedManifestRetirementGuardTest.java";
 
     @Test
-    @DisplayName("production deprecated annotations exactly match the seven-entry manifest")
-    void productionDeprecatedAnnotationsExactlyMatchTheSevenEntryManifest() throws Exception {
+    @DisplayName("production source contains no deprecated annotations")
+    void productionSourceContainsNoDeprecatedAnnotations() throws Exception {
         Path root = findRepoRoot();
-        assertExpectedManifestSourcesExist(root);
 
         assertThat(scanJavaSources(root, productionJavaSources(root)))
                 .containsExactlyElementsOf(EXPECTED);
+    }
+
+    @Test
+    @DisplayName("retired source files are absent")
+    void retiredSourceFilesAreAbsent() {
+        Path root = findRepoRoot();
+        List<String> remainingFiles = RETIRED_SOURCE_FILES.stream()
+                .filter(path -> Files.exists(root.resolve(path)))
+                .sorted()
+                .toList();
+
+        assertThat(remainingFiles)
+                .as("SR-4d retired source files must be absent: %s", remainingFiles)
+                .isEmpty();
+    }
+
+    @Test
+    @DisplayName("retired classes are absent")
+    void retiredClassesAreAbsent() {
+        RETIRED_TYPES.forEach(type -> assertThatThrownBy(() -> Class.forName(type))
+                .as("SR-4d retired class must be absent: %s", type)
+                .isInstanceOf(ClassNotFoundException.class));
+    }
+
+    @Test
+    @DisplayName("only consumer-aware received-event repository methods remain")
+    void onlyConsumerAwareReceivedEventRepositoryMethodsRemain() throws Exception {
+        assertThatThrownBy(() -> ReceivedEventRepository.class
+                .getDeclaredMethod("save", IntegrationEventData.class))
+                .isInstanceOf(NoSuchMethodException.class);
+        assertThatThrownBy(() -> ReceivedEventRepository.class.getDeclaredMethod("exists", String.class))
+                .isInstanceOf(NoSuchMethodException.class);
+
+        assertThat(ReceivedEventRepository.class
+                .getDeclaredMethod("save", IntegrationEventData.class, String.class))
+                .isNotNull();
+        assertThat(ReceivedEventRepository.class
+                .getDeclaredMethod("exists", String.class, String.class))
+                .isNotNull();
+    }
+
+    @Test
+    @DisplayName("active Java resources and POMs contain no retired FQN")
+    void activeJavaResourcesAndPomsContainNoRetiredFqn() throws IOException {
+        List<String> violations = findRetiredFqnReferences(findRepoRoot());
+
+        assertThat(violations)
+                .as("SR-4d retired types must have no active FQN/reflection/configuration references:%n%s",
+                        violations.isEmpty() ? "(none)" : String.join(System.lineSeparator(), violations))
+                .isEmpty();
     }
 
     @Test
@@ -216,16 +273,54 @@ class DeprecatedManifestRetirementGuardTest {
         }
     }
 
-    private static void assertExpectedManifestSourcesExist(Path root) {
-        List<String> missing = EXPECTED.stream()
-                .map(DeprecatedDeclaration::path)
-                .filter(path -> !Files.isRegularFile(root.resolve(path)))
-                .sorted()
-                .toList();
+    private static List<String> findRetiredFqnReferences(Path root) throws IOException {
+        List<String> violations = new ArrayList<>();
+        Files.walkFileTree(root, Set.of(), Integer.MAX_VALUE, new SimpleFileVisitor<>() {
+            @Override
+            public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
+                return SKIP_DIRECTORIES.contains(dir.getFileName().toString())
+                        ? FileVisitResult.SKIP_SUBTREE
+                        : FileVisitResult.CONTINUE;
+            }
 
-        assertThat(missing)
-                .as("all terminal deprecated-manifest source files must exist: %s", missing)
-                .isEmpty();
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+                String relative = root.relativize(file).toString().replace('\\', '/');
+                if (SELF.equals(relative) || !isAuditedFile(relative)) {
+                    return FileVisitResult.CONTINUE;
+                }
+                String raw = Files.readString(file);
+                String scanned = isJavaSource(relative) ? stripComments(raw) : raw;
+                RETIRED_TYPES.stream()
+                        .filter(type -> exactTypePattern(type).matcher(scanned).find())
+                        .forEach(type -> violations.add(relative + " <- " + type));
+                return FileVisitResult.CONTINUE;
+            }
+        });
+        violations.sort(String::compareTo);
+        return violations;
+    }
+
+    private static boolean isAuditedFile(String relative) {
+        return isJavaSource(relative)
+                || relative.contains("/src/main/resources/")
+                || relative.contains("/src/test/resources/")
+                || relative.equals("pom.xml")
+                || relative.endsWith("/pom.xml");
+    }
+
+    private static boolean isJavaSource(String relative) {
+        return relative.endsWith(".java")
+                && (relative.contains("/src/main/java/") || relative.contains("/src/test/java/"));
+    }
+
+    private static Pattern exactTypePattern(String type) {
+        return Pattern.compile("(?<![\\w$])" + Pattern.quote(type) + "(?![\\w$])");
+    }
+
+    private static String stripComments(String source) {
+        return source.replaceAll("(?s)/\\*.*?\\*/", "")
+                .replaceAll("(?m)//.*$", "");
     }
 
     private static boolean isJavaLangDeprecated(AnnotationTree annotation) {
