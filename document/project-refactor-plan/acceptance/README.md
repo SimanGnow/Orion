@@ -101,7 +101,7 @@
 | 2.x-SR-4c 退役 `QuerydslWrapper` 与整个 query-JPA 模块（**破坏性**：artifact、FQN 与 QueryDSL 管理项不再存在） | ✅ 已验收（2026-07-29；4 项 guard RED→GREEN；真实 projection Testcontainers 与全量 reactor 零红） | [2x-sr4c-query-jpa-module-retirement.md](./2x-sr4c-query-jpa-module-retirement.md) | `43be878` + `48d85b8` + `9cd651a` |
 | 2.x-SR-4b-a 删除 `CheckpointedProjectionStore` / `preparedRow(String)`、冻结七项生产 `@Deprecated` manifest、终态文档对账与一次真实 Reactor 基线 | ✅ 已验收（2026-07-29；5-case guard RED→GREEN；全 Reactor **541 / 0 / 0 / 0**；仅一次基线） | [2x-sr4b-a-terminal-manifest-baseline.md](./2x-sr4b-a-terminal-manifest-baseline.md) | `a18c834` + `08a6542` + `9b0977d` + `d32ab53` + `f3d3277` |
 | 2.x-SR-4b-b 冻结 SR-4b-a 候选的 5× 稳定性门禁 | ✅ 已验收（2026-07-29；冻结 `f3d3277` 上 5/5 全 Reactor **541 / 0 / 0 / 0**） | [2x-sr4b-a-terminal-manifest-baseline.md](./2x-sr4b-a-terminal-manifest-baseline.md) | `f3d3277` + 本记录 |
-| 2.x-SR-4d 最终 Deprecated 契约退役（**破坏性**：三个 core data wrapper、converter/manager 与两个旧 repository default 方法不再存在） | ✅ 已验收（2026-07-29；9-case zero-deprecated guard RED 5 failures → GREEN；全 Reactor **544 / 0 / 0 / 0**） | [2x-sr4d-final-deprecation-retirement.md](./2x-sr4d-final-deprecation-retirement.md) | `6263368` + `19c24ac` + `deb81a9` + `9ea44c9` |
+| 2.x-SR-4d 最终 Deprecated 契约退役（**破坏性**：三个 core data wrapper、converter/manager 与两个旧 repository default 方法不再存在） | ✅ 已验收（review 已 followup ×1；2026-07-29；9-case zero-deprecated guard RED 5 failures → GREEN；全 Reactor **544 / 0 / 0 / 0**） | [2x-sr4d-final-deprecation-retirement.md](./2x-sr4d-final-deprecation-retirement.md) | `6263368` + `19c24ac` + `deb81a9` + `9ea44c9` + `17b0264` |
 
 ## 跨任务通用遗留
 

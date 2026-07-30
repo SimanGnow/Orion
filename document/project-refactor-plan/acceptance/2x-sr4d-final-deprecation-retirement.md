@@ -1,6 +1,6 @@
 # 2.x-SR-4d · 最终 Deprecated 契约退役
 
-> 分支：`refactor/2x-sr4d-final-deprecation-retirement` · 状态：✅ 已验收
+> 分支：`refactor/2x-sr4d-final-deprecation-retirement` · 状态：✅ 已验收（review 已 followup ×1）
 > 设计：[SR-4d final deprecation retirement design](../../../docs/superpowers/specs/2026-07-29-sr-4d-final-deprecation-retirement-design.md)（`283f4b2`）
 > 实施计划：[SR-4d final deprecation retirement](../../../docs/superpowers/plans/2026-07-29-sr-4d-final-deprecation-retirement.md)（`0863637`）
 > ADR：[ADR-0007 §8](../adr/0007-shim-retirement.md) · 类型：2.2 破坏性删除。
@@ -156,3 +156,15 @@ SR-4d 的一次 544 / 0 / 0 / 0 运行是后续破坏性删除后的新候选证
 
 - 前序：[SR-4b-a terminal manifest baseline](./2x-sr4b-a-terminal-manifest-baseline.md) · [SR-4c query-JPA retirement](./2x-sr4c-query-jpa-module-retirement.md)
 - 当前裁决：[ADR-0007](../adr/0007-shim-retirement.md) · [2.x execution plan](../09-execution-plan-2.x-shim-retirement.md)
+
+## P1 / P2 review followup 修复对照
+
+### P2 当前执行状态与独立稳定性证据未合流
+
+| 反馈 | 根因 | 修复 |
+| --- | --- | --- |
+| SR-4d 已验收的同时，2.x 执行计划与验收索引仍把 SR-4b-b 标为等待，造成当前状态自相矛盾。 | SR-4d 从 `631f97a` 分叉；`main` 随后在 `c5a11ac` 记录了 SR-4b-b 的独立 5/5 门禁，但该提交未回流 SR-4d 分支。 | 通过合并提交 `17b0264` 保留两条历史，更新执行计划、验收索引和 SR-4b-a/b 验收续记。SR-4b-b 已在 `f3d3277e8689fd348749c3f779846d805fce30bc` 上独立完成 5× `541 / 0 / 0 / 0`；SR-4d 的 `9ea44c9` 一次 `544 / 0 / 0 / 0` 仍不替代该证据。 |
+
+**验证（已通过）**：`git diff --check` 通过；
+`python3 .claude/skills/review-followup-closure/scripts/consistency_sweep.py --root /Users/simanone/Developer/Java/Orion --config /private/tmp/sr4d-mainline-reconciliation-consistency.json`
+最终为 **10/10 PASS**；当前执行计划与验收索引的 `SR-4b-b … (仍待|等待|待执行)` 搜索为零命中。首次运行的 7/9 是检查配置的证据顺序/文件选择错误，已在不改变文档事实的前提下修正为 10/10。Standards 与 Spec 复审均通过；SR-3b 中“仅 SR-4b 尚待执行”已明确标为 2026-07-29 历史快照并指向 r23/r24。
