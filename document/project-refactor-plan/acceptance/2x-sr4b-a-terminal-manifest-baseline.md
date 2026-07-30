@@ -1,10 +1,10 @@
 # 2.x-SR-4b-a · 终态 API 删除、精确 manifest 与一次 Reactor 基线
 
-> 分支：`refactor/2x-sr4b-terminal-manifest-baseline` · 状态：✅ 已验收（**仅 SR-4b-a**）
+> 分支：`refactor/2x-sr4b-terminal-manifest-baseline` · 状态：✅ 已验收（SR-4b-a + SR-4b-b 冻结候选 5× 稳定性门禁）
 > 设计：[SR-4b terminal manifest baseline design](../../../docs/superpowers/specs/2026-07-29-sr-4b-terminal-manifest-baseline-design.md)（`621af67`）
 > 实施计划：[SR-4b-a terminal manifest baseline](../../../docs/superpowers/plans/2026-07-29-sr-4b-a-terminal-manifest-baseline.md)（`55f9af7`，collision follow-up `4dab586`）
 > ADR：[ADR-0006 §7](../adr/0006-cqrs-projection-abstraction.md) · [ADR-0007 §§3.9 / 4.1](../adr/0007-shim-retirement.md)
-> 类型：refactor（2.2 破坏性删除）+ 一次可复核的真实 Testcontainers 全 Reactor 基线；**不是 5× 稳定性结论**。
+> 类型：refactor（2.2 破坏性删除）+ 一次可复核的真实 Testcontainers 全 Reactor 基线；后续 SR-4b-b 已在同一冻结候选上完成 5× 稳定性门禁。
 
 ## 任务摘要
 
@@ -14,6 +14,9 @@ SR-4b-a 完成两项已裁决的终态 API 删除、将生产源码的 `@Depreca
 
 测量前的候选为 `f3d3277e8689fd348749c3f779846d805fce30bc`；测量前的用户自有 porcelain 状态已经写入
 外部证据目录，未被暂存、修改、重置或清理。
+
+SR-4b-b 随后只在该冻结 SHA、相同的 JDK/Maven/本地仓库/Docker 环境及同一条 Reactor 命令上连续运行五次；
+五次的 XML 总计均为 **541 / 0 / 0 / 0**，因此一次基线之外的稳定性门禁也已关闭。
 
 ## 实现摘要
 
@@ -69,7 +72,7 @@ Outbox-JPA 保留实体契约直接边。
 | 历史 61 项不再作为终态计数 | ✅ | ADR-0007 §4.1 与 2.x 计划 §0.4.1 明确把它标为历史快照。 |
 | migration、configuration、architecture、ADR 和导航为当前事实，历史快照保持可审计 | ✅ | 三笔文档提交 + 两个 Markdown preview + 独立复审。 |
 | 冻结候选上的一次完整 Reactor/Testcontainers 基线成功 | ✅ | 下文命令 exit=0；Surefire XML 合计 541 / 0 / 0 / 0。 |
-| SR-4b-b 5× 稳定性门禁 | ⏳ 未执行 | 只能在下文冻结 SHA 上按相同命令进行；不得由本次单次基线替代。 |
+| SR-4b-b 5× 稳定性门禁 | ✅ 已验收 | 下文五次均在冻结 SHA 上以同一命令成功完成；每次 Surefire/Failsafe XML 均为 541 / 0 / 0 / 0。 |
 
 ## RED → GREEN 与 focused 回归
 
@@ -200,27 +203,35 @@ compatibility test/method 与新增的 retirement guard 分开记录；不从总
 
 全部账本原始文件位于 `/private/tmp/orion-sr4b-a-baseline.o8KIUN/`；每行命名范围与上表一致。
 
-## SR-4b-b · 冻结候选的 5× 稳定性门禁（待执行）
+## SR-4b-b · 冻结候选的 5× 稳定性门禁
 
-本记录完成的是单次基线，**不**完成稳定性声明。SR-4b-b 只能在以下条件同时满足时执行：
+SR-4b-a 的单次基线本身不构成稳定性声明。SR-4b-b 已在以下冻结条件下完成：
 
-1. checkout 测量 SHA `f3d3277e8689fd348749c3f779846d805fce30bc`，并先验证 source/POM/test/manifest 没有变化；任一此类变化立即使候选失效，必须回到 SR-4b-a 重建一次基线。
+1. checkout 测量 SHA `f3d3277e8689fd348749c3f779846d805fce30bc`；开始前确认 source/POM/test/manifest 相对该候选无变化，并在每次结束后复核 SHA 与工作树。任一此类变化都会使候选失效，必须回到 SR-4b-a 重建一次基线。
 2. 使用同一 JDK、Maven、本地仓库、Docker/Testcontainers 可用环境，以及本记录的完全相同 Maven 参数。
 3. 连续运行 5 次；每次记录 SHA、Tests、Failures、Errors、Skipped、duration、result。只有 **5/5** 总数一致且全为 `0/0/0` 才能关闭本节与 README 的跨任务遗留 0 / 0a。
 
 | 轮次 | SHA | Tests | Failures | Errors | Skipped | Duration | Result |
 | ---: | --- | ---: | ---: | ---: | ---: | --- | --- |
-| 1 | 待执行 | — | — | — | — | — | ⏳ |
-| 2 | 待执行 | — | — | — | — | — | ⏳ |
-| 3 | 待执行 | — | — | — | — | — | ⏳ |
-| 4 | 待执行 | — | — | — | — | — | ⏳ |
-| 5 | 待执行 | — | — | — | — | — | ⏳ |
+| 1 | `f3d3277e8689fd348749c3f779846d805fce30bc` | 541 | 0 | 0 | 0 | 06:56 min (real 417.48 s) | ✅ exit=0 / BUILD SUCCESS |
+| 2 | `f3d3277e8689fd348749c3f779846d805fce30bc` | 541 | 0 | 0 | 0 | 06:56 min (real 416.98 s) | ✅ exit=0 / BUILD SUCCESS |
+| 3 | `f3d3277e8689fd348749c3f779846d805fce30bc` | 541 | 0 | 0 | 0 | 06:18 min (real 379.22 s) | ✅ exit=0 / BUILD SUCCESS |
+| 4 | `f3d3277e8689fd348749c3f779846d805fce30bc` | 541 | 0 | 0 | 0 | 06:19 min (real 380.12 s) | ✅ exit=0 / BUILD SUCCESS |
+| 5 | `f3d3277e8689fd348749c3f779846d805fce30bc` | 541 | 0 | 0 | 0 | 06:50 min (real 410.96 s) | ✅ exit=0 / BUILD SUCCESS |
+
+每轮均使用上文“执行的冻结命令”且没有新增 Maven 参数。运行环境为 Amazon Corretto `21.0.9`、Maven
+`3.9.12`、Docker server `28.5.2` 与本地仓库
+`/Users/simanone/Developer/Java/EAAS/.m2/repository`。每轮构建结束后聚合
+`target/surefire-reports` 与 `target/failsafe-reports` 中的 XML：均为 **140** 份报告、**541 / 0 / 0 / 0**；
+日志中的 `orion-integration-test` 单模块 `Tests run: 330` 未被误作 Reactor 总数。候选工作树在五次运行后
+仍保持干净，未修改 source/POM/test/manifest。执行工作树与本次门禁证据位于
+`/private/tmp/orion-sr4b-b.WEzf8R/worktree`。
 
 ## Refs
 
 - 上游：[SR-4a](./2x-sr4a-jpa-contract-retirement.md) · [SR-4c](./2x-sr4c-query-jpa-module-retirement.md)
 - 终态权威：[ADR-0006](../adr/0006-cqrs-projection-abstraction.md) · [ADR-0007](../adr/0007-shim-retirement.md) · [2.x 执行计划](../09-execution-plan-2.x-shim-retirement.md)
-- 下游：SR-4b-b 的 5× 稳定性门禁（本记录上一节）
+- 下游：SR-4b-b 的 5× 稳定性门禁已由本记录上一节关闭
 
 ## 2026-07-29 · SR-4d 后续裁决说明
 
@@ -229,4 +240,10 @@ compatibility test/method 与新增的 retirement guard 分开记录；不从总
 Deprecated manifest 收敛为零，并删除了三项 core data 契约、converter/manager 与两个旧仓储 default 方法。
 当前权威与验证证据见 SR-4d acceptance 和 ADR-0007 §8。
 
-此后续裁决不使 SR-4b-b 完成，也不改变其必须在 631f97a 冻结候选上独立执行 5× 稳定性门禁的条件。
+本 2026-07-29 的后续裁决本身不使 SR-4b-b 完成，也不改变其必须在 631f97a 冻结候选上独立执行 5× 稳定性门禁的条件。
+
+## 2026-07-30 · SR-4b-b 独立闭环注记
+
+上述独立门禁随后已在测量 SHA `f3d3277e8689fd348749c3f779846d805fce30bc` 上完成：五次均为
+`541 / 0 / 0 / 0`、140 份 Surefire/Failsafe XML 且 exit=0。本结果来自本记录上一节，而非 SR-4d 的后续
+`544 / 0 / 0 / 0` 运行；后者不能倒灌为 SR-4b-b 的稳定性证据。

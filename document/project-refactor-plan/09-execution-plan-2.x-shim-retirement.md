@@ -2,7 +2,7 @@
 
 > 上级文档:[`09-execution-plan.md`](./09-execution-plan.md)
 > 依据:[`migration/2.0-ga-upgrade.md`](./migration/2.0-ga-upgrade.md) §3.7「退役动作清单」 · [`../project-architecture-review-2.1.md`](../project-architecture-review-2.1.md) §5
-> 状态：**执行中**（SR-0 / SR-1 / SR-2 / SR-3a / SR-3b / SR-4a / SR-4c / SR-4b-a / SR-4d 已验收；2.1.0 定版后 2.1 GA 门禁解除，主干 2.2.0-SNAPSHOT；SR-4b-b 仍等待其冻结候选的独立 5× 门禁；ADR-0007 Accepted 见 [`adr/0007-shim-retirement.md`](./adr/0007-shim-retirement.md)。本清单经 SR-0 brainstorming 门冻结为执行基线）
+> 状态：**已验收**（SR-0 / SR-1 / SR-2 / SR-3a / SR-3b / SR-4a / SR-4c / SR-4b-a / SR-4b-b / SR-4d 均已验收；2.1.0 定版后 2.1 GA 门禁解除，主干 2.2.0-SNAPSHOT；ADR-0007 Accepted 见 [`adr/0007-shim-retirement.md`](./adr/0007-shim-retirement.md)。本清单经 SR-0 brainstorming 门冻结为执行基线）
 > 修订:r2(2026-07-18)——review followup #1:InfrastructureSplitBoundaryTest 拆分而非整删、ReceivedEventRepository 移入红线、SR-1 排除兼容语义载体、补 core.outbox 删除集、SR-3/SR-4 拆 a/b、验收 grep 收窄到精确范围、5x 门禁补 258 tests 基线与重定基线要求、依赖图口径统一。
 > 修订:r3(2026-07-18)——review followup #2:PipelineBehaviorRegistry 撤出整类删除集(活跃核心实现,仅删 @Deprecated 成员)、SR-3a/3b 补活跃调用方迁移项(Strategy import/CoreEventConfig/HandlerRegistry,不再是「纯删除」)、EventTypeShimCompatTest 先拆行为测试再删 shim 用例、新增 §0.4 成员级 @Deprecated 裁决清单。
 > 修订:r4(2026-07-18)——review followup #3:补全逐类型全仓引用扫描(§0.5),闭合三组活跃调用方——PipelineBehavior(7 引用:LoggingBehavior/CommandLockBehavior/ValidationBehavior/EventBusConfig 等须迁 Filter)、EntityId(6 引用:DomainRepository/DomainEventEnvelope/BaseRepository/BaseRepositoryFactoryBean 迁 api.domain.EntityId)、event 兼容载体(TopicRegistry/IntegrationEventHandlerInvoker/Fake*EventBus 随旧接口删除同步摘 implements);修正 core.event.DomainEvent 连锁(非壳真实基类,删 Event 父接口须同步改其 implements 子句)。
@@ -24,6 +24,8 @@
 > 修订:r20(2026-07-29)--**SR-4c Query-JPA 模块退役扩展裁决（待执行）**:用户确认 `QuerydslWrapper` 与 `orion-query-jpa` artifact 均无内外部消费者；SR-4a 当日的模块保留范围为历史事实，SR-4c 将删除整个模块及其 reactor/BOM/starter/integration 边，并让 `orion-projection-jpa` 直接声明 `spring-boot-starter-data-jpa`。不新增 QueryDSL 替代品或兼容坐标；`ReceivedEventRepository` 仍为永久红线。
 > 修订:r21(2026-07-29)--**SR-4c 执行回写**:保留 r20 作为批准当日的历史裁决；已删除整个 `orion-query-jpa` artifact 与 `QuerydslWrapper`，并销账 root/BOM/starter-JPA/projection-JPA/integration-test 专属 Maven 边。projection-JPA 已直接声明 `spring-boot-starter-data-jpa`；退役 guard 先 RED 后 GREEN，真实 projection Testcontainers 与一次完整 reactor `clean install` 均 exit=0。详见 [`acceptance/2x-sr4c-query-jpa-module-retirement.md`](./acceptance/2x-sr4c-query-jpa-module-retirement.md)；SR-4b 的基线重定与 5x 门禁仍未执行。
 > 修订:r22(2026-07-29)--**SR-4b 终态拆分**:原 SR-4b 拆为 SR-4b-a（两项终态 API 删除、七项源码 deprecation manifest、文档对账、一次真实全 Reactor 基线）与 SR-4b-b（仅在冻结的 SR-4b-a commit 上重复同一门禁 5 次）。用户确认 `CheckpointedProjectionStore` 无外部实现或引用，纳入 SR-4b-a 删除且不留 shim；`OutboxRowFixtures.preparedRow(String)` 的 `forRemoval` 转发已删，`processingRow(String)` 为唯一 fixture API。r10 的 61 项为历史盘点，不再充当终态验收；终态仅允许七项精确 manifest，`ReceivedEventRepository#save(IntegrationEventData<?>)` / `#exists(String)` 仍为永久红线。
+> 修订:r23(2026-07-29)--**SR-4b-b 执行回写**:仅在冻结 source SHA `f3d3277e8689fd348749c3f779846d805fce30bc` 上，以 SR-4b-a 的同一 JDK、Maven 本地仓库、Docker/Testcontainers 与完整 Reactor 参数连续执行 5 次；5/5 均 exit=0，且每轮 140 份 Surefire/Failsafe XML 都是全 Reactor `541 / 0 / 0 / 0`。候选 source/POM/test/manifest 未改变，任务只追加验收证据与状态，不做 API 或依赖变更。
+> 修订:r24(2026-07-30)--**SR-4d 主线收口 / P2 review followup**:SR-4d 自 `631f97a` 分叉期间，`main` 已独立追加 SR-4b-b 的冻结 5× 证据；本次合并保留两条历史并将当前状态统一为全部已验收。SR-4b-b 只由 `f3d3277` 的五次 `541 / 0 / 0 / 0` 证明；SR-4d 的后续 `9ea44c9` 一次 `544 / 0 / 0 / 0` 结果不替代该门禁。
 
 ## 0. 定位与红线
 
@@ -201,7 +203,7 @@ default 方法已由 SR-4d 删除；现行 SPI 只接受 consumerId + eventId �
 - **依赖**:SR-4a、ADR-0007 §3.6.1（r20）。
 - **引用**:[`../../docs/superpowers/specs/2026-07-29-sr-4c-query-jpa-module-retirement-design.md`](../../docs/superpowers/specs/2026-07-29-sr-4c-query-jpa-module-retirement-design.md) · `2.0-ga-upgrade.md` §3.7。
 
-## SR-4b-a · 终态 API 删除 + 文档对账 + 一次全 Reactor 基线  ⏳ 执行中
+## SR-4b-a · 终态 API 删除 + 文档对账 + 一次全 Reactor 基线  ✅ 已验收
 
 - **范围**:① 删除用户已确认无外部实现或引用的 `CheckpointedProjectionStore`，不保留 `storeAndCheckpoint` rename shim；异步投影以 `Projection#on(...)` 写读模型、`ProjectionCheckpointStore#checkpoint(...)` 持久化位点；② 删除 P0-3 遗留的 `OutboxRowFixtures.preparedRow(String)`，仅保留 `processingRow(String)`；③ 对 `orion-*/src/main` 建立七项精确 `@Deprecated` 源码 manifest guard，61 项历史盘点不再是终态阈值；④ 追加 migration、architecture review、ADR、导航与 acceptance 的终态对账，历史 2.0/2.1 快照及 SR-2~SR-4c 验收正文不改写；⑤ 用固定 JDK、Maven 本地仓库、Testcontainers 属性和全 Reactor 命令执行**一次**真实基线，记录 source SHA、Surefire XML 各模块/总数与测试删除账本。
 - **影响文件**:`orion-projection-core/.../CheckpointedProjectionStore.java`、投影 SPI 叙述 Javadoc、`orion-test-support-jpa/.../OutboxRowFixtures.java`、`orion-integration-test/.../DeprecatedManifestRetirementGuardTest.java`、ADR-0006/0007、migration/architecture review/本清单/上级导航、`acceptance/2x-sr4b-a-terminal-manifest-baseline.md` 与 `acceptance/README.md`。
@@ -209,9 +211,10 @@ default 方法已由 SR-4d 删除；现行 SPI 只接受 consumerId + eventId �
 - **依赖**:SR-4c。
 - **引用**:[`../../docs/superpowers/specs/2026-07-29-sr-4b-terminal-manifest-baseline-design.md`](../../docs/superpowers/specs/2026-07-29-sr-4b-terminal-manifest-baseline-design.md) · ADR-0007 §3.9 / §4.1。
 
-## SR-4b-b · 冻结 SR-4b-a 候选的 5x 稳定性门禁  ⏳ 等待 SR-4b-a
+## SR-4b-b · 冻结 SR-4b-a 候选的 5x 稳定性门禁  ✅ 已验收（5/5）
 
 - **范围**:只在 SR-4b-a 验收记录冻结的 source SHA 上，使用同一 JDK、Maven 本地仓库、Testcontainers 属性和全 Reactor Maven 参数连续运行五次；逐次记录 SHA、总测试数、failures、errors、skipped、持续时间与结果。任何 source/POM/test/manifest 变更都会使候选失效，必须回到 SR-4b-a 重建一次基线；本任务不再做 API 删除、文档终态对账或基线重定。
+- **验收结果**:冻结 `f3d3277e8689fd348749c3f779846d805fce30bc` 上 5/5 均 exit=0；每轮 Surefire/Failsafe XML 聚合为 140 份报告、全 Reactor `541 / 0 / 0 / 0`，候选内容未变化。
 - **影响文件**:`acceptance/2x-sr4b-a-terminal-manifest-baseline.md` 的后续 5x 证据续记与 `acceptance/README.md` 状态；不修改候选源码、POM、测试或 manifest。
 - **验收标准**:五次均为同一冻结 SHA、总测试数相同、failures/errors/skipped 全为 0，且 5/5 exit=0；任一次失败、计数漂移或候选内容变化即不通过，不能以单次或部分成功关闭 SR-4b。
 - **依赖**:SR-4b-a 的已记录一次基线、冻结 commit 和环境证据。
@@ -240,13 +243,14 @@ flowchart LR
 
 ---
 
-## SR-4d · 最终 Deprecated 契约退役 ✅ 已执行（2026-07-29）
+## SR-4d · 最终 Deprecated 契约退役 ✅ 已验收（2026-07-29）
 
 ### 当前状态覆盖
 
 SR-4b-a 的七项精确 manifest、ReceivedEventRepository 两个旧单参 default 方法的永久红线，以及 converter
 兼容窗口，均已被 SR-4d 的用户确认零消费者裁决覆盖。七项表和 SR-4b-a 的一次基线继续作为 631f97a
-候选的历史事实；当前生产 Deprecated 预算为零。SR-4b-b 仍只适用于该冻结候选的 5× 稳定性门禁，保持待执行。
+候选的历史事实；当前生产 Deprecated 预算为零。SR-4b-b 仍只适用于该冻结候选，并已在 `f3d3277` 上独立完成
+5× `541 / 0 / 0 / 0` 稳定性门禁；SR-4d 的 `9ea44c9` 一次 `544 / 0 / 0 / 0` 结果不替代该证据。
 
 ### 范围
 
@@ -266,12 +270,12 @@ ADR-0007、ADR-0002、ADR-0004、迁移/配置/架构评审和 SR-4d acceptance�
 1. 活跃生产源码 AST 不含任何 Deprecated；五个已删类型的源码/FQN 与两个旧仓储签名均缺席。
 2. API 数据包装路由、领域 Outbox/事务发布、consumer-aware 幂等和 starter 装配均有 GREEN 回归。
 3. 自动 domain-to-integration 转换不再存在；直接集成事件路径、数据库 schema 与 consumer-id 语义不变。
-4. SR-4b-a 历史证据不改写，SR-4b-b 不被标记完成。
+4. SR-4b-a 历史证据不改写；SR-4b-b 的完成状态仅由其 `f3d3277` 冻结候选上的独立 5× 记录证明，SR-4d 结果不替代该记录。
 
 ### 依赖
 
 以 SR-4b-a 的 631f97a 冻结基线为历史前置；SR-4d 是后续独立破坏性任务，不复用也不改变 SR-4b-b 的
-5× 候选与状态。
+5× 候选；该候选已在 `f3d3277` 上由其独立验收记录关闭。
 
 ### 引用
 
