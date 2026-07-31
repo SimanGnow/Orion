@@ -19,11 +19,11 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * U1 contract for the pure-Java delivery planning skeleton.
+ * U1/U3 contract for the pure-Java delivery planning boundary.
  *
  * <p>The public shape is tested reflectively so the initial missing-contract RED is an assertion failure,
- * not a compilation failure. The architecture rule separately proves that U1 does not wire the planner or
- * consume the immutable delivery snapshot from production code.</p>
+ * not a compilation failure. The architecture rule separately proves that U3 has not wired the planner into
+ * an active production route; capability implementations may now consume the immutable snapshot.</p>
  */
 class DeliveryPlannerSkeletonContractTest {
 
@@ -100,7 +100,7 @@ class DeliveryPlannerSkeletonContractTest {
     }
 
     @Test
-    void deliverySkeletonHasNoProductionCallSites() {
+    void deliveryPlannerHasNoProductionCallSitesOutsideItsCapabilityPackage() {
         JavaClasses productionClasses = new ClassFileImporter()
                 .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
                 .importPackages("com.orion");
@@ -110,10 +110,6 @@ class DeliveryPlannerSkeletonContractTest {
         noClasses()
                 .that().resideOutsideOfPackage(DELIVERY_PACKAGE + "..")
                 .should().dependOnClassesThat().haveFullyQualifiedName(DELIVERY_PLANNER)
-                .check(productionClasses);
-        noClasses()
-                .that().resideOutsideOfPackage(DELIVERY_PACKAGE + "..")
-                .should().dependOnClassesThat().haveFullyQualifiedName(OUTBOX_DELIVERY)
                 .check(productionClasses);
     }
 
