@@ -42,6 +42,11 @@ CREATE TABLE IF NOT EXISTS outbox_event (
     -- P2-6: stream 归并键预留（write-only，2.0 不排序）
     stream_id      VARCHAR(255),
     sequence_no    BIGINT       NOT NULL DEFAULT 0,
+    -- 2.3-U1: 投递快照 expand（nullable 以兼容混版旧 writer）
+    channel        VARCHAR(16),
+    transport_target VARCHAR(16),
+    topic          VARCHAR(255),
+    origin_consumer_id VARCHAR(255),
     state          VARCHAR(255),
     retry_count    INT,
     max_retries    INT,
