@@ -4,7 +4,7 @@
 > 权威裁决：[ADR-0008](./adr/0008-unified-event-model-and-bus.md)
 > 设计基线：[`../../docs/superpowers/specs/2026-07-30-unified-event-bus-merge-kickoff-design.md`](../../docs/superpowers/specs/2026-07-30-unified-event-bus-merge-kickoff-design.md)
 > 迁移指南：[`migration/2.3-unified-event-bus-upgrade.md`](./migration/2.3-unified-event-bus-upgrade.md)
-> 状态：**U0、U1 已验收；下一步 U3 / U4 能力前置**
+> 状态：**U0、U1 已验收；U3 capability-only 设计已批准并启动**
 > 版本策略：2.2 为 SR 退役终点；本计划在 **2.3 破坏性窗口**执行，终态零 Deprecated、零 Integration 兼容面。
 
 ---
@@ -99,23 +99,26 @@ U0。
 ### 范围
 
 实现 `DeliveryPlanner`、不可变 `OutboxDelivery` 快照与中性的 distributed publisher 边界。
-聚合事件收集和 `EventBus.publish(E)` 共用 planner；事务外 publish fail-fast。Redis/Kafka 发送端消费相同
-快照字段，`transport_target` 不匹配时 park，不做动态改投。能力落地但路由保持关闭。
+新增事务 writer 能力并验证其加入调用方事务；Redis/Kafka 发送端消费相同快照字段，
+`transport_target` 不匹配时 fail-loud 且不做动态改投。U3 不接聚合事件、`EventBus.publish(E)`、listener
+或补偿；这些生产接线全部留 U2，能力落地期间路由保持关闭。完整裁决见
+[U3 设计补充](../../docs/superpowers/specs/2026-07-31-u3-neutral-sending-capability-design.md)。
 
 ### 影响文件
 
-- `orion-event-core`：`EventBus`、`DeliveryPlanner`、快照/通道模型
+- `orion-event-core`：`DeliveryPlanner` 默认实现、中性 wire envelope、broker SPI、快照/通道模型
 - `orion-outbox-core` / `orion-outbox-jpa`：快照写入端口与实现
 - `orion-event-bus-redis` / `orion-event-bus-kafka`：中性 publisher adapter
-- `orion-spring` / `orion-spring-boot-starter-core`：事务与 publisher 装配
+- adapter 既有 auto-config：同一 bean 暴露新旧发送 SPI，不新增生产调用者
 - planner、事务回滚、adapter fidelity 与 target mismatch 测试
 
 ### 验收
 
-- `publish` 无事务确定性失败；有事务时提交/回滚分别持久化/撤销全部计划行。
-- 返回值不宣称已交付；提交后失败可由既有补偿状态机重试。
+- writer 无事务确定性失败；有事务时提交/回滚分别持久化/撤销全部计划行。
+- planner 完整表达 LOCAL/DISTRIBUTED/LOCAL_FIRST；V062 前 writer 对同 eventId 双行在 SQL 前失败。
 - Redis/Kafka 对同一快照的 topic/type/schema/partition payload 对拍一致。
-- 路由开关未启用，2.2 默认行为无变化。
+- target mismatch 零 broker I/O；Kafka 新 SPI 等待 ack、失败同步抛出。
+- 新能力没有生产调用点，2.2 默认行为与旧 Integration wire 格式无变化。
 
 ### 依赖
 

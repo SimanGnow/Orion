@@ -9,6 +9,7 @@
 > **r4（2026-07-31 终审收口）**：修复 r3 引入的激活序倒挂（P1）——LOCAL_FIRST 的安全前置（双腿 receipts/注册面统一/无仓储 fail-fast）在 U6，而 U2 却声明其生效。采纳方案 1：**U2 只开通 DISTRIBUTED，`@Published(LOCAL_FIRST)` 由启动校验 gate（fail-fast）至 U6 一并解除**。连带：origin header 从「可选 fast-path」再降为**纯观测/诊断元数据**（任何 ACK-skip 必须以已确认 receipt 为依据，identity 匹配 ≠ 重复）；模块表补 `IntegrationEventData` 界限调整与 `origin_consumer_id` 列。
 > **r5（2026-07-31 owner 裁决落档）**：§9 a～k 全部闭合——2.3 破坏性窗口；`IntegrationEvent` 与 Integration 消费/数据契约整族退役；对外发布一律 `@Published`；`EventBus.publish(E)` 只提供事务内 durable Outbox 语义；无 broker fail-fast；`@Published` 类即 wire contract；LOCAL_FIRST 无跨通道顺序屏障；`ReceivedEventRepository` 改中性 `EventData<? extends DomainEvent>` 边界。r4 中“保留 IntegrationEventData / repository 文本不动”的推荐方案由本轮明确作废。
 > **r6（2026-07-31 U1 实施闭环）**：`partitionKey` 的持久化来源裁定为复用既有 `stream_id`，不新增第二真相列；补齐混版旧 writer 风险——V061 之后旧实例仍可写 `channel=NULL`，故 U2 在旧实例清场后必须再次按 `event_kind` 回填并先断言 `channel IS NULL = 0`，再执行 DISTRIBUTED 非终态快照 preflight。
+> **r7（2026-07-31 U3 设计补充）**：解决 U3“接生产链”与“路由关闭”的职责冲突。U3 严格交付 capability-only：planner、事务 writer、中性 wire 与 Redis/Kafka 同步发送 SPI；聚合/显式 publish/listener/补偿接线全部留 U2。`EventJsonCodec(JsonElement)` 因 event-core 零 Gson 边界移出 U3；target mismatch 在 U3 抛专用异常，U2 状态机映射为 PARKED。详见 [U3 设计补充](./2026-07-31-u3-neutral-sending-capability-design.md)。
 
 ---
 
@@ -158,7 +159,7 @@ public interface EventBusImplementation {
 ```
 
 - Redis/Kafka 适配器改实现此端口；**topic/partitionKey 从快照读取，不再在发布时解析**——`TopicResolver` 的消费点上移到 `DeliveryPlanner`（计划期一次解析），适配器内的 `ObjectProvider<TopicResolver>` 惰性链随 U5 一并收编；Kafka 内部 send+join。订阅侧 SPI（`subscribe/Subscription`）**不在本立项**（消费容器已各自成熟，归一属未来议题）。
-- 顺带领养 README 跨任务遗留 **#10**：本次是既定的「下次 event-core SPI 演进」，`EventJsonCodec` 增加 `JsonElement` 入参重载，双 adapter 消除 payload 双重解析（Redis/Kafka 同步改）。#12（codec 测试 fake ×4 收敛入 test-support）在同窗口顺势评估。
+- README 跨任务遗留 **#10** 不在 U3 领养：`EventJsonCodec` 位于零 Gson 的 event-core，不能暴露 `JsonElement`。消费端双解析优化移到 U4 或独立的 serializer-neutral codec 任务；#12（codec 测试 fake 收敛）亦不在 U3 顺带处理。
 
 ### 5.4 消费端契约边界收口（LOCAL_FIRST 的前置）
 
@@ -229,7 +230,7 @@ ALTER TABLE outbox_event
 | 落点 | 内容 | 约束 |
 | --- | --- | --- |
 | `orion-api` | 统一 `DomainEvent` 非聚合语义；U5 删除 `IntegrationEvent` / `IntegrationEventData` 家族；`@Published`/`Delivery`/`MessageHeaders` 保留 | 纯度不动（仅 JDK + jakarta.validation） |
-| `orion-event-core` | `Channel`、`DeliveryPlanner`(+默认实现，内含 route 纯函数)、`OutboxDelivery`、`ChannelPublisher`、门面 `EventBus`、`EventBusImplementation`、`EventJsonCodec` 重载 | enforcer 仅 `orion-api`+slf4j+lombok；零 Spring/Reactor |
+| `orion-event-core` | `Channel`、`DeliveryPlanner`(+默认实现，内含 route 纯函数)、`OutboxDelivery`、中性发送 envelope、`ChannelPublisher`、门面 `EventBus`、`EventBusImplementation` | enforcer 仅 `orion-api`+slf4j+lombok；零 Spring/Reactor；`EventJsonCodec` 不暴露 Gson AST |
 | `orion-event-bus-inmemory` | `LocalChannelPublisher`（吃现有 Filter 链 + `EventHandlerInvoker`） | 仍 orion-core-free |
 | `orion-event-bus-redis/kafka` | 切 `EventBusImplementation`；`BrokerChannelPublisher` 装配 | 摘 `orion-core` 依赖（U4 后） |
 | `orion-outbox-core/-jpa` | 快照列（channel/transport_target/topic/origin_consumer_id）expand-contract 迁移、键扩展、批处理器接 `DeliveryPlanner`、补偿按快照 | 迁移脚本归 outbox-jpa |
@@ -272,7 +273,7 @@ ALTER TABLE outbox_event
 | --- | --- | --- |
 | **U0** | 立 ADR-0008（触发信号复裁 + per-channel 快照语义评审 = 门禁② + §9 a~k 裁决落档）+ 回写 ADR-0001～0007 与 02/03/05/08/10 + 新建执行计划 + reconcile/切 broker/存量行 drain-or-backfill 运维口径入迁移指南 | 非编码 |
 | **U1** | per-channel 存储 **expand**：`V2_0_0_061`（channel/transport_target/topic/origin_consumer_id nullable + channel 回填，origin 列为 write-only 预留；partitionKey 复用 `stream_id`）+ 实体/端口快照字段 + `DeliveryPlanner`/`OutboxDelivery` 骨架（纯 Java，未接线）+ 迁移/混版兼容 IT；旧 `event_id` 唯一键和状态机调用语义暂时不动（拓扑不动，行为等价，可回滚） | additive |
-| **U3** | 通用**发送**能力（additive、路由关闭）：`EventBusImplementation.publish(OutboxDelivery)` SPI + Redis/Kafka 通用 wire envelope（承载纯 DomainEvent payload）+ `EventJsonCodec` `JsonElement` 重载（遗留 #10 领养，#12 评估）；旧 `IntegrationEventBus` 路径并行不动 | additive |
+| **U3** | 通用**发送**能力（additive、路由关闭）：默认 planner + 事务 writer + `EventBusImplementation.publish(OutboxDelivery)` SPI + Redis/Kafka 通用 wire envelope（承载纯 DomainEvent payload）；不接聚合/显式 publish/listener/补偿，旧 `IntegrationEventBus` 路径并行不动 | additive |
 | **U4** | 通用**消费**能力（路由关闭）：新增中性 `ReceivedEventEnvelope<T extends DomainEvent>` + typed dispatch api 化 + `ReceivedEventRepository.save(EventData<? extends DomainEvent>, consumerId)` SPI 破坏 + 纯 DomainEvent wire 消息可反序列化派发；旧 Integration 路由仅在分支内短暂委托中性能力，U5 删除 | 半破坏 |
 | **U2** | **激活 LOCAL / DISTRIBUTED 扇出（不可逆点）**：**preflight = 旧实例清场 + 混跑 NULL channel 二次回填/零值断言 + 存量非终态 DISTRIBUTED 行 drain-or-backfill（§5.6 第二项断言计数为 0）** + `V2_0_0_062` contract 收紧（NOT NULL + `uk` 置换）+ 批处理器/直发经 `DeliveryPlanner` 产快照行 + 提交事件/端口合一 + listener/补偿按快照派发（默认 LOCAL 行为等价；**仅开通 `@Published(DISTRIBUTED)`，`@Published(LOCAL_FIRST)` 由启动校验 gate fail-fast 至 U6**；此后 roll-forward only） | 核心 |
 | **U5** | Integration 家族与双总线整批退役：除旧 bus/组合器外，一并删除 api/core `IntegrationEvent`、`IntegrationEventData` 全族、Integration handler/consumer/invoker/type/topic/position/committed-event 与 legacy fallback；所有 fixture 迁 `DomainEvent + @Published`；retirement guard + 终态 manifest | **破坏** |
