@@ -4,8 +4,11 @@ import com.orion.api.annotation.Published;
 import com.orion.api.event.Delivery;
 import com.orion.api.event.IntegrationEvent;
 import com.orion.api.event.data.IntegrationEventData;
+import com.orion.event.bus.EventBusImplementation;
 import com.orion.event.bus.IntegrationEventBus;
 import com.orion.event.core.codec.EventJsonCodec;
+import com.orion.event.core.delivery.OutboxDelivery;
+import com.orion.event.core.delivery.PublishedEventEnvelope;
 import com.orion.event.core.integration.DefaultTopicResolver;
 import com.orion.event.core.integration.TopicResolver;
 import com.orion.event.core.registry.RegisteredEvent;
@@ -21,6 +24,7 @@ import org.springframework.kafka.support.SendResult;
 
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 
 /**
  * Kafka 集成事件总线发布器（2.1-K2 发布路径，1:1 镜像 {@code com.orion.eventbus.redis.RedisEventBus}）。
@@ -42,7 +46,7 @@ import java.util.concurrent.CompletableFuture;
  * 既有泄漏点；本发布路径不经 invoker，仅消费路径 K3 经由）。
  */
 @Slf4j
-public class KafkaEventBus implements IntegrationEventBus {
+public class KafkaEventBus implements IntegrationEventBus, EventBusImplementation {
 
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final KafkaEventBusProperties properties;
@@ -70,6 +74,35 @@ public class KafkaEventBus implements IntegrationEventBus {
         this.properties = properties;
         this.codec = codec;
         this.topicResolverProvider = topicResolverProvider;
+    }
+
+    @Override
+    public String type() {
+        return "kafka";
+    }
+
+    @Override
+    public void publish(OutboxDelivery delivery) {
+        PublishedEventEnvelope<?> envelope = PublishedEventEnvelope.from(delivery, type());
+        String payload = codec.encode(envelope);
+        String topic = properties.buildTopic(envelope.topic());
+        ProducerRecord<String, String> record =
+                new ProducerRecord<>(topic, envelope.partitionKey(), payload);
+        try {
+            kafkaTemplate.send(record).get();
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while waiting for Kafka broker acknowledgement", exception);
+        } catch (ExecutionException exception) {
+            Throwable cause = exception.getCause();
+            if (cause instanceof RuntimeException runtimeException) {
+                throw runtimeException;
+            }
+            if (cause instanceof Error error) {
+                throw error;
+            }
+            throw new IllegalStateException("Kafka broker acknowledgement failed", cause);
+        }
     }
 
     @Override
