@@ -4,7 +4,7 @@
 > 权威裁决：[ADR-0008](./adr/0008-unified-event-model-and-bus.md)
 > 设计基线：[`../../docs/superpowers/specs/2026-07-30-unified-event-bus-merge-kickoff-design.md`](../../docs/superpowers/specs/2026-07-30-unified-event-bus-merge-kickoff-design.md)
 > 迁移指南：[`migration/2.3-unified-event-bus-upgrade.md`](./migration/2.3-unified-event-bus-upgrade.md)
-> 状态：**U0 已批准执行；U1 尚未启动**
+> 状态：**U0、U1 已验收；下一步 U3 / U4 能力前置**
 > 版本策略：2.2 为 SR 退役终点；本计划在 **2.3 破坏性窗口**执行，终态零 Deprecated、零 Integration 兼容面。
 
 ---
@@ -68,10 +68,10 @@
 ### 影响文件
 
 - `orion-outbox/orion-outbox-jpa/src/main/resources/db/migration/V2_0_0_061__*.sql`
-- `orion-outbox/orion-outbox-core/.../OutboxEventEntity.java`
+- `orion-outbox-core/.../OutboxEventEntity.java`
 - `orion-outbox/orion-outbox-jpa/.../OutboxEvent.java`
 - `orion-event-core` 的 `Channel` / `OutboxDelivery` / `DeliveryPlanner` 端口骨架
-- Outbox repository、factory、fixture、MySQL migration IT
+- Outbox 实体构造、fixture、example 基线 DDL、MySQL migration IT
 - `orion-integration-test` 的混版/回填验证
 
 ### 验收
@@ -90,6 +90,7 @@ U0。
 
 - ADR-0008 §2.4
 - 立项设计 §5.1 / §5.6
+- [U1 验收记录](./acceptance/2x-u1-outbox-snapshot-expand.md)
 
 ---
 
@@ -184,7 +185,8 @@ LOCAL_FIRST 保持 pre-write fail-fast。
 
 ### 验收
 
-- preflight 断言非终态 DISTRIBUTED 行 `topic/transport_target` 缺失计数为 0。
+- 所有旧 writer 下线后再次按 `event_kind` 回填 `channel`，preflight 首先断言 `channel IS NULL` 计数为 0。
+- preflight 随后断言非终态 DISTRIBUTED 行 `topic/transport_target` 缺失计数为 0。
 - `@Published(DISTRIBUTED)` 从事务内写行到 sibling consumer receipt 端到端通过。
 - LOCAL 默认行为等价；LOCAL_FIRST 在任何写行前失败。
 - `(event_id,channel)` 并发插入/claim 正确；激活后明确 roll-forward only。
@@ -310,8 +312,8 @@ U6。
 1. 部署 U1 expand 版本，仍运行 2.2 行为；
 2. 完成 U3/U4 能力版本验证，路由保持关闭；
 3. 停止所有 2.2/旧写入实例；
-4. drain 非终态分布式行，或用一次性工具补齐其不可变快照；
-5. preflight 确认缺失快照计数为 0；
+4. 再次按 `event_kind` 回填混跑期新增的 NULL channel，并确认 `channel IS NULL` 计数为 0；
+5. drain 非终态分布式行，或用一次性工具补齐其不可变快照；preflight 确认缺失快照计数为 0；
 6. 执行 U2 contract migration 并部署 DISTRIBUTED 激活版本；
 7. U5 删除旧 API 后完成调用方迁移；
 8. U6 验收 receipt/注册面前置后才允许 LOCAL_FIRST；

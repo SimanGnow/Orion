@@ -33,6 +33,7 @@
 | `orion-core/src/main/java/com/orion/core/outbox/OutboxEventEntity.java` | Modify | Compatible default snapshot getters for the active legacy contract. |
 | `orion-outbox-core/src/main/java/com/orion/outbox/core/port/OutboxEventEntity.java` | Modify | Mirror the compatible defaults on the port copy. |
 | `orion-outbox/orion-outbox-jpa/src/main/java/com/orion/outbox/jpa/entity/OutboxEvent.java` | Modify | Persist the four nullable snapshot columns and provide null-channel fallback. |
+| `orion-example/example-bootstrap/src/main/resources/schema.sql` | Modify | Keep the validate-based example baseline aligned with the U1 entity columns. |
 | `orion-outbox/orion-outbox-jpa/src/test/java/com/orion/outbox/jpa/entity/OutboxSnapshotContractTest.java` | Create | Legacy implementation compatibility, JPA mapping, constructor mapping, and null fallback. |
 | `orion-test-support-jpa/src/main/java/com/orion/test/jpa/outbox/OutboxRowFixtures.java` | Modify | Make new fixture rows explicit DISTRIBUTED rows; no channel-key assertion DSL. |
 | `orion-test-support-jpa/src/test/java/com/orion/test/jpa/outbox/OutboxRowFixturesTest.java` | Modify | Assert fixture snapshot defaults. |

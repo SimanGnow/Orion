@@ -8,6 +8,7 @@
 > **r3（2026-07-31 复审闭环）**：① 快照字段与迁移对齐——V061 一并预留 `origin_consumer_id`（write-only，U6 启用）；存量非终态 DISTRIBUTED 行在 U2 preflight **drain-or-backfill**，否则违反「补偿只消费快照」不变量；② LOCAL_FIRST 去重升级为「双腿共享 receipts check-and-record（精确 `consumerId`）」，header 降为可选 fast-path，并前置「LOCAL_FIRST 消费注册面统一」约束；③ U4 写死类型边界方案候选（`IntegrationEventData` 泛型界限 vs 适配包装，§9-k），不允许实现期才发现；④ §9-i 补契约分发形态约束（只依赖独立版本化事件契约产物，禁依赖兄弟服务应用 API/Command）。
 > **r4（2026-07-31 终审收口）**：修复 r3 引入的激活序倒挂（P1）——LOCAL_FIRST 的安全前置（双腿 receipts/注册面统一/无仓储 fail-fast）在 U6，而 U2 却声明其生效。采纳方案 1：**U2 只开通 DISTRIBUTED，`@Published(LOCAL_FIRST)` 由启动校验 gate（fail-fast）至 U6 一并解除**。连带：origin header 从「可选 fast-path」再降为**纯观测/诊断元数据**（任何 ACK-skip 必须以已确认 receipt 为依据，identity 匹配 ≠ 重复）；模块表补 `IntegrationEventData` 界限调整与 `origin_consumer_id` 列。
 > **r5（2026-07-31 owner 裁决落档）**：§9 a～k 全部闭合——2.3 破坏性窗口；`IntegrationEvent` 与 Integration 消费/数据契约整族退役；对外发布一律 `@Published`；`EventBus.publish(E)` 只提供事务内 durable Outbox 语义；无 broker fail-fast；`@Published` 类即 wire contract；LOCAL_FIRST 无跨通道顺序屏障；`ReceivedEventRepository` 改中性 `EventData<? extends DomainEvent>` 边界。r4 中“保留 IntegrationEventData / repository 文本不动”的推荐方案由本轮明确作废。
+> **r6（2026-07-31 U1 实施闭环）**：`partitionKey` 的持久化来源裁定为复用既有 `stream_id`，不新增第二真相列；补齐混版旧 writer 风险——V061 之后旧实例仍可写 `channel=NULL`，故 U2 在旧实例清场后必须再次按 `event_kind` 回填并先断言 `channel IS NULL = 0`，再执行 DISTRIBUTED 非终态快照 preflight。
 
 ---
 
@@ -106,7 +107,7 @@
 要点：
 
 - **扇出决策在持久化期一次完成并整体落行（r2/r3）**：channel、transportTarget、topic、partitionKey 全部随行固化为不可变快照；对 `LOCAL_FIRST`，`originConsumerId` 也随行固化（其他通道为 `NULL`）。AFTER_COMMIT 与补偿只消费快照、不重推注解/解析——彻底消除「解析结果随时间漂移」（r1 只固化 channel，补偿仍需重推 headers，是缺口）。代价明示：修正 `@Published.topic` 注解**不追溯**已计划行，存量非终态行的订正走 reconcile 运维口径（U0 落入迁移指南）。`LOCAL_FIRST` 的「本地成功、broker 失败」仍天然表达为两行各自状态（ADR-0002 §2.4 选②理由保持）。
-- **快照用显式列、不用 headers JSON blob**：可从 payload/注解重推且无漂移风险的字段不入快照（避免第二真相源）；partitionKey 与既有 `stream_id` 同派生口径，复用值还是独立列留 U1 细化。
+- **快照用显式列、不用 headers JSON blob**：可从 payload/注解重推且无漂移风险的字段不入快照（避免第二真相源）；U1 已裁定 partitionKey 直接复用既有 `stream_id` 的持久值，不新增 `partition_key` 列或第二真相源；`OutboxDelivery.partitionKey` 只是消费该值的中性业务名称。
 - **`EventBus` 收敛为门面，`DeliveryPlanner` 是唯一扇出决策点**：聚合路径与显式直发共享同一 planner，消除「自称单入口、聚合路径却绕过 EventBus」的矛盾（r1 缺陷）。示意：
 
   ```java
@@ -197,7 +198,7 @@ r1 的「四步一次做完 + 手工回滚」作废：双行出现后 `UNIQUE(ev
 ALTER TABLE outbox_event
   ADD COLUMN channel            VARCHAR(16)  NULL,
   ADD COLUMN transport_target   VARCHAR(16)  NULL,   -- DISTRIBUTED 腿的在场 broker；快照字段，非路由键
-  ADD COLUMN topic              VARCHAR(255) NULL,   -- partitionKey 复用 stream_id 口径，是否独立列留 U1 细化
+  ADD COLUMN topic              VARCHAR(255) NULL,   -- partitionKey 复用 stream_id，不新增独立列
   ADD COLUMN origin_consumer_id VARCHAR(255) NULL;   -- LOCAL_FIRST 去重身份（§5.5）；write-only 预留（P2-6 惯例），U6 启用
 -- 历史行按 event_kind 回填逻辑通道（broker 中立）
 UPDATE outbox_event SET channel =
@@ -206,9 +207,9 @@ WHERE channel IS NULL;
 -- Rollback（本段有效）：DROP COLUMN channel, transport_target, topic, origin_consumer_id;
 ```
 
-新代码兼容读（`channel` NULL 视同回填值）+ 兼容写；`idx_event_id` UNIQUE 仍在、全库仍一事件一行，旧二进制不受影响。
+新代码兼容读（`channel` NULL 视同回填值）+ 兼容写；`idx_event_id` UNIQUE 仍在、全库仍一事件一行，旧二进制不受影响。注意 V061 的 UPDATE 只覆盖执行迁移时已经存在的行：U1～U4 混跑期，旧二进制仍会合法插入 `channel=NULL`，这是 expand 兼容性的预期结果，不得在 U1 把列提前收紧。
 
-**存量非终态行的快照补齐（r3，U2 preflight 强制项）**：历史 DISTRIBUTED（原 INTEGRATION）行只回填了 `channel`，`topic`/`transport_target` 为 NULL——若带病进入 U2，会违反「补偿只消费快照、不再解析」不变量。U2 开闸前二选一（U0 落入迁移指南与 preflight 检查）：**drain**（在旧路径仍活跃的 U1~U4 窗口内把非终态 DISTRIBUTED 行补偿至终态、清零残留）或 **backfill**（对残留行执行一次性工具回填 `topic`/`transport_target`，按当时在场 broker 与 TopicResolver 解析，作为迁移期一次性动作、不是运行时回退路径）。U2 preflight 断言：`channel='DISTRIBUTED' AND state NOT IN ('SUCCEED') AND (topic IS NULL OR transport_target IS NULL)` 计数为 0。此后 DISTRIBUTED 行 `topic`/`transport_target` 非空由写入端（planner 必填）+ preflight 保证，DDL 不做条件约束。
+**存量非终态行的快照补齐（r3/r6，U2 preflight 强制项）**：所有旧 writer 下线后，先再次执行与 V061 相同的 `event_kind → channel` 回填，并断言 `channel IS NULL` 计数为 0；否则混跑期新增行会绕过后续 DISTRIBUTED 查询，并让 V062 `NOT NULL` 直接失败。随后处理历史 DISTRIBUTED（原 INTEGRATION）行：这些行只有 `channel`，`topic`/`transport_target` 仍为 NULL——若带病进入 U2，会违反「补偿只消费快照、不再解析」不变量。U2 开闸前二选一：**drain**（在旧路径仍活跃的 U1~U4 窗口内把非终态 DISTRIBUTED 行补偿至终态、清零残留）或 **backfill**（对残留行执行一次性工具回填 `topic`/`transport_target`，按当时在场 broker 与 TopicResolver 解析，作为迁移期一次性动作、不是运行时回退路径）。第二项断言为：`channel='DISTRIBUTED' AND state NOT IN ('SUCCEED') AND (topic IS NULL OR transport_target IS NULL)` 计数为 0。此后 DISTRIBUTED 行 `topic`/`transport_target` 非空由写入端（planner 必填）+ preflight 保证，DDL 不做条件约束。
 
 **Contract（U2 前置迁移步 · `V2_0_0_062`）——仅在旧实例全部下线后执行：**
 
@@ -257,7 +258,7 @@ ALTER TABLE outbox_event
 | 层 | 覆盖 |
 | --- | --- |
 | H2 单测 | `DeliveryPlanner` 路由/快照生成对拍、事务外 publish fail-fast、事务回滚、`originConsumerId` 快照、U2 阶段 `LOCAL_FIRST` pre-write fail-fast、状态机 `(eventId, channel)` 条件更新、`channel` NULL 兼容读 |
-| Testcontainers IT（MySQL） | **Expand 段**（V2_0_0_061）：老库 DOMAIN/INTEGRATION 混合数据回填归类正确、旧键读写不受影响（混版兼容）、DROP COLUMN 回滚可执行；**Contract 段**（V2_0_0_062）：preflight 断言（非终态 DISTRIBUTED 行快照字段缺失计数 = 0）、LOCAL_FIRST 双行可插入、`(eventId, channel)` 并发抢占、`uk` 前导列点查 |
+| Testcontainers IT（MySQL） | **Expand 段**（V2_0_0_061）：老库 DOMAIN/INTEGRATION 混合数据回填归类正确、旧键读写不受影响（混版兼容）、DROP COLUMN 回滚可执行；**Contract 段**（V2_0_0_062）：preflight 先断言 `channel IS NULL = 0`，再断言非终态 DISTRIBUTED 行快照字段缺失计数 = 0；验证 LOCAL_FIRST 双行可插入、`(eventId, channel)` 并发抢占与 `uk` 前导列点查 |
 | Testcontainers IT（Redis/Kafka） | `EventBusImplementation` 切换后 Redis/Kafka Fidelity 回归（K6/C6c 套件重跑）；U2 窗口 `@Published(DISTRIBUTED)` 域事件端到端（发布→broker→typed handler→幂等）且 `LOCAL_FIRST` 在写行前 fail-fast；U6 后 LocalFirst 双腿 receipts：本地先成→远端跳过、**broker 先到→处理并记录、本地腿跳过**、本地终态失败→远端兜底、异 consumerId 照常消费；`transport_target` 不匹配 → park 不重投 |
 | 退役守卫 | SR 式 guard：删除集（`EventBus.domain()/integration()`、`DomainEventBus`、`IntegrationEventBus`、`SimpleEventBusManager`、Fake 双总线等）AST/FQN 扫描 RED→GREEN |
 | 性能门禁（ADR-0002 §5 ③） | GA-1 harness 复测：命令→AFTER_COMMIT < 50ms 不退化；`uk_outbox_event_channel` 前导列点查无回退；补偿 1 万条 < 5s |
@@ -270,10 +271,10 @@ ALTER TABLE outbox_event
 | 任务 | 内容 | 性质 |
 | --- | --- | --- |
 | **U0** | 立 ADR-0008（触发信号复裁 + per-channel 快照语义评审 = 门禁② + §9 a~k 裁决落档）+ 回写 ADR-0001～0007 与 02/03/05/08/10 + 新建执行计划 + reconcile/切 broker/存量行 drain-or-backfill 运维口径入迁移指南 | 非编码 |
-| **U1** | per-channel 存储 **expand**：`V2_0_0_061`（channel/transport_target/topic/origin_consumer_id nullable + channel 回填，origin 列为 write-only 预留）+ 实体/端口快照字段 + `DeliveryPlanner`/`OutboxDelivery` 骨架（纯 Java，未接线）+ 迁移/混版兼容 IT；旧 `event_id` 唯一键和状态机调用语义暂时不动（拓扑不动，行为等价，可回滚） | additive |
+| **U1** | per-channel 存储 **expand**：`V2_0_0_061`（channel/transport_target/topic/origin_consumer_id nullable + channel 回填，origin 列为 write-only 预留；partitionKey 复用 `stream_id`）+ 实体/端口快照字段 + `DeliveryPlanner`/`OutboxDelivery` 骨架（纯 Java，未接线）+ 迁移/混版兼容 IT；旧 `event_id` 唯一键和状态机调用语义暂时不动（拓扑不动，行为等价，可回滚） | additive |
 | **U3** | 通用**发送**能力（additive、路由关闭）：`EventBusImplementation.publish(OutboxDelivery)` SPI + Redis/Kafka 通用 wire envelope（承载纯 DomainEvent payload）+ `EventJsonCodec` `JsonElement` 重载（遗留 #10 领养，#12 评估）；旧 `IntegrationEventBus` 路径并行不动 | additive |
 | **U4** | 通用**消费**能力（路由关闭）：新增中性 `ReceivedEventEnvelope<T extends DomainEvent>` + typed dispatch api 化 + `ReceivedEventRepository.save(EventData<? extends DomainEvent>, consumerId)` SPI 破坏 + 纯 DomainEvent wire 消息可反序列化派发；旧 Integration 路由仅在分支内短暂委托中性能力，U5 删除 | 半破坏 |
-| **U2** | **激活 LOCAL / DISTRIBUTED 扇出（不可逆点）**：**preflight = 旧实例清场 + 存量非终态 DISTRIBUTED 行 drain-or-backfill（§5.6 断言计数为 0）** + `V2_0_0_062` contract 收紧（NOT NULL + `uk` 置换）+ 批处理器/直发经 `DeliveryPlanner` 产快照行 + 提交事件/端口合一 + listener/补偿按快照派发（默认 LOCAL 行为等价；**仅开通 `@Published(DISTRIBUTED)`，`@Published(LOCAL_FIRST)` 由启动校验 gate fail-fast 至 U6**；此后 roll-forward only） | 核心 |
+| **U2** | **激活 LOCAL / DISTRIBUTED 扇出（不可逆点）**：**preflight = 旧实例清场 + 混跑 NULL channel 二次回填/零值断言 + 存量非终态 DISTRIBUTED 行 drain-or-backfill（§5.6 第二项断言计数为 0）** + `V2_0_0_062` contract 收紧（NOT NULL + `uk` 置换）+ 批处理器/直发经 `DeliveryPlanner` 产快照行 + 提交事件/端口合一 + listener/补偿按快照派发（默认 LOCAL 行为等价；**仅开通 `@Published(DISTRIBUTED)`，`@Published(LOCAL_FIRST)` 由启动校验 gate fail-fast 至 U6**；此后 roll-forward only） | 核心 |
 | **U5** | Integration 家族与双总线整批退役：除旧 bus/组合器外，一并删除 api/core `IntegrationEvent`、`IntegrationEventData` 全族、Integration handler/consumer/invoker/type/topic/position/committed-event 与 legacy fallback；所有 fixture 迁 `DomainEvent + @Published`；retirement guard + 终态 manifest | **破坏** |
 | **U6** | **正式开通 LOCAL_FIRST（解除 U2 gate）**：双腿共享 receipts check-and-record（精确 `consumerId`，`origin_consumer_id` 列启用）+ 消费注册面统一 + 无幂等仓储 fail-fast + origin header 仅观测/诊断（ACK-skip 必须以已确认 receipt 为据） | 增强 |
 | **U7** | Unified-Bus Fidelity IT + GA-1 性能复测（门禁③）+ 全 Reactor 5× 门禁 | 门禁 |
