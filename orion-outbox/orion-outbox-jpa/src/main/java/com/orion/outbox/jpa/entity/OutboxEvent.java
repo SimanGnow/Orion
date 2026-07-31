@@ -6,6 +6,7 @@ import com.orion.api.event.data.IntegrationEventData;
 import com.orion.outbox.jpa.kit.GsonKit;
 import com.orion.core.outbox.OutboxEventEntity;
 import com.orion.event.core.delivery.Channel;
+import com.orion.event.core.delivery.OutboxDelivery;
 import com.orion.event.core.registry.RegisteredEvent;
 import jakarta.persistence.*;
 import lombok.Getter;
@@ -172,6 +173,29 @@ public class OutboxEvent implements OutboxEventEntity {
         this.channel = OutboxEventEntity.super.getChannel();
         // P2-6：sequence_no 2.0 固定 0（write-only reservation，不提供排序语义）
         this.sequenceNo = 0L;
+    }
+
+    /**
+     * 从 U3 已解析的投递快照建立持久化行，不再读取事件注解或运行时 broker 配置。
+     */
+    public OutboxEvent(OutboxDelivery delivery) {
+        var eventData = delivery.eventData();
+        var payload = eventData.getPayload();
+        this.eventData = GsonKit.toJson(payload);
+        this.eventClass = payload.getClass().getName();
+        this.eventId = eventData.getEventId();
+        this.raisedAt = eventData.getTimestamp();
+        this.eventKind = OutboxEventEntity.EventType.DOMAIN;
+        this.eventTypeName = delivery.eventType();
+        this.schemaVersion = delivery.schemaVersion();
+        this.streamId = delivery.partitionKey();
+        this.sequenceNo = 0L;
+        this.channel = delivery.channel();
+        this.transportTarget = delivery.transportTarget();
+        this.topic = delivery.topic();
+        this.originConsumerId = delivery.originConsumerId();
+        this.retryCount = 0;
+        this.maxRetries = 3;
     }
 
     /**
