@@ -1,5 +1,6 @@
 package com.orion.core.outbox;
 
+import com.orion.event.core.delivery.Channel;
 import lombok.Getter;
 
 /**
@@ -62,6 +63,31 @@ public interface OutboxEventEntity {
      */
     default long getSequenceNo() {
         return 0L;
+    }
+
+    /**
+     * 获取实际投递通道（列 {@code channel}）。
+     *
+     * <p>U1 expand 兼容默认：旧实现和混版空值仍按既有 {@code event_kind} 单通道拓扑解释，
+     * INTEGRATION 为 DISTRIBUTED，其余为 LOCAL。</p>
+     */
+    default Channel getChannel() {
+        return getEventKind() == EventType.INTEGRATION ? Channel.DISTRIBUTED : Channel.LOCAL;
+    }
+
+    /** 获取分布式传输目标快照（列 {@code transport_target}）；U1 默认未启用。 */
+    default String getTransportTarget() {
+        return null;
+    }
+
+    /** 获取 topic 快照（列 {@code topic}）；U1 默认未启用。 */
+    default String getTopic() {
+        return null;
+    }
+
+    /** 获取来源 consumerId 快照（列 {@code origin_consumer_id}）；U1 仅预留。 */
+    default String getOriginConsumerId() {
+        return null;
     }
 
     /**

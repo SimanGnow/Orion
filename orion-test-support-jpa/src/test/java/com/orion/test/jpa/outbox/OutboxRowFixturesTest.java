@@ -1,8 +1,11 @@
 package com.orion.test.jpa.outbox;
 
 import com.orion.core.outbox.OutboxEventEntity;
+import com.orion.event.core.delivery.Channel;
 import com.orion.outbox.jpa.entity.OutboxEvent;
 import org.junit.jupiter.api.Test;
+
+import java.lang.reflect.Method;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -17,6 +20,10 @@ class OutboxRowFixturesTest {
         assertThat(row.getRetryCount()).isZero();
         assertThat(row.getMaxRetries()).isEqualTo(3);
         assertThat(row.getEventKind()).isEqualTo(OutboxEventEntity.EventType.INTEGRATION);
+        assertThat(invokeSnapshotGetter(row, "getChannel")).isEqualTo(Channel.DISTRIBUTED);
+        assertThat(invokeSnapshotGetter(row, "getTransportTarget")).isNull();
+        assertThat(invokeSnapshotGetter(row, "getTopic")).isNull();
+        assertThat(invokeSnapshotGetter(row, "getOriginConsumerId")).isNull();
     }
 
     @Test
@@ -46,5 +53,14 @@ class OutboxRowFixturesTest {
         OutboxEvent row = OutboxRowFixtures.rowInState("evt-5", OutboxEventEntity.EventState.PROCESSING);
 
         assertThat(row.getState()).isEqualTo(OutboxEventEntity.EventState.PROCESSING);
+    }
+
+    private static Object invokeSnapshotGetter(OutboxEvent row, String methodName) {
+        try {
+            Method method = OutboxEvent.class.getMethod(methodName);
+            return method.invoke(row);
+        } catch (ReflectiveOperationException exception) {
+            throw new AssertionError("Required U1 fixture snapshot getter is missing: " + methodName, exception);
+        }
     }
 }

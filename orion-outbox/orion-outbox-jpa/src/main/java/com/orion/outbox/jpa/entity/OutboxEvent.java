@@ -5,6 +5,7 @@ import com.orion.api.event.data.EventData;
 import com.orion.api.event.data.IntegrationEventData;
 import com.orion.outbox.jpa.kit.GsonKit;
 import com.orion.core.outbox.OutboxEventEntity;
+import com.orion.event.core.delivery.Channel;
 import com.orion.event.core.registry.RegisteredEvent;
 import jakarta.persistence.*;
 import lombok.Getter;
@@ -82,6 +83,25 @@ public class OutboxEvent implements OutboxEventEntity {
     @ColumnDefault("0")
     private long sequenceNo = 0L;
 
+    /**
+     * 实际投递通道快照。U1 仅固化既有单通道拓扑；混版旧 writer 可留下 null。
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "channel", length = 16)
+    private Channel channel;
+
+    /** 分布式传输适配器快照；U1 可空且不写入。 */
+    @Column(name = "transport_target", length = 16)
+    private String transportTarget;
+
+    /** 分布式 topic 快照；U1 可空且不写入。 */
+    @Column(name = "topic", length = 255)
+    private String topic;
+
+    /** LOCAL_FIRST 来源 consumerId；U1 write-only 预留。 */
+    @Column(name = "origin_consumer_id", length = 255)
+    private String originConsumerId;
+
     /** 事件状态 */
     @Enumerated(EnumType.STRING)
     private OutboxEventEntity.EventState state = OutboxEventEntity.EventState.INIT;
@@ -148,8 +168,18 @@ public class OutboxEvent implements OutboxEventEntity {
         } else {
             throw new IllegalArgumentException("Unsupported event data type: " + eventData.getClass().getName());
         }
+        // U1 只固化 2.2 既有单通道拓扑，不解析 @Published 或 broker 配置。
+        this.channel = OutboxEventEntity.super.getChannel();
         // P2-6：sequence_no 2.0 固定 0（write-only reservation，不提供排序语义）
         this.sequenceNo = 0L;
+    }
+
+    /**
+     * 新值优先；混版旧实例写出的 null 按 event_kind 回退，保持 2.2 读取行为。
+     */
+    @Override
+    public Channel getChannel() {
+        return this.channel != null ? this.channel : OutboxEventEntity.super.getChannel();
     }
 
     private void applyRegisteredEventMetadata(Object payload) {

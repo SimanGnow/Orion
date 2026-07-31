@@ -1,6 +1,7 @@
 package com.orion.test.jpa.outbox;
 
 import com.orion.core.outbox.OutboxEventEntity;
+import com.orion.event.core.delivery.Channel;
 import com.orion.outbox.jpa.entity.OutboxEvent;
 
 /**
@@ -38,6 +39,7 @@ public final class OutboxRowFixtures {
         row.setEventClass(DEFAULT_EVENT_CLASS);
         row.setEventData(DEFAULT_EVENT_DATA);
         row.setEventKind(OutboxEventEntity.EventType.INTEGRATION);
+        row.setChannel(Channel.DISTRIBUTED);
         row.setState(state);
         row.setRetryCount(0);
         row.setMaxRetries(3);
