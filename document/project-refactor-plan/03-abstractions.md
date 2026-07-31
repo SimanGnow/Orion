@@ -2,6 +2,9 @@
 
 > 上级文档：[`../project-refactor-plan.md`](../project-refactor-plan.md)
 > 相关：[`02-architecture.md`](./02-architecture.md) · [`04-data-layer.md`](./04-data-layer.md)
+> **2.3 后续裁决**：本文 §1/§4 的 Integration 类型与早期 EventBus SPI 是 2.0～2.2 历史目标；
+> [ADR-0008](./adr/0008-unified-event-model-and-bus.md) 已裁决 U5 删除 Integration 家族，并以事务内
+> `DeliveryPlanner + OutboxDelivery` 作为当前目标。现行目标汇总见文末 §6。
 
 > 2.0 主线所有 SPI **保持同步签名**（同步方法 + 异常 + `CompletionStage` 为可选异步原语），
 > 避免把 Reactor 拽到基础 API 层。响应式适配统一交给 2.1+ 的 `orion-reactive-*` 通过 `Mono/Flux` 包装。
@@ -209,3 +212,40 @@ public interface EventTypeRegistry {
 > **P2-4 实际落地**：`EventTypeRegistry` + `DefaultEventTypeRegistry`（纯 Java，`ConcurrentHashMap`，零 Spring，ArchUnit 验证）落在 `orion-event-core.registry`。`register(type,version,class)` / `resolve(type,version)` + `orion.event.allowed-packages` 白名单（仅约束 FQCN 回退路径；白名单为空时放行以兼容历史）已实现；`findUpgrader` 暂返回 `Optional.empty()`（升级链 P2-5）。Spring 装配在 `orion-spring-boot-starter-core`：`EventTypeRegistryConfig` 提供 bean，`RegisteredEventRegistrar` 扫描 `@RegisteredEvent`（`orion.event.scan-packages`）。`EventUpgrader` 当前仅占位接口，完整契约由 P2-5 细化。
 
 > **P2-5 实际落地**（[`acceptance/p2-5-event-upgrader-chain.md`](./acceptance/p2-5-event-upgrader-chain.md)）：`EventUpgrader` 契约定型——声明 `eventType()` + `fromVersion()`（单步模型，升 `fromVersion → fromVersion+1`）+ `upgrade(json)` 作用于 JSON 中间态。`EventUpgraderFactory`（`orion-event-core`，纯 Java，按 `eventType→fromVersion` 分组）把 `from→to` 的单步升级器按 `(version, order)` 串成复合链；`EventTypeRegistry.findUpgrader` 委托之（无升级器返回空，调用方原样使用旧 JSON）。Spring 侧 `EventTypeRegistryConfig` 从所有 `EventUpgrader` bean 构造工厂。时序照搬 Wow：**先按 `schema_version` 升级 JSON、再 `resolve` 反序列化**；P2-5 用 `orion-test-support-core` 的 `FakeEventJsonCodec` + `EventUpgradeAssert` 端到端验证，**生产 codec 接入升级链由 P2-8 完成**。
+
+---
+
+## 6. 2.3 当前目标抽象（ADR-0008）
+
+业务事件只实现 `DomainEvent`；默认 LOCAL，跨进程必须显式 `@Published`。对外事件类自身携带稳定
+type/version/topic 契约，schema 演进继续复用 §5 的 `EventTypeRegistry + EventUpgrader`。
+
+```java
+public interface EventBus {
+    void publish(EventData<? extends DomainEvent> event);
+}
+
+public interface DeliveryPlanner {
+    List<OutboxDelivery> plan(EventData<? extends DomainEvent> event);
+}
+
+public interface EventBusImplementation {
+    String type();
+    void publish(OutboxDelivery delivery);
+}
+
+public interface ReceivedEventRepository {
+    void save(EventData<? extends DomainEvent> event, String consumerId);
+    boolean exists(String consumerId, String eventId);
+}
+```
+
+- `publish` 必须在活动事务内；planner 生成的所有通道行随调用方事务提交/回滚。
+- `OutboxDelivery` 固化 channel/target/topic/partition/type/version；提交后发布与补偿都只读快照。
+- broker 元数据由继承 `EventData<T>` 的中性 `ReceivedEventEnvelope<T extends DomainEvent>` 承载。
+- api/core `IntegrationEvent`、`IntegrationEventData`、Integration handler/consumer/invoker 和双总线接口
+  全部在 U5 直接删除，无 shim。
+- `LOCAL_FIRST` 的两条腿共享 `(consumerId,eventId)` receipt，但不建立跨通道顺序屏障。
+
+详细签名以 U3/U4 设计与代码验收为准；任何细化都不得改变
+[ADR-0008](./adr/0008-unified-event-model-and-bus.md) 的可靠性和兼容策略。

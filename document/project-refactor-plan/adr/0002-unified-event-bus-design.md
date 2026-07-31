@@ -1,13 +1,22 @@
 # ADR-0002 · 统一事件总线设计（Wow × eventuate 融合，路径 B+）
 
-> 状态：**草案（Proposed）** · 起草日期：2026-06-11 · 目标阶段：P3/P4（非 2.0 / P2 交付）
+> 状态：**已替代（Superseded by ADR-0008）** · 起草日期：2026-06-11 · 替代日期：2026-07-31
 > 前置 ADR：[ADR-0001](./0001-event-bus-topology.md)（P2 维持双总线 + AFTER_COMMIT，**本 ADR 不推翻、不提前**）
 > **后续 ADR**：[ADR-0003](./0003-event-metadata-window.md)（**Accepted**，承接 §4 阶段一 additive 部分 + 阶段二，P3 本期窗口期开局）
+> **替代 ADR**：[ADR-0008](./0008-unified-event-model-and-bus.md)（**Accepted**，承接 2.3 统一事件模型、可靠性与迁移终裁）
 > 预案来源：[`../10-event-model-comparison.md`](../10-event-model-comparison.md) §7.4（路径 B 预案，本 ADR 为其融合升级版）
 > 相关：[`../03-abstractions.md`](../03-abstractions.md) §1/§4 · [`../08-future-evolution.md`](../08-future-evolution.md) · [`../09-execution-plan-p2.md`](../09-execution-plan-p2.md) §8 · [`../09-execution-plan-p3.md`](../09-execution-plan-p3.md)
 > 参考代码：Wow（`~/Developer/Java/Wow`）· eventuate-cdc（`~/Developer/Java/eventuate-cdc`）——关键机制已逐文件核实（§3）
 
-本 ADR 记录「统一事件模型 + 单一事件总线」的目标设计：**API 面取 Wow（单对象 + 元数据路由 + LocalFirst），可靠性面取 eventuate（Outbox 表为唯一真相源 + 发布可解耦），接缝是 Orion 自有的 per-channel Outbox 状态机**。状态为 Proposed——仅在 [`10-event-model-comparison.md`](../10-event-model-comparison.md) §7.3 任一触发信号成立、或 P2 完成后主动启动 P3-1 类型收敛时，方进入评审 → Accepted。
+本 ADR 记录「统一事件模型 + 单一事件总线」的早期探索：**API 面取 Wow（单对象 + 元数据路由 + LocalFirst），可靠性面取 eventuate（Outbox 表为唯一真相源 + 发布可解耦），接缝是 Orion 自有的 per-channel Outbox 状态机**。2026-07-31 owner 已用 ADR-0008 完成复裁；本文件保留探索、阶段回写和被替代假设，不再作为当前执行权威。
+
+> **2026-07-31 替代说明**：ADR-0008 选择 2.3 破坏性窗口，并进一步裁决：
+> `IntegrationEvent`/`IntegrationEventData` 整族退役、对外发布一律 `@Published`、
+> `EventBus.publish(E)` 只提供事务内 durable Outbox 语义、无 broker fail-fast、
+> repository 改中性 `EventData<? extends DomainEvent>` 边界、LOCAL_FIRST 无跨通道顺序屏障。
+> 本文中“保留 IntegrationEvent”“旧接口留一个大版本 Deprecated shim”“repository SPI 文本不动”等
+> 假设均已失效；执行以 ADR-0008 和
+> [`09-execution-plan-2.x-unified-bus.md`](../09-execution-plan-2.x-unified-bus.md) 为准。
 
 > **2026-06-21 回写**：P3 本期「窗口期 additive 开局」已由 [ADR-0003](./0003-event-metadata-window.md) Accepted 承接 §4 阶段一 additive 部分（topic 迁出 → `TopicResolver`）+ 阶段二（`@Published` + headers + 契约校验）。本 ADR §4 阶段一拆为「additive 部分（ADR-0003）+ 半破坏类型合并（受控步骤 [`09-execution-plan-p3.md`](../09-execution-plan-p3.md) §7.1）」；§4 阶段三/四维持 Proposed + §5 门禁，保留为门禁后里程碑。本 ADR 整体仍 Proposed——破坏性阶段三/四未裁决前不转 Accepted。
 

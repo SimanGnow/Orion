@@ -1,5 +1,9 @@
 # 10 · 领域事件 vs 集成事件 — 三家对比与 Orion 取舍
 
+> **当前裁决（2026-07-31）**：[ADR-0008](./adr/0008-unified-event-model-and-bus.md) 已接受路径 B
+> 的加强版并进入 2.3 U 线：终态只有 `DomainEvent + @Published`、单一事务内 EventBus 与 per-channel
+> Outbox；`IntegrationEvent` 家族在 U5 删除。下文 §1～§7 保留 2.0 决策过程和方案比较，不再是当前待选项。
+
 > 上级文档：[`../project-refactor-plan.md`](../project-refactor-plan.md)
 > 相关：[`01-references.md`](./01-references.md) · [`02-architecture.md`](./02-architecture.md) · [`03-abstractions.md`](./03-abstractions.md) §1 · [`08-future-evolution.md`](./08-future-evolution.md)
 
@@ -15,7 +19,7 @@ Orion 自 1.x 起在 `orion-core` 同时定义了两个事件顶层类型：
 - `com.orion.core.event.DomainEvent`（[`DomainEvent.java`](../../orion-core/src/main/java/com/orion/core/event/DomainEvent.java)）—— 携带 `arId` / `version`，与聚合根强绑定
 - `com.orion.core.event.integration.IntegrationEvent`（[`IntegrationEvent.java`](../../orion-core/src/main/java/com/orion/core/event/integration/IntegrationEvent.java)）—— 携带 `topic`，准备跨进程 / 跨服务发布
 
-两者各自配套独立总线 —— [`EventBus`](../../orion-core/src/main/java/com/orion/core/event/bus/EventBus.java) 顶层即分流：
+两者各自配套独立总线 —— [`EventBus`](../../orion-event-core/src/main/java/com/orion/event/bus/EventBus.java) 顶层即分流：
 
 ```java
 public interface EventBus {
@@ -80,7 +84,7 @@ public void publish(...) {
 
 ### 3.3 Orion 现状：显式双通道
 
-Orion 的 [`EventBus`](../../orion-core/src/main/java/com/orion/core/event/bus/EventBus.java) 顶层接口就是分流点；`EventPublisherListener` 在事务提交后按事件类型路由（详见 [`../project-architecture-analysis.md`](../project-architecture-analysis.md) §7.4）：
+Orion 的 [`EventBus`](../../orion-event-core/src/main/java/com/orion/event/bus/EventBus.java) 顶层接口就是分流点；`EventPublisherListener` 在事务提交后按事件类型路由（详见 [`../project-architecture-analysis.md`](../project-architecture-analysis.md) §7.4）：
 
 - `DomainEvent` → `DomainEventBus` → `EventHandlerInvoker`（进程内同步/异步调用，可选 mode）
 - `IntegrationEvent` → `IntegrationEventBus` → Outbox → Redis Stream → 跨进程消费
@@ -161,7 +165,10 @@ public interface IntegrationEvent extends DomainEvent { String topic(); }
 
 ### 7.4 P3/P4 演进草案 —— 统一业务事件模型（路径 B 预案）
 
-> **融合设计已落档**：本节预案的升级版（取 Wow API 面 + eventuate 可靠性面、per-channel Outbox 行接缝、LocalFirst 双层去重）见 [ADR-0002（Proposed）](./adr/0002-unified-event-bus-design.md)，含参考实现逐文件核实记录与 P3-1~P3-4 分步路径。本节保留原始权衡分析；两文冲突时以 ADR-0002 为准。
+> **历史预案与当前终裁**：本节预案的早期升级版见
+> [ADR-0002（Superseded）](./adr/0002-unified-event-bus-design.md)；2026-07-31 后的当前权威是
+> [ADR-0008](./adr/0008-unified-event-model-and-bus.md)。本节保留 P3/P4 形成过程，两者冲突时以
+> ADR-0008 为准。
 
 > **立场**：路径 B（单一 `EventBus<E>` + 多投递适配器，业务方只定义**一个**事件对象，本地/分布式/topic/外部契约转换全由**元数据 + 路由策略**决定）是 Orion 的 **2.x 终态愿景**——但**不是 P2 的方向**。
 > **从属关系**：P2 已裁决 **A（维持双总线 + AFTER_COMMIT）**（见 [`09-execution-plan-p2.md`](./09-execution-plan-p2.md) §8 决策 #1 与 [ADR-0001](./adr/0001-event-bus-topology.md)）。P2 内只统一**同步 Filter 链**（命令/查询/事件**进程内分发**），**发布模型不变、`IntegrationEvent` 的 Outbox→Redis 路径不进链**。路径 B 的「单一总线合并 + 元数据扇出」整体列 **P3/P4 演进候选**，由 §7.3 触发信号驱动立项。
@@ -253,8 +260,10 @@ public interface IntegrationEvent extends DomainEvent { String topic(); }
 
 ---
 
-## 9. 一句话总结
+## 9. 当前结论
 
-> Orion 当前的「双总线分离」**有真实价值**（强类型隔离 + 路径差异显式化），但代价是平行两套基础设施。
-> **2.0 / P2 维持现状**（P2 已裁决 A：双总线 + AFTER_COMMIT，见 [`09-execution-plan-p2.md`](./09-execution-plan-p2.md) §8 #1 与 [ADR-0001](./adr/0001-event-bus-topology.md)）；是否合并到 Wow 风格的单一 `EventBus<E>` 列 **P3/P4 演进候选**（预案见 §7.4），
-> 是否全面切换到 tram 风格的"全 Outbox"则由"是否走微服务" + "是否引入第二个 broker"两个外部信号触发。
+> 双总线在 2.0 可靠性收敛期有真实价值，但在 2.2 零业务 Integration 占用、兼容债清零后继续保留的收益
+> 已低于维护成本。owner 因此主动选择 2.3 路径 B+：默认 LOCAL，跨服务显式 `@Published`，所有入口在
+> 事务内生成 per-channel Outbox 快照；LOCAL_FIRST 用共享 receipt 去重但无顺序屏障。路径 A 保留为
+> 2.0～2.2 历史，路径 C 仍不采纳。详细执行序与迁移门见
+> [`09-execution-plan-2.x-unified-bus.md`](./09-execution-plan-2.x-unified-bus.md)。

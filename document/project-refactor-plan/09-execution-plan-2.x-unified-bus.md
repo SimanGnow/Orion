@@ -1,0 +1,320 @@
+# 09 · 执行计划（2.3 统一事件模型与单一事件总线）
+
+> 上级文档：[`../project-refactor-plan.md`](../project-refactor-plan.md)
+> 权威裁决：[ADR-0008](./adr/0008-unified-event-model-and-bus.md)
+> 设计基线：[`../../docs/superpowers/specs/2026-07-30-unified-event-bus-merge-kickoff-design.md`](../../docs/superpowers/specs/2026-07-30-unified-event-bus-merge-kickoff-design.md)
+> 迁移指南：[`migration/2.3-unified-event-bus-upgrade.md`](./migration/2.3-unified-event-bus-upgrade.md)
+> 状态：**U0 已批准执行；U1 尚未启动**
+> 版本策略：2.2 为 SR 退役终点；本计划在 **2.3 破坏性窗口**执行，终态零 Deprecated、零 Integration 兼容面。
+
+---
+
+## 0. 执行红线
+
+- 固定顺序：`U0 → U1 → U3 → U4 → U2 → U5 → U6 → U7`。
+- U3/U4 可局部并行；U2 必须等待二者验收，不能先激活再补能力。
+- U2 只激活 DISTRIBUTED；LOCAL_FIRST 在 U6 前必须 pre-write fail-fast。
+- `EventBus.publish(E)` 只允许在活动事务内经 `DeliveryPlanner` 写快照；不得即时 fallback 或
+  `REQUIRES_NEW`。
+- 补偿只读不可变快照；不得重新解析注解、TopicResolver 或当前 broker。
+- U5 删除全部 Integration 类型/命名/旧总线，不留 shim 或 `@Deprecated`。
+- 每个任务控制在 1～3 个工程日，独立可编译、可验收，并新增对应 acceptance 记录。
+
+---
+
+## U0 · ADR、版本与兼容策略落档（1 天，文档）
+
+### 范围
+
+接受 ADR-0008，把 §9 a～k 的 owner 裁决转成权威决策；终态化 ADR-0002；冻结 2.3 版本、执行序、
+迁移 preflight、roll-forward 和零兼容策略。回写所有仍把双总线/Integration 模型写成当前终态的权威文档。
+
+### 影响文件
+
+- `document/project-refactor-plan/adr/0001-*.md` ～ `0008-*.md`
+- `document/project-refactor-plan/{02-architecture,03-abstractions,05-roadmap,08-future-evolution,10-event-model-comparison}.md`
+- `document/project-refactor-plan/09-execution-plan-2.x-unified-bus.md`
+- `document/project-refactor-plan/migration/2.3-unified-event-bus-upgrade.md`
+- `document/project-refactor-plan.md`
+- `docs/superpowers/specs/2026-07-30-unified-event-bus-merge-kickoff-design.md`
+
+### 验收
+
+- ADR-0008 Accepted；ADR-0002 明确 Superseded。
+- a～k 每项只有一个无歧义的最终结论。
+- 旧术语命中仅位于显式历史或“U5 删除对象”上下文。
+- `git diff --check` 通过；未修改生产源码、测试源码或迁移 SQL。
+
+### 依赖
+
+无。U0 是其余任务的唯一启动门。
+
+### 参考
+
+- [ADR-0008](./adr/0008-unified-event-model-and-bus.md)
+- [立项设计](../../docs/superpowers/specs/2026-07-30-unified-event-bus-merge-kickoff-design.md)
+
+---
+
+## U1 · Outbox 快照 expand（2～3 天）
+
+### 范围
+
+新增 per-channel 快照存储能力但保持 2.2 读写行为：增加 `channel`、`transport_target`、`topic` 与
+`origin_consumer_id`；既有行回填单通道值；端口/实体支持新字段；旧 `event_id` 唯一键暂时保留。
+同时在纯 Java 边界建立 `Channel`、`OutboxDelivery` 与 `DeliveryPlanner` 端口骨架但不接路由。
+新列和新端口在后续任务启用前均是兼容或 write-only 预留。
+
+### 影响文件
+
+- `orion-outbox/orion-outbox-jpa/src/main/resources/db/migration/V2_0_0_061__*.sql`
+- `orion-outbox/orion-outbox-core/.../OutboxEventEntity.java`
+- `orion-outbox/orion-outbox-jpa/.../OutboxEvent.java`
+- `orion-event-core` 的 `Channel` / `OutboxDelivery` / `DeliveryPlanner` 端口骨架
+- Outbox repository、factory、fixture、MySQL migration IT
+- `orion-integration-test` 的混版/回填验证
+
+### 验收
+
+- 老库 DOMAIN/INTEGRATION 混合数据可无损回填；旧代码仍可读写。
+- 默认行为仍是一事件一行，既有唯一键与状态机语义不变。
+- 新列值、索引和回滚 SQL 经真 MySQL 验证。
+- planner 端口保持纯 Java、没有生产调用点，未改变 2.2 拓扑。
+- 迁移脚本可由 2.2 基线顺序升级，且不提前启用 LOCAL_FIRST。
+
+### 依赖
+
+U0。
+
+### 参考
+
+- ADR-0008 §2.4
+- 立项设计 §5.1 / §5.6
+
+---
+
+## U3 · 中性发送能力（2～3 天）
+
+### 范围
+
+实现 `DeliveryPlanner`、不可变 `OutboxDelivery` 快照与中性的 distributed publisher 边界。
+聚合事件收集和 `EventBus.publish(E)` 共用 planner；事务外 publish fail-fast。Redis/Kafka 发送端消费相同
+快照字段，`transport_target` 不匹配时 park，不做动态改投。能力落地但路由保持关闭。
+
+### 影响文件
+
+- `orion-event-core`：`EventBus`、`DeliveryPlanner`、快照/通道模型
+- `orion-outbox-core` / `orion-outbox-jpa`：快照写入端口与实现
+- `orion-event-bus-redis` / `orion-event-bus-kafka`：中性 publisher adapter
+- `orion-spring` / `orion-spring-boot-starter-core`：事务与 publisher 装配
+- planner、事务回滚、adapter fidelity 与 target mismatch 测试
+
+### 验收
+
+- `publish` 无事务确定性失败；有事务时提交/回滚分别持久化/撤销全部计划行。
+- 返回值不宣称已交付；提交后失败可由既有补偿状态机重试。
+- Redis/Kafka 对同一快照的 topic/type/schema/partition payload 对拍一致。
+- 路由开关未启用，2.2 默认行为无变化。
+
+### 依赖
+
+U1。
+
+### 参考
+
+- ADR-0008 §2.3 / §2.4
+- ADR-0005 的 adapter fidelity 与失败闭环
+
+---
+
+## U4 · 中性消费与 receipt SPI（2～3 天）
+
+### 范围
+
+建立 `ReceivedEventEnvelope<T extends DomainEvent> extends EventData<T>` 和统一 handler 注册面；将
+`ReceivedEventRepository.save(...)` 改为
+`save(EventData<? extends DomainEvent>, String consumerId)`；Redis/Kafka 反序列化、typed dispatch、
+position、receipt 全部摘除 Integration 类型约束。为避免 U2 前断链，旧 Integration 路由可在分支中短暂
+委托中性能力，但不新增 shim/Deprecated，U5 必须整族删除。
+
+### 影响文件
+
+- `orion-api`：`EventData` / `DomainEvent` 非聚合语义
+- `orion-event-core`：继承 `EventData<T>` 的中性 envelope、handler/consumer/position 契约
+- `orion-core` / `orion-spring`：统一 invoker 与注册面
+- `orion-event-bus-redis` / `orion-event-bus-kafka`：中性 codec/listener
+- `orion-jpa`：`ReceivedEventRepository` 与 `JpaReceivedEventRepository`
+- starter-JPA / integration-test 的 receipt、并发和 typed dispatch 测试
+
+### 验收
+
+- 纯 `DomainEvent` wire 消息能由 Redis/Kafka 反序列化、升级、typed dispatch，并以同一 envelope
+  直接记 receipt。
+- `(consumer_id,event_id)` 唯一约束与并发先到者胜语义不变。
+- repository 生产实现、调用点和测试不再要求 Integration payload。
+- 无外部实现兼容层；公共 SPI 破坏进入 2.3 迁移指南。
+
+### 依赖
+
+U1；可与 U3 局部并行，U2 同时等待 U3/U4。
+
+### 参考
+
+- ADR-0008 §2.6
+- ADR-0006 的投影/receipt 事务边界
+- ADR-0007 §8 的旧终态与 ADR-0008 覆盖说明
+
+---
+
+## U2 · 激活 DISTRIBUTED 扇出（2～3 天，不可逆点）
+
+### 范围
+
+先执行旧实例清场和存量行 preflight，再落
+`V2_0_0_062` contract：分布式快照字段收紧、唯一键改为 `(event_id,channel)`。聚合收集和显式 publish
+都通过 planner 生成快照；AFTER_COMMIT 与补偿按快照派发。只激活 `@Published(DISTRIBUTED)`；
+LOCAL_FIRST 保持 pre-write fail-fast。
+
+### 影响文件
+
+- `V2_0_0_062__*.sql` 与 MySQL contract migration IT
+- `DomainEventBatchProcessor`、committed-event publisher/listener、补偿与 claim 路径
+- `PublishedEventContractValidator` / starter capability gate
+- Redis/Kafka 端到端 IT 与存量 backfill/reconcile 工具或脚本
+
+### 验收
+
+- preflight 断言非终态 DISTRIBUTED 行 `topic/transport_target` 缺失计数为 0。
+- `@Published(DISTRIBUTED)` 从事务内写行到 sibling consumer receipt 端到端通过。
+- LOCAL 默认行为等价；LOCAL_FIRST 在任何写行前失败。
+- `(event_id,channel)` 并发插入/claim 正确；激活后明确 roll-forward only。
+
+### 依赖
+
+U3、U4 均验收；部署前必须停止 2.2 旧实例并完成 drain-or-backfill。
+
+### 参考
+
+- ADR-0008 §2.4 / §2.5
+- 迁移指南 §3 / §4
+
+---
+
+## U5 · Integration 家族与双总线退役（2～3 天）
+
+### 范围
+
+删除 api/core `IntegrationEvent`、`IntegrationEventData` 全族、Integration 专属
+handler/consumer/invoker/type/topic/position 契约、双总线 `domain()/integration()`、旧 committed events 与
+所有 legacy codec/fallback。业务与测试 fixture 统一迁 `DomainEvent + @Published`。移除只服务旧路径的
+Maven 边和自动配置，不提供 shim。
+
+### 影响文件
+
+- `orion-api` / `orion-core` / `orion-event-core`
+- `orion-spring` / starter-core / starter-JPA
+- Redis/Kafka/InMemory adapter
+- outbox-JPA、projection 参考实现、test-support、integration-test、example
+- 源码/字节码 retirement guard 与 2.3 迁移文档
+
+### 验收
+
+- 生产与测试源码、构建产物中 Integration 删除 manifest 全部不存在。
+- `EventBus` 只有单一 publish/dispatch 入口；旧 Spring 双 committed-event 路径不存在。
+- 所有对外 fixture 使用 `@Published`，LOCAL fixture 不需要 broker。
+- 全 Reactor 编译与聚焦 fidelity/receipt/transaction 测试通过；生产源码仍零 `@Deprecated`。
+
+### 依赖
+
+U2。
+
+### 参考
+
+- ADR-0008 §2.1 / §2.2 / §2.6
+- ADR-0007 的 SR 式直接退役方法
+
+---
+
+## U6 · LOCAL_FIRST 安全开闸（2～3 天）
+
+### 范围
+
+让 LOCAL 与 DISTRIBUTED 两腿共享精确 consumerId 的 receipt check-and-record；本地派发与 receipt 写入在
+同一事务；两腿使用同一 handler 注册面；缺少 repository 时启动失败。启用 `origin_consumer_id` 快照用于
+诊断，并在安全前置全部满足后解除 LOCAL_FIRST gate。
+
+### 影响文件
+
+- 统一 handler registrar/invoker
+- starter-JPA receipt-aware 本地派发装配
+- `PublishedEventContractValidator` / capability gate
+- Outbox planner 的 `origin_consumer_id`
+- LocalFirst 顺序反例、失败兜底与异 consumerId IT
+
+### 验收
+
+- 本地先到：本地处理并记 receipt，同服务 broker 腿跳过。
+- broker 先到：broker 处理并记 receipt，本地腿后到跳过。
+- 本地终态失败且无 receipt：远端仍处理；不同 consumerId 的兄弟服务仍处理。
+- 仅凭 origin header 不得跳过；无 repository/注册面不一致时启动失败。
+- 不存在跨通道父子状态或远端等待本地成功的实现。
+
+### 依赖
+
+U5；receipt 仓储、统一注册面与双通道快照全部在场。
+
+### 参考
+
+- ADR-0008 §2.7
+- 立项设计 §5.5 / §9-j
+
+---
+
+## U7 · 终态守卫、Fidelity 与性能门（2～3 天）
+
+### 范围
+
+冻结 2.3 公共 API/删除 manifest；重跑 Redis/Kafka 双 adapter fidelity、Outbox/receipt 并发、事务和启动
+capability 组合；建立性能基线并处理双重 JSON 解析等已知热点；完成文档与示例最终对账。
+
+### 影响文件
+
+- `orion-integration-test` 的 ArchUnit/源码/字节码守卫
+- Redis/Kafka Testcontainers fidelity 与并发套件
+- benchmark / 性能报告
+- acceptance、架构、迁移、配置与示例文档
+
+### 验收
+
+- Integration 删除 manifest、旧双总线 FQN、converter/fallback、生产 `@Deprecated` 均为零。
+- Redis/Kafka 对 topic/type/schema/partition/upgrade/receipt 的等价测试全部通过。
+- LOCAL、DISTRIBUTED、LOCAL_FIRST、无 broker、无事务、target mismatch 的矩阵齐全。
+- 完整 Reactor 基线稳定，性能无不可接受回退；若未达标，U7 内消除双重 JSON 解析。
+- 2.3 升级指南可由 2.2 用户逐项执行，无未归属遗留。
+
+### 依赖
+
+U6。
+
+### 参考
+
+- ADR-0008 §7
+- `acceptance/README.md` 遗留 #10～#12
+
+---
+
+## 1. 部署序
+
+单环境升级必须按以下顺序：
+
+1. 部署 U1 expand 版本，仍运行 2.2 行为；
+2. 完成 U3/U4 能力版本验证，路由保持关闭；
+3. 停止所有 2.2/旧写入实例；
+4. drain 非终态分布式行，或用一次性工具补齐其不可变快照；
+5. preflight 确认缺失快照计数为 0；
+6. 执行 U2 contract migration 并部署 DISTRIBUTED 激活版本；
+7. U5 删除旧 API 后完成调用方迁移；
+8. U6 验收 receipt/注册面前置后才允许 LOCAL_FIRST；
+9. U7 冻结终态。
+
+步骤 6 之后不支持数据库降级回旧唯一键；故障处理采用关闭新 delivery 声明、park/补偿和前向修复。

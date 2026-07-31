@@ -27,7 +27,8 @@
 | 09-P3-1a | [`P3-1a 实施计划（受控类型合并）`](./project-refactor-plan/09-execution-plan-p3-1a.md) | 受控半破坏步骤：`IntegrationEvent extends DomainEvent` 类型合并（4 任务，含前置路由审计 + `default` 兜底 + converter 降级）；承接 09-P3 §7.1 + [ADR-0004](./project-refactor-plan/adr/0004-event-type-hierarchy-merge.md) Accepted |
 | 09-2.1 | [`2.1 实施计划（Kafka adapter 主线）`](./project-refactor-plan/09-execution-plan-2.1.md) | 2.1 主线任务清单（`orion-event-bus-kafka` 适配器 K0~K6，additive / 零 SPI 改动）；承接 [ADR-0005](./project-refactor-plan/adr/0005-kafka-event-bus-adapter.md) Accepted |
 | 09-2.1-CQRS | [`2.1 实施计划（CQRS 投影主线）`](./project-refactor-plan/09-execution-plan-2.1-cqrs.md) | 与 Kafka adapter 平行的 2.1 additive 主线（`orion-projection-core`/`-jpa` 投影抽象 C0~C6，双通道参考实现 / 不做 rebuild / 前向兼容单总线）；承接 [ADR-0006](./project-refactor-plan/adr/0006-cqrs-projection-abstraction.md) Accepted |
-| 10 | [`领域事件 vs 集成事件 — 三家对比与 Orion 取舍`](./project-refactor-plan/10-event-model-comparison.md) | Wow / eventuate-tram / Orion 三种事件模型立场对比；2.0 保持双总线现状、P2 Filter 链统一时再评审是否合并的决策依据 |
+| 09-2.3-U | [`2.3 统一事件总线执行计划`](./project-refactor-plan/09-execution-plan-2.x-unified-bus.md) | U0～U7：per-channel Outbox、事务内单入口、中性消费/receipt、Integration 退役、LOCAL_FIRST 与终态门禁；承接 [ADR-0008](./project-refactor-plan/adr/0008-unified-event-model-and-bus.md) |
+| 10 | [`领域事件 vs 集成事件 — 三家对比与 Orion 取舍`](./project-refactor-plan/10-event-model-comparison.md) | Wow / eventuate-tram / Orion 三种事件模型与历史决策；当前 2.3 路径 B+ 结论 |
 
 ---
 
@@ -76,7 +77,9 @@
 | **P2** 事件元数据 + Filter 统一 | P1 之后 ~5 周 | OutboxRecord 元数据扩展；Filter 同步抽象；EventTypeRegistry | 2.0-M2 |
 | **P3** GA 收尾 | P2 之后 ~3 周 | 示例工程拆分；依赖方向强制约束；性能基线；文档齐全 | **2.0-GA** |
 | **2.1+** | 2026 Q4 起 | APT、NamedAggregate、完整 EventStream、Reactor、Kafka、OpenTelemetry（按需立项） | 2.1+ |
-| **2.2+** | 2027 Q1 起 | 独立 CDC 进程、补偿 Dashboard（仅大规模生产场景） | 2.2+ |
+| **2.2** | 2026-07 | SR 破坏性退役终态：壳、Query-JPA 与生产 Deprecated 清零 | 2.2 |
+| **2.3 U 线** | 2026-07-31 起 | 统一 DomainEvent + `@Published`、单一事务内 EventBus、per-channel Outbox、中性消费/receipt、LOCAL_FIRST | 2.3 |
+| **后续** | 按需 | 独立 CDC 进程、补偿 Dashboard（仅大规模生产场景） | 2.3+ |
 
 ---
 
@@ -92,4 +95,5 @@
 > Orion **2.0 主线**通过「**API/实现分离 + 三段端口拆分（event-core/outbox-core/lock-core） + 同步 SPI + 事件元数据扩展 + 测试支撑前置**」五条主干，
 > 在保持现有业务语义的前提下，把"事件可靠性"、"模块边界"、"按需接入"、"回归保护"四件事一次性补齐；
 > **2.1+ 主线**再按真实需求引入 NamedAggregate、完整 DomainEventStream、APT、Reactor 适配、Kafka 适配；
-> **2.2+ 长期**保留独立 CDC 进程与补偿 Dashboard 的演进位，但不阻塞当前迭代。
+> **2.2** 已完成兼容债退役；**2.3** 按 ADR-0008 收敛统一事件模型与单一总线；
+> 后续仍保留独立 CDC 进程与补偿 Dashboard 的演进位。

@@ -1,9 +1,13 @@
 # ADR-0004 · 事件类型层级合并（`IntegrationEvent extends DomainEvent`）
 
 > 状态：**已接受（Accepted）** · 起草日期：2026-06-28 · 阶段：P3-1a（受控半破坏步骤，2.x 后置主线）
-> 前置 ADR：[ADR-0001](./0001-event-bus-topology.md)（双总线 + AFTER_COMMIT 边界冻结，本步骤**不推翻**发布模型）· [ADR-0002](./0002-unified-event-bus-design.md)（统一事件总线设计，整体仍 Proposed——本步骤承接其 §4 阶段一·半破坏部分）· [ADR-0003](./0003-event-metadata-window.md)（窗口期 additive 决策，本步骤承其后）
+> 前置 ADR：[ADR-0001](./0001-event-bus-topology.md)（双总线 + AFTER_COMMIT 边界冻结，本步骤**不推翻**发布模型）· [ADR-0002](./0002-unified-event-bus-design.md)（起草时 Proposed，现由 ADR-0008 替代；本步骤承接其历史 §4 阶段一）· [ADR-0003](./0003-event-metadata-window.md)（窗口期 additive 决策，本步骤承其后）
 > 驱动任务：[`../09-execution-plan-p3-1a.md`](../09-execution-plan-p3-1a.md) §P3-1a-0 / -1 / -2 / -3
 > 相关：[`../03-abstractions.md`](../03-abstractions.md) §1（父子签名）· [`../10-event-model-comparison.md`](../10-event-model-comparison.md) §7.4.6（落地顺序）· [`../09-execution-plan-p3.md`](../09-execution-plan-p3.md) §7.1（受控步骤定性）
+
+> **2026-07-31 后续裁决**：[ADR-0008](./0008-unified-event-model-and-bus.md) 将本次父子合并
+> 定性为统一模型的迁移垫脚石，而非终态。2.3 U5 删除 api/core `IntegrationEvent`，对外发布一律使用
+> `DomainEvent + @Published`；原 IntegrationEvent 的非聚合 null 语义必须迁入统一事件契约。
 
 本 ADR 是 P3 全链路里**第一个非 additive 步骤**的裁决基线。它把 [`ADR-0002`](./0002-unified-event-bus-design.md) §4 阶段一·半破坏类型合并从「受控步骤待细化」转为「已细化 → Accepted-可落地」：把 `api.event.IntegrationEvent` 从 `DomainEvent` 的 **sibling** 收敛为 **子接口**（`IntegrationEvent extends DomainEvent`），统一事件类型层级，为阶段三「单一 `EventBus.publish(E)` 入口」铺路。**只动 api 接口层级 + 受影响的类型路由**——不动发布模型、不动存储面、不引入 `DeliveryRouter` / 发布扇出（那是门禁后 P3-3）。
 
@@ -162,7 +166,7 @@ public interface IntegrationEvent extends DomainEvent {
 | [`03-abstractions.md`](../03-abstractions.md) §1 | 父子签名（`IntegrationEvent extends DomainEvent`）标注「**已合并实际层级 `getArId/getVersion`，`IntegrationEvent` 以 `default ...{return null;}` 兜底（语义 null=非聚合集成事件）；`schemaVersion()` 维持 `@RegisteredEvent` 锚点不上提**」。原「延后到受控步骤，本期不动类型层级」标注更新为「受控步骤已立项 → [ADR-0004](./0004-event-type-hierarchy-merge.md) Accepted」。 |
 | [`10-event-model-comparison.md`](../10-event-model-comparison.md) §7.4.6 | 步骤 1「单一事件类型」半破坏半边标注「**已立项落地中 → [ADR-0004](./0004-event-type-hierarchy-merge.md) Accepted + [09-P3-1a](../09-execution-plan-p3-1a.md) 4 任务**」。 |
 | [`09-execution-plan-p3.md`](../09-execution-plan-p3.md) §7.1 | 顶部「已细化 → [`09-execution-plan-p3-1a.md`](../09-execution-plan-p3-1a.md)」指针已由计划草稿 commit 挂接；本 ADR 接受后补「ADR-0004 Accepted」状态。 |
-| [`../project-refactor-plan.md`](../project-refactor-plan.md) §1 | 导航行 `09-P3-1a` 已由计划草稿 commit 挂接；本 ADR 接受后更新链接描述为「受控类型合并 + ADR-0004 Accepted」。 |
+| [`../../project-refactor-plan.md`](../../project-refactor-plan.md) §1 | 导航行 `09-P3-1a` 已由计划草稿 commit 挂接；本 ADR 接受后更新链接描述为「受控类型合并 + ADR-0004 Accepted」。 |
 
 ---
 

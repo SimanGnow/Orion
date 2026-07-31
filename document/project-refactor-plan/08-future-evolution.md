@@ -1,5 +1,10 @@
 # 08 · 2.1+ 演进附录
 
+> **2026-07-31 状态更新**：[ADR-0008](./adr/0008-unified-event-model-and-bus.md) 已把单总线从
+> “未来候选”提升为 2.3 U 线；本文 Polling/CDC 等发布源演进仍是后续范围。下文凡把
+> `IntegrationEvent` 写作 OutboxPublisher 目标的内容均是 2.0 历史草案，2.3 应改为读取
+> `OutboxDelivery` 快照并调用中性 broker adapter。
+
 > 上级文档：[`../project-refactor-plan.md`](../project-refactor-plan.md)
 > 相关：[`02-architecture.md`](./02-architecture.md) §1.1 · [`05-roadmap.md`](./05-roadmap.md) §1
 
@@ -134,3 +139,13 @@ orion:
 2. **补偿 Dashboard（`orion-compensation-dashboard`）**：补偿可视化、手动重试、死信处理；基于 OpenAPI 自动生成前端。
 3. **多语言客户端生成**：基于 OpenAPI / `orion-compiler` 元数据生成 TypeScript / Go 客户端。
 4. **数据仓库同步**：参考 `wow-bi`，把 Outbox / EventRecord 投递到数据仓库的标准模板。
+
+### 2.3 2.3 已立项能力与后续边界
+
+2.3 统一事件总线不引入新的 Outbox source mode；仍使用 AFTER_COMMIT happy path + compensation。
+它只统一事件模型、发布入口、per-channel 快照和消费类型边界。未来 Polling/CDC 接入时：
+
+- source reader 直接产出已持久化的 `OutboxDelivery`，不得把事件重新转换为 IntegrationEvent；
+- publisher 只按快照 channel/target 调用 adapter，不能重新解析 `@Published` 或当前 TopicResolver；
+- CDC/Polling 的 offset/leader/部署语义仍需独立 ADR；
+- 多 broker 并存、严格 `LOCAL_THEN_DISTRIBUTED` 和 ExternalContractFilter 均不由 U 线顺带实现。

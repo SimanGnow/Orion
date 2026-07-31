@@ -1,9 +1,15 @@
 # ADR-0007 · @Deprecated 兼容壳整批退役（2.x 破坏性窗口裁决）
 
 > 状态：**已接受（Accepted）** · 起草日期：2026-07-18 · 阶段：2.x 破坏性版本（与 2.1 additive 主线隔离）
-> 前置 ADR：[ADR-0002](./0002-unified-event-bus-design.md)（统一事件总线，Proposed）· [ADR-0004](./0004-event-type-hierarchy-merge.md)（受控类型合并）· [ADR-0005](./0005-kafka-event-bus-adapter.md)（Kafka adapter）· [ADR-0006](./0006-cqrs-projection-abstraction.md)（CQRS 投影）
+> 前置 ADR：[ADR-0002](./0002-unified-event-bus-design.md)（起草时 Proposed，现由 ADR-0008 替代）· [ADR-0004](./0004-event-type-hierarchy-merge.md)（受控类型合并）· [ADR-0005](./0005-kafka-event-bus-adapter.md)（Kafka adapter）· [ADR-0006](./0006-cqrs-projection-abstraction.md)（CQRS 投影）
 > 驱动任务：[`../09-execution-plan-2.x-shim-retirement.md`](../09-execution-plan-2.x-shim-retirement.md) SR-0 ~ SR-4b-a / SR-4b-b（含 SR-4c 前置任务）
 > 驱动文档：[`../migration/2.0-ga-upgrade.md`](../migration/2.0-ga-upgrade.md) §3.7（退役动作清单）· [`../../project-architecture-review-2.1.md`](../../project-architecture-review-2.1.md) §5
+
+> **2026-07-31 后续覆盖**：[ADR-0008](./0008-unified-event-model-and-bus.md) 继承零
+> `@Deprecated` 终态，并在独立 2.3 破坏性窗口打开消费类型边界。owner 已确认无外部
+> `ReceivedEventRepository` 实现者；U4 将 `save(IntegrationEventData<?>, consumerId)` 改为中性
+> `save(EventData<? extends DomainEvent>, consumerId)`，U5 删除 Integration 数据/消费契约，不留 shim。
+> 本 ADR 的 SR 扫描与退役历史不倒写；其中“repository 宿主签名永久红线”仅由 ADR-0008 明确覆盖。
 
 本 ADR 是 **SR-0 非编码任务**，目的：把 2.x 壳退役的**承载版本窗口、SR 链基线、外部消费者确认、删除/保留双 manifest 冻结、§0.4 成员级 `@Deprecated` 逐项裁决、`ReceivedEventRepository` SPI 处置**写死，作为 SR-1 ~ SR-4b-a / SR-4b-b（含 SR-4c）编码任务的范围基线。一旦接受，后续任务不得在未另起 ADR 的情况下扩大到「SPI 收敛迁移」「破坏性总线合并」「读侧另造查询抽象」--这三项分别归 `ReceivedEventRepository` 未来 SPI ADR、[ADR-0002](./0002-unified-event-bus-design.md) §4 阶段三/四、既有 `Query`/`QueryHandler` 面。
 

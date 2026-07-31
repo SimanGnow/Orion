@@ -76,6 +76,11 @@ gantt
 - **P3（GA 收尾）**：发布 2.0-GA（双总线），示例工程拆分（已由 P1-8 提前交付）、依赖方向强制约束（已由 P1-1/P1-9 提前交付）、性能基线 harness、迁移指南 / 配置参考 / Lint 排查、文档齐全。**2.0-GA 含 P3-1a 类型合并**（`IntegrationEvent extends DomainEvent`，纯 API 层级、不动发布模型，[ADR-0004](./adr/0004-event-type-hierarchy-merge.md)）；**单总线合并主线（P3-3/P3-4）不并入 2.0-GA**、维持 ADR-0002 §5 门禁。细化执行计划见 [`09-execution-plan-ga.md`](./09-execution-plan-ga.md)。
 - **2.1+**：APT、`NamedAggregate`、完整 `DomainEventStream`、Reactor 适配、Kafka 适配，由真实需求驱动单独立项。
 - **2.2+**：独立 CDC 进程、补偿 Dashboard，仅大规模生产场景需要时启动。
+- **2.2**：SR 线完成全部兼容壳、Query-JPA 与最终 Deprecated 契约退役，作为破坏性退役终点。
+- **2.3 U 线**（[ADR-0008](./adr/0008-unified-event-model-and-bus.md) Accepted）：按
+  `U0→U1→U3→U4→U2→U5→U6→U7` 交付 per-channel Outbox、单一事务内 publish、中性消费与
+  receipt、Integration 家族退役和 LOCAL_FIRST；执行计划见
+  [`09-execution-plan-2.x-unified-bus.md`](./09-execution-plan-2.x-unified-bus.md)。
 
 ---
 
@@ -91,3 +96,14 @@ gantt
 | 性能基线 | Outbox 补偿 1 万条耗时 < 5s（H2）；命令发起到 AFTER_COMMIT < 50ms（基线由 P0 阶段建立） |
 | 兼容性 | 业务代码不改、仅切换 starter artifactId 即可在 2.0-GA 上启动；事件历史数据按 `event_type` 反序列化成功 |
 | 文档 | 提供：架构总览、模块依赖图、事件生命周期、Outbox 状态机、Starter 接入指南、迁移指南、配置参考、Lint 报错排查 |
+
+### 2.3 U 线附加验证
+
+| 类别 | 必须达到 |
+| --- | --- |
+| 事务 | `EventBus.publish` 无活动事务 fail-fast；提交/回滚与全部通道快照同生共死 |
+| 迁移 | U2 前旧实例清场，非终态 DISTRIBUTED 快照缺失数为 0；唯一键切换后 roll-forward only |
+| 契约 | 所有跨服务事件显式 topic/type/version；无兄弟 application API/Command 依赖 |
+| 消费 | 纯 DomainEvent 可经 Redis/Kafka typed dispatch 并按 consumerId 记 receipt |
+| LocalFirst | 本地先到、broker 先到、本地失败兜底、异 consumerId 四类反例全部通过 |
+| 终态 | Integration 类型/双总线/converter/legacy fallback/生产 `@Deprecated` 全部为零 |

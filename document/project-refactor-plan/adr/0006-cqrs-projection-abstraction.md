@@ -1,10 +1,14 @@
 # ADR-0006 · CQRS 投影抽象（Projection / ProjectionStore，双通道参考实现）
 
 > 状态：**已接受（Accepted）** · 起草日期：2026-07-16 · 阶段：2.1 主线之一（与 K 系列平行）
-> 前置 ADR：[ADR-0002](./0002-unified-event-bus-design.md)（统一事件总线，维持 Proposed · §4 阶段三/四 + §5 门禁）· [ADR-0004](./0004-event-type-hierarchy-merge.md)（受控类型合并，只合 api 不合 core）· [ADR-0005](./0005-kafka-event-bus-adapter.md)（Kafka adapter，additive 技术验证）
+> 前置 ADR：[ADR-0002](./0002-unified-event-bus-design.md)（起草时 Proposed，现由 ADR-0008 替代；§4/§5 为历史输入）· [ADR-0004](./0004-event-type-hierarchy-merge.md)（受控类型合并，只合 api 不合 core）· [ADR-0005](./0005-kafka-event-bus-adapter.md)（Kafka adapter，additive 技术验证）
 > 驱动任务：[`../09-execution-plan-2.1-cqrs.md`](../09-execution-plan-2.1-cqrs.md) §3 C0~C6b（+ C6c backlog）
 > 驱动文档：[`../08-future-evolution.md`](../08-future-evolution.md) §2.1(8)（`CQRS 投影`：抽象 `Projection` + `ProjectionStore`，与 `orion-query-*` 配套）· [`../10-event-model-comparison.md`](../10-event-model-comparison.md) §3.1（Wow `ProjectionHandler` 订阅同一总线）
 > 相关：[`../01-references.md`](../01-references.md) §29（「Orion 当前不是强 ES」）· [`../02-architecture.md`](../02-architecture.md) §1.1（2.1+ 预留模块）· [`../03-abstractions.md`](../03-abstractions.md)
+
+> **2026-07-31 后续裁决**：[ADR-0008](./0008-unified-event-model-and-bus.md) 接受 2.3 单总线。
+> Projection / ProjectionStore / checkpoint SPI 和同资源事务要求不变；变化仅在绑定层：U4/U6 用中性
+> received envelope、统一 handler 注册面和共享 receipt 替代本地/Integration 双 invoker。
 
 本 ADR 是 C0 非编码任务，目的：把 2.1 主线之一「CQRS 投影抽象」的 **additive 技术验证定位、SPI 面（`Projection` / `ProjectionStore` / `ProjectionCheckpoint`）、双通道参考实现边界、不做 rebuild 的硬约束、幂等/进度职责分层、单总线前向兼容红线** 写死，作为 C1~C6b 编码任务的范围基线（C6c Redis Fidelity 为 C6b 后 backlog）。一旦接受，后续任务不得在未另起 ADR 的情况下扩大到「引入 event store」「破坏性总线合并」「读侧另造查询抽象」——这三项分别归未来 ES 立项、[ADR-0002](./0002-unified-event-bus-design.md) §4 阶段三/四、以及既有 `Query`/`QueryHandler` 面。
 

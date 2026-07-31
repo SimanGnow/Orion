@@ -1,9 +1,13 @@
 # ADR-0005 · Kafka EventBus 适配器（多 broker 能力验证）
 
 > 状态：**已接受（Accepted）** · 起草日期：2026-07-06 · 阶段：2.1 主线开局
-> 前置 ADR：[ADR-0002](./0002-unified-event-bus-design.md)（统一事件总线设计，维持 Proposed · §4 末行 2.1+ 项 / §5 门禁）· [ADR-0003](./0003-event-metadata-window.md)（窗口期 additive，已落地）· [ADR-0004](./0004-event-type-hierarchy-merge.md)（受控类型合并，只合 api 不合 core）
+> 前置 ADR：[ADR-0002](./0002-unified-event-bus-design.md)（起草时 Proposed，现由 ADR-0008 替代；§4 末行 2.1+ 项 / §5 门禁为历史输入）· [ADR-0003](./0003-event-metadata-window.md)（窗口期 additive，已落地）· [ADR-0004](./0004-event-type-hierarchy-merge.md)（受控类型合并，只合 api 不合 core）
 > 驱动任务：[`../09-execution-plan-2.1.md`](../09-execution-plan-2.1.md) §3 K0~K6
 > 相关：[`../02-architecture.md`](../02-architecture.md) §1.1 · [`../05-roadmap.md`](../05-roadmap.md) §1 · [`../08-future-evolution.md`](../08-future-evolution.md) §2.1(5)
+
+> **2026-07-31 后续裁决**：[ADR-0008](./0008-unified-event-model-and-bus.md) 已由 owner 主动启动
+> 2.3 单总线，不再要求 Kafka 技术验证满足业务触发信号。本文的单 broker 互斥、adapter fidelity、失败与
+> DLT/offset 语义继续有效；U3/U4 将 publisher/consumer 边界中性化，U5 删除 Integration 命名契约。
 
 本 ADR 是 K0 非编码任务，目的：把 2.1 主线「`orion-event-bus-kafka` 适配器」的**additive 定位、门禁触发裁决独立化、复用红线、双 broker 策略、orion-core 泄漏口径**写死，作为 K1~K6 编码任务的范围基线。一旦接受，后续任务不得在未另起 ADR 的情况下扩大到 SPI 改动或破坏性总线合并——后者归 [`ADR-0002`](./0002-unified-event-bus-design.md) §4 阶段三/四 + §5 门禁。
 
@@ -109,7 +113,7 @@ Kafka adapter 落地 = **技术上具备第二 broker 接入能力**。但：
 | [`02-architecture.md`](../02-architecture.md) §1.1 | `orion-event-bus-kafka` 从「预留」转「2.1 在建（ADR-0005 Accepted）」。 |
 | [`05-roadmap.md`](../05-roadmap.md) §1 | gantt「2.1+ 演进」`orion-event-bus-kafka` 条目补本文链接。 |
 | [`08-future-evolution.md`](../08-future-evolution.md) §2.1(5) | 标注立项（ADR-0005 承接）。 |
-| [`../project-refactor-plan.md`](../project-refactor-plan.md) §1 | 导航行补 2.1 指针（`09-execution-plan-2.1`）。 |
+| [`../../project-refactor-plan.md`](../../project-refactor-plan.md) §1 | 导航行补 2.1 指针（`09-execution-plan-2.1`）。 |
 | [`09-execution-plan.md`](../09-execution-plan.md) | 章节指针补 2.1 链接。 |
 
 ---

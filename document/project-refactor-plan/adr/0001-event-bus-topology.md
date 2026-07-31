@@ -5,6 +5,11 @@
 > 相关：[`../10-event-model-comparison.md`](../10-event-model-comparison.md) §6/§7 · [`../08-future-evolution.md`](../08-future-evolution.md) §1（模式 A）· [`../03-abstractions.md`](../03-abstractions.md) §2 · [`../acceptance/README.md`](../acceptance/README.md) §跨任务通用遗留 #2（Flyway）
 > 后续任务冻结：[`../09-execution-plan-p2.md`](../09-execution-plan-p2.md) §P2-2 / §P2-3 / §P2-4
 
+> **2026-07-31 后续裁决**：[ADR-0008](./0008-unified-event-model-and-bus.md) 已在 2.3
+> 破坏性窗口解冻并替代本 ADR 的“双总线作为当前发布拓扑”结论。本 ADR 对 2.0 P2 的历史裁决、
+> Flyway 终裁和“LOCAL 进 Filter 链、broker 发布不进链”边界仍有效；2.3 的单入口、事务内 durable publish
+> 与 per-channel Outbox 以 ADR-0008 为准。
+
 本 ADR 是非编码任务，目的：把「双总线裁决」与「Filter 链对事件的覆盖边界」**写死**，并落定 Flyway 终裁，作为 P2-2/P2-3/P2-4 的范围基线。一旦接受，后续任务不得在未另起 ADR 的情况下重排发布模型或扩大事件链覆盖面。
 
 ---

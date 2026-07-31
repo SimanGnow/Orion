@@ -1,9 +1,13 @@
 # ADR-0003 · 事件元数据载体 + topic 解析收口（窗口期 additive）
 
 > 状态：**已接受（Accepted）** · 起草日期：2026-06-21 · 阶段：P3 本期（2.x 后置主线的窗口期开局）
-> 前置 ADR：[ADR-0001](./0001-event-bus-topology.md)（双总线 + AFTER_COMMIT 边界冻结，P3-3 前不推翻）· [ADR-0002](./0002-unified-event-bus-design.md)（统一事件总线设计，维持 Proposed）
+> 前置 ADR：[ADR-0001](./0001-event-bus-topology.md)（双总线 + AFTER_COMMIT 边界冻结，P3-3 前不推翻）· [ADR-0002](./0002-unified-event-bus-design.md)（起草时 Proposed，现由 ADR-0008 替代）
 > 驱动任务：[`../09-execution-plan-p3.md`](../09-execution-plan-p3.md) §P3-0 / §P3-1b / §P3-2a / §P3-2b
 > 相关：[`../03-abstractions.md`](../03-abstractions.md) §1 · [`../10-event-model-comparison.md`](../10-event-model-comparison.md) §7.4.2 / §7.4.3 / §7.4.6 · [`../02-architecture.md`](../02-architecture.md) §1 · [`../05-roadmap.md`](../05-roadmap.md) §1
+
+> **2026-07-31 后续裁决**：[ADR-0008](./0008-unified-event-model-and-bus.md) 已接受并将
+> `@Published` 接入 2.3 单一总线。本文的默认 LOCAL、DISTRIBUTED 显式 topic、metadata 与契约校验继续有效；
+> “只声明不接扇出”和 legacy `IntegrationEvent` 兼容路径仅是 P3 窗口期历史，U2/U5 分别激活与删除。
 
 本 ADR 是非编码任务，目的：把 P3 本期「窗口期 additive 开局」的**三条裁决**与**范围红线**写死，作为 P3-1b / P3-2a / P3-2b 三个编码任务的范围基线。一旦接受，后续任务不得在未另起 ADR 的情况下扩大到类型合并或发布扇出——这两类破坏性改动分别归 [`ADR-0002`](./0002-unified-event-bus-design.md) §4 阶段一的半破坏子步（[`09-execution-plan-p3.md`](../09-execution-plan-p3.md) §7.1）与阶段三/四门禁后里程碑（§7.2）。
 
@@ -114,7 +118,7 @@ P3-1b 把 [`RedisEventBus`](../../../orion-event-bus-redis/src/main/java/com/ori
 | [`03-abstractions.md`](../03-abstractions.md) §1 | 父子签名（`IntegrationEvent extends DomainEvent`）标注「延后到受控步骤，本期不动类型层级」。 |
 | [`10-event-model-comparison.md`](../10-event-model-comparison.md) §7.4.6 | 步骤 1「元数据载体 + 单一事件类型」标注 additive 半边（topic 解析 + 元数据载体）进行中，类型合并延到受控步骤。 |
 | [`05-roadmap.md`](../05-roadmap.md) §1 | P3 槽位补「总线合并窗口期 additive 开局」条目（保留原「GA 收尾」独立里程碑不动）。 |
-| [`../project-refactor-plan.md`](../project-refactor-plan.md) §1 | 导航行补 09-p3 指针。 |
+| [`../../project-refactor-plan.md`](../../project-refactor-plan.md) §1 | 导航行补 09-p3 指针。 |
 | [`09-execution-plan.md`](../09-execution-plan.md) Chunk 3 | P3 槽位补「总线合并里程碑 + 链接」指针（保留原「GA 收尾」条目不动）。 |
 
 ---

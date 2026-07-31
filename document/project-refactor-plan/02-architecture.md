@@ -309,3 +309,26 @@ DeprecatedManifestRetirementGuardTest 将这些缺席与零注解作为可执行
 DomainEventBatchProcessor 现在只创建领域数据包装、持久化 DOMAIN Outbox 行并发布领域事务事件。直接集成事件的
 发布和补偿链仍在各自端口中工作；本次没有形成自动转换的替代实现、ExternalContractFilter、数据库迁移或新的
 模块边。
+
+## 6. 2026-07-31 · 2.3 统一事件总线目标
+
+> 权威：[ADR-0008](./adr/0008-unified-event-model-and-bus.md) ·
+> 计划：[`09-execution-plan-2.x-unified-bus.md`](./09-execution-plan-2.x-unified-bus.md)
+
+§5.4 是 SR-4d 后、U 线前的 2.2 事实快照。2.3 终态变更为：
+
+- `orion-api` 只保留统一 `DomainEvent` 业务事件模型；api/core `IntegrationEvent` 和
+  `IntegrationEventData` 家族在 U5 删除；
+- `orion-event-core` 的 `EventBus` 是单一门面，`DeliveryPlanner` 在活动事务内生成
+  LOCAL/DISTRIBUTED per-channel Outbox 快照；
+- Redis/Kafka 实现中性 `EventBusImplementation.publish(OutboxDelivery)`，不再绑定 Integration payload；
+- broker 消费使用继承 `EventData<T>` 的中性 `ReceivedEventEnvelope<T extends DomainEvent>`，
+  本地与远端命中统一 handler 注册面；
+- `ReceivedEventRepository` 仍是 JPA receipt 端口，但 save 入参改为
+  `EventData<? extends DomainEvent>`；表和 `(consumer_id,event_id)` 唯一语义不变；
+- `orion-spring` 的双 committed-event/listener 合为单路径；无 broker、无事务和 LOCAL_FIRST 缺 receipt
+  均 fail-fast；
+- Projection SPI、checkpoint、Redis/Kafka 失败闭环与单 broker 互斥不因总线合并改变。
+
+U0 只冻结上述边界，尚未改变 §5.2 所画的当前 2.2 依赖图。实际模块边由 U3～U5 逐步替换，并由 U7
+终态守卫重新冻结。
