@@ -56,7 +56,7 @@
 
 - [ ] Add a test that loads the three expected FQNs with `Class.forName` inside AssertJ assertions, so the current absence is reported as an assertion failure rather than a test compilation failure.
 - [ ] Assert `Channel` is an enum with exactly `LOCAL`, `DISTRIBUTED`.
-- [ ] Assert `OutboxDelivery` is a record with components, in order: `eventData`, `channel`, `transportTarget`, `topic`, `partitionKey`, `eventType`, `schemaVersion`, `originConsumerId`; assert their concrete raw types are `EventData`, `Channel`, six `String` components around primitive `int schemaVersion`, and assert the event-data generic upper bound is `DomainEvent`.
+- [ ] Assert `OutboxDelivery` is a record with components, in order: `eventData`, `channel`, `transportTarget`, `topic`, `partitionKey`, `eventType`, `schemaVersion`, `originConsumerId`; assert their concrete raw types are `EventData`, `Channel`, five `String` components around primitive `int schemaVersion`, and assert the event-data generic upper bound is `DomainEvent`.
 - [ ] Assert `DeliveryPlanner` is an interface annotated `@FunctionalInterface`, has exactly one abstract `plan(EventData)` method, and returns `List<OutboxDelivery>`.
 - [ ] Add an ArchUnit assertion that imports production classes with `ImportOption.Predefined.DO_NOT_INCLUDE_TESTS`, confirms the delivery package is non-empty, and proves no production class outside `com.orion.event.core.delivery..` depends on `DeliveryPlanner` or `OutboxDelivery`. Do not ban `Channel`, because the Outbox persistence contracts legitimately expose it in U1.
 - [ ] Run:
