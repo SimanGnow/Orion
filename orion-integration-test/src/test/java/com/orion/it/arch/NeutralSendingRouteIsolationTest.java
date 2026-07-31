@@ -1,0 +1,108 @@
+package com.orion.it.arch;
+
+import com.orion.event.bus.EventBus;
+import com.orion.event.core.codec.EventJsonCodec;
+import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+import com.tngtech.archunit.core.importer.ImportOption;
+import org.junit.jupiter.api.Test;
+
+import java.lang.reflect.Method;
+import java.util.Arrays;
+import java.util.List;
+
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static org.assertj.core.api.Assertions.assertThat;
+
+class NeutralSendingRouteIsolationTest {
+
+    private static final String DELIVERY_PLANNER =
+            "com.orion.event.core.delivery.DefaultDeliveryPlanner";
+    private static final String ENVELOPE =
+            "com.orion.event.core.delivery.PublishedEventEnvelope";
+    private static final String BUS_IMPLEMENTATION =
+            "com.orion.event.bus.EventBusImplementation";
+    private static final String WRITER =
+            "com.orion.outbox.core.port.OutboxDeliveryWriter";
+
+    private static final List<String> CLOSED_ROUTE_TYPES = List.of(
+            "com.orion.event.bus.EventBus",
+            "com.orion.eventbus.inmemory.SimpleEventBusManager",
+            "com.orion.outbox.jpa.event.process.DomainEventBatchProcessor",
+            "com.orion.core.event.domain.TransactionCommittedEventPublisher",
+            "com.orion.spring.event.DefaultTransactionCommittedEventPublisher",
+            "com.orion.spring.event.EventPublisherListener",
+            "com.orion.outbox.core.compensator.CompensationExecutor");
+
+    private static final JavaClasses PRODUCTION_CLASSES = new ClassFileImporter()
+            .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+            .importPackages("com.orion");
+
+    @Test
+    void existingProductionRouteHasNoDependencyOnU3Capabilities() {
+        assertThat(PRODUCTION_CLASSES.stream().map(javaClass -> javaClass.getName()))
+                .containsAll(CLOSED_ROUTE_TYPES)
+                .contains(DELIVERY_PLANNER, ENVELOPE, BUS_IMPLEMENTATION, WRITER);
+
+        for (String routeType : CLOSED_ROUTE_TYPES) {
+            for (String u3Capability : List.of(
+                    DELIVERY_PLANNER, ENVELOPE, BUS_IMPLEMENTATION, WRITER)) {
+                noClasses()
+                        .that().haveFullyQualifiedName(routeType)
+                        .should().dependOnClassesThat().haveFullyQualifiedName(u3Capability)
+                        .check(PRODUCTION_CLASSES);
+            }
+        }
+    }
+
+    @Test
+    void onlyTheTwoBrokerAdaptersUseTheNeutralBrokerSpiAndEnvelope() {
+        noClasses()
+                .that().resideOutsideOfPackages(
+                        "com.orion.event.bus..",
+                        "com.orion.eventbus.redis..",
+                        "com.orion.eventbus.kafka..")
+                .should().dependOnClassesThat().haveFullyQualifiedName(BUS_IMPLEMENTATION)
+                .check(PRODUCTION_CLASSES);
+
+        noClasses()
+                .that().resideOutsideOfPackages(
+                        "com.orion.event.core.delivery..",
+                        "com.orion.eventbus.redis..",
+                        "com.orion.eventbus.kafka..")
+                .should().dependOnClassesThat().haveFullyQualifiedName(ENVELOPE)
+                .check(PRODUCTION_CLASSES);
+    }
+
+    @Test
+    void plannerAndWriterRemainCapabilityOnly() {
+        noClasses()
+                .that().resideOutsideOfPackage("com.orion.event.core.delivery..")
+                .should().dependOnClassesThat().haveFullyQualifiedName(DELIVERY_PLANNER)
+                .check(PRODUCTION_CLASSES);
+
+        noClasses()
+                .that().resideOutsideOfPackages(
+                        "com.orion.outbox.core.port..",
+                        "com.orion.outbox.jpa.writer..")
+                .should().dependOnClassesThat().haveFullyQualifiedName(WRITER)
+                .check(PRODUCTION_CLASSES);
+    }
+
+    @Test
+    void legacyEventBusAndCodecShapesStaySerializerAndRouteNeutral() {
+        assertThat(Arrays.stream(EventBus.class.getDeclaredMethods()).map(Method::getName))
+                .containsExactlyInAnyOrder("domain", "integration")
+                .doesNotContain("publish");
+        assertThat(Arrays.stream(EventJsonCodec.class.getDeclaredMethods())
+                .flatMap(method -> Arrays.stream(method.getParameterTypes())))
+                .noneMatch(type -> type.getName().startsWith("com.google.gson"));
+        assertThat(Arrays.stream(EventJsonCodec.class.getDeclaredMethods()).map(Method::getReturnType))
+                .noneMatch(type -> type.getName().startsWith("com.google.gson"));
+
+        noClasses()
+                .that().resideInAPackage("com.orion.event..")
+                .should().dependOnClassesThat().resideInAnyPackage("com.google.gson..")
+                .check(PRODUCTION_CLASSES);
+    }
+}
