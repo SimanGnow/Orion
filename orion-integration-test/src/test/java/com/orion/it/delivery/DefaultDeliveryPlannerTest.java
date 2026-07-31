@@ -1,4 +1,4 @@
-package com.orion.it.event;
+package com.orion.it.delivery;
 
 import com.orion.api.annotation.Published;
 import com.orion.api.event.Delivery;
