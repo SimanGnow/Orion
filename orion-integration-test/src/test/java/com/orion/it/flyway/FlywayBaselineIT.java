@@ -51,11 +51,17 @@ class FlywayBaselineIT {
 
         MigrateResult result = newFlyway().migrate();
 
-        // 仅 050 + 051 + 052 + 053 + 060 被应用（010~040 ≤ baseline，跳过）
-        assertThat(result.migrationsExecuted).isEqualTo(5);
+        // 仅 050 + 051 + 052 + 053 + 060 + 061 被应用（010~040 ≤ baseline，跳过）
+        assertThat(result.migrationsExecuted).isEqualTo(6);
 
         List<String> appliedSql = appliedVersions("SQL");
-        assertThat(appliedSql).containsExactly("2.0.0.050", "2.0.0.051", "2.0.0.052", "2.0.0.053", "2.0.0.060");
+        assertThat(appliedSql).containsExactly(
+                "2.0.0.050",
+                "2.0.0.051",
+                "2.0.0.052",
+                "2.0.0.053",
+                "2.0.0.060",
+                "2.0.0.061");
         assertThat(appliedSql).doesNotContain("2.0.0.010", "2.0.0.020", "2.0.0.030", "2.0.0.040");
 
         // baseline 标记落在 2.0.0.040
@@ -67,6 +73,10 @@ class FlywayBaselineIT {
         assertThat(columnExists("outbox_event", "schema_version")).isTrue();
         assertThat(columnExists("outbox_event", "stream_id")).isTrue();
         assertThat(columnExists("outbox_event", "sequence_no")).isTrue();
+        assertThat(columnExists("outbox_event", "channel")).isTrue();
+        assertThat(columnExists("outbox_event", "transport_target")).isTrue();
+        assertThat(columnExists("outbox_event", "topic")).isTrue();
+        assertThat(columnExists("outbox_event", "origin_consumer_id")).isTrue();
         assertThat(columnExists("event_record", "event_type")).isTrue();
         assertThat(columnExists("event_record", "schema_version")).isTrue();
     }
@@ -75,8 +85,8 @@ class FlywayBaselineIT {
     void dbWithHistorySecondMigrateIsNoop() throws Exception {
         createPreP2Schema();
 
-        // 首次迁移建立 history（baseline@040 + 050 + 051 + 052 + 053 + 060）
-        assertThat(newFlyway().migrate().migrationsExecuted).isEqualTo(5);
+        // 首次迁移建立 history（baseline@040 + 050 + 051 + 052 + 053 + 060 + 061）
+        assertThat(newFlyway().migrate().migrationsExecuted).isEqualTo(6);
 
         // 已有 flyway_schema_history 的库再次迁移：无待应用，不重跑
         MigrateResult second = newFlyway().migrate();
