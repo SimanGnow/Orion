@@ -104,6 +104,7 @@
 | 2.x-SR-4d 最终 Deprecated 契约退役（**破坏性**：三个 core data wrapper、converter/manager 与两个旧 repository default 方法不再存在） | ✅ 已验收（review 已 followup ×1；2026-07-29；9-case zero-deprecated guard RED 5 failures → GREEN；全 Reactor **544 / 0 / 0 / 0**） | [2x-sr4d-final-deprecation-retirement.md](./2x-sr4d-final-deprecation-retirement.md) | `6263368` + `19c24ac` + `deb81a9` + `9ea44c9` + `17b0264` |
 | 2.3-U0 ADR-0008 + 统一事件总线执行计划 + 2.3 迁移口径（非编码） | ✅ 已验收（2026-07-31；独立计划审阅无 P0，2 P1 + 3 P2 全 CLOSED；18 份链接与 diff 检查通过；U1 未启动） | [2x-u0-unified-event-bus-adr-plan.md](./2x-u0-unified-event-bus-adr-plan.md) | `6e538fc` + 本记录 |
 | 2.3-U1 Outbox per-channel 快照 expand + 纯 Java planner 端口骨架 | ✅ 已验收（2026-07-31；真 MySQL 迁移、混版兼容与双轴审查通过；相关 reactor **541 / 0 / 0 / 0**；计数 P1 follow-up CLOSED） | [2x-u1-outbox-snapshot-expand.md](./2x-u1-outbox-snapshot-expand.md) | `fdf26ac` + `feb01d1` + `f429e47` + `ffc99c8` + `38a5521` + 本记录 |
+| 2.3-U3 中性发送能力（planner + 事务 writer + Redis/Kafka snapshot publisher，路由关闭） | ✅ 已验收（2026-07-31；真 MySQL/Redis/Kafka 与双轴审查通过；选定 reactor **599 / 0 / 0 / 0**） | [2x-u3-neutral-sending-capability.md](./2x-u3-neutral-sending-capability.md) | `487ea03` + `cb53535` + `af46802` + `fac2652` + `92b31a0` + `95c7f0b` + 本记录 |
 
 ## 跨任务通用遗留
 

@@ -43,7 +43,7 @@
 | `orion-event-core/src/main/java/com/orion/event/bus/EventBusImplementation.java` | Create | Synchronous broker adapter SPI. |
 | `orion-event-core/src/main/java/com/orion/event/bus/TransportTargetMismatchException.java` | Create | Dedicated fail-loud target mismatch. |
 | `orion-integration-test/src/test/java/com/orion/it/event/NeutralSendingCapabilityShapeTest.java` | Create | Compilation-safe public type/method/record shape RED/GREEN. |
-| `orion-integration-test/src/test/java/com/orion/it/event/DefaultDeliveryPlannerTest.java` | Create | Route branches, metadata and planner validation RED/GREEN. |
+| `orion-integration-test/src/test/java/com/orion/it/delivery/DefaultDeliveryPlannerTest.java` | Create | Route branches, metadata and planner validation RED/GREEN; kept outside the event scan package so invalid fixtures cannot contaminate boot validation. |
 | `orion-integration-test/src/test/java/com/orion/it/event/PublishedEventEnvelopeTest.java` | Create | Shared snapshot copy/transport validation RED/GREEN. |
 | `orion-outbox-core/src/main/java/com/orion/outbox/core/port/OutboxDeliveryWriter.java` | Create | Caller-transaction-bound snapshot append port. |
 | `orion-outbox/orion-outbox-jpa/src/main/java/com/orion/outbox/jpa/entity/OutboxEvent.java` | Modify | Exact `OutboxDelivery` to entity mapping constructor/factory. |
@@ -94,7 +94,7 @@
 
 **Files:**
 
-- Create: `orion-integration-test/src/test/java/com/orion/it/event/DefaultDeliveryPlannerTest.java`
+- Create: `orion-integration-test/src/test/java/com/orion/it/delivery/DefaultDeliveryPlannerTest.java`
 - Modify: `orion-event-core/src/main/java/com/orion/event/core/delivery/DefaultDeliveryPlanner.java`
 
 - [ ] Add only the no-annotation/LOCAL route test and run it. Expected RED: the planner shell throws `UnsupportedOperationException`.
@@ -129,7 +129,7 @@
     orion-event-core/src/main/java/com/orion/event/bus/EventBusImplementation.java \
     orion-event-core/src/main/java/com/orion/event/bus/TransportTargetMismatchException.java \
     orion-integration-test/src/test/java/com/orion/it/event/NeutralSendingCapabilityShapeTest.java \
-    orion-integration-test/src/test/java/com/orion/it/event/DefaultDeliveryPlannerTest.java \
+    orion-integration-test/src/test/java/com/orion/it/delivery/DefaultDeliveryPlannerTest.java \
     orion-integration-test/src/test/java/com/orion/it/event/PublishedEventEnvelopeTest.java \
     orion-integration-test/src/test/java/com/orion/it/event/DeliveryPlannerSkeletonContractTest.java
   git commit -m "feat(2.3-U3): add neutral delivery planning contracts"
