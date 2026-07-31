@@ -2,8 +2,11 @@ package com.orion.eventbus.redis;
 
 import com.orion.api.event.IntegrationEvent;
 import com.orion.api.event.data.IntegrationEventData;
+import com.orion.event.bus.EventBusImplementation;
 import com.orion.event.bus.IntegrationEventBus;
 import com.orion.event.core.codec.EventJsonCodec;
+import com.orion.event.core.delivery.OutboxDelivery;
+import com.orion.event.core.delivery.PublishedEventEnvelope;
 import com.orion.event.core.integration.DefaultTopicResolver;
 import com.orion.event.core.integration.TopicResolver;
 import com.orion.event.core.registry.RegisteredEvent;
@@ -33,7 +36,7 @@ import java.util.concurrent.CompletableFuture;
  * {@code payload.getTopic()}（API {@code @Subscribe} 或核心事件基类的类名 fallback）。
  */
 @Slf4j
-public class RedisEventBus implements IntegrationEventBus {
+public class RedisEventBus implements IntegrationEventBus, EventBusImplementation {
 
     private final RedisStreamService redisStreamService;
     private final RedisStreamProperties properties;
@@ -61,6 +64,19 @@ public class RedisEventBus implements IntegrationEventBus {
         this.properties = properties;
         this.codec = codec;
         this.topicResolverProvider = topicResolverProvider;
+    }
+
+    @Override
+    public String type() {
+        return "redis";
+    }
+
+    @Override
+    public void publish(OutboxDelivery delivery) {
+        PublishedEventEnvelope<?> envelope = PublishedEventEnvelope.from(delivery, type());
+        String eventStr = codec.encode(envelope);
+        String key = properties.buildStreamKey(envelope.topic());
+        redisStreamService.sendMessage(key, eventStr);
     }
 
     @Override
