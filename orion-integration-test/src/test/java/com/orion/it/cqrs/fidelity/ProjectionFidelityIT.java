@@ -19,6 +19,7 @@ import com.orion.core.outbox.OutboxEventFactory;
 import com.orion.event.core.codec.EventJsonCodec;
 import com.orion.event.core.receive.EventTopicProvider;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
+import com.orion.event.core.registry.RegisteredEvent;
 import com.orion.eventbus.kafka.codec.GsonEventJsonCodec;
 import com.orion.eventbus.kafka.config.KafkaConsumerAutoConfig;
 import com.orion.eventbus.kafka.config.KafkaTopicAdminAutoConfig;
@@ -933,6 +934,8 @@ class ProjectionFidelityIT {
 
     // integration events
     @Subscribe(ASYNC_TOPIC)
+    @Published(delivery = Delivery.DISTRIBUTED, topic = ASYNC_TOPIC)
+    @RegisteredEvent(type = ASYNC_TOPIC, version = 1)
     static class FidelityAsyncEvent extends IntegrationEvent {
         private final String arId;
         private final String status;
@@ -954,6 +957,8 @@ class ProjectionFidelityIT {
     }
 
     @Subscribe(MONGO_TOPIC)
+    @Published(delivery = Delivery.DISTRIBUTED, topic = MONGO_TOPIC)
+    @RegisteredEvent(type = MONGO_TOPIC, version = 1)
     static class FidelityMongoEvent extends IntegrationEvent {
         private final String arId;
         private final String status;
@@ -975,6 +980,8 @@ class ProjectionFidelityIT {
     }
 
     @Subscribe(ORDER_TOPIC)
+    @Published(delivery = Delivery.DISTRIBUTED, topic = ORDER_TOPIC)
+    @RegisteredEvent(type = ORDER_TOPIC, version = 1)
     static class FidelityOrderEvent extends IntegrationEvent {
         private final String arId;
         private final int seq;
@@ -993,23 +1000,33 @@ class ProjectionFidelityIT {
 
     static class GenericIntegrationEnvelope implements IntegrationEventData<IntegrationEvent> {
         private final IntegrationEvent payload;
+        private final String eventId;
+        private final Instant timestamp;
+        private final String topic;
 
         GenericIntegrationEnvelope(IntegrationEvent payload) {
             this.payload = payload;
+            this.eventId = payload.getId();
+            this.timestamp = Instant.now();
+            this.topic = topicFor(payload);
         }
 
         @Override
         public String getEventId() {
-            return payload.getId();
+            return eventId;
         }
 
         @Override
         public Instant getTimestamp() {
-            return Instant.now();
+            return timestamp;
         }
 
         @Override
         public String getTopic() {
+            return topic;
+        }
+
+        private static String topicFor(IntegrationEvent payload) {
             if (payload instanceof FidelityAsyncEvent) {
                 return ASYNC_TOPIC;
             }
@@ -1265,6 +1282,8 @@ class ProjectionFidelityIT {
     // ── S7 Resume 双 ctx App（同文件 private 辅助，不拆测试类） ──
 
     @Subscribe(RESUME_TOPIC)
+    @Published(delivery = Delivery.DISTRIBUTED, topic = RESUME_TOPIC)
+    @RegisteredEvent(type = RESUME_TOPIC, version = 1)
     static class ResumeEvent extends IntegrationEvent {
         private final String arId;
 
