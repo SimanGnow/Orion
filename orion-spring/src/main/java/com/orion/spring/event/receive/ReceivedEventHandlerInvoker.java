@@ -3,6 +3,7 @@ package com.orion.spring.event.receive;
 import com.orion.api.event.DomainEvent;
 import com.orion.event.core.domain.DomainEventHandler;
 import com.orion.event.core.domain.EventHandlerRegistry;
+import com.orion.event.core.handler.HandlerPayloadTypeResolver;
 import com.orion.event.core.receive.ReceivedEventConsumer;
 import com.orion.event.core.receive.ReceivedEventEnvelope;
 import com.orion.event.core.receive.ReceivedEventHandler;
@@ -48,7 +49,7 @@ public class ReceivedEventHandlerInvoker implements ReceivedEventConsumer {
 
     public void registerHandler(ReceivedEventHandler<?> handler) {
         Objects.requireNonNull(handler, "handler must not be null");
-        registerResolvedHandler(ReceivedEventHandlerTypeResolver.resolve(handler), handler);
+        registerResolvedHandler(HandlerPayloadTypeResolver.resolve(handler, ReceivedEventHandler.class), handler);
     }
 
     public <E extends DomainEvent> void registerHandler(

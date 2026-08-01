@@ -110,7 +110,6 @@ class InvokerSameTransactionIT {
                 new ProjectionReceivedEventHandler<>(projection, checkpointStore);
         invoker.registerHandler(TestDomainEvent.class, handler);
 
-        // 构造带 Kafka 位点的中立 envelope
         TestDomainEvent payload = new TestDomainEvent();
         ReceivedEventEnvelope<TestDomainEvent> eventData = positioned(payload);
 
@@ -159,7 +158,6 @@ class InvokerSameTransactionIT {
                 new ProjectionReceivedEventHandler<>(projection, checkpointStore);
         invoker.registerHandler(TestDomainEvent.class, handler);
 
-        // 中立 envelope 缺失 broker position
         TestDomainEvent payload = new TestDomainEvent();
         ReceivedEventEnvelope<TestDomainEvent> nonPositioned = new ReceivedEventEnvelope<>(
                 payload.getId(), Instant.now(), TestDomainEvent.class.getName(), 1,

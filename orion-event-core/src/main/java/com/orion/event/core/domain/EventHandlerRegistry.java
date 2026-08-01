@@ -1,6 +1,7 @@
 package com.orion.event.core.domain;
 
 import com.orion.api.event.DomainEvent;
+import com.orion.event.core.handler.HandlerPayloadTypeResolver;
 
 import java.util.Comparator;
 import java.util.List;
@@ -18,7 +19,7 @@ public final class EventHandlerRegistry {
 
     public void registerHandler(DomainEventHandler<?> handler) {
         Objects.requireNonNull(handler, "handler must not be null");
-        registerHandler(DomainEventHandlerTypeResolver.resolve(handler), handler);
+        registerHandler(HandlerPayloadTypeResolver.resolve(handler, DomainEventHandler.class), handler);
     }
 
     public void registerHandler(
