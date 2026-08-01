@@ -2,6 +2,7 @@ package com.orion.core.event.domain;
 
 import com.orion.core.event.data.GenericDomainEventData;
 import com.orion.core.event.data.GenericIntegrationEventData;
+import com.orion.event.core.delivery.OutboxDeliveryKey;
 
 import java.util.List;
 
@@ -49,4 +50,14 @@ public interface TransactionCommittedEventPublisher {
      * @param events  已转换的集成事件数据列表
      */
     void publishIntegrationEvents(Object source, List<GenericIntegrationEventData<?>> events);
+
+    /**
+     * Publishes a key-only durable delivery signal for AFTER_COMMIT dispatch.
+     *
+     * <p>The default remains fail-loud until Task 7 supplies the Spring event adapter. Keeping it default preserves
+     * existing custom implementations while forbidding a fallback to legacy event-kind routing.</p>
+     */
+    default void publishDeliveries(Object source, List<OutboxDeliveryKey> keys) {
+        throw new UnsupportedOperationException("Key-only durable delivery publishing is not configured");
+    }
 }

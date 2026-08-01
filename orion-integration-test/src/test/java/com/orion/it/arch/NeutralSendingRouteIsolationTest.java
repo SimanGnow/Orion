@@ -30,6 +30,10 @@ class NeutralSendingRouteIsolationTest {
             "com.orion.outbox.jpa.reader.JpaOutboxDeliveryReader";
     private static final String JPA_OUTBOX_MAPPER =
             "com.orion.outbox.jpa.service.JpaOutboxEventMapper";
+    private static final String CHANNEL_PUBLISHER =
+            "com.orion.outbox.core.service.DefaultOutboxChannelPublisher";
+    private static final String DURABLE_PUBLISHER =
+            "com.orion.spring.event.DefaultDurableEventPublisher";
     private static final List<String> SNAPSHOT_ROUTE_INPUTS = List.of(
             DELIVERY_PLANNER,
             "com.orion.event.core.metadata.MetadataResolver",
@@ -66,12 +70,19 @@ class NeutralSendingRouteIsolationTest {
     }
 
     @Test
-    void onlyTheTwoBrokerAdaptersUseTheNeutralBrokerSpiAndEnvelope() {
+    void onlyTheChannelPublisherAndBrokerAdaptersUseTheNeutralBrokerSpiAndEnvelope() {
         noClasses()
                 .that().resideOutsideOfPackages(
                         "com.orion.event.bus..",
+                        "com.orion.outbox.core.service..",
                         "com.orion.eventbus.redis..",
                         "com.orion.eventbus.kafka..")
+                .should().dependOnClassesThat().haveFullyQualifiedName(BUS_IMPLEMENTATION)
+                .check(PRODUCTION_CLASSES);
+
+        noClasses()
+                .that().resideInAPackage("com.orion.outbox.core.service..")
+                .and().doNotHaveFullyQualifiedName(CHANNEL_PUBLISHER)
                 .should().dependOnClassesThat().haveFullyQualifiedName(BUS_IMPLEMENTATION)
                 .check(PRODUCTION_CLASSES);
 
@@ -85,7 +96,7 @@ class NeutralSendingRouteIsolationTest {
     }
 
     @Test
-    void plannerAndWriterRemainCapabilityOnly() {
+    void plannerAndWriterRemainOwnedByTheTransactionalPublishPath() {
         noClasses()
                 .that().resideOutsideOfPackage("com.orion.event.core.delivery..")
                 .should().dependOnClassesThat().haveFullyQualifiedName(DELIVERY_PLANNER)
@@ -94,9 +105,33 @@ class NeutralSendingRouteIsolationTest {
         noClasses()
                 .that().resideOutsideOfPackages(
                         "com.orion.outbox.core.port..",
-                        "com.orion.outbox.jpa.writer..")
+                        "com.orion.outbox.jpa.writer..",
+                        "com.orion.spring.event..")
                 .should().dependOnClassesThat().haveFullyQualifiedName(WRITER)
                 .check(PRODUCTION_CLASSES);
+
+        noClasses()
+                .that().resideInAPackage("com.orion.spring.event..")
+                .and().doNotHaveFullyQualifiedName(DURABLE_PUBLISHER)
+                .should().dependOnClassesThat().haveFullyQualifiedName(WRITER)
+                .check(PRODUCTION_CLASSES);
+    }
+
+    @Test
+    void durablePublisherOnlyPlansWritesAndSignalsKeysBeforeCommit() {
+        assertThat(PRODUCTION_CLASSES.stream().map(javaClass -> javaClass.getName()))
+                .contains(DURABLE_PUBLISHER, CHANNEL_PUBLISHER);
+
+        for (String dispatchType : List.of(
+                CHANNEL_PUBLISHER,
+                "com.orion.outbox.core.port.OutboxChannelPublisher",
+                BUS_IMPLEMENTATION,
+                "com.orion.event.bus.DomainEventBus")) {
+            noClasses()
+                    .that().haveFullyQualifiedName(DURABLE_PUBLISHER)
+                    .should().dependOnClassesThat().haveFullyQualifiedName(dispatchType)
+                    .check(PRODUCTION_CLASSES);
+        }
     }
 
     @Test
@@ -115,10 +150,9 @@ class NeutralSendingRouteIsolationTest {
     }
 
     @Test
-    void legacyEventBusAndCodecShapesStaySerializerAndRouteNeutral() {
+    void eventBusAndCodecShapesStaySerializerAndRouteNeutral() {
         assertThat(Arrays.stream(EventBus.class.getDeclaredMethods()).map(Method::getName))
-                .containsExactlyInAnyOrder("domain", "integration")
-                .doesNotContain("publish");
+                .containsExactlyInAnyOrder("domain", "integration", "publish");
         assertThat(Arrays.stream(EventJsonCodec.class.getDeclaredMethods())
                 .flatMap(method -> Arrays.stream(method.getParameterTypes())))
                 .noneMatch(type -> type.getName().startsWith("com.google.gson"));
