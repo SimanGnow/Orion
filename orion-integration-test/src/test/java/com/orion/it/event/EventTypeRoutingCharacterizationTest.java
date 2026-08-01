@@ -11,10 +11,11 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * P3-1a-1 特征化测试 · 站点 #2/#3/#4/#5 + 4 处 {@code ...EventData} 包装路由。
+ * P3-1a-1 特征化测试 · 站点 #2/#3/#4/#5 + 3 处遗留 {@code ...EventData} 包装路由。
  *
  * <p>钉死 sibling 态下类型敏感站点的分类行为。合并后预期：#2~#5 行为不变（判 core 层级 / IntegrationEvent 子类型），
- * 4 处包装路由零改动（包装类仍 sibling）。本测试<b>不改产品码</b>，仅反射判定，作为 P3-1a-2 合并的绿线基线。
+ * 3 处遗留包装路由零改动（包装类仍 sibling）。U2 已把补偿切到中性快照通道，不再属于该类路由。
+ * 本测试<b>不改产品码</b>，仅反射判定，作为 P3-1a-2 合并的绿线基线。
  *
  * <p>站点对照（[09-P3-1a §2.2/§2.3](../../../../../doc/project-refactor-plan/09-execution-plan-p3-1a.md)）：
  * <ul>
@@ -22,15 +23,15 @@ import static org.assertj.core.api.Assertions.assertThat;
  *   <li>#3 {@code TopicRegistry:175} — 同 #2（{@code registerTopicClass()}）</li>
  *   <li>#4 {@code TopicRegistry:233} — {@code instance instanceof api.IntegrationEvent}（取 {@code getTopic()}）</li>
  *   <li>#5 {@code RedisEventBus:122/141} — {@code api.IntegrationEvent.class.isAssignableFrom(payloadClass)}（决定走 resolver）</li>
- *   <li>包装路由 ×4：{@code OutboxEvent:138} / {@code CompensationExecutor:118} /
- *       {@code EventPublisherListener:78} / {@code AsyncEventProcessingStrategy:64}
+ *   <li>遗留包装路由 ×3：{@code OutboxEvent:138} / {@code EventPublisherListener} /
+ *       {@code AsyncEventProcessingStrategy:64}
  *       — 判 {@code DomainEventData} / {@code IntegrationEventData} 包装类型</li>
  * </ul>
  *
  * @see com.orion.spring.event.integration.TopicRegistry
  * @see com.orion.eventbus.redis.RedisEventBus
  */
-@DisplayName("P3-1a-1 #2~#5 + 4 包装路由 sibling-态分类（钉死合并前行为）")
+@DisplayName("P3-1a-1 #2~#5 + 3 遗留包装路由 sibling-态分类（钉死合并前行为）")
 class EventTypeRoutingCharacterizationTest {
 
     // ── 站点 #2/#3：TopicRegistry 判 core.IntegrationEvent 层级（合并 api 层级不改 core 继承 → 行为不变） ──
@@ -121,10 +122,10 @@ class EventTypeRoutingCharacterizationTest {
         }
     }
 
-    // ── 4 处 ...EventData 包装路由：包装类型仍 sibling，合并后零改动 ──
+    // ── 3 处遗留 ...EventData 包装路由：包装类型仍 sibling，合并后零改动 ──
 
     @Nested
-    @DisplayName("包装路由 ×4：DomainEventData / IntegrationEventData 包装类型 sibling（合并后零改动）")
+    @DisplayName("遗留包装路由 ×3：DomainEventData / IntegrationEventData 包装类型 sibling（合并后零改动）")
     class EventDataWrapperRouting {
 
         @Test
@@ -144,14 +145,14 @@ class EventTypeRoutingCharacterizationTest {
         }
 
         @Test
-        @DisplayName("③ 4 处包装路由站点判定快照：instanceof DomainEventData / instanceof IntegrationEventData 互斥")
+        @DisplayName("③ 3 处遗留包装路由站点判定快照：instanceof DomainEventData / instanceof IntegrationEventData 互斥")
         void wrapperRoutingSitesClassificationSnapshot() {
-            // 4 处站点（OutboxEvent:138 / CompensationExecutor:118 / EventPublisherListener:78 / AsyncEventProcessingStrategy:64）
+            // 3 处遗留站点（OutboxEvent:138 / EventPublisherListener / AsyncEventProcessingStrategy:64）
             // 均以 instanceof DomainEventData<?> / instanceof IntegrationEventData<?> 互斥分流。
             // 关键不变量：两包装类型 sibling，任一实例至多命中其一（除非业务自造同时实现两接口的类——非本步骤关注）。
             // 此处用接口本身反射判定，钉死 sibling 关系；具体实例级行为由既有 IT（OutboxConcurrencyIT 等）回归覆盖。
             assertThat(DomainEventData.class.isAssignableFrom(IntegrationEventData.class))
-                    .as("OutboxEvent/CompensationExecutor/EventPublisherListener/AsyncEventProcessingStrategy 包装路由：两包装类型 sibling")
+                    .as("OutboxEvent/EventPublisherListener/AsyncEventProcessingStrategy 包装路由：两包装类型 sibling")
                     .isFalse();
             assertThat(IntegrationEventData.class.isAssignableFrom(DomainEventData.class))
                     .as("反向亦不成立")

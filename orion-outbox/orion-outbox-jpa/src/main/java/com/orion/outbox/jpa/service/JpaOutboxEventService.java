@@ -70,32 +70,6 @@ public class JpaOutboxEventService implements OutboxEventService {
 
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
-    public boolean claim(String eventId, String workerId) {
-        return outboxEventRepository.claim(eventId, workerId, Instant.now()) == 1;
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
-    public boolean claim(String eventId, String workerId, Instant leaseExpiredBefore) {
-        return outboxEventRepository.claimOrStealStale(eventId, workerId, Instant.now(), leaseExpiredBefore) == 1;
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
-    public boolean markSucceed(String eventId, String workerId) {
-        return outboxEventRepository.markSucceed(eventId, workerId, Instant.now()) == 1;
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
-    public boolean markFailed(String eventId, String workerId, String errorMsg) {
-        return outboxEventRepository.markFailed(
-                eventId, workerId, truncate(errorMsg, ERROR_MESSAGE_MAX_LENGTH), Instant.now()
-        ) == 1;
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
     public int recoverStaleProcessing(String workerId) {
         return outboxEventRepository.recoverStaleProcessing(workerId, STALE_RECOVER_REASON, Instant.now());
     }

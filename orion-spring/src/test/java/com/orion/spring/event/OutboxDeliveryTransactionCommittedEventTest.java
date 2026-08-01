@@ -188,7 +188,6 @@ class OutboxDeliveryTransactionCommittedEventTest {
         verify(service).claim(key, WORKER_ID);
         verify(domainEventBus).publish(com.orion.api.event.EventProcessingMode.SYNC, eventData);
         verify(service).markSucceed(key, WORKER_ID);
-        verify(service, never()).claim(payload.getId(), WORKER_ID);
         verifyNoInteractions(reader, channelPublisher);
     }
 

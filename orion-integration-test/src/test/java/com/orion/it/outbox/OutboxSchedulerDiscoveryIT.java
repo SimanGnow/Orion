@@ -1,21 +1,21 @@
 package com.orion.it.outbox;
 
-import com.orion.event.bus.DomainEventBus;
-import com.orion.event.bus.EventBus;
-import com.orion.event.bus.IntegrationEventBus;
+import com.orion.event.bus.TransportTargetMismatchException;
 import com.orion.event.core.delivery.Channel;
+import com.orion.event.core.delivery.OutboxDelivery;
 import com.orion.core.outbox.OutboxEventEntity.EventState;
+import com.orion.outbox.core.port.OutboxChannelPublisher;
+import com.orion.outbox.core.port.OutboxDeliveryReader;
 import com.orion.outbox.core.port.WorkerIdGenerator;
 import com.orion.it.fixture.MySqlContainerFixture;
 import com.orion.outbox.core.service.OutboxEventService;
 import com.orion.outbox.jpa.compensator.JpaEventCompensator;
 import com.orion.outbox.jpa.entity.OutboxEvent;
+import com.orion.outbox.jpa.reader.JpaOutboxDeliveryReader;
 import com.orion.outbox.jpa.repository.OutboxEventRepository;
 import com.orion.outbox.jpa.service.JpaOutboxEventMapper;
 import com.orion.outbox.jpa.service.JpaOutboxEventService;
 import com.orion.outbox.jpa.service.JpaOutboxFindNextRetry;
-import com.orion.test.eventbus.FakeDomainEventBus;
-import com.orion.test.eventbus.FakeIntegrationEventBus;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,11 +37,14 @@ import org.testcontainers.mysql.MySQLContainer;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * P1-1 IT: 验证 scheduler/compensator <b>自身</b>能发现过期 PROCESSING 并完成「发现 → claim → publish → markSucceed」闭环。
+ * 验证 scheduler/compensator <b>自身</b>能发现过期 PROCESSING 并完成
+ * 「按 key claim → 重载持久化 snapshot → 按 channel 派发 → markSucceed」闭环。
  * <p>
  * 与 {@link OutboxLeaseRecoveryIT} 互补：
  * 后者只验证 lease-aware claim SQL 分支（直接调 {@code service.claim}），
@@ -73,31 +76,6 @@ class OutboxSchedulerDiscoveryIT {
     static class TestApplication {
 
         @Bean
-        FakeIntegrationEventBus integrationEventBus() {
-            return new FakeIntegrationEventBus();
-        }
-
-        @Bean
-        FakeDomainEventBus domainEventBus() {
-            return new FakeDomainEventBus();
-        }
-
-        @Bean
-        EventBus eventBus(FakeDomainEventBus domain, FakeIntegrationEventBus integration) {
-            return new EventBus() {
-                @Override
-                public DomainEventBus domain() {
-                    return domain;
-                }
-
-                @Override
-                public IntegrationEventBus integration() {
-                    return integration;
-                }
-            };
-        }
-
-        @Bean
         WorkerIdGenerator workerIdGenerator() {
             return new WorkerIdGenerator() {
                 @Override public String currentWorkerId() { return "alive-host#current"; }
@@ -121,13 +99,25 @@ class OutboxSchedulerDiscoveryIT {
         }
 
         @Bean
-        JpaEventCompensator compensator(EventBus eventBus,
-                                        JpaOutboxFindNextRetry findNextRetry,
+        OutboxDeliveryReader outboxDeliveryReader(
+                OutboxEventRepository repository,
+                JpaOutboxEventMapper mapper) {
+            return new JpaOutboxDeliveryReader(repository, mapper);
+        }
+
+        @Bean
+        RecordingChannelPublisher recordingChannelPublisher() {
+            return new RecordingChannelPublisher();
+        }
+
+        @Bean
+        JpaEventCompensator compensator(JpaOutboxFindNextRetry findNextRetry,
                                         OutboxEventService service,
-                                        JpaOutboxEventMapper mapper,
+                                        OutboxDeliveryReader reader,
+                                        RecordingChannelPublisher publisher,
                                         WorkerIdGenerator gen) {
             long leaseMs = 30_000L;
-            return new JpaEventCompensator(eventBus, findNextRetry, service, mapper, gen, leaseMs);
+            return new JpaEventCompensator(findNextRetry, service, reader, publisher, gen, leaseMs);
         }
     }
 
@@ -138,17 +128,17 @@ class OutboxSchedulerDiscoveryIT {
     private JpaEventCompensator compensator;
 
     @Autowired
-    private FakeIntegrationEventBus integrationBus;
+    private RecordingChannelPublisher channelPublisher;
 
     @AfterEach
     void cleanup() {
         outboxRepository.deleteAll();
-        integrationBus.reset();
+        channelPublisher.reset();
     }
 
     /**
      * 验证：compensator.compensate() 通过 findNextRetry 主动发现 PROCESSING + claim_at 过期的行，
-     * 抢回 → publish → markSucceed 完整闭环。
+     * 抢回 → 重载 persisted snapshot → channel publish → markSucceed 完整闭环。
      */
     @Test
     void compensateDiscoversAndProcessesLeaseExpiredProcessing() {
@@ -163,7 +153,10 @@ class OutboxSchedulerDiscoveryIT {
         int processed = compensator.compensate(10, 5);
 
         assertThat(processed).as("compensator 应自主发现并处理过期 PROCESSING").isEqualTo(1);
-        assertThat(integrationBus.size()).as("事件应通过 publish 真正发出").isEqualTo(1);
+        assertThat(channelPublisher.deliveries).hasSize(1);
+        assertThat(channelPublisher.deliveries.getFirst().channel()).isEqualTo(Channel.DISTRIBUTED);
+        assertThat(channelPublisher.deliveries.getFirst().transportTarget()).isEqualTo("kafka");
+        assertThat(channelPublisher.deliveries.getFirst().topic()).isEqualTo("stored.recovery.topic");
 
         OutboxEvent row = outboxRepository.findByEventIdAndChannel("evt-stale-discovery", Channel.DISTRIBUTED);
         assertThat(row.getState()).isEqualTo(EventState.SUCCEED);
@@ -186,7 +179,7 @@ class OutboxSchedulerDiscoveryIT {
         int processed = compensator.compensate(10, 5);
 
         assertThat(processed).as("lease 未过期的 PROCESSING 不应被接管").isZero();
-        assertThat(integrationBus.size()).isZero();
+        assertThat(channelPublisher.deliveries).isEmpty();
 
         OutboxEvent row = outboxRepository.findByEventIdAndChannel("evt-active", Channel.DISTRIBUTED);
         assertThat(row.getWorkerId()).as("原 worker 不应被覆盖").isEqualTo("active-host#alive");
@@ -205,8 +198,59 @@ class OutboxSchedulerDiscoveryIT {
         int processed = compensator.compensate(10, 5);
 
         assertThat(processed).as("PARKED 是运维终态，不能被自动补偿重新投递").isZero();
-        assertThat(integrationBus.size()).isZero();
+        assertThat(channelPublisher.deliveries).isEmpty();
         assertThat(outboxRepository.findByEventIdAndChannel("evt-parked", Channel.DISTRIBUTED).getState())
+                .isEqualTo(EventState.PARKED);
+    }
+
+    @Test
+    void compensationReloadsTheStoredTargetAndTopicRatherThanTheLegacyPayloadRoute() {
+        OutboxEvent row = buildIntegrationRow(
+                "evt-stored-snapshot", "failed-worker",
+                EventState.FAILED,
+                null,
+                Instant.now().minus(Duration.ofMinutes(2)));
+        row.setTransportTarget("kafka");
+        row.setTopic("stored.topic.after-runtime-change");
+        outboxRepository.saveAndFlush(row);
+
+        int processed = compensator.compensate(10, 5);
+
+        assertThat(processed).isEqualTo(1);
+        assertThat(channelPublisher.deliveries).singleElement().satisfies(delivery -> {
+            assertThat(delivery.transportTarget()).isEqualTo("kafka");
+            assertThat(delivery.topic()).isEqualTo("stored.topic.after-runtime-change");
+        });
+        assertThat(outboxRepository.findByEventIdAndChannel("evt-stored-snapshot", Channel.DISTRIBUTED).getState())
+                .isEqualTo(EventState.SUCCEED);
+    }
+
+    @Test
+    void targetMismatchParksOnlyTheExactDeliveryKeyAndNeverFallsBackToFailed() {
+        String eventId = "evt-compensation-target-mismatch";
+        OutboxEvent distributed = buildIntegrationRow(
+                eventId, "failed-worker", EventState.FAILED, null,
+                Instant.now().minus(Duration.ofMinutes(2)));
+        outboxRepository.saveAndFlush(distributed);
+        OutboxEvent localSibling = new OutboxEvent();
+        localSibling.setEventId(eventId);
+        localSibling.setEventClass(TestRecoveredIntegrationEvent.class.getName());
+        localSibling.setEventData("{\"id\":\"" + eventId + "\",\"topic\":\"recovery-topic\"}");
+        localSibling.setEventKind(com.orion.core.outbox.OutboxEventEntity.EventType.DOMAIN);
+        localSibling.setChannel(Channel.LOCAL);
+        localSibling.setState(EventState.PARKED);
+        localSibling.setRetryCount(0);
+        localSibling.setMaxRetries(3);
+        outboxRepository.saveAndFlush(localSibling);
+        channelPublisher.failure = new TransportTargetMismatchException("snapshot=kafka, adapter=redis");
+
+        int processed = compensator.compensate(10, 5);
+
+        assertThat(processed).isZero();
+        OutboxEvent parked = outboxRepository.findByEventIdAndChannel(eventId, Channel.DISTRIBUTED);
+        assertThat(parked.getState()).isEqualTo(EventState.PARKED);
+        assertThat(parked.getErrorMessage()).isEqualTo("snapshot=kafka, adapter=redis");
+        assertThat(outboxRepository.findByEventIdAndChannel(eventId, Channel.LOCAL).getState())
                 .isEqualTo(EventState.PARKED);
     }
 
@@ -218,6 +262,8 @@ class OutboxSchedulerDiscoveryIT {
         row.setEventData("{\"id\":\"" + eventId + "\",\"topic\":\"recovery-topic\"}");
         row.setEventKind(com.orion.core.outbox.OutboxEventEntity.EventType.INTEGRATION);
         row.setChannel(Channel.DISTRIBUTED);
+        row.setTransportTarget("kafka");
+        row.setTopic("stored.recovery.topic");
         row.setState(state);
         row.setWorkerId(workerId);
         row.setClaimAt(claimAt);
@@ -225,5 +271,23 @@ class OutboxSchedulerDiscoveryIT {
         row.setRetryCount(0);
         row.setMaxRetries(3);
         return row;
+    }
+
+    static final class RecordingChannelPublisher implements OutboxChannelPublisher {
+        private final List<OutboxDelivery> deliveries = new ArrayList<>();
+        private RuntimeException failure;
+
+        @Override
+        public void publish(OutboxDelivery delivery) {
+            deliveries.add(delivery);
+            if (failure != null) {
+                throw failure;
+            }
+        }
+
+        void reset() {
+            deliveries.clear();
+            failure = null;
+        }
     }
 }

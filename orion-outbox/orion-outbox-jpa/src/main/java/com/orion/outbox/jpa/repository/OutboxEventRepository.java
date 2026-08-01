@@ -22,8 +22,6 @@ import java.util.List;
  */
 public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> {
 
-    OutboxEvent findByEventId(String eventId);
-
     OutboxEvent findByEventIdAndChannel(String eventId, Channel channel);
 
     List<OutboxEvent> findByStateAndNextRetryAtBefore(OutboxEventEntity.EventState state, Instant time);
@@ -31,22 +29,6 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> 
     List<OutboxEvent> findByState(OutboxEventEntity.EventState state);
 
     // ========== P0-3 条件 UPDATE（worker_id 抢占模型） ==========
-
-    /** Legacy single-row update retained only until the key-only listener and compensator replace its callers. */
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("""
-            UPDATE OutboxEvent e
-            SET e.state     = com.orion.core.outbox.OutboxEventEntity.EventState.PROCESSING,
-                e.workerId  = :workerId,
-                e.claimAt   = :now,
-                e.updatedAt = :now
-            WHERE e.eventId = :eventId
-              AND (e.state = com.orion.core.outbox.OutboxEventEntity.EventState.INIT
-                OR e.state = com.orion.core.outbox.OutboxEventEntity.EventState.FAILED)
-            """)
-    int claim(@Param("eventId") String eventId,
-              @Param("workerId") String workerId,
-              @Param("now") Instant now);
 
     /**
      * 原子抢占：INIT/FAILED → PROCESSING（同时写 worker_id / claim_at / updated_at）。
@@ -69,27 +51,6 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> 
               @Param("channel") Channel channel,
               @Param("workerId") String workerId,
               @Param("now") Instant now);
-
-    /** Legacy lease-aware single-row update retained only until the key-only compensator is active. */
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("""
-            UPDATE OutboxEvent e
-            SET e.state     = com.orion.core.outbox.OutboxEventEntity.EventState.PROCESSING,
-                e.workerId  = :workerId,
-                e.claimAt   = :now,
-                e.updatedAt = :now
-            WHERE e.eventId = :eventId
-              AND (
-                   e.state = com.orion.core.outbox.OutboxEventEntity.EventState.INIT
-                OR e.state = com.orion.core.outbox.OutboxEventEntity.EventState.FAILED
-                OR (e.state = com.orion.core.outbox.OutboxEventEntity.EventState.PROCESSING
-                    AND e.claimAt < :leaseExpiredBefore)
-              )
-            """)
-    int claimOrStealStale(@Param("eventId") String eventId,
-                          @Param("workerId") String workerId,
-                          @Param("now") Instant now,
-                          @Param("leaseExpiredBefore") Instant leaseExpiredBefore);
 
     /**
      * lease-aware 抢占（P0-4）：在 {@link #claim} 之外，额外允许把 {@code claim_at < :leaseExpiredBefore}
@@ -121,21 +82,6 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> 
                           @Param("now") Instant now,
                           @Param("leaseExpiredBefore") Instant leaseExpiredBefore);
 
-    /** Legacy single-row success update retained only until the key-only listener is active. */
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("""
-            UPDATE OutboxEvent e
-            SET e.state       = com.orion.core.outbox.OutboxEventEntity.EventState.SUCCEED,
-                e.processedAt = :now,
-                e.updatedAt   = :now
-            WHERE e.eventId = :eventId
-              AND e.state   = com.orion.core.outbox.OutboxEventEntity.EventState.PROCESSING
-              AND e.workerId = :workerId
-            """)
-    int markSucceed(@Param("eventId") String eventId,
-                    @Param("workerId") String workerId,
-                    @Param("now") Instant now);
-
     /**
      * 推进到 SUCCEED：仅当本 worker 持有的 PROCESSING 行才成功。
      * 保留 worker_id / claim_at 作为审计痕迹，不清空。
@@ -157,22 +103,6 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> 
                     @Param("channel") Channel channel,
                     @Param("workerId") String workerId,
                     @Param("now") Instant now);
-
-    /** Legacy single-row failure update retained only until the key-only listener and compensator are active. */
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("""
-            UPDATE OutboxEvent e
-            SET e.state        = com.orion.core.outbox.OutboxEventEntity.EventState.FAILED,
-                e.errorMessage = :errorMsg,
-                e.updatedAt    = :now
-            WHERE e.eventId = :eventId
-              AND e.state   = com.orion.core.outbox.OutboxEventEntity.EventState.PROCESSING
-              AND e.workerId = :workerId
-            """)
-    int markFailed(@Param("eventId") String eventId,
-                   @Param("workerId") String workerId,
-                   @Param("errorMsg") String errorMsg,
-                   @Param("now") Instant now);
 
     /**
      * 推进到 FAILED：仅当本 worker 持有的 PROCESSING 行才成功。

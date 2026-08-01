@@ -17,6 +17,7 @@ import com.orion.core.event.integration.IntegrationEvent;
 import com.orion.event.core.receive.ReceivedEventRepository;
 import com.orion.core.outbox.OutboxEventFactory;
 import com.orion.event.core.codec.EventJsonCodec;
+import com.orion.event.core.delivery.OutboxDeliveryKey;
 import com.orion.event.core.receive.EventTopicProvider;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
 import com.orion.event.core.registry.RegisteredEvent;
@@ -30,6 +31,8 @@ import com.orion.eventbus.redis.config.RedisStreamConsumerAutoConfig;
 import com.orion.it.fixture.KafkaContainerFixture;
 import com.orion.it.fixture.MySqlContainerFixture;
 import com.orion.outbox.core.port.WorkerIdGenerator;
+import com.orion.outbox.core.port.OutboxChannelPublisher;
+import com.orion.outbox.core.port.OutboxDeliveryReader;
 import com.orion.outbox.core.service.OutboxEventService;
 import com.orion.outbox.jpa.config.OutboxJpaAutoConfig;
 import com.orion.outbox.jpa.factory.JpaOutboxEventFactory;
@@ -1144,10 +1147,20 @@ class ProjectionFidelityIT {
         @Bean
         OutboxEventService outboxEventService() {
             OutboxEventService svc = mock(OutboxEventService.class);
-            when(svc.claim(anyString(), anyString())).thenReturn(true);
-            when(svc.markSucceed(anyString(), anyString())).thenReturn(true);
-            when(svc.markFailed(anyString(), anyString(), any())).thenReturn(true);
+            when(svc.claim(any(OutboxDeliveryKey.class), anyString())).thenReturn(true);
+            when(svc.markSucceed(any(OutboxDeliveryKey.class), anyString())).thenReturn(true);
+            when(svc.markFailed(any(OutboxDeliveryKey.class), anyString(), any())).thenReturn(true);
             return svc;
+        }
+
+        @Bean
+        OutboxDeliveryReader outboxDeliveryReader() {
+            return mock(OutboxDeliveryReader.class);
+        }
+
+        @Bean
+        OutboxChannelPublisher outboxChannelPublisher() {
+            return mock(OutboxChannelPublisher.class);
         }
 
         @Bean

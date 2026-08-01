@@ -1,24 +1,22 @@
 package com.orion.it.perf;
 
-import com.orion.event.bus.DomainEventBus;
-import com.orion.event.bus.EventBus;
-import com.orion.event.bus.IntegrationEventBus;
-import com.orion.api.event.IntegrationEvent;
-import com.orion.api.event.data.IntegrationEventData;
+import com.orion.api.event.DomainEvent;
+import com.orion.api.event.data.EventData;
 import com.orion.core.outbox.OutboxEventEntity.EventState;
 import com.orion.core.outbox.OutboxEventEntity.EventType;
 import com.orion.event.core.delivery.Channel;
+import com.orion.event.core.delivery.OutboxDelivery;
+import com.orion.event.core.delivery.OutboxDeliveryKey;
 import com.orion.it.outbox.TestRecoveredIntegrationEvent;
+import com.orion.outbox.core.port.OutboxChannelPublisher;
+import com.orion.outbox.core.port.OutboxDeliveryReader;
 import com.orion.outbox.core.port.WorkerIdGenerator;
 import com.orion.outbox.core.service.OutboxEventService;
-import com.orion.outbox.core.service.OutboxEventMapper;
 import com.orion.outbox.jpa.compensator.JpaEventCompensator;
 import com.orion.outbox.jpa.entity.OutboxEvent;
 import com.orion.outbox.jpa.repository.OutboxEventRepository;
 import com.orion.outbox.jpa.service.JpaOutboxEventService;
 import com.orion.outbox.jpa.service.JpaOutboxFindNextRetry;
-import com.orion.test.eventbus.FakeDomainEventBus;
-import com.orion.test.eventbus.FakeIntegrationEventBus;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -38,6 +36,7 @@ import org.springframework.test.context.TestPropertySource;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -92,12 +91,12 @@ class OutboxCompensationThroughputBenchmark {
     private JpaEventCompensator compensator;
 
     @Autowired
-    private FakeIntegrationEventBus integrationBus;
+    private RecordingChannelPublisher channelPublisher;
 
     @AfterEach
     void cleanup() {
         outboxRepository.deleteAll();
-        integrationBus.reset();
+        channelPublisher.reset();
     }
 
     @Test
@@ -116,6 +115,8 @@ class OutboxCompensationThroughputBenchmark {
             row.setEventData("{}");
             row.setEventKind(EventType.INTEGRATION);
             row.setChannel(Channel.DISTRIBUTED);
+            row.setTransportTarget("benchmark");
+            row.setTopic("perf-topic");
             row.setState(EventState.FAILED);
             row.setWorkerId(null);
             row.setClaimAt(null);
@@ -144,7 +145,7 @@ class OutboxCompensationThroughputBenchmark {
 
         // 3. 断言 + 报告
         assertThat(compensated).as("应补偿全部 %d 条", ROW_COUNT).isEqualTo(ROW_COUNT);
-        assertThat(integrationBus.size()).as("事件应全部经 EventBus 发出").isEqualTo(ROW_COUNT);
+        assertThat(channelPublisher.size()).as("事件应全部经 snapshot channel publisher 发出").isEqualTo(ROW_COUNT);
 
         System.out.printf(
                 "%n[GA-1 基线 ②] Outbox 补偿 %d 条 (H2, batchSize=%d): %d ms (目标 < %d ms)%n" +
@@ -171,24 +172,6 @@ class OutboxCompensationThroughputBenchmark {
     static class TestApplication {
 
         @Bean
-        FakeIntegrationEventBus integrationEventBus() {
-            return new FakeIntegrationEventBus();
-        }
-
-        @Bean
-        FakeDomainEventBus domainEventBus() {
-            return new FakeDomainEventBus();
-        }
-
-        @Bean
-        EventBus eventBus(FakeDomainEventBus domain, FakeIntegrationEventBus integration) {
-            return new EventBus() {
-                @Override public DomainEventBus domain() { return domain; }
-                @Override public IntegrationEventBus integration() { return integration; }
-            };
-        }
-
-        @Bean
         WorkerIdGenerator workerIdGenerator() {
             return new WorkerIdGenerator() {
                 @Override public String currentWorkerId() { return "perf-host#bench"; }
@@ -207,31 +190,62 @@ class OutboxCompensationThroughputBenchmark {
         }
 
         @Bean
-        OutboxEventMapper mapper() {
-            // harness 专用 mapper：跳过 GsonKit 反序列化（H2 的 JSON 列读回返回 JSON 编码字符串，
-            // 导致 Gson "Expected BEGIN_OBJECT but was STRING"）。直接构造一个轻量 IntegrationEventData
-            // 透传给 FakeIntegrationEventBus——基线度量的是 outbox 补偿吞吐（findNextRetry + claim +
-            // publish + markSucceed 的循环），不含 JSON 反序列化开销（生产环境 MySQL JSON 列无此问题）。
-            return event -> {
-                OutboxEvent row = (OutboxEvent) event;
-                IntegrationEvent payload = new TestRecoveredIntegrationEvent();
-                return new IntegrationEventData<>() {
-                    @Override public String getEventId() { return row.getEventId(); }
-                    @Override public IntegrationEvent getPayload() { return payload; }
-                    @Override public java.time.Instant getTimestamp() { return row.getRaisedAt(); }
-                    @Override public String getTopic() { return "perf-topic"; }
-                    @Override public Class<IntegrationEvent> getType() { return IntegrationEvent.class; }
-                };
-            };
+        OutboxDeliveryReader outboxDeliveryReader(OutboxEventRepository repository) {
+            // Harness keeps JSON parsing out of the throughput baseline. Production recovery uses JpaOutboxDeliveryReader;
+            // this fixture still exercises the same key → snapshot → channel-publisher compensation topology.
+            return key -> toDelivery(repository.findByEventIdAndChannel(key.eventId(), key.channel()));
         }
 
         @Bean
-        JpaEventCompensator compensator(EventBus eventBus,
-                                        JpaOutboxFindNextRetry findNextRetry,
+        RecordingChannelPublisher recordingChannelPublisher() {
+            return new RecordingChannelPublisher();
+        }
+
+        @Bean
+        JpaEventCompensator compensator(JpaOutboxFindNextRetry findNextRetry,
                                         OutboxEventService service,
-                                        OutboxEventMapper mapper,
+                                        OutboxDeliveryReader reader,
+                                        RecordingChannelPublisher publisher,
                                         WorkerIdGenerator gen) {
-            return new JpaEventCompensator(eventBus, findNextRetry, service, mapper, gen, 30_000L);
+            return new JpaEventCompensator(findNextRetry, service, reader, publisher, gen, 30_000L);
+        }
+
+        private static OutboxDelivery toDelivery(OutboxEvent row) {
+            if (row == null) {
+                throw new IllegalStateException("benchmark snapshot row is missing");
+            }
+            DomainEvent payload = new TestRecoveredIntegrationEvent();
+            EventData<DomainEvent> eventData = new EventData<>() {
+                @Override public String getEventId() { return row.getEventId(); }
+                @Override public DomainEvent getPayload() { return payload; }
+                @Override public Instant getTimestamp() { return row.getRaisedAt(); }
+            };
+            return new OutboxDelivery(
+                    eventData,
+                    row.getChannel(),
+                    row.getTransportTarget(),
+                    row.getTopic(),
+                    row.getStreamId(),
+                    row.getEventTypeName(),
+                    row.getSchemaVersion(),
+                    row.getOriginConsumerId());
+        }
+    }
+
+    static final class RecordingChannelPublisher implements OutboxChannelPublisher {
+        private final AtomicInteger count = new AtomicInteger();
+
+        @Override
+        public void publish(OutboxDelivery delivery) {
+            count.incrementAndGet();
+        }
+
+        int size() {
+            return count.get();
+        }
+
+        void reset() {
+            count.set(0);
         }
     }
 }

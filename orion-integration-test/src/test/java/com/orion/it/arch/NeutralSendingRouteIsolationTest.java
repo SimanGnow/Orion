@@ -38,6 +38,8 @@ class NeutralSendingRouteIsolationTest {
             "com.orion.spring.event.DefaultDurableEventPublisher";
     private static final String SNAPSHOT_LISTENER =
             "com.orion.spring.event.EventPublisherListener";
+    private static final String SNAPSHOT_COMPENSATOR =
+            "com.orion.outbox.core.compensator.CompensationExecutor";
     private static final List<String> SNAPSHOT_ROUTE_INPUTS = List.of(
             DELIVERY_PLANNER,
             "com.orion.event.core.metadata.MetadataResolver",
@@ -172,6 +174,30 @@ class NeutralSendingRouteIsolationTest {
             noClasses()
                     .that().haveFullyQualifiedName(DURABLE_PUBLISHER)
                     .should().dependOnClassesThat().haveFullyQualifiedName(legacyPayloadEvent)
+                    .check(PRODUCTION_CLASSES);
+        }
+    }
+
+    @Test
+    void compensationUsesOnlyThePersistedSnapshotPath() {
+        assertThat(PRODUCTION_CLASSES.stream().map(javaClass -> javaClass.getName()))
+                .contains(SNAPSHOT_COMPENSATOR);
+
+        for (String routeInput : SNAPSHOT_ROUTE_INPUTS) {
+            noClasses()
+                    .that().haveFullyQualifiedName(SNAPSHOT_COMPENSATOR)
+                    .should().dependOnClassesThat().haveFullyQualifiedName(routeInput)
+                    .check(PRODUCTION_CLASSES);
+        }
+
+        for (String legacyDispatchType : List.of(
+                "com.orion.event.bus.EventBus",
+                "com.orion.event.bus.DomainEventBus",
+                "com.orion.event.bus.IntegrationEventBus",
+                "com.orion.outbox.core.service.OutboxEventMapper")) {
+            noClasses()
+                    .that().haveFullyQualifiedName(SNAPSHOT_COMPENSATOR)
+                    .should().dependOnClassesThat().haveFullyQualifiedName(legacyDispatchType)
                     .check(PRODUCTION_CLASSES);
         }
     }

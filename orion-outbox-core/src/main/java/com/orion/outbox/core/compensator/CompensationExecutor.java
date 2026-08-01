@@ -1,11 +1,11 @@
 package com.orion.outbox.core.compensator;
 
-import com.orion.api.event.EventProcessingMode;
-import com.orion.event.bus.EventBus;
-import com.orion.api.event.data.DomainEventData;
-import com.orion.api.event.data.IntegrationEventData;
+import com.orion.event.bus.TransportTargetMismatchException;
+import com.orion.event.core.delivery.OutboxDelivery;
+import com.orion.event.core.delivery.OutboxDeliveryKey;
+import com.orion.outbox.core.port.OutboxChannelPublisher;
+import com.orion.outbox.core.port.OutboxDeliveryReader;
 import com.orion.outbox.core.port.WorkerIdGenerator;
-import com.orion.outbox.core.service.OutboxEventMapper;
 import com.orion.outbox.core.service.OutboxEventService;
 import com.orion.outbox.core.service.OutboxFindNextRetry;
 import lombok.RequiredArgsConstructor;
@@ -16,25 +16,21 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * 补偿执行器抽象实现
- * <p>
- * 使用模板方法模式定义补偿流程，子类实现存储特定逻辑
- * </p>
- * <p>
- * P0-3 起：通过 {@link OutboxEventService#claim(String, String)} 原子抢占事件。
- * P0-4 起：使用 lease-aware claim 重载，允许接管 {@code claim_at < NOW - leaseMs} 的卡顿
- * PROCESSING（原 worker 失联）；workerId 由 {@link WorkerIdGenerator} 统一生成，
- * 与 {@code worker_registry} 表中的注册行对齐。
- * </p>
+ * Snapshot-only Outbox compensation template.
+ *
+ * <p>Candidate discovery remains storage-specific, but every selected row follows the same delivery state machine
+ * as the AFTER_COMMIT listener: derive its durable key, lease-claim it, reload the persisted snapshot, dispatch the
+ * recorded channel, then transition that exact key. It deliberately has no EventBus, event-kind or runtime-route
+ * dependency.</p>
  */
 @Slf4j
 @RequiredArgsConstructor
 public abstract class CompensationExecutor implements EventCompensator {
 
-    protected final EventBus eventBus;
     protected final OutboxFindNextRetry findNextRetry;
     protected final OutboxEventService eventService;
-    protected final OutboxEventMapper eventMapper;
+    protected final OutboxDeliveryReader deliveryReader;
+    protected final OutboxChannelPublisher channelPublisher;
     protected final WorkerIdGenerator workerIdGenerator;
     protected final long leaseMs;
 
@@ -42,127 +38,98 @@ public abstract class CompensationExecutor implements EventCompensator {
     public int compensate(int batchSize, int lookBackSeconds) {
         int totalCompensated = 0;
         Object lastCursor = null;
-        // 同一轮 compensate 使用同一 leaseExpiredBefore，保证 findNextRetry 与 claim 判定同步
+        // 同一轮 compensate 使用同一 leaseExpiredBefore，保证 findNextRetry 与 claim 判定同步。
         Instant leaseExpiredBefore = Instant.now().minus(Duration.ofMillis(leaseMs));
 
         while (true) {
-            // 1. 查询待重试事件（INIT/FAILED + lease 过期的 PROCESSING），由子类实现
+            // 1. 查询待重试事件（INIT/FAILED + lease 过期的 PROCESSING），由子类实现。
             List<?> nextBatch = findNextRetryBatch(lastCursor, batchSize, lookBackSeconds, leaseExpiredBefore);
 
             if (nextBatch.isEmpty()) {
                 break;
             }
 
-            // 2. 补偿事件（通用逻辑）
+            // 2. 通过与 AFTER_COMMIT 相同的 snapshot-only 路径补偿。
             int compensated = compensateEvents(nextBatch, leaseExpiredBefore);
             totalCompensated += compensated;
 
-            // 3. 更新游标（子类实现）
+            // 3. 更新游标（子类实现）。
             lastCursor = extractCursor(nextBatch);
 
-            // 4. 批次间休眠，避免数据库压力
+            // 4. 批次间休眠，避免数据库压力。
             sleepBetweenBatches();
         }
 
-        log.info("补偿完成，成功处理 {} 个事件", totalCompensated);
+        log.info("补偿完成，成功处理 {} 个 delivery", totalCompensated);
         return totalCompensated;
     }
 
     /**
-     * 补偿事件列表（通用逻辑）
+     * Lease-claim and dispatch one batch through persisted delivery snapshots.
      *
-     * @param events             事件列表
-     * @param leaseExpiredBefore 与 findNextRetry 同一窗口的 lease 过期阈值
-     * @return 成功补偿的事件数量
+     * @param events             storage-specific candidate rows
+     * @param leaseExpiredBefore lease reclaim threshold shared with candidate discovery
+     * @return count of exact keys that reached SUCCEED
      */
     protected int compensateEvents(List<?> events, Instant leaseExpiredBefore) {
         int successCount = 0;
         String workerId = workerIdGenerator.currentWorkerId();
 
         for (Object event : events) {
-            String eventId = extractEventId(event);
+            OutboxDeliveryKey key = extractDeliveryKey(event);
+            if (!eventService.claim(key, workerId, leaseExpiredBefore)) {
+                log.warn("跳过 delivery {}：claim 失败（不在 INIT/FAILED/lease 过期 PROCESSING 或已被其他 worker 持有）", key);
+                continue;
+            }
+
             try {
-                // 1. 抢占（INIT/FAILED → PROCESSING；并允许窃取 lease 过期的 PROCESSING）
-                if (!eventService.claim(eventId, workerId, leaseExpiredBefore)) {
-                    log.warn("跳过事件 {}: claim 失败（不在 INIT/FAILED/lease 过期 PROCESSING 或被其他 worker 持有）", eventId);
-                    continue;
-                }
-
-                // 2. 转换事件数据
-                Object eventData = eventMapper.mapToEventData(event);
-
-                // 3. 发布事件
-                publishEvent(eventData);
-
-                // 4. 标记成功
-                if (eventService.markSucceed(eventId, workerId)) {
+                OutboxDelivery delivery = deliveryReader.require(key);
+                channelPublisher.publish(delivery);
+                if (eventService.markSucceed(key, workerId)) {
                     successCount++;
                 } else {
-                    log.warn("事件 {} markSucceed 失败：可能已被 lease 过期回收", eventId);
+                    log.warn("delivery {} 已发布但 markSucceed 失败：可能已被 lease 过期回收", key);
                 }
-
-            } catch (Exception e) {
-                handleCompensationError(event, e);
+            } catch (TransportTargetMismatchException mismatch) {
+                markParked(key, workerId, mismatch);
+            } catch (Exception exception) {
+                markFailed(key, workerId, exception);
             }
         }
 
         return successCount;
     }
 
-    /**
-     * 发布事件
-     *
-     * @param eventData 事件数据
-     */
-    private void publishEvent(Object eventData) {
-        if (eventData instanceof DomainEventData<?> domainEventData) {
-            eventBus.domain().publish(EventProcessingMode.SYNC, domainEventData);
-        } else if (eventData instanceof IntegrationEventData<?> integrationEventData) {
-            eventBus.integration().publish(integrationEventData);
+    private void markParked(OutboxDeliveryKey key, String workerId, TransportTargetMismatchException mismatch) {
+        boolean marked = eventService.markParked(key, workerId, truncateErrorMessage(mismatch.getMessage(), 500));
+        if (marked) {
+            log.warn("delivery {} 的 transport target 不匹配，已标记 PARKED：worker={}", key, workerId, mismatch);
         } else {
-            throw new IllegalArgumentException("不支持的事件类型: " + eventData.getClass());
+            log.warn("delivery {} 的 transport target 不匹配但 markParked 失败：worker={}", key, workerId, mismatch);
         }
     }
 
-    /**
-     * 处理补偿异常
-     *
-     * @param event 事件对象
-     * @param e 异常
-     */
-    protected void handleCompensationError(Object event, Exception e) {
-        String eventId = extractEventId(event);
-        String workerId = workerIdGenerator.currentWorkerId();
-        log.error("事件补偿失败: {}", eventId, e);
-
-        // 标记为失败（截断错误信息，避免超长）
-        String errorMsg = truncateErrorMessage(e.getMessage(), 500);
-        boolean marked = eventService.markFailed(eventId, workerId, errorMsg);
-        if (!marked) {
-            log.warn("事件 {} 补偿异常后 markFailed 失败：worker={}，行可能已被其他 worker 抢回或不在 PROCESSING",
-                    eventId, workerId);
+    private void markFailed(OutboxDeliveryKey key, String workerId, Exception exception) {
+        String errorMsg = truncateErrorMessage(exception.getMessage(), 500);
+        boolean marked = eventService.markFailed(key, workerId, errorMsg);
+        if (marked) {
+            log.error("delivery {} 补偿失败，已标记 FAILED：worker={}", key, workerId, exception);
+        } else {
+            log.warn("delivery {} 补偿异常后 markFailed 失败：worker={}，行可能已被其他 worker 抢回或不在 PROCESSING",
+                    key, workerId, exception);
         }
     }
 
-    /**
-     * 批次间休眠
-     */
+    /** 批次间休眠。 */
     protected void sleepBetweenBatches() {
         try {
-            Thread.sleep(100); // 100ms
-        } catch (InterruptedException e) {
+            Thread.sleep(100);
+        } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
         }
     }
 
-    /**
-     * 截断错误信息
-     *
-     * @param message 错误信息
-     * @param maxLength 最大长度
-     * @return 截断后的错误信息
-     */
-    private String truncateErrorMessage(String message, int maxLength) {
+    private static String truncateErrorMessage(String message, int maxLength) {
         if (message == null) {
             return null;
         }
@@ -171,32 +138,15 @@ public abstract class CompensationExecutor implements EventCompensator {
                 : message;
     }
 
-    // ========== 子类需实现的抽象方法 ==========
+    // ========== 子类需实现的存储适配方法 ==========
 
-    /**
-     * 查询下一批待重试事件
-     *
-     * @param cursor             游标对象
-     * @param batchSize          批次大小
-     * @param lookBackSeconds    INIT 状态查询时间窗口
-     * @param leaseExpiredBefore PROCESSING lease 过期阈值（P0-4）
-     * @return 待重试的事件列表
-     */
-    protected abstract List<?> findNextRetryBatch(Object cursor, int batchSize, int lookBackSeconds, Instant leaseExpiredBefore);
+    /** 查询下一批待重试事件。 */
+    protected abstract List<?> findNextRetryBatch(
+            Object cursor, int batchSize, int lookBackSeconds, Instant leaseExpiredBefore);
 
-    /**
-     * 从事件中提取事件 ID
-     *
-     * @param event 事件对象
-     * @return 事件 ID
-     */
-    protected abstract String extractEventId(Object event);
+    /** Derives the exact persisted delivery identity from one selected storage row. */
+    protected abstract OutboxDeliveryKey extractDeliveryKey(Object event);
 
-    /**
-     * 从批次中提取游标
-     *
-     * @param events 事件列表
-     * @return 游标对象
-     */
+    /** 从批次中提取游标。 */
     protected abstract Object extractCursor(List<?> events);
 }

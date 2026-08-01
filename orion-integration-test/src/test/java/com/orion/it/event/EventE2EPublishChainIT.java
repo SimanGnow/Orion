@@ -41,20 +41,21 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * P3-1a-3 全链路回归 IT：保存聚合 → outbox 持久化 → AFTER_COMMIT → claim → domain bus publish →
- * markSucceed，端到端验证类型合并后事件发布链路语义不变。
+ * 全链路回归 IT：保存聚合 → outbox 持久化 → AFTER_COMMIT → claim → snapshot channel publish →
+ * exact-key markSucceed，验证 U2 之后的本地投递链路。
  *
  * <p><b>验收链路</b>（[09-P3-1a-3 验收②](../doc/project-refactor-plan/09-execution-plan-p3-1a.md)）：
  * <ol>
  *   <li>MockMvc 打 {@code OrderController} → {@code OrderCreateCmdHandler} → {@code Order.create()}
  *       → {@code raiseEvent(OrderCreatedEvent)}</li>
- *   <li>{@code DomainEventBatchProcessor.persistAndPublish}（事务内）→ outbox 保存 INIT 行 +
- *       发 {@code DomainEventTransactionCommittedEvent}</li>
- *   <li>事务提交 → {@code EventPublisherListener.handle(DomainEventTransactionCommittedEvent)}
+ *   <li>{@code DomainEventBatchProcessor}（事务内）→ durable publisher 保存 INIT delivery snapshots +
+ *       发 key-only committed event</li>
+ *   <li>事务提交 → {@code EventPublisherListener.handle(OutboxDeliveryTransactionCommittedEvent)}
  *       （AFTER_COMMIT 阶段，{@code @TransactionalEventListener}）</li>
- *   <li>{@code outboxEventService.claim(eventId, workerId)} → {@code eventBus.domain().publish} →
- *       {@code OrderCreatedEventHandler.handle} + {@link OrderCreatedHandlerProbe} 触发（领域事件本地投递）</li>
- *   <li>{@code outboxEventService.markSucceed(eventId, workerId)} → outbox 行状态 SUCCEED</li>
+ *   <li>{@code claim(OutboxDeliveryKey, workerId)} → reload persisted snapshot →
+ *       {@code OutboxChannelPublisher.publish(snapshot)} → {@code OrderCreatedEventHandler.handle} +
+ *       {@link OrderCreatedHandlerProbe} 触发（领域事件本地投递）</li>
+ *   <li>{@code markSucceed(OutboxDeliveryKey, workerId)} → exact outbox delivery 状态 SUCCEED</li>
  * </ol>
  *
  * <p><b>P1 review followup</b>：加 test-only {@link OrderCreatedHandlerProbe}（具名
