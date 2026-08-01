@@ -4,7 +4,7 @@
 > 权威裁决：[ADR-0008](./adr/0008-unified-event-model-and-bus.md)
 > 设计基线：[`../../docs/superpowers/specs/2026-07-30-unified-event-bus-merge-kickoff-design.md`](../../docs/superpowers/specs/2026-07-30-unified-event-bus-merge-kickoff-design.md)
 > 迁移指南：[`migration/2.3-unified-event-bus-upgrade.md`](./migration/2.3-unified-event-bus-upgrade.md)
-> 状态：**U0、U1、U3、U4 已验收；下一任务 U2**
+> 状态：**U0、U1、U3、U4 已验收；U2 已完成代码与非容器验证，待真实容器验收；尚无可启动的下一任务**
 > 版本策略：2.2 为 SR 退役终点；本计划在 **2.3 破坏性窗口**执行，终态零 Deprecated、零 Integration 兼容面。
 
 ---
@@ -174,6 +174,11 @@ U1；可与 U3 局部并行，U2 同时等待 U3/U4。
 ---
 
 ## U2 · 激活 DISTRIBUTED 扇出（2～3 天，不可逆点）
+
+> 实施状态（2026-08-01）：实现切片与 review follow-up 已提交，非容器门禁已通过；**U2 尚未验收，
+> V062 不得部署开闸，U5 不得启动**。本机 Docker daemon 不可用，真实 MySQL/Redis/Kafka
+> Testcontainers 矩阵和完整 reactor 零错误验证待恢复后执行。详见
+> [U2 部分验收记录](acceptance/09-execution-plan-2.x-unified-bus/2x-u2-distributed-fanout-activation.md)。
 
 ### 范围
 
