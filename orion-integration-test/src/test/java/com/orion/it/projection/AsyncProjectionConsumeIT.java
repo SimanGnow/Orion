@@ -1,17 +1,19 @@
 package com.orion.it.projection;
 
-import com.orion.core.event.integration.IntegrationEvent;
+import com.orion.api.annotation.Published;
+import com.orion.api.event.Delivery;
+import com.orion.api.event.DomainEvent;
+import com.orion.event.core.domain.EventHandlerRegistry;
 import com.orion.event.core.receive.ReceivedEventRepository;
-import com.orion.event.core.integration.BrokerPosition;
-import com.orion.event.core.integration.PositionedIntegrationEventData;
-import com.orion.event.core.integration.SimpleBrokerPosition;
+import com.orion.event.core.receive.BrokerPosition;
+import com.orion.event.core.receive.ReceivedEventEnvelope;
 import com.orion.it.fixture.MySqlContainerFixture;
 import com.orion.projection.Projection;
 import com.orion.projection.ProjectionCheckpointStore;
-import com.orion.projection.ProjectionIntegrationEventDataHandler;
+import com.orion.projection.ProjectionReceivedEventHandler;
 import com.orion.projection.jpa.JpaProjectionCheckpointStore;
 import com.orion.projection.jpa.ProjectionCheckpointEntity;
-import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
+import com.orion.spring.event.receive.ReceivedEventHandlerInvoker;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -39,7 +41,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * C3a 验收 ①：异步投影经 invoker 消费具体 IntegrationEvent 写读模型 + checkpoint；
+ * C3a/U4 验收 ①：异步投影经中立 invoker 消费纯 DomainEvent 写读模型 + checkpoint；
  * 同一 (consumer_id, event_id) 重复投递仅生效一次（复用 invoker 幂等，非自造第四层）。
  *
  * <p>真 MySQL + 真实 {@link JpaProjectionCheckpointStore} + 真实 {@link ReceivedEventRepository}。</p>
@@ -58,7 +60,7 @@ class AsyncProjectionConsumeIT {
     static final MySQLContainer MYSQL = MySqlContainerFixture.newContainer();
 
     @Autowired
-    IntegrationEventHandlerInvoker invoker;
+    ReceivedEventHandlerInvoker invoker;
 
     @Autowired
     ReceivedEventRepository receivedEventRepository;
@@ -86,8 +88,8 @@ class AsyncProjectionConsumeIT {
     void consume_writesProjectionCheckpointAndReceivedEvent() {
         registerHandler();
 
-        TestIntegrationEvent payload = new TestIntegrationEvent();
-        invoker.consume(new TestPositionedEventData(payload, "order-events", 0, 42L));
+        TestDomainEvent payload = new TestDomainEvent();
+        invoker.consume(envelope(payload, "order-events", 0, 42L));
 
         assertThat(projectionCalls.get()).as("Projection.on 调用一次").isEqualTo(1);
         assertThat(checkCountRepository.count()).as("读模型落库").isEqualTo(1);
@@ -105,9 +107,9 @@ class AsyncProjectionConsumeIT {
     void duplicateConsume_projectionOnlyOnce() {
         registerHandler();
 
-        TestIntegrationEvent payload = new TestIntegrationEvent();
-        TestPositionedEventData first = new TestPositionedEventData(payload, "order-events", 0, 10L);
-        TestPositionedEventData redelivery = new TestPositionedEventData(payload, "order-events", 0, 10L);
+        TestDomainEvent payload = new TestDomainEvent();
+        ReceivedEventEnvelope<TestDomainEvent> first = envelope(payload, "order-events", 0, 10L);
+        ReceivedEventEnvelope<TestDomainEvent> redelivery = envelope(payload, "order-events", 0, 10L);
 
         invoker.consume(first);
         invoker.consume(redelivery);
@@ -118,18 +120,18 @@ class AsyncProjectionConsumeIT {
     }
 
     private void registerHandler() {
-        Projection<TestIntegrationEvent> projection = new Projection<>() {
+        Projection<TestDomainEvent> projection = new Projection<>() {
             @Override
-            public void on(TestIntegrationEvent event) {
+            public void on(TestDomainEvent event) {
                 projectionCalls.incrementAndGet();
                 checkCountRepository.save(new CheckCountEntity(event.getId(), 1));
             }
             @Override
             public String projectionName() { return "AsyncConsumeProjection"; }
         };
-        invoker.registerEventDataHandler(
-                TestIntegrationEvent.class,
-                new ProjectionIntegrationEventDataHandler<>(projection, checkpointStore));
+        invoker.registerHandler(
+                TestDomainEvent.class,
+                new ProjectionReceivedEventHandler<>(projection, checkpointStore));
     }
 
     // --- TestApplication ---
@@ -144,8 +146,9 @@ class AsyncProjectionConsumeIT {
     @EnableJpaRepositories(basePackages = {"com.orion.it.projection", "com.orion.jpa.repository", "com.orion.projection.jpa"})
     static class TestApplication {
         @Bean
-        IntegrationEventHandlerInvoker integrationEventHandlerInvoker(ReceivedEventRepository repo) {
-            return new IntegrationEventHandlerInvoker(repo, "async-consume-consumer");
+        ReceivedEventHandlerInvoker receivedEventHandlerInvoker(ReceivedEventRepository repo) {
+            return new ReceivedEventHandlerInvoker(
+                    repo, new EventHandlerRegistry(), "async-consume-consumer");
         }
         @Bean
         ReceivedEventRepository receivedEventRepository(com.orion.jpa.repository.ReceivedEventJpaRepository jpaRepo) {
@@ -159,30 +162,18 @@ class AsyncProjectionConsumeIT {
 
     // --- fixtures ---
 
-    static class TestIntegrationEvent extends IntegrationEvent {
-        TestIntegrationEvent() { super(); }
+    @Published(delivery = Delivery.DISTRIBUTED, topic = "order-events")
+    static class TestDomainEvent implements DomainEvent {
+        private final String id = java.util.UUID.randomUUID().toString();
+        @Override public String getId() { return id; }
+        @Override public Instant getRaisedAt() { return Instant.EPOCH; }
     }
 
-    static class TestPositionedEventData implements PositionedIntegrationEventData<TestIntegrationEvent> {
-        private final TestIntegrationEvent payload;
-        private final String topic;
-        private final int partition;
-        private final long offset;
-
-        TestPositionedEventData(TestIntegrationEvent payload, String topic, int partition, long offset) {
-            this.payload = payload;
-            this.topic = topic;
-            this.partition = partition;
-            this.offset = offset;
-        }
-
-        @Override public BrokerPosition getBrokerPosition() {
-            return SimpleBrokerPosition.kafka(topic, partition, offset);
-        }
-        @Override public String getEventId() { return payload.getId(); }
-        @Override public Instant getTimestamp() { return Instant.now(); }
-        @Override public String getTopic() { return topic; }
-        @Override public TestIntegrationEvent getPayload() { return payload; }
-        @Override public Class<TestIntegrationEvent> getType() { return TestIntegrationEvent.class; }
+    private static ReceivedEventEnvelope<TestDomainEvent> envelope(
+            TestDomainEvent payload, String topic, int partition, long offset) {
+        return ReceivedEventEnvelope.canonical(
+                payload.getId(), Instant.now(), TestDomainEvent.class.getName(), 1,
+                topic, payload.getId(), null, payload,
+                BrokerPosition.kafka(topic, partition, offset));
     }
 }

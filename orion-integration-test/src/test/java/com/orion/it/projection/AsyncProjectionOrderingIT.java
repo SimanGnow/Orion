@@ -1,12 +1,14 @@
 package com.orion.it.projection;
 
-import com.orion.api.annotation.Subscribe;
-import com.orion.api.event.data.IntegrationEventData;
-import com.orion.core.event.integration.IntegrationEvent;
-import com.orion.event.core.receive.ReceivedEventRepository;
+import com.orion.api.annotation.Published;
+import com.orion.api.event.Delivery;
+import com.orion.api.event.DomainEvent;
 import com.orion.event.core.codec.EventJsonCodec;
-import com.orion.event.core.integration.IntegrationEventTopicProvider;
-import com.orion.event.core.integration.IntegrationEventTypeResolver;
+import com.orion.event.core.domain.EventHandlerRegistry;
+import com.orion.event.core.receive.EventTopicProvider;
+import com.orion.event.core.receive.ReceivedEventRepository;
+import com.orion.event.core.registry.DefaultEventTypeRegistry;
+import com.orion.event.core.registry.RegisteredEvent;
 import com.orion.eventbus.kafka.codec.GsonEventJsonCodec;
 import com.orion.eventbus.kafka.config.KafkaConsumerAutoConfig;
 import com.orion.eventbus.kafka.config.properties.KafkaEventBusProperties;
@@ -15,8 +17,8 @@ import com.orion.it.fixture.MySqlContainerFixture;
 import com.orion.projection.Projection;
 import com.orion.projection.ProjectionCheckpointStore;
 import com.orion.projection.jpa.JpaProjectionCheckpointStore;
-import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
 import com.orion.spring.event.projection.AsyncProjectionRegistrar;
+import com.orion.spring.event.receive.ReceivedEventHandlerInvoker;
 import jakarta.persistence.EntityManager;
 import org.apache.kafka.clients.admin.AdminClient;
 import org.apache.kafka.clients.admin.AdminClientConfig;
@@ -90,6 +92,7 @@ class AsyncProjectionOrderingIT {
 
     static final int PARTITIONS = 3;
     static final String TOPIC = "c3b.projection.order";
+    static final String EVENT_TYPE = "c3b.projection.order-event";
     static final String GROUP = "c3b-projection-order";
     static final EventJsonCodec CODEC = new GsonEventJsonCodec();
 
@@ -186,9 +189,17 @@ class AsyncProjectionOrderingIT {
         properties.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
         properties.put(ProducerConfig.ACKS_CONFIG, "all");
         try (KafkaProducer<String, String> producer = new KafkaProducer<>(properties)) {
-            String value = CODEC.encode(new OrderEventData(payload));
+            String value = canonicalEnvelope(payload, key);
             producer.send(new ProducerRecord<>(TOPIC, key, value)).get(15, TimeUnit.SECONDS);
         }
+    }
+
+    private static String canonicalEnvelope(OrderEvent payload, String partitionKey) {
+        return "{\"eventId\":\"" + payload.getId() + "\","
+                + "\"timestamp\":\"" + payload.getRaisedAt() + "\","
+                + "\"eventType\":\"" + EVENT_TYPE + "\",\"schemaVersion\":1,"
+                + "\"topic\":\"" + TOPIC + "\",\"partitionKey\":\"" + partitionKey + "\","
+                + "\"originConsumerId\":null,\"payload\":" + CODEC.encode(payload) + "}";
     }
 
     private static PartitionProbe partitionsOfKey(String partitionKey, int expectedMatches) {
@@ -238,22 +249,19 @@ class AsyncProjectionOrderingIT {
 
         @Bean
         EventJsonCodec eventJsonCodec() {
-            return new GsonEventJsonCodec();
+            DefaultEventTypeRegistry registry = new DefaultEventTypeRegistry();
+            registry.register(EVENT_TYPE, 1, OrderEvent.class);
+            return new GsonEventJsonCodec(null, registry);
         }
 
         @Bean
-        IntegrationEventTopicProvider topicProvider() {
+        EventTopicProvider topicProvider() {
             return () -> Set.of(TOPIC);
         }
 
         @Bean
-        IntegrationEventTypeResolver typeResolver() {
-            return topic -> TOPIC.equals(topic) ? OrderEvent.class : null;
-        }
-
-        @Bean
-        IntegrationEventHandlerInvoker integrationEventHandlerInvoker(ReceivedEventRepository repo) {
-            return new IntegrationEventHandlerInvoker(repo, GROUP);
+        ReceivedEventHandlerInvoker receivedEventHandlerInvoker(ReceivedEventRepository repo) {
+            return new ReceivedEventHandlerInvoker(repo, new EventHandlerRegistry(), GROUP);
         }
 
         @Bean
@@ -272,25 +280,39 @@ class AsyncProjectionOrderingIT {
             return new OrderingProjection();
         }
 
-        /** 生产 registrar 路径：扫描 Projection bean → registerEventDataHandler。 */
+        /** 生产 registrar 路径：扫描 Projection bean → 注册中立 envelope handler。 */
         @Bean
         AsyncProjectionRegistrar asyncProjectionRegistrar(
-                IntegrationEventHandlerInvoker invoker,
+                ReceivedEventHandlerInvoker invoker,
                 ProjectionCheckpointStore store,
                 ApplicationContext ctx) {
             return new AsyncProjectionRegistrar(invoker, store, ctx);
         }
     }
 
-    @Subscribe(TOPIC)
-    static class OrderEvent extends IntegrationEvent {
+    @Published(delivery = Delivery.DISTRIBUTED, topic = TOPIC)
+    @RegisteredEvent(type = EVENT_TYPE, version = 1)
+    static class OrderEvent implements DomainEvent {
+        private final String id;
+        private final Instant raisedAt;
         private final String arId;
         private final int seq;
 
         OrderEvent(String arId, int seq) {
-            super();
+            this.id = UUID.randomUUID().toString();
+            this.raisedAt = Instant.now();
             this.arId = arId;
             this.seq = seq;
+        }
+
+        @Override
+        public String getId() {
+            return id;
+        }
+
+        @Override
+        public Instant getRaisedAt() {
+            return raisedAt;
         }
 
         @Override
@@ -317,37 +339,4 @@ class AsyncProjectionOrderingIT {
         }
     }
 
-    static class OrderEventData implements IntegrationEventData<OrderEvent> {
-        private final OrderEvent payload;
-        private final String eventId = "env-" + UUID.randomUUID();
-
-        OrderEventData(OrderEvent payload) {
-            this.payload = payload;
-        }
-
-        @Override
-        public String getEventId() {
-            return eventId;
-        }
-
-        @Override
-        public Instant getTimestamp() {
-            return Instant.now();
-        }
-
-        @Override
-        public String getTopic() {
-            return TOPIC;
-        }
-
-        @Override
-        public OrderEvent getPayload() {
-            return payload;
-        }
-
-        @Override
-        public Class<OrderEvent> getType() {
-            return OrderEvent.class;
-        }
-    }
 }

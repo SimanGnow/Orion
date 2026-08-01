@@ -1,11 +1,12 @@
 package com.orion.it.projection;
 
-import com.orion.core.event.integration.IntegrationEvent;
+import com.orion.api.annotation.Published;
+import com.orion.api.event.Delivery;
+import com.orion.api.event.DomainEvent;
 import com.orion.core.outbox.OutboxEventFactory;
 import com.orion.event.bus.EventBus;
-import com.orion.event.core.integration.BrokerPosition;
-import com.orion.event.core.integration.PositionedIntegrationEventData;
-import com.orion.event.core.integration.SimpleBrokerPosition;
+import com.orion.event.core.receive.BrokerPosition;
+import com.orion.event.core.receive.ReceivedEventEnvelope;
 import com.orion.eventbus.kafka.config.KafkaConsumerAutoConfig;
 import com.orion.eventbus.kafka.config.KafkaTopicAdminAutoConfig;
 import com.orion.eventbus.kafka.config.OrionEventBusKafkaAutoConfig;
@@ -20,8 +21,8 @@ import com.orion.projection.Projection;
 import com.orion.projection.ProjectionCheckpointStore;
 import com.orion.projection.jpa.JpaProjectionCheckpointStore;
 import com.orion.projection.jpa.ProjectionCheckpointEntity;
-import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
 import com.orion.spring.event.projection.AsyncProjectionRegistrar;
+import com.orion.spring.event.receive.ReceivedEventHandlerInvoker;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -52,7 +53,7 @@ import static org.mockito.Mockito.mock;
 /**
  * C3a review followup #2 P1：生产 AutoConfig 链闭合证明。
  *
- * <p><b>不</b>手工提供 {@link IntegrationEventHandlerInvoker} /
+ * <p><b>不</b>手工提供 {@link ReceivedEventHandlerInvoker} /
  * {@link ProjectionCheckpointStore} / {@link AsyncProjectionRegistrar}——三者须经
  * {@code @EnableAutoConfiguration} + imports 自动发现：
  * {@code OrionJpaAutoConfig}→repo → {@code OrionJpaStarterAutoConfig}→invoker →
@@ -84,7 +85,7 @@ class AsyncProjectionAutoConfigIT {
     static final MySQLContainer MYSQL = MySqlContainerFixture.newContainer();
 
     @Autowired
-    IntegrationEventHandlerInvoker invoker;
+    ReceivedEventHandlerInvoker invoker;
 
     @Autowired
     ProjectionCheckpointStore checkpointStore;
@@ -112,8 +113,8 @@ class AsyncProjectionAutoConfigIT {
     @Test
     @DisplayName("registrar 已注册：consume 具体事件实际派发 Projection 并写 checkpoint")
     void autoRegisteredProjection_consumeDispatchesAndCheckpoints() {
-        TestIntegrationEvent payload = new TestIntegrationEvent();
-        invoker.consume(new TestPositionedEventData(payload, "autoconfig-topic", 0, 7L));
+        TestDomainEvent payload = new TestDomainEvent();
+        invoker.consume(envelope(payload, "autoconfig-topic", 0, 7L));
 
         assertThat(recordingProjection.received.get())
                 .as("经生产 registrar 注册的 Projection 须被 consume 命中")
@@ -180,17 +181,18 @@ class AsyncProjectionAutoConfigIT {
         }
     }
 
-    static class TestIntegrationEvent extends IntegrationEvent {
-        TestIntegrationEvent() {
-            super();
-        }
+    @Published(delivery = Delivery.DISTRIBUTED, topic = "autoconfig-topic")
+    static class TestDomainEvent implements DomainEvent {
+        private final String id = java.util.UUID.randomUUID().toString();
+        @Override public String getId() { return id; }
+        @Override public Instant getRaisedAt() { return Instant.EPOCH; }
     }
 
-    static class RecordingProjection implements Projection<TestIntegrationEvent> {
-        final AtomicReference<TestIntegrationEvent> received = new AtomicReference<>();
+    static class RecordingProjection implements Projection<TestDomainEvent> {
+        final AtomicReference<TestDomainEvent> received = new AtomicReference<>();
 
         @Override
-        public void on(TestIntegrationEvent event) {
+        public void on(TestDomainEvent event) {
             received.set(event);
         }
 
@@ -200,47 +202,11 @@ class AsyncProjectionAutoConfigIT {
         }
     }
 
-    static class TestPositionedEventData implements PositionedIntegrationEventData<TestIntegrationEvent> {
-        private final TestIntegrationEvent payload;
-        private final String topic;
-        private final int partition;
-        private final long offset;
-
-        TestPositionedEventData(TestIntegrationEvent payload, String topic, int partition, long offset) {
-            this.payload = payload;
-            this.topic = topic;
-            this.partition = partition;
-            this.offset = offset;
-        }
-
-        @Override
-        public BrokerPosition getBrokerPosition() {
-            return SimpleBrokerPosition.kafka(topic, partition, offset);
-        }
-
-        @Override
-        public String getEventId() {
-            return payload.getId();
-        }
-
-        @Override
-        public Instant getTimestamp() {
-            return Instant.now();
-        }
-
-        @Override
-        public String getTopic() {
-            return topic;
-        }
-
-        @Override
-        public TestIntegrationEvent getPayload() {
-            return payload;
-        }
-
-        @Override
-        public Class<TestIntegrationEvent> getType() {
-            return TestIntegrationEvent.class;
-        }
+    private static ReceivedEventEnvelope<TestDomainEvent> envelope(
+            TestDomainEvent payload, String topic, int partition, long offset) {
+        return ReceivedEventEnvelope.canonical(
+                payload.getId(), Instant.now(), TestDomainEvent.class.getName(), 1,
+                topic, payload.getId(), null, payload,
+                BrokerPosition.kafka(topic, partition, offset));
     }
 }

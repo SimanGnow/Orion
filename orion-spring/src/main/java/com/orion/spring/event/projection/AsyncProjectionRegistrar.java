@@ -1,10 +1,12 @@
 package com.orion.spring.event.projection;
 
-import com.orion.api.event.IntegrationEvent;
+import com.orion.api.annotation.Published;
+import com.orion.api.event.Delivery;
+import com.orion.api.event.DomainEvent;
 import com.orion.projection.Projection;
 import com.orion.projection.ProjectionCheckpointStore;
-import com.orion.projection.ProjectionIntegrationEventDataHandler;
-import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
+import com.orion.projection.ProjectionReceivedEventHandler;
+import com.orion.spring.event.receive.ReceivedEventHandlerInvoker;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.SmartInitializingSingleton;
@@ -14,21 +16,22 @@ import org.springframework.core.ResolvableType;
 import java.util.Map;
 
 /**
- * C3a 生产接线：扫描所有 {@link Projection} bean，构造 {@link ProjectionIntegrationEventDataHandler}
- * 注册到 {@link IntegrationEventHandlerInvoker}（envelope-aware handler），实现异步投影接入集成消费链。
+ * U4 生产接线：扫描所有 {@link Projection} bean，构造 {@link ProjectionReceivedEventHandler}
+ * 注册到 {@link ReceivedEventHandlerInvoker}，实现异步投影接入中立 broker 消费链。
  *
  * <p>异步通道的注册器（与同步通道 {@code DomainProjectionRegistrar} 对称）：
- * 扫描 Projection bean -> 构造 handler -> registerEventDataHandler(eventType, handler) ->
+ * 扫描 Projection bean -> 构造 handler -> registerHandler(eventType, handler) ->
  * invoker consume() 内同事务调用（received_event save 后）。</p>
  *
  * <p><b>事件类型硬约束</b>（C3a 静默漏投影修复）：resolved event type 必须是<b>具体的</b>
- * {@link IntegrationEvent} 子类（非接口、非抽象类、非 DomainEvent）。invoker 按 payload.getClass()
- * 精确查表，非具体 IntegrationEvent 子类的注册永远不会被命中 -> invoker 无 handler 静默成功 ->
+ * {@link DomainEvent} 实现类，并显式声明 {@link Published} 为
+ * {@link Delivery#DISTRIBUTED} 或 {@link Delivery#LOCAL_FIRST}。invoker 按 payload.getClass()
+ * 精确查表，非具体 DomainEvent 类型的注册永远不会被命中 -> invoker 无 handler 静默成功 ->
  * 幂等跳过 -> 丢事件。启动期 fail-fast 拒绝以下情况：
  * <ul>
  *   <li>泛型解析失败（null / Object）</li>
- *   <li>{@code Projection<Event>} 或 {@code Projection<DomainEvent>}（非 IntegrationEvent）</li>
- *   <li>{@code Projection<IntegrationEvent>}（接口本身，非具体子类）</li>
+ *   <li>{@code Projection<Event>} 或 {@code Projection<DomainEvent>}（接口本身）</li>
+ *   <li>未标注或仅本地 {@code @Published} 的事件</li>
  *   <li>抽象类（无法实例化为 payload）</li>
  * </ul>
  *
@@ -38,7 +41,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class AsyncProjectionRegistrar implements SmartInitializingSingleton {
 
-    private final IntegrationEventHandlerInvoker invoker;
+    private final ReceivedEventHandlerInvoker invoker;
     private final ProjectionCheckpointStore checkpointStore;
     private final ApplicationContext applicationContext;
 
@@ -55,16 +58,16 @@ public class AsyncProjectionRegistrar implements SmartInitializingSingleton {
             Class<?> eventType = resolveEventType(projection);
             validateEventType(projection, eventType);
 
-            ProjectionIntegrationEventDataHandler handler =
-                    new ProjectionIntegrationEventDataHandler(projection, checkpointStore);
-            invoker.registerEventDataHandler((Class) eventType, handler);
+            ProjectionReceivedEventHandler handler =
+                    new ProjectionReceivedEventHandler(projection, checkpointStore);
+            invoker.registerHandler((Class) eventType, handler);
             log.info("注册异步投影: {} eventType={} projectionName={}",
                     projection.getClass().getSimpleName(), eventType.getSimpleName(), projection.projectionName());
         }
     }
 
     /**
-     * 校验事件类型：必须是具体的 IntegrationEvent 子类。
+     * 校验事件类型：必须是具体且显式发布到 broker 的 DomainEvent。
      * 非具体类型 -> 启动期 fail-fast（防 invoker 无 handler 静默成功 -> 幂等跳过 -> 丢事件）。
      */
     private void validateEventType(Projection<?> projection, Class<?> eventType) {
@@ -74,16 +77,15 @@ public class AsyncProjectionRegistrar implements SmartInitializingSingleton {
                             + "（Projection<E extends Event> 泛型 E 未解析为具体类）"
                             + " -- 启动期 fail-fast");
         }
-        if (!IntegrationEvent.class.isAssignableFrom(eventType)) {
+        if (!DomainEvent.class.isAssignableFrom(eventType)) {
             throw new IllegalStateException(
                     "异步投影[" + projection.getClass().getName() + "]事件类型 " + eventType.getName()
-                            + " 不是 IntegrationEvent 子类（异步通道仅消费 IntegrationEvent）"
-                            + " -- 启动期 fail-fast（invoker 按具体 IntegrationEvent payload 查表，"
-                            + "非 IntegrationEvent 类型永远不会被命中 -> 静默丢事件）");
+                            + " 不是 DomainEvent（异步通道仅消费 DomainEvent）"
+                            + " -- 启动期 fail-fast（invoker 按具体 DomainEvent payload 查表）");
         }
-        if (eventType == IntegrationEvent.class) {
+        if (eventType == DomainEvent.class || eventType.isInterface()) {
             throw new IllegalStateException(
-                    "异步投影[" + projection.getClass().getName() + "]事件类型是 IntegrationEvent 接口本身"
+                    "异步投影[" + projection.getClass().getName() + "]事件类型 " + eventType.getName() + " 是接口"
                             + "（需具体子类如 OrderCreatedEvent）-- 启动期 fail-fast"
                             + "（invoker 按 payload.getClass() 精确查表，接口本身不会被命中）");
         }
@@ -92,6 +94,22 @@ public class AsyncProjectionRegistrar implements SmartInitializingSingleton {
                     "异步投影[" + projection.getClass().getName() + "]事件类型 " + eventType.getName()
                             + " 是抽象类（需具体子类）-- 启动期 fail-fast"
                             + "（invoker 按 payload.getClass() 精确查表，抽象类不会被命中）");
+        }
+        Published published = eventType.getAnnotation(Published.class);
+        if (published == null) {
+            throw new IllegalStateException(
+                    "异步投影[" + projection.getClass().getName() + "]事件类型 " + eventType.getName()
+                            + " 未声明 @Published -- 启动期 fail-fast");
+        }
+        if (published.delivery() == Delivery.LOCAL) {
+            throw new IllegalStateException(
+                    "异步投影[" + projection.getClass().getName() + "]事件类型 " + eventType.getName()
+                            + " delivery=LOCAL，不能注册 broker-only handler -- 启动期 fail-fast");
+        }
+        if (published.topic().isBlank()) {
+            throw new IllegalStateException(
+                    "异步投影[" + projection.getClass().getName() + "]事件类型 " + eventType.getName()
+                            + " @Published.topic 为空 -- 启动期 fail-fast");
         }
     }
 

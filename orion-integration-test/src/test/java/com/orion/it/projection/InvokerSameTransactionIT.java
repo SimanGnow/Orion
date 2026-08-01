@@ -1,17 +1,18 @@
 package com.orion.it.projection;
 
-import com.orion.api.event.data.IntegrationEventData;
-import com.orion.core.event.integration.IntegrationEvent;
+import com.orion.api.annotation.Published;
+import com.orion.api.event.Delivery;
+import com.orion.api.event.DomainEvent;
+import com.orion.event.core.domain.EventHandlerRegistry;
 import com.orion.event.core.receive.ReceivedEventRepository;
-import com.orion.event.core.integration.BrokerPosition;
-import com.orion.event.core.integration.PositionedIntegrationEventData;
-import com.orion.event.core.integration.SimpleBrokerPosition;
+import com.orion.event.core.receive.BrokerPosition;
+import com.orion.event.core.receive.ReceivedEventEnvelope;
 import com.orion.it.fixture.MySqlContainerFixture;
 import com.orion.projection.Projection;
 import com.orion.projection.ProjectionCheckpoint;
 import com.orion.projection.ProjectionCheckpointStore;
-import com.orion.projection.ProjectionIntegrationEventDataHandler;
-import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
+import com.orion.projection.ProjectionReceivedEventHandler;
+import com.orion.spring.event.receive.ReceivedEventHandlerInvoker;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -68,7 +69,7 @@ class InvokerSameTransactionIT {
     static final MySQLContainer MYSQL = MySqlContainerFixture.newContainer();
 
     @Autowired
-    IntegrationEventHandlerInvoker invoker;
+    ReceivedEventHandlerInvoker invoker;
 
     @Autowired
     ReceivedEventRepository receivedEventRepository;
@@ -83,9 +84,9 @@ class InvokerSameTransactionIT {
     @DisplayName("checkpoint 写入后异常 -> received_event + read model + checkpoint 三写同事务回滚")
     void checkpointWriteThenException_rollsBackAllThree() {
         // 构造投影：写读模型 via repository
-        Projection<TestIntegrationEvent> projection = new Projection<>() {
+        Projection<TestDomainEvent> projection = new Projection<>() {
             @Override
-            public void on(TestIntegrationEvent event) {
+            public void on(TestDomainEvent event) {
                 checkCountRepository.save(new CheckCountEntity(event.getId(), 1));
             }
             @Override
@@ -105,13 +106,13 @@ class InvokerSameTransactionIT {
         };
 
         // 注册 handler
-        ProjectionIntegrationEventDataHandler<TestIntegrationEvent> handler =
-                new ProjectionIntegrationEventDataHandler<>(projection, checkpointStore);
-        invoker.registerEventDataHandler(TestIntegrationEvent.class, handler);
+        ProjectionReceivedEventHandler<TestDomainEvent> handler =
+                new ProjectionReceivedEventHandler<>(projection, checkpointStore);
+        invoker.registerHandler(TestDomainEvent.class, handler);
 
-        // 构造 positioned IntegrationEventData
-        TestIntegrationEvent payload = new TestIntegrationEvent();
-        TestPositionedEventData eventData = new TestPositionedEventData(payload);
+        // 构造带 Kafka 位点的中立 envelope
+        TestDomainEvent payload = new TestDomainEvent();
+        ReceivedEventEnvelope<TestDomainEvent> eventData = positioned(payload);
 
         // consume 抛异常
         assertThatThrownBy(() -> invoker.consume(eventData))
@@ -141,12 +142,12 @@ class InvokerSameTransactionIT {
     }
 
     @Test
-    @DisplayName("缺位点 fail-fast：非 PositionedIntegrationEventData -> 抛异常 + 回滚 + 投影未执行")
+    @DisplayName("缺位点 fail-fast：中立 envelope 无 broker position -> 抛异常 + 回滚 + 投影未执行")
     void nonPositionedEnvelope_failsFast() {
         AtomicBoolean projectionInvoked = new AtomicBoolean(false);
-        Projection<TestIntegrationEvent> projection = new Projection<>() {
+        Projection<TestDomainEvent> projection = new Projection<>() {
             @Override
-            public void on(TestIntegrationEvent event) {
+            public void on(TestDomainEvent event) {
                 projectionInvoked.set(true);
                 checkCountRepository.save(new CheckCountEntity(event.getId(), 1));
             }
@@ -154,25 +155,21 @@ class InvokerSameTransactionIT {
             public String projectionName() { return "TestProjection"; }
         };
         ProjectionCheckpointStore checkpointStore = checkpoint -> {};
-        ProjectionIntegrationEventDataHandler<TestIntegrationEvent> handler =
-                new ProjectionIntegrationEventDataHandler<>(projection, checkpointStore);
-        invoker.registerEventDataHandler(TestIntegrationEvent.class, handler);
+        ProjectionReceivedEventHandler<TestDomainEvent> handler =
+                new ProjectionReceivedEventHandler<>(projection, checkpointStore);
+        invoker.registerHandler(TestDomainEvent.class, handler);
 
-        // 非 positioned 的 IntegrationEventData
-        TestIntegrationEvent payload = new TestIntegrationEvent();
-        IntegrationEventData<TestIntegrationEvent> nonPositioned = new IntegrationEventData<>() {
-            @Override public String getEventId() { return payload.getId(); }
-            @Override public Instant getTimestamp() { return Instant.now(); }
-            @Override public String getTopic() { return "test-topic"; }
-            @Override public TestIntegrationEvent getPayload() { return payload; }
-            @Override public Class<TestIntegrationEvent> getType() { return TestIntegrationEvent.class; }
-        };
+        // 中立 envelope 缺失 broker position
+        TestDomainEvent payload = new TestDomainEvent();
+        ReceivedEventEnvelope<TestDomainEvent> nonPositioned = new ReceivedEventEnvelope<>(
+                payload.getId(), Instant.now(), TestDomainEvent.class.getName(), 1,
+                "test-topic", payload.getId(), null, payload, null);
 
         assertThatThrownBy(() -> invoker.consume(nonPositioned))
                 .satisfies(ex -> {
                     boolean found = false;
                     for (Throwable t = ex; t != null; t = t.getCause()) {
-                        if (t.getMessage() != null && t.getMessage().contains("fail-fast")) {
+                        if (t.getMessage() != null && t.getMessage().contains("position")) {
                             found = true; break;
                         }
                     }
@@ -200,8 +197,9 @@ class InvokerSameTransactionIT {
     @EnableJpaRepositories(basePackages = {"com.orion.it.projection", "com.orion.jpa.repository", "com.orion.projection.jpa"})
     static class TestApplication {
         @Bean
-        IntegrationEventHandlerInvoker integrationEventHandlerInvoker(ReceivedEventRepository repo) {
-            return new IntegrationEventHandlerInvoker(repo, "projection-consumer");
+        ReceivedEventHandlerInvoker receivedEventHandlerInvoker(ReceivedEventRepository repo) {
+            return new ReceivedEventHandlerInvoker(
+                    repo, new EventHandlerRegistry(), "projection-consumer");
         }
         @Bean
         ReceivedEventRepository receivedEventRepository(com.orion.jpa.repository.ReceivedEventJpaRepository jpaRepo) {
@@ -211,20 +209,17 @@ class InvokerSameTransactionIT {
 
     // --- Test fixtures (top-level for JPA scanning) ---
 
-    static class TestIntegrationEvent extends com.orion.core.event.integration.IntegrationEvent {
-        TestIntegrationEvent() { super(); }
+    @Published(delivery = Delivery.DISTRIBUTED, topic = "test-topic")
+    static class TestDomainEvent implements DomainEvent {
+        private final String id = java.util.UUID.randomUUID().toString();
+        @Override public String getId() { return id; }
+        @Override public Instant getRaisedAt() { return Instant.EPOCH; }
     }
 
-    static class TestPositionedEventData implements PositionedIntegrationEventData<TestIntegrationEvent> {
-        private final TestIntegrationEvent payload;
-        TestPositionedEventData(TestIntegrationEvent payload) { this.payload = payload; }
-        @Override public BrokerPosition getBrokerPosition() {
-            return SimpleBrokerPosition.kafka("test-topic", 0, 42L);
-        }
-        @Override public String getEventId() { return payload.getId(); }
-        @Override public Instant getTimestamp() { return Instant.now(); }
-        @Override public String getTopic() { return "test-topic"; }
-        @Override public TestIntegrationEvent getPayload() { return payload; }
-        @Override public Class<TestIntegrationEvent> getType() { return TestIntegrationEvent.class; }
+    private static ReceivedEventEnvelope<TestDomainEvent> positioned(TestDomainEvent payload) {
+        return ReceivedEventEnvelope.canonical(
+                payload.getId(), Instant.now(), TestDomainEvent.class.getName(), 1,
+                "test-topic", payload.getId(), null, payload,
+                BrokerPosition.kafka("test-topic", 0, 42L));
     }
 }

@@ -1,21 +1,23 @@
 package com.orion.it.cqrs.fidelity.redis;
 
 import com.orion.api.annotation.QueryHandler;
-import com.orion.api.annotation.Subscribe;
+import com.orion.api.annotation.Published;
 import com.orion.api.command.Query;
-import com.orion.api.event.data.IntegrationEventData;
+import com.orion.api.event.Delivery;
+import com.orion.api.event.DomainEvent;
 import com.orion.core.application.RequestHandler;
 import com.orion.core.application.mediator.IMediator;
-import com.orion.core.event.integration.IntegrationEvent;
 import com.orion.core.outbox.OutboxEventFactory;
-import com.orion.event.bus.IntegrationEventBus;
-import com.orion.event.core.integration.IntegrationEventTopicProvider;
-import com.orion.event.core.integration.IntegrationEventTypeResolver;
+import com.orion.event.core.receive.EventTopicProvider;
+import com.orion.event.core.registry.DefaultEventTypeRegistry;
+import com.orion.event.core.registry.EventTypeRegistry;
+import com.orion.event.core.registry.RegisteredEvent;
 import com.orion.eventbus.kafka.KafkaEventBus;
 import com.orion.eventbus.kafka.config.KafkaConsumerAutoConfig;
 import com.orion.eventbus.kafka.config.KafkaTopicAdminAutoConfig;
 import com.orion.eventbus.kafka.config.OrionEventBusKafkaAutoConfig;
 import com.orion.eventbus.redis.RedisStreamPendingRecoveryScheduler;
+import com.orion.eventbus.redis.RedisStreamService;
 import com.orion.eventbus.redis.config.properties.RedisStreamProperties;
 import com.orion.it.fixture.MySqlContainerFixture;
 import com.orion.it.fixture.RedisContainerFixture;
@@ -77,6 +79,7 @@ import static org.mockito.Mockito.mock;
  * {@code OrionEventBusKafkaAutoConfig}，不加载即不实例化）；Redis 翼（发布 + 消费）经
  * {@code AutoConfiguration.imports} 全量发现自达。投影链（invoker / checkpoint store /
  * {@code AsyncProjectionRegistrar}）全部来自生产装配，<b>禁手写三关键 bean 替身</b>（C6b 红线）。
+ * U4 事件输入为纯 {@link DomainEvent} 的 canonical JSON，不经过旧 Integration 包装。
  *
  * <p>独立子包 {@code it.cqrs.fidelity.redis}：与 C6b {@code ProjectionFidelityIT} 分包，
  * 使 handler/实体扫描域（AutoConfigurationPackages）互不污染（C6b 的 Mongo QueryHandler
@@ -106,8 +109,10 @@ import static org.mockito.Mockito.mock;
 class ProjectionRedisFidelityIT {
 
     static final String MAIN_TOPIC = "c6c.fidelity.redis";
+    static final String MAIN_EVENT_TYPE = "c6c.fidelity.redis-event";
     /** S4 专用：与主 TestApp consumer 隔离的停-投-续 topic/group（共用会被主 ctx 即时吃掉 backlog） */
     static final String S4_TOPIC = "c6c.fidelity.redis.resume";
+    static final String S4_EVENT_TYPE = "c6c.fidelity.redis-resume-event";
     static final String S4_GROUP = "c6c-fidelity-resume";
 
     @Container
@@ -124,7 +129,7 @@ class ProjectionRedisFidelityIT {
     }
 
     @Autowired ApplicationContext ctx;
-    @Autowired IntegrationEventBus eventBus;
+    @Autowired RedisStreamService streamService;
     @Autowired IMediator mediator;
     @Autowired C6cRedisProjection projection;
     @Autowired C6cRedisReadRepository readRepo;
@@ -154,10 +159,7 @@ class ProjectionRedisFidelityIT {
     @DisplayName("S1：主链路——publish → 真容器 → 生产 invoker → 投影 → QueryHandler 读回 + checkpoint=RecordId")
     void s1_mainChainProjectsAndCheckpoints() {
         C6cRedisEvent payload = new C6cRedisEvent("s1-value");
-        // 注意：publish future 的值 = envelope eventId（非 RecordId）；真实位点从 stream 尾部取
-        eventBus.publish(new C6cRedisEventData("env-s1-" + payload.getId(), payload, Instant.now()))
-                .join();
-        String recordId = lastRecordId();
+        String recordId = sendCanonical(streamService, mainStreamKey(), MAIN_TOPIC, MAIN_EVENT_TYPE, payload);
 
         org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10))
                 .pollInterval(java.time.Duration.ofMillis(200))
@@ -179,8 +181,7 @@ class ProjectionRedisFidelityIT {
     @DisplayName("S2：同 event 重投幂等——Projection.on 仅一次、读模型 1 行、checkpoint 不回退、无 PEL 残留")
     void s2_redeliveryIsIdempotent() throws Exception {
         C6cRedisEvent payload = new C6cRedisEvent("s2-value");
-        String envelopeId = "env-s2-" + payload.getId();
-        eventBus.publish(new C6cRedisEventData(envelopeId, payload, Instant.now())).join();
+        sendCanonical(streamService, mainStreamKey(), MAIN_TOPIC, MAIN_EVENT_TYPE, payload);
 
         org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10))
                 .pollInterval(java.time.Duration.ofMillis(200))
@@ -188,7 +189,7 @@ class ProjectionRedisFidelityIT {
         String positionAfterFirst = checkpointPosition("redis:" + mainStreamKey());
 
         // 重投等价：同 envelope（同 eventId + 同 payload.getId()）二次 publish（Redis 无 broker 级去重）
-        eventBus.publish(new C6cRedisEventData(envelopeId, payload, Instant.now())).join();
+        sendCanonical(streamService, mainStreamKey(), MAIN_TOPIC, MAIN_EVENT_TYPE, payload);
         Thread.sleep(1500);
 
         assertThat(projection.attempts(payload.getId()))
@@ -213,9 +214,7 @@ class ProjectionRedisFidelityIT {
     void s3_failureKeepsPelThenRecoveryRedispatches() throws Exception {
         C6cRedisEvent payload = new C6cRedisEvent("s3-value");
         projection.failRemaining.put(payload.getId(), new AtomicInteger(1));
-        eventBus.publish(new C6cRedisEventData("env-s3-" + payload.getId(), payload, Instant.now()))
-                .join();
-        String recordId = lastRecordId();
+        String recordId = sendCanonical(streamService, mainStreamKey(), MAIN_TOPIC, MAIN_EVENT_TYPE, payload);
 
         // 首投失败：invoker 事务回滚 → 读模型无行、checkpoint 不推进到失败记录、消息留 PEL
         org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10))
@@ -260,8 +259,9 @@ class ProjectionRedisFidelityIT {
         try (org.springframework.context.ConfigurableApplicationContext ctx1 = startS4App()) {
             s4StreamKey = ctx1.getBean(RedisStreamProperties.class).buildStreamKey(S4_TOPIC);
             S4ResumeProjection projection1 = ctx1.getBean(S4ResumeProjection.class);
-            ctx1.getBean(IntegrationEventBus.class)
-                    .publish(new S4ResumeEventData("env-s4-w1-" + wave1.getId(), wave1)).join();
+            recordId1 = sendCanonical(
+                    ctx1.getBean(RedisStreamService.class), s4StreamKey,
+                    S4_TOPIC, S4_EVENT_TYPE, wave1);
 
             String finalKey = s4StreamKey;
             org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10))
@@ -271,7 +271,6 @@ class ProjectionRedisFidelityIT {
                         assertThat(checkpointPosition(ctx1, "S4ResumeProjection", "redis:" + finalKey))
                                 .isNotNull();
                     });
-            recordId1 = checkpointPosition(ctx1, "S4ResumeProjection", "redis:" + s4StreamKey);
         }
         // ctx1 关闭：消费者停
 
@@ -287,8 +286,7 @@ class ProjectionRedisFidelityIT {
             standalone.setConnectionFactory(standaloneFactory);
             standalone.setDefaultSerializer(new org.springframework.data.redis.serializer.StringRedisSerializer());
             standalone.afterPropertiesSet();
-            String json = new com.orion.eventbus.redis.codec.GsonEventJsonCodec()
-                    .encode(new S4ResumeEventData("env-s4-dt-" + downtime.getId(), downtime));
+            String json = canonicalJson(S4_TOPIC, S4_EVENT_TYPE, downtime);
             recordId2 = new com.orion.eventbus.redis.RedisStreamService(standalone)
                     .sendMessage(s4StreamKey, json).getValue();
         } finally {
@@ -324,9 +322,7 @@ class ProjectionRedisFidelityIT {
     void s5_dlqBoundary() throws Exception {
         C6cRedisEvent payload = new C6cRedisEvent("s5-value");
         projection.failRemaining.put(payload.getId(), new AtomicInteger(Integer.MAX_VALUE));
-        eventBus.publish(new C6cRedisEventData("env-s5-" + payload.getId(), payload, Instant.now()))
-                .join();
-        String recordId = lastRecordId();
+        String recordId = sendCanonical(streamService, mainStreamKey(), MAIN_TOPIC, MAIN_EVENT_TYPE, payload);
         String dlqKey = mainStreamKey() + ".dlq";
 
         org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10))
@@ -401,27 +397,19 @@ class ProjectionRedisFidelityIT {
                 .getResultStream().findFirst().orElse(null));
     }
 
-    @Subscribe(S4_TOPIC)
-    public static class S4ResumeEvent extends IntegrationEvent {
+    @Published(delivery = Delivery.DISTRIBUTED, topic = S4_TOPIC)
+    @RegisteredEvent(type = S4_EVENT_TYPE, version = 1)
+    public static class S4ResumeEvent implements DomainEvent {
+        private String id;
+        private Instant raisedAt;
+
         public S4ResumeEvent() {
-            super();
-        }
-    }
-
-    public static class S4ResumeEventData implements IntegrationEventData<S4ResumeEvent> {
-        private final String eventId;
-        private final S4ResumeEvent payload;
-
-        public S4ResumeEventData(String eventId, S4ResumeEvent payload) {
-            this.eventId = eventId;
-            this.payload = payload;
+            this.id = java.util.UUID.randomUUID().toString();
+            this.raisedAt = Instant.now();
         }
 
-        @Override public String getEventId() { return eventId; }
-        @Override public S4ResumeEvent getPayload() { return payload; }
-        @Override public Instant getTimestamp() { return Instant.now(); }
-        @Override public String getTopic() { return S4_TOPIC; }
-        @Override public Class<S4ResumeEvent> getType() { return S4ResumeEvent.class; }
+        @Override public String getId() { return id; }
+        @Override public Instant getRaisedAt() { return raisedAt; }
     }
 
     /** S4 in-memory 计数投影（checkpoint 走生产 store，读模型语义 S1 已证，不重复）。 */
@@ -450,14 +438,16 @@ class ProjectionRedisFidelityIT {
 
         @Bean
         @Primary
-        IntegrationEventTopicProvider topicProvider() {
+        EventTopicProvider topicProvider() {
             return () -> Set.of(S4_TOPIC);
         }
 
         @Bean
         @Primary
-        IntegrationEventTypeResolver typeResolver() {
-            return topic -> S4_TOPIC.equals(topic) ? S4ResumeEvent.class : null;
+        EventTypeRegistry eventTypeRegistry() {
+            DefaultEventTypeRegistry registry = new DefaultEventTypeRegistry();
+            registry.register(S4_EVENT_TYPE, 1, S4ResumeEvent.class);
+            return registry;
         }
 
         @Bean
@@ -493,11 +483,25 @@ class ProjectionRedisFidelityIT {
 
     // ---------- 断言辅助 ----------
 
-    String lastRecordId() {
-        var records = redisTemplate.opsForStream()
-                .range(mainStreamKey(), org.springframework.data.domain.Range.unbounded());
-        assertThat(records).as("stream 应已有记录").isNotEmpty();
-        return records.get(records.size() - 1).getId().getValue();
+    private static String sendCanonical(
+            RedisStreamService service,
+            String streamKey,
+            String topic,
+            String eventType,
+            DomainEvent payload) {
+        return service.sendMessage(streamKey, canonicalJson(topic, eventType, payload)).getValue();
+    }
+
+    private static String canonicalJson(String topic, String eventType, DomainEvent payload) {
+        String partitionKey = payload.getArId() == null || payload.getArId().isBlank()
+                ? payload.getId()
+                : payload.getArId();
+        String payloadJson = new com.orion.eventbus.redis.codec.GsonEventJsonCodec().encode(payload);
+        return "{\"eventId\":\"" + payload.getId() + "\","
+                + "\"timestamp\":\"" + payload.getRaisedAt() + "\","
+                + "\"eventType\":\"" + eventType + "\",\"schemaVersion\":1,"
+                + "\"topic\":\"" + topic + "\",\"partitionKey\":\"" + partitionKey + "\","
+                + "\"originConsumerId\":null,\"payload\":" + payloadJson + "}";
     }
 
     long pendingCount() {
@@ -527,36 +531,28 @@ class ProjectionRedisFidelityIT {
 
     // ---------- fixtures ----------
 
-    @Subscribe(MAIN_TOPIC)
-    public static class C6cRedisEvent extends IntegrationEvent {
-        private final String val;
+    @Published(delivery = Delivery.DISTRIBUTED, topic = MAIN_TOPIC)
+    @RegisteredEvent(type = MAIN_EVENT_TYPE, version = 1)
+    public static class C6cRedisEvent implements DomainEvent {
+        private String id;
+        private Instant raisedAt;
+        private String val;
+
+        public C6cRedisEvent() {
+        }
 
         public C6cRedisEvent(String val) {
-            super();
+            this.id = java.util.UUID.randomUUID().toString();
+            this.raisedAt = Instant.now();
             this.val = val;
         }
+
+        @Override public String getId() { return id; }
+        @Override public Instant getRaisedAt() { return raisedAt; }
 
         public String getVal() {
             return val;
         }
-    }
-
-    public static class C6cRedisEventData implements IntegrationEventData<C6cRedisEvent> {
-        private final String eventId;
-        private final C6cRedisEvent payload;
-        private final Instant timestamp;
-
-        public C6cRedisEventData(String eventId, C6cRedisEvent payload, Instant timestamp) {
-            this.eventId = eventId;
-            this.payload = payload;
-            this.timestamp = timestamp;
-        }
-
-        @Override public String getEventId() { return eventId; }
-        @Override public C6cRedisEvent getPayload() { return payload; }
-        @Override public Instant getTimestamp() { return timestamp; }
-        @Override public String getTopic() { return MAIN_TOPIC; }
-        @Override public Class<C6cRedisEvent> getType() { return C6cRedisEvent.class; }
     }
 
     @Entity
@@ -649,14 +645,16 @@ class ProjectionRedisFidelityIT {
 
         @Bean
         @Primary
-        IntegrationEventTopicProvider topicProvider() {
+        EventTopicProvider topicProvider() {
             return () -> Set.of(MAIN_TOPIC);
         }
 
         @Bean
         @Primary
-        IntegrationEventTypeResolver typeResolver() {
-            return topic -> MAIN_TOPIC.equals(topic) ? C6cRedisEvent.class : null;
+        EventTypeRegistry eventTypeRegistry() {
+            DefaultEventTypeRegistry registry = new DefaultEventTypeRegistry();
+            registry.register(MAIN_EVENT_TYPE, 1, C6cRedisEvent.class);
+            return registry;
         }
 
         @Bean

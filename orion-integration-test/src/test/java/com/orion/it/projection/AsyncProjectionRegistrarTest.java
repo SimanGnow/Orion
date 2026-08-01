@@ -1,16 +1,17 @@
 package com.orion.it.projection;
 
-import com.orion.api.event.data.IntegrationEventData;
-import com.orion.core.event.integration.IntegrationEvent;
+import com.orion.api.annotation.Published;
+import com.orion.api.event.Delivery;
+import com.orion.api.event.DomainEvent;
+import com.orion.event.core.domain.EventHandlerRegistry;
+import com.orion.event.core.receive.BrokerPosition;
+import com.orion.event.core.receive.ReceivedEventEnvelope;
 import com.orion.event.core.receive.ReceivedEventRepository;
-import com.orion.event.core.integration.BrokerPosition;
-import com.orion.event.core.integration.PositionedIntegrationEventData;
-import com.orion.event.core.integration.SimpleBrokerPosition;
 import com.orion.projection.Projection;
 import com.orion.projection.ProjectionCheckpoint;
 import com.orion.projection.ProjectionCheckpointStore;
-import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
 import com.orion.spring.event.projection.AsyncProjectionRegistrar;
+import com.orion.spring.event.receive.ReceivedEventHandlerInvoker;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -32,8 +33,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * C3a AsyncProjectionRegistrar 装配 + fail-fast + 生产发现派发测试（ContextRunner）。
  *
- * <p>场景：① 有 store + 具体 IntegrationEvent -> 命中注册；② 无 store -> 不装配；
- * ③ 非法泛型（DomainEvent / 抽象 IntegrationEvent）-> 启动期 fail-fast；
+ * <p>场景：① 有 store + 具体已发布 DomainEvent -> 命中注册；② 无 store -> 不装配；
+ * ③ 非法泛型（接口 / 抽象 / 未发布 / LOCAL）-> 启动期 fail-fast；
  * ④ starter imports 自动发现 + consume 具体事件实际派发到 Projection。</p>
  */
 @DisplayName("AsyncProjectionRegistrar 装配 + fail-fast")
@@ -48,11 +49,11 @@ class AsyncProjectionRegistrarTest {
             .withConfiguration(AutoConfigurations.of(
                     com.orion.starter.jpa.OrionProjectionAutoConfig.class))
             .withBean(ReceivedEventRepository.class, AsyncProjectionRegistrarTest::mockRepo)
-            .withBean(IntegrationEventHandlerInvoker.class,
-                    () -> new IntegrationEventHandlerInvoker(mockRepo(), "test-consumer"));
+            .withBean(ReceivedEventHandlerInvoker.class,
+                    () -> invoker());
 
     @Test
-    @DisplayName("① 有 store + 具体 IntegrationEvent 子类 -> registrar 装配 + 启动成功")
+    @DisplayName("① 有 store + 具体已发布 DomainEvent -> registrar 装配 + 启动成功")
     void withStoreAndConcreteEvent_registrarWired() {
         runner
                 .withBean(ProjectionCheckpointStore.class, () -> (ProjectionCheckpoint) -> {})
@@ -75,7 +76,7 @@ class AsyncProjectionRegistrarTest {
     }
 
     @Test
-    @DisplayName("③a Projection<DomainEvent>（非 IntegrationEvent）-> 启动期 fail-fast")
+    @DisplayName("③a Projection<DomainEvent> 接口 -> 启动期 fail-fast")
     void domainEventProjection_failsFast() {
         runner
                 .withBean(ProjectionCheckpointStore.class, () -> (ProjectionCheckpoint) -> {})
@@ -84,12 +85,12 @@ class AsyncProjectionRegistrarTest {
                     assertThat(context).hasFailed();
                     assertThat(context.getStartupFailure())
                             .isInstanceOf(IllegalStateException.class)
-                            .hasMessageContaining("不是 IntegrationEvent 子类");
+                            .hasMessageContaining("是接口");
                 });
     }
 
     @Test
-    @DisplayName("③b Projection<core.IntegrationEvent>（抽象类）-> 启动期 fail-fast")
+    @DisplayName("③b Projection<抽象 DomainEvent> -> 启动期 fail-fast")
     void abstractClassProjection_failsFast() {
         runner
                 .withBean(ProjectionCheckpointStore.class, () -> (ProjectionCheckpoint) -> {})
@@ -115,73 +116,76 @@ class AsyncProjectionRegistrarTest {
         // 配置类从 imports FQCN 加载（非硬编码 AutoConfigurations.of 掩盖 imports 缺口）
         Class<?> autoConfigClass = Class.forName(PROJECTION_AUTO_CONFIG);
 
-        AtomicReference<TestIntegrationEvent> received = new AtomicReference<>();
+        AtomicReference<TestDomainEvent> received = new AtomicReference<>();
         RecordingProjection projection = new RecordingProjection(received);
 
         new ApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(autoConfigClass))
                 .withBean(ReceivedEventRepository.class, AsyncProjectionRegistrarTest::mockRepo)
-                .withBean(IntegrationEventHandlerInvoker.class,
-                        () -> new IntegrationEventHandlerInvoker(mockRepo(), "test-consumer"))
+                .withBean(ReceivedEventHandlerInvoker.class,
+                        AsyncProjectionRegistrarTest::invoker)
                 .withBean(ProjectionCheckpointStore.class, () -> (ProjectionCheckpoint) -> {})
                 .withBean(Projection.class, () -> projection)
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     assertThat(context).hasSingleBean(AsyncProjectionRegistrar.class);
 
-                    IntegrationEventHandlerInvoker invoker =
-                            context.getBean(IntegrationEventHandlerInvoker.class);
-                    TestIntegrationEvent payload = new TestIntegrationEvent();
-                    invoker.consume(new TestPositionedEventData(payload));
+                    ReceivedEventHandlerInvoker invoker =
+                            context.getBean(ReceivedEventHandlerInvoker.class);
+                    TestDomainEvent payload = new TestDomainEvent();
+                    invoker.consume(envelope(payload));
 
                     assertThat(received.get())
-                            .as("consume(具体 IntegrationEvent) 须实际派发到 Projection.on")
+                            .as("consume(具体 DomainEvent) 须实际派发到 Projection.on")
                             .isSameAs(payload);
                 });
     }
 
     // --- fixtures ---
 
-    static class TestIntegrationEvent extends IntegrationEvent {
-        TestIntegrationEvent() { super(); }
+    @Published(delivery = Delivery.DISTRIBUTED, topic = "test-topic")
+    static class TestDomainEvent implements DomainEvent {
+        private final String id = java.util.UUID.randomUUID().toString();
+        @Override public String getId() { return id; }
+        @Override public Instant getRaisedAt() { return Instant.EPOCH; }
     }
 
-    static class TestProjection implements Projection<TestIntegrationEvent> {
-        @Override public void on(TestIntegrationEvent event) { }
+    static class TestProjection implements Projection<TestDomainEvent> {
+        @Override public void on(TestDomainEvent event) { }
         @Override public String projectionName() { return "TestProjection"; }
     }
 
     /** 记录 on() 收到的事件，证明 invoker.consume 实际命中投影。 */
-    static class RecordingProjection implements Projection<TestIntegrationEvent> {
-        private final AtomicReference<TestIntegrationEvent> received;
-        RecordingProjection(AtomicReference<TestIntegrationEvent> received) {
+    static class RecordingProjection implements Projection<TestDomainEvent> {
+        private final AtomicReference<TestDomainEvent> received;
+        RecordingProjection(AtomicReference<TestDomainEvent> received) {
             this.received = received;
         }
-        @Override public void on(TestIntegrationEvent event) { received.set(event); }
+        @Override public void on(TestDomainEvent event) { received.set(event); }
         @Override public String projectionName() { return "RecordingProjection"; }
     }
 
-    static class DomainEventProjection implements Projection<com.orion.api.event.DomainEvent> {
-        @Override public void on(com.orion.api.event.DomainEvent event) { }
+    static class DomainEventProjection implements Projection<DomainEvent> {
+        @Override public void on(DomainEvent event) { }
         @Override public String projectionName() { return "DomainEventProjection"; }
     }
 
-    static class AbstractProjection implements Projection<IntegrationEvent> {
-        @Override public void on(IntegrationEvent event) { }
+    static class AbstractProjection implements Projection<AbstractPublishedEvent> {
+        @Override public void on(AbstractPublishedEvent event) { }
         @Override public String projectionName() { return "AbstractProjection"; }
     }
 
-    static class TestPositionedEventData implements PositionedIntegrationEventData<TestIntegrationEvent> {
-        private final TestIntegrationEvent payload;
-        TestPositionedEventData(TestIntegrationEvent payload) { this.payload = payload; }
-        @Override public BrokerPosition getBrokerPosition() {
-            return SimpleBrokerPosition.kafka("test-topic", 0, 42L);
-        }
-        @Override public String getEventId() { return payload.getId(); }
-        @Override public Instant getTimestamp() { return Instant.now(); }
-        @Override public String getTopic() { return "test-topic"; }
-        @Override public TestIntegrationEvent getPayload() { return payload; }
-        @Override public Class<TestIntegrationEvent> getType() { return TestIntegrationEvent.class; }
+    @Published(delivery = Delivery.DISTRIBUTED, topic = "test-topic")
+    abstract static class AbstractPublishedEvent implements DomainEvent {
+        @Override public String getId() { return "abstract"; }
+        @Override public Instant getRaisedAt() { return Instant.EPOCH; }
+    }
+
+    private static ReceivedEventEnvelope<TestDomainEvent> envelope(TestDomainEvent payload) {
+        return ReceivedEventEnvelope.canonical(
+                payload.getId(), Instant.now(), TestDomainEvent.class.getName(), 1,
+                "test-topic", payload.getId(), null, payload,
+                BrokerPosition.kafka("test-topic", 0, 42L));
     }
 
     /**
@@ -213,5 +217,9 @@ class AsyncProjectionRegistrarTest {
                     String consumerId) { }
             @Override public boolean exists(String consumerId, String eventId) { return false; }
         };
+    }
+
+    private static ReceivedEventHandlerInvoker invoker() {
+        return new ReceivedEventHandlerInvoker(mockRepo(), new EventHandlerRegistry(), "test-consumer");
     }
 }

@@ -1,12 +1,14 @@
 package com.orion.it.projection;
 
-import com.orion.api.annotation.Subscribe;
-import com.orion.api.event.data.IntegrationEventData;
-import com.orion.core.event.integration.IntegrationEvent;
-import com.orion.event.core.receive.ReceivedEventRepository;
+import com.orion.api.annotation.Published;
+import com.orion.api.event.Delivery;
+import com.orion.api.event.DomainEvent;
 import com.orion.event.core.codec.EventJsonCodec;
-import com.orion.event.core.integration.IntegrationEventTopicProvider;
-import com.orion.event.core.integration.IntegrationEventTypeResolver;
+import com.orion.event.core.domain.EventHandlerRegistry;
+import com.orion.event.core.receive.EventTopicProvider;
+import com.orion.event.core.receive.ReceivedEventRepository;
+import com.orion.event.core.registry.DefaultEventTypeRegistry;
+import com.orion.event.core.registry.RegisteredEvent;
 import com.orion.eventbus.kafka.codec.GsonEventJsonCodec;
 import com.orion.eventbus.kafka.config.KafkaConsumerAutoConfig;
 import com.orion.eventbus.kafka.config.properties.KafkaEventBusProperties;
@@ -17,8 +19,8 @@ import com.orion.projection.ProjectionCheckpointStore;
 import com.orion.projection.jpa.JpaProjectionCheckpointStore;
 import com.orion.query.mongo.MongoQueryBuilder;
 import com.orion.query.mongo.MongoQueryExecutor;
-import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
 import com.orion.spring.event.projection.AsyncProjectionRegistrar;
+import com.orion.spring.event.receive.ReceivedEventHandlerInvoker;
 import jakarta.persistence.EntityManager;
 import org.apache.kafka.clients.admin.AdminClient;
 import org.apache.kafka.clients.admin.AdminClientConfig;
@@ -92,6 +94,7 @@ class AsyncProjectionMongoIT {
 
     static final String COLLECTION = "c3b_projection_read_model";
     static final String TOPIC = "c3b.projection.mongo";
+    static final String EVENT_TYPE = "c3b.projection.mongo-event";
     static final String GROUP = "c3b-projection-mongo";
     static final EventJsonCodec CODEC = new GsonEventJsonCodec();
 
@@ -188,9 +191,17 @@ class AsyncProjectionMongoIT {
         properties.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
         properties.put(ProducerConfig.ACKS_CONFIG, "all");
         try (KafkaProducer<String, String> producer = new KafkaProducer<>(properties)) {
-            String value = CODEC.encode(new MongoEventData(payload));
+            String value = canonicalEnvelope(payload);
             producer.send(new ProducerRecord<>(TOPIC, payload.getArId(), value)).get(15, TimeUnit.SECONDS);
         }
+    }
+
+    private static String canonicalEnvelope(MongoPayloadEvent payload) {
+        return "{\"eventId\":\"" + payload.getId() + "\","
+                + "\"timestamp\":\"" + payload.getRaisedAt() + "\","
+                + "\"eventType\":\"" + EVENT_TYPE + "\",\"schemaVersion\":1,"
+                + "\"topic\":\"" + TOPIC + "\",\"partitionKey\":\"" + payload.getArId() + "\","
+                + "\"originConsumerId\":null,\"payload\":" + CODEC.encode(payload) + "}";
     }
 
     @SpringBootConfiguration
@@ -209,22 +220,19 @@ class AsyncProjectionMongoIT {
 
         @Bean
         EventJsonCodec eventJsonCodec() {
-            return new GsonEventJsonCodec();
+            DefaultEventTypeRegistry registry = new DefaultEventTypeRegistry();
+            registry.register(EVENT_TYPE, 1, MongoPayloadEvent.class);
+            return new GsonEventJsonCodec(null, registry);
         }
 
         @Bean
-        IntegrationEventTopicProvider topicProvider() {
+        EventTopicProvider topicProvider() {
             return () -> Set.of(TOPIC);
         }
 
         @Bean
-        IntegrationEventTypeResolver typeResolver() {
-            return topic -> TOPIC.equals(topic) ? MongoPayloadEvent.class : null;
-        }
-
-        @Bean
-        IntegrationEventHandlerInvoker integrationEventHandlerInvoker(ReceivedEventRepository repo) {
-            return new IntegrationEventHandlerInvoker(repo, GROUP);
+        ReceivedEventHandlerInvoker receivedEventHandlerInvoker(ReceivedEventRepository repo) {
+            return new ReceivedEventHandlerInvoker(repo, new EventHandlerRegistry(), GROUP);
         }
 
         @Bean
@@ -250,22 +258,36 @@ class AsyncProjectionMongoIT {
 
         @Bean
         AsyncProjectionRegistrar asyncProjectionRegistrar(
-                IntegrationEventHandlerInvoker invoker,
+                ReceivedEventHandlerInvoker invoker,
                 ProjectionCheckpointStore store,
                 ApplicationContext ctx) {
             return new AsyncProjectionRegistrar(invoker, store, ctx);
         }
     }
 
-    @Subscribe(TOPIC)
-    static class MongoPayloadEvent extends IntegrationEvent {
+    @Published(delivery = Delivery.DISTRIBUTED, topic = TOPIC)
+    @RegisteredEvent(type = EVENT_TYPE, version = 1)
+    static class MongoPayloadEvent implements DomainEvent {
+        private final String id;
+        private final Instant raisedAt;
         private final String arId;
         private final String status;
 
         MongoPayloadEvent(String arId, String status) {
-            super();
+            this.id = UUID.randomUUID().toString();
+            this.raisedAt = Instant.now();
             this.arId = arId;
             this.status = status;
+        }
+
+        @Override
+        public String getId() {
+            return id;
+        }
+
+        @Override
+        public Instant getRaisedAt() {
+            return raisedAt;
         }
 
         @Override
@@ -333,37 +355,4 @@ class AsyncProjectionMongoIT {
         }
     }
 
-    static class MongoEventData implements IntegrationEventData<MongoPayloadEvent> {
-        private final MongoPayloadEvent payload;
-        private final String eventId = "env-" + UUID.randomUUID();
-
-        MongoEventData(MongoPayloadEvent payload) {
-            this.payload = payload;
-        }
-
-        @Override
-        public String getEventId() {
-            return eventId;
-        }
-
-        @Override
-        public Instant getTimestamp() {
-            return Instant.now();
-        }
-
-        @Override
-        public String getTopic() {
-            return TOPIC;
-        }
-
-        @Override
-        public MongoPayloadEvent getPayload() {
-            return payload;
-        }
-
-        @Override
-        public Class<MongoPayloadEvent> getType() {
-            return MongoPayloadEvent.class;
-        }
-    }
 }

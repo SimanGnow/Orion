@@ -15,6 +15,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -56,6 +57,10 @@ public class ReceivedEventHandlerInvoker implements ReceivedEventConsumer {
         Objects.requireNonNull(eventType, "eventType must not be null");
         Objects.requireNonNull(handler, "handler must not be null");
         registerResolvedHandler(eventType, handler);
+    }
+
+    public Set<Class<?>> getEnvelopeHandlerEventTypes() {
+        return Set.copyOf(envelopeHandlers.keySet());
     }
 
     private void registerResolvedHandler(
