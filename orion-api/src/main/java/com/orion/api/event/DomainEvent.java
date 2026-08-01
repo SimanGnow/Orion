@@ -16,8 +16,12 @@ package com.orion.api.event;
 public interface DomainEvent extends Event {
 
     /** 事件对应的聚合根 ID */
-    String getArId();
+    default String getArId() {
+        return null;
+    }
 
     /** 聚合版本号（用于幂等与顺序判定） */
-    Long getVersion();
+    default Long getVersion() {
+        return null;
+    }
 }
