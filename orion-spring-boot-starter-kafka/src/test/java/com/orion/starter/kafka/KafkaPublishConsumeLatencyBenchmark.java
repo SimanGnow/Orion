@@ -95,13 +95,13 @@ class KafkaPublishConsumeLatencyBenchmark {
         @Bean BenchHandler benchHandler() { return new BenchHandler(); }
         @Bean
         IntegrationEventHandlerInvoker integrationEventConsumer(
-                com.orion.core.event.integration.ReceivedEventRepository repo, BenchHandler handler) {
+                com.orion.event.core.receive.ReceivedEventRepository repo, BenchHandler handler) {
             IntegrationEventHandlerInvoker invoker = new IntegrationEventHandlerInvoker(repo, "k6-bench");
             invoker.registerHandler(handler);
             return invoker;
         }
         @Bean
-        com.orion.core.event.integration.ReceivedEventRepository receivedEventRepository() {
+        com.orion.event.core.receive.ReceivedEventRepository receivedEventRepository() {
             return new NoopRepo();
         }
     }
@@ -174,8 +174,10 @@ class KafkaPublishConsumeLatencyBenchmark {
         }
     }
 
-    static final class NoopRepo implements com.orion.core.event.integration.ReceivedEventRepository {
-        @Override public void save(IntegrationEventData<?> eventData, String consumerId) { }
+    static final class NoopRepo implements com.orion.event.core.receive.ReceivedEventRepository {
+        @Override public void save(
+                com.orion.api.event.data.EventData<? extends com.orion.api.event.DomainEvent> eventData,
+                String consumerId) { }
         @Override public boolean exists(String consumerId, String eventId) { return false; }
     }
 }

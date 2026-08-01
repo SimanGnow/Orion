@@ -7,7 +7,7 @@ import com.orion.event.core.integration.IntegrationEventConsumer;
 import com.orion.event.core.integration.IntegrationEventTopicProvider;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
 import com.orion.core.event.integration.IntegrationHandler;
-import com.orion.core.event.integration.ReceivedEventRepository;
+import com.orion.event.core.receive.ReceivedEventRepository;
 import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
 import com.orion.it.fixture.RedisContainerFixture;
 import com.orion.eventbus.redis.RedisStreamPendingRecoveryScheduler;
@@ -243,7 +243,9 @@ class RedisStreamFidelityIT {
         private final Map<String, Boolean> seen = new HashMap<>();
 
         @Override
-        public synchronized void save(IntegrationEventData<?> eventData, String consumerId) {
+        public synchronized void save(
+                com.orion.api.event.data.EventData<? extends com.orion.api.event.DomainEvent> eventData,
+                String consumerId) {
             if (eventData == null || eventData.getEventId() == null) return;
             // 简化：允许重复 save（IT 不验证幂等，只验证 handler 调用）
             seen.put(consumerId + "::" + eventData.getEventId(), true);

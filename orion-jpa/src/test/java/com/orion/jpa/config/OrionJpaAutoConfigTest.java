@@ -1,7 +1,7 @@
 package com.orion.jpa.config;
 
 import com.orion.core.event.EventStore;
-import com.orion.core.event.integration.ReceivedEventRepository;
+import com.orion.event.core.receive.ReceivedEventRepository;
 import com.orion.jpa.repository.DomainEventRecordRepository;
 import com.orion.jpa.repository.JpaReceivedEventRepository;
 import com.orion.jpa.repository.ReceivedEventJpaRepository;
@@ -215,7 +215,9 @@ class OrionJpaAutoConfigTest {
                 .withBean("customReceivedEventRepository", ReceivedEventRepository.class,
                         () -> new ReceivedEventRepository() {
                             @Override
-                            public void save(com.orion.api.event.data.IntegrationEventData<?> eventData, String consumerId) {
+                            public void save(
+                                    com.orion.api.event.data.EventData<? extends com.orion.api.event.DomainEvent> eventData,
+                                    String consumerId) {
                             }
 
                             @Override

@@ -3,7 +3,7 @@ package com.orion.it.event;
 import com.orion.api.event.IntegrationEvent;
 import com.orion.api.event.data.IntegrationEventData;
 import com.orion.event.bus.IntegrationEventBus;
-import com.orion.core.event.integration.ReceivedEventRepository;
+import com.orion.event.core.receive.ReceivedEventRepository;
 import com.orion.event.core.integration.IntegrationEventConsumer;
 import com.orion.event.core.integration.IntegrationEventTopicProvider;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
@@ -226,7 +226,9 @@ class RedisEventBusTopicResolverStubIT {
     static class InMemoryReceivedEventRepository implements ReceivedEventRepository {
         private final Map<String, Boolean> seen = new HashMap<>();
         @Override
-        public synchronized void save(IntegrationEventData<?> eventData, String consumerId) {
+        public synchronized void save(
+                com.orion.api.event.data.EventData<? extends com.orion.api.event.DomainEvent> eventData,
+                String consumerId) {
             if (eventData == null || eventData.getEventId() == null) return;
             seen.put(consumerId + "::" + eventData.getEventId(), true);
         }

@@ -2,7 +2,7 @@ package com.orion.it.projection;
 
 import com.orion.api.event.data.IntegrationEventData;
 import com.orion.core.event.integration.IntegrationEvent;
-import com.orion.core.event.integration.ReceivedEventRepository;
+import com.orion.event.core.receive.ReceivedEventRepository;
 import com.orion.event.core.integration.BrokerPosition;
 import com.orion.event.core.integration.PositionedIntegrationEventData;
 import com.orion.event.core.integration.SimpleBrokerPosition;
@@ -208,7 +208,9 @@ class AsyncProjectionRegistrarTest {
 
     private static ReceivedEventRepository mockRepo() {
         return new ReceivedEventRepository() {
-            @Override public void save(IntegrationEventData<?> eventData, String consumerId) { }
+            @Override public void save(
+                    com.orion.api.event.data.EventData<? extends com.orion.api.event.DomainEvent> eventData,
+                    String consumerId) { }
             @Override public boolean exists(String consumerId, String eventId) { return false; }
         };
     }

@@ -14,7 +14,7 @@ import com.orion.core.domain.AggregateRoot;
 import com.orion.core.event.DomainEvent;
 import com.orion.core.event.DomainEventCollector;
 import com.orion.core.event.integration.IntegrationEvent;
-import com.orion.core.event.integration.ReceivedEventRepository;
+import com.orion.event.core.receive.ReceivedEventRepository;
 import com.orion.core.outbox.OutboxEventFactory;
 import com.orion.event.core.codec.EventJsonCodec;
 import com.orion.event.core.integration.IntegrationEventTopicProvider;

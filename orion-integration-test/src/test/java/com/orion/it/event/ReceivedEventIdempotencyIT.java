@@ -1,13 +1,10 @@
 package com.orion.it.event;
 
-import com.orion.api.event.data.IntegrationEventData;
-import com.orion.api.annotation.Subscribe;
-import com.orion.core.event.integration.IntegrationEvent;
-import com.orion.core.event.integration.IntegrationHandler;
+import com.orion.event.core.domain.EventHandlerRegistry;
+import com.orion.it.fixture.MySqlContainerFixture;
 import com.orion.jpa.repository.JpaReceivedEventRepository;
 import com.orion.jpa.repository.ReceivedEventJpaRepository;
-import com.orion.it.fixture.MySqlContainerFixture;
-import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
+import com.orion.spring.event.receive.ReceivedEventHandlerInvoker;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringBootConfiguration;
@@ -26,19 +23,11 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mysql.MySQLContainer;
 
-import java.time.Instant;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * P2-7：消费幂等「每 consumer 一次」端到端（真 MySQL + JPA + {@link IntegrationEventHandlerInvoker}）。
- *
- * <ul>
- *   <li>同一 {@code (consumer_id, event_id)} 第二次消费被幂等跳过（复合唯一约束冲突 → invoker 捕获 DataIntegrityViolation）；</li>
- *   <li>不同 {@code consumer_id} 消费同一 event 各自成功（不再被单列唯一索引阻塞）。</li>
- * </ul>
- */
+/** Pure DomainEvent receipt idempotency against real MySQL. */
 @SpringBootTest(classes = ReceivedEventIdempotencyIT.TestApplication.class)
 @Testcontainers
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
@@ -72,81 +61,35 @@ class ReceivedEventIdempotencyIT {
 
     @Test
     void sameConsumerSecondConsumeIsIdempotentlySkipped() {
-        IdemEventData data = new IdemEventData(new IdemEvent());
+        NeutralReceivedEventFixture.Event event = NeutralReceivedEventFixture.event();
+        AtomicInteger count = new AtomicInteger();
+        EventHandlerRegistry registry = NeutralReceivedEventFixture.registryWithCountingHandler(count);
+        ReceivedEventHandlerInvoker invoker = new ReceivedEventHandlerInvoker(repository, registry, "consumer-A");
 
-        CountingHandler handler = new CountingHandler();
-        IntegrationEventHandlerInvoker invokerA = new IntegrationEventHandlerInvoker(repository, "consumer-A");
-        invokerA.registerHandler(handler);
+        invoker.consume(NeutralReceivedEventFixture.envelope(event));
+        invoker.consume(NeutralReceivedEventFixture.envelope(event));
 
-        invokerA.consume(data);
-        invokerA.consume(data); // 同 (consumer-A, event) 第二次 → 复合唯一冲突 → 幂等跳过
-
-        assertThat(handler.count.get()).isEqualTo(1);
+        assertThat(count).hasValue(1);
     }
 
     @Test
     void differentConsumersEachConsumeSameEventOnce() {
-        IdemEventData data = new IdemEventData(new IdemEvent());
+        NeutralReceivedEventFixture.Event event = NeutralReceivedEventFixture.event();
+        AtomicInteger countA = new AtomicInteger();
+        AtomicInteger countB = new AtomicInteger();
+        ReceivedEventHandlerInvoker invokerA = new ReceivedEventHandlerInvoker(
+                repository,
+                NeutralReceivedEventFixture.registryWithCountingHandler(countA),
+                "consumer-A");
+        ReceivedEventHandlerInvoker invokerB = new ReceivedEventHandlerInvoker(
+                repository,
+                NeutralReceivedEventFixture.registryWithCountingHandler(countB),
+                "consumer-B");
 
-        CountingHandler handlerA = new CountingHandler();
-        CountingHandler handlerB = new CountingHandler();
-        IntegrationEventHandlerInvoker invokerA = new IntegrationEventHandlerInvoker(repository, "consumer-A");
-        IntegrationEventHandlerInvoker invokerB = new IntegrationEventHandlerInvoker(repository, "consumer-B");
-        invokerA.registerHandler(handlerA);
-        invokerB.registerHandler(handlerB);
+        invokerA.consume(NeutralReceivedEventFixture.envelope(event));
+        invokerB.consume(NeutralReceivedEventFixture.envelope(event));
 
-        invokerA.consume(data);
-        invokerB.consume(data); // 不同 consumer 同 event → 各消费一次
-
-        assertThat(handlerA.count.get()).isEqualTo(1);
-        assertThat(handlerB.count.get()).isEqualTo(1);
-    }
-
-    // ---------- 测试用 IntegrationEvent + Data + Handler ----------
-
-    @Subscribe("p2-7-idem-topic")
-    public static class IdemEvent extends IntegrationEvent {
-    }
-
-    public static class IdemEventData implements IntegrationEventData<IdemEvent> {
-        private final IdemEvent payload;
-
-        IdemEventData(IdemEvent payload) {
-            this.payload = payload;
-        }
-
-        @Override
-        public String getEventId() {
-            return payload.getId();
-        }
-
-        @Override
-        public IdemEvent getPayload() {
-            return payload;
-        }
-
-        @Override
-        public Instant getTimestamp() {
-            return Instant.now();
-        }
-
-        @Override
-        public String getTopic() {
-            return payload.getTopic();
-        }
-
-        @Override
-        public Class<IdemEvent> getType() {
-            return IdemEvent.class;
-        }
-    }
-
-    public static class CountingHandler implements IntegrationHandler<IdemEvent> {
-        final AtomicInteger count = new AtomicInteger();
-
-        @Override
-        public void handle(IdemEvent integrationEvent) {
-            count.incrementAndGet();
-        }
+        assertThat(countA).hasValue(1);
+        assertThat(countB).hasValue(1);
     }
 }

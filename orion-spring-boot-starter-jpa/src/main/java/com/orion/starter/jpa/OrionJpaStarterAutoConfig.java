@@ -3,9 +3,10 @@ package com.orion.starter.jpa;
 import com.orion.core.event.DomainEventCollector;
 import com.orion.core.event.domain.DomainEventBatchPublisher;
 import com.orion.core.event.domain.TransactionCommittedEventPublisher;
-import com.orion.core.event.integration.ReceivedEventRepository;
 import com.orion.core.outbox.OutboxEventFactory;
 import com.orion.event.bus.EventBus;
+import com.orion.event.core.domain.EventHandlerRegistry;
+import com.orion.event.core.receive.ReceivedEventRepository;
 import com.orion.outbox.core.port.WorkerIdGenerator;
 import com.orion.outbox.core.service.OutboxEventService;
 import com.orion.outbox.jpa.event.process.DomainEventBatchProcessor;
@@ -14,6 +15,7 @@ import com.orion.spring.event.DefaultDomainEventCollector;
 import com.orion.spring.event.DefaultTransactionCommittedEventPublisher;
 import com.orion.spring.event.EventPublisherListener;
 import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
+import com.orion.spring.event.receive.ReceivedEventHandlerInvoker;
 import com.orion.starter.autoconfigure.OrionAutoConfig;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -52,10 +54,20 @@ public class OrionJpaStarterAutoConfig {
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnBean(ReceivedEventRepository.class)
-    public IntegrationEventHandlerInvoker integrationEventHandlerInvoker(
+    public ReceivedEventHandlerInvoker receivedEventHandlerInvoker(
             ReceivedEventRepository receivedEventRepository,
+            EventHandlerRegistry eventHandlerRegistry,
             @Value("${orion.event.consumer-id:${orion.kafka.consumer-group:${spring.kafka.consumer.group-id:${orion.redis.stream.consumer-group:${spring.application.name:__default__}}}}}") String consumerId) {
-        return new IntegrationEventHandlerInvoker(receivedEventRepository, consumerId);
+        return new ReceivedEventHandlerInvoker(receivedEventRepository, eventHandlerRegistry, consumerId);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    @ConditionalOnBean(ReceivedEventRepository.class)
+    public IntegrationEventHandlerInvoker integrationEventHandlerInvoker(
+            ReceivedEventHandlerInvoker receivedEventHandlerInvoker,
+            EventHandlerRegistry eventHandlerRegistry) {
+        return new IntegrationEventHandlerInvoker(receivedEventHandlerInvoker, eventHandlerRegistry);
     }
 
     @Bean

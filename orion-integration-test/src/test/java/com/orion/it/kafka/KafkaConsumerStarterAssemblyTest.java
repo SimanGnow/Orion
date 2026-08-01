@@ -1,6 +1,6 @@
 package com.orion.it.kafka;
 
-import com.orion.core.event.integration.ReceivedEventRepository;
+import com.orion.event.core.receive.ReceivedEventRepository;
 import com.orion.core.outbox.OutboxEventFactory;
 import com.orion.event.bus.EventBus;
 import com.orion.event.core.codec.EventJsonCodec;

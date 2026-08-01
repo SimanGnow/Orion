@@ -2,7 +2,7 @@ package com.orion.it.projection;
 
 import com.orion.api.event.data.IntegrationEventData;
 import com.orion.core.event.integration.IntegrationEvent;
-import com.orion.core.event.integration.ReceivedEventRepository;
+import com.orion.event.core.receive.ReceivedEventRepository;
 import com.orion.event.core.integration.BrokerPosition;
 import com.orion.event.core.integration.PositionedIntegrationEventData;
 import com.orion.event.core.integration.SimpleBrokerPosition;

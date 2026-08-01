@@ -22,6 +22,11 @@
             <artifactId>orion-core</artifactId>
             <version>2.2.0-SNAPSHOT</version>
         </dependency>
+        <dependency>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-event-core</artifactId>
+            <version>2.2.0-SNAPSHOT</version>
+        </dependency>
 
         <!-- 依赖 orion-outbox-jpa 模块 (Outbox 实现) -->
         <dependency>

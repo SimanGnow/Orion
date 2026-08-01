@@ -10,6 +10,18 @@ final class OrderResolver {
     private OrderResolver() {
     }
 
+    static int getOrder(Object candidate, int defaultOrder) {
+        try {
+            Class<?> orderedClass = Class.forName("org.springframework.core.Ordered");
+            if (orderedClass.isInstance(candidate)) {
+                return (int) orderedClass.getMethod("getOrder").invoke(candidate);
+            }
+        } catch (ReflectiveOperationException ignored) {
+            // Spring Ordered is optional at this boundary.
+        }
+        return getOrder(candidate.getClass(), defaultOrder);
+    }
+
     static int getOrder(Class<?> clazz, int defaultOrder) {
         try {
             Class<?> orderUtilsClass = Class.forName(

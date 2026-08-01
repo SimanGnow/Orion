@@ -1,7 +1,7 @@
 package com.orion.starter.jpa;
 
 import com.orion.api.event.data.IntegrationEventData;
-import com.orion.core.event.integration.ReceivedEventRepository;
+import com.orion.event.core.receive.ReceivedEventRepository;
 import com.orion.event.core.integration.IntegrationEventConsumer;
 import com.orion.projection.ProjectionCheckpointStore;
 import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;

@@ -1,6 +1,6 @@
 package com.orion.it.kafka;
 
-import com.orion.core.event.integration.ReceivedEventRepository;
+import com.orion.event.core.receive.ReceivedEventRepository;
 import com.orion.event.core.codec.EventJsonCodec;
 import com.orion.event.core.integration.IntegrationEventConsumer;
 import com.orion.event.core.integration.IntegrationEventTopicProvider;
@@ -132,7 +132,9 @@ class KafkaObservationSurfaceIT {
     /** no-op repo（本 IT 不验幂等，只验观测面事件）。 */
     static final class NoopReceivedEventRepository implements ReceivedEventRepository {
         @Override
-        public void save(com.orion.api.event.data.IntegrationEventData<?> eventData, String consumerId) { }
+        public void save(
+                com.orion.api.event.data.EventData<? extends com.orion.api.event.DomainEvent> eventData,
+                String consumerId) { }
         @Override
         public boolean exists(String consumerId, String eventId) { return false; }
     }

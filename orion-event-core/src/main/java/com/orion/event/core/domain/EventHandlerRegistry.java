@@ -37,8 +37,8 @@ public final class EventHandlerRegistry {
             return;
         }
         handlers.stream()
-                .sorted(Comparator.comparingInt(handler -> OrderResolver.getOrder(
-                        handler.getClass(), LOWEST_PRECEDENCE)))
+                .sorted(Comparator.comparingInt(handler ->
+                        OrderResolver.getOrder(handler, LOWEST_PRECEDENCE)))
                 .forEach(handler -> invoke(handler, event));
     }
 

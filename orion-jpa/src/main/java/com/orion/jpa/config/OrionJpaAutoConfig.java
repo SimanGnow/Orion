@@ -1,7 +1,7 @@
 package com.orion.jpa.config;
 
 import com.orion.core.event.EventStore;
-import com.orion.core.event.integration.ReceivedEventRepository;
+import com.orion.event.core.receive.ReceivedEventRepository;
 import com.orion.event.core.registry.EventTypeRegistry;
 import com.orion.jpa.config.properties.OrionJpaProperties;
 import com.orion.jpa.extension.BaseRepositoryFactoryBean;

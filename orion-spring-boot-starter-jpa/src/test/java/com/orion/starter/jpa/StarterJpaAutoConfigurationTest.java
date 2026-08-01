@@ -2,9 +2,10 @@ package com.orion.starter.jpa;
 
 import com.orion.core.event.DomainEventCollector;
 import com.orion.core.event.domain.TransactionCommittedEventPublisher;
-import com.orion.core.event.integration.ReceivedEventRepository;
 import com.orion.core.outbox.OutboxEventFactory;
 import com.orion.event.bus.EventBus;
+import com.orion.event.core.domain.EventHandlerRegistry;
+import com.orion.event.core.receive.ReceivedEventRepository;
 import com.orion.outbox.core.port.WorkerIdGenerator;
 import com.orion.outbox.core.service.OutboxEventService;
 import com.orion.outbox.jpa.event.process.DomainEventBatchProcessor;
@@ -13,6 +14,7 @@ import com.orion.spring.event.DefaultTransactionCommittedEventPublisher;
 import com.orion.spring.event.EventPublisherListener;
 import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
 import com.orion.spring.event.projection.InTransactionProjectionDispatcher;
+import com.orion.spring.event.receive.ReceivedEventHandlerInvoker;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -37,6 +39,7 @@ class StarterJpaAutoConfigurationTest {
             .withBean(OutboxEventService.class, () -> mock(OutboxEventService.class))
             .withBean(WorkerIdGenerator.class, () -> mock(WorkerIdGenerator.class))
             .withBean(EventBus.class, () -> mock(EventBus.class))
+            .withBean(EventHandlerRegistry.class, EventHandlerRegistry::new)
             // C2: InTransactionProjectionDispatcher 由 CoreEventConfig（starter-core）装配；
             // 生产 starter-jpa + starter-core 同时加载，本隔离测试补 dispatcher bean 以还原生产组合。
             .withBean(InTransactionProjectionDispatcher.class, InTransactionProjectionDispatcher::new);
@@ -49,6 +52,7 @@ class StarterJpaAutoConfigurationTest {
             assertThat(context).hasSingleBean(DomainEventBatchProcessor.class);
             assertThat(context).hasSingleBean(DomainEventCollector.class);
             assertThat(context).hasSingleBean(EventPublisherListener.class);
+            assertThat(context).hasSingleBean(ReceivedEventHandlerInvoker.class);
             assertThat(context).hasSingleBean(IntegrationEventHandlerInvoker.class);
         });
     }
@@ -59,6 +63,7 @@ class StarterJpaAutoConfigurationTest {
         runner.run(context -> {
             assertThat(context).hasNotFailed();
             assertThat(context).doesNotHaveBean(IntegrationEventHandlerInvoker.class);
+            assertThat(context).doesNotHaveBean(ReceivedEventHandlerInvoker.class);
             assertThat(context).hasSingleBean(DomainEventBatchProcessor.class);
         });
     }

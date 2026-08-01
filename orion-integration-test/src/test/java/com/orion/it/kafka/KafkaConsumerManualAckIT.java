@@ -3,7 +3,7 @@ package com.orion.it.kafka;
 import com.orion.api.event.data.IntegrationEventData;
 import com.orion.core.event.integration.IntegrationEvent;
 import com.orion.core.event.integration.IntegrationHandler;
-import com.orion.core.event.integration.ReceivedEventRepository;
+import com.orion.event.core.receive.ReceivedEventRepository;
 import com.orion.event.core.codec.EventJsonCodec;
 import com.orion.event.core.integration.IntegrationEventConsumer;
 import com.orion.event.core.integration.IntegrationEventTopicProvider;
@@ -227,7 +227,9 @@ class KafkaConsumerManualAckIT {
         private final Set<String> received = ConcurrentHashMap.newKeySet();
 
         @Override
-        public void save(IntegrationEventData<?> eventData, String consumerId) {
+        public void save(
+                com.orion.api.event.data.EventData<? extends com.orion.api.event.DomainEvent> eventData,
+                String consumerId) {
             if (!received.add(consumerId + "::" + eventData.getEventId())) {
                 throw new DataIntegrityViolationException("duplicate received event");
             }

@@ -1,7 +1,8 @@
 package com.orion.jpa.repository;
 
-import com.orion.api.event.data.IntegrationEventData;
-import com.orion.core.event.integration.ReceivedEventRepository;
+import com.orion.api.event.DomainEvent;
+import com.orion.api.event.data.EventData;
+import com.orion.event.core.receive.ReceivedEventRepository;
 import com.orion.jpa.entity.ReceivedEvent;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
@@ -21,8 +22,8 @@ public class JpaReceivedEventRepository implements ReceivedEventRepository {
     private final ReceivedEventJpaRepository jpaRepository;
 
     @Override
-    public void save(IntegrationEventData<?> eventData, String consumerId) {
-        jpaRepository.save(new ReceivedEvent(eventData, consumerId));
+    public void save(EventData<? extends DomainEvent> eventData, String consumerId) {
+        jpaRepository.saveAndFlush(new ReceivedEvent(eventData, consumerId));
     }
 
     @Override

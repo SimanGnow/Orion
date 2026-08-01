@@ -16,6 +16,7 @@ import com.orion.core.application.mediator.IMediator;
 import com.orion.core.application.mediator.impl.PipelineBehaviorRegistry;
 import com.orion.event.bus.DomainEventBus;
 import com.orion.event.bus.EventBus;
+import com.orion.event.core.domain.EventHandlerRegistry;
 import com.orion.event.core.domain.EventHandlerInvoker;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -46,6 +47,7 @@ class StarterCoreAutoConfigurationTest {
             assertThat(context).hasNotFailed();
             assertThat(context).hasSingleBean(IMediator.class);
             assertThat(context).hasSingleBean(EventBus.class);
+            assertThat(context).hasSingleBean(EventHandlerRegistry.class);
             assertThat(context).hasSingleBean(EventHandlerInvoker.class);
             // 核心不带持久化：以下 JPA/Outbox bean 不应存在
             assertThat(context).doesNotHaveBean("eventPublisherListener");

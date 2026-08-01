@@ -4,7 +4,7 @@ import com.orion.api.event.data.IntegrationEventData;
 import com.orion.api.annotation.Subscribe;
 import com.orion.core.event.integration.IntegrationEvent;
 import com.orion.core.event.integration.IntegrationHandler;
-import com.orion.core.event.integration.ReceivedEventRepository;
+import com.orion.event.core.receive.ReceivedEventRepository;
 import com.orion.it.fixture.MySqlContainerFixture;
 import com.orion.jpa.repository.JpaReceivedEventRepository;
 import com.orion.jpa.repository.ReceivedEventJpaRepository;
@@ -21,10 +21,10 @@ import org.springframework.boot.autoconfigure.transaction.TransactionAutoConfigu
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.TestPropertySource;
-import org.springframework.transaction.UnexpectedRollbackException;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mysql.MySQLContainer;
@@ -46,13 +46,13 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>与 {@link ReceivedEventIdempotencyIT}（手工 `new` invoker，无代理、`@Transactional` 不生效）不同，本 IT 把 invoker
  * 声明为 `@Bean`，Spring 代理之，`consume` 的 `@Transactional` 真实激活--暴露并验证「已提交重复消息」在生产事务路径下的
- * rollback-only 缺陷及 `exists()` 预检修复。
+ * 已提交重复消息的 `exists()` fast-path 与并发唯一键仲裁。
  *
  * <p>不声称 Kafka ACK（无 Kafka error handler）；Kafka 顺序重复 ACK 由 Fidelity 场景②验证。
  *
- * <p>并发用例（{@link #concurrentDuplicateSave_loserRollbackOnlyThenRetryExistsAcks}）完全 latch/条件驱动：
+ * <p>并发用例（{@link #concurrentDuplicateSave_loserPropagatesThenRetryExistsAcks}）完全 latch/条件驱动：
  * 无固定 `Thread.sleep` 宽限。`SaveCountingRepository` 的 save-latch 硬保证「loser 的 exists 早于 winner 提交」
- * （否则 winner 提交后 loser exists=true -> 干净跳过 -> 无 URE，断言失效）；两线程经 `CompletableFuture` join；
+ * （否则 winner 提交后 loser exists=true -> 干净跳过）；两线程经 `CompletableFuture` join；
  * 终态经 Awaitility 断言「行已提交」。
  */
 @SpringBootTest(classes = ReceivedEventIdempotencyTransactionIT.TestApp.class)
@@ -115,10 +115,7 @@ class ReceivedEventIdempotencyTransactionIT {
     private SaveCountingRepository repo;
 
     /**
-     * RED（D2，spike 后正式重取）-> GREEN：已提交重复消息经真实事务 invoker 消费应正常 ACK（无
-     * `UnexpectedRollbackException`），handler 仅一次。当前代码（无 `exists()` 预检）第二次 consume 的 IDENTITY
-     * INSERT 冲突标记事务 rollback-only -> catch-and-return 提交抛 `UnexpectedRollbackException`（RED）。
-     * GREEN：`consume` 加 `exists(payload.getId())` 预检 -> 重复消息事务内无 INSERT -> 干净提交 -> ACK。
+     * 已提交重复消息经真实事务 invoker 消费应正常返回，handler 仅执行一次。
      */
     @Test
     void duplicateConsumedViaTransactionalInvokerAcksNormallyWithoutRollbackOnly() {
@@ -129,7 +126,7 @@ class ReceivedEventIdempotencyTransactionIT {
         invoker.consume(data); // first: new event, save succeeds, handler invoked
         assertThat(handler.count.get()).as("first consume invokes handler once").isEqualTo(1);
 
-        invoker.consume(data); // duplicate: exists pre-check hits -> ACK normal (no UnexpectedRollbackException)
+        invoker.consume(data); // duplicate: exists pre-check hits -> clean return
         assertThat(handler.count.get())
                 .as("duplicate is idempotently skipped, handler still once").isEqualTo(1);
     }
@@ -156,7 +153,7 @@ class ReceivedEventIdempotencyTransactionIT {
 
     /**
      * 并发子用例（事务级，非 Kafka）：两事务并发 consume 同新事件，唯一约束仲裁--winner save 成功（handler 一次），
-     * loser save 冲突 -> rollback-only -> 首次 consume 抛 `UnexpectedRollbackException`；测试显式发起 loser 二次
+     * loser saveAndFlush 冲突 -> 首次 consume 传播 {@link DataIntegrityViolationException}；测试显式发起 loser 二次
      * consume -> `exists` 命中正常返回。不声称 Kafka ACK。
      *
      * <p>确定性协调（零固定 sleep）：
@@ -164,14 +161,14 @@ class ReceivedEventIdempotencyTransactionIT {
      *   <li>{@code blockFirst} 持 winner 事务开（handler 内阻塞），令 loser 的 save 阻塞在 InnoDB 唯一锁。</li>
      *   <li>{@code enteredFirst} latch 确认 winner 已入 handler（save 成功、tx 持开）。</li>
      *   <li>{@code repo.armSaveLatch(2)} + await 硬保证「两 consume 均入 save」=> loser 的 exists 已执行且 winner 仍未提交。
-     *       此为「loser exists 早于 winner 提交」的必要条件--否则 winner 提交后 loser exists=true -> 干净跳过 -> 无 URE。</li>
-     *   <li>{@code releaseFirst} 释放 winner -> 提交；loser 阻塞的 INSERT 见 winner 已提交行 -> 冲突 -> rollback-only -> URE。</li>
-     *   <li>两线程经 {@link CompletableFuture} join（终态，无固定延时）；winner 正常返回=已提交，loser 抛 URE。</li>
+     *       此为「loser exists 早于 winner 提交」的必要条件。</li>
+     *   <li>{@code releaseFirst} 释放 winner -> 提交；loser 阻塞的 INSERT 见 winner 已提交行 -> 唯一键冲突。</li>
+     *   <li>两线程经 {@link CompletableFuture} join（终态，无固定延时）；winner 正常返回，loser 传播冲突。</li>
      *   <li>Awaitility 断言 winner 的 received_event 行已提交（替代原 {@code Thread.sleep(500)} 宽限）。</li>
      * </ol>
      */
     @Test
-    void concurrentDuplicateSave_loserRollbackOnlyThenRetryExistsAcks() throws Exception {
+    void concurrentDuplicateSave_loserPropagatesThenRetryExistsAcks() throws Exception {
         handler.reset();
         handler.blockFirst.set(true);
         TxIdemEvent event = new TxIdemEvent();
@@ -197,23 +194,23 @@ class ReceivedEventIdempotencyTransactionIT {
             assertThat(repo.awaitSavesEntered(15, TimeUnit.SECONDS))
                     .as("both consumes entered save (loser's exists ran before winner commits)").isTrue();
 
-            // 释放 winner -> 提交；loser 阻塞的 INSERT -> 冲突 -> rollback-only -> 提交抛 URE
+            // 释放 winner -> 提交；loser 阻塞的 INSERT -> saveAndFlush 冲突直接传播
             handler.releaseFirst.countDown();
 
             // join 两线程（终态：无固定延时）。winner 正常返回=已提交；loser 抛 URE。
             Throwable e1 = c1.get(30, TimeUnit.SECONDS);
             Throwable e2 = c2.get(30, TimeUnit.SECONDS);
 
-            // 恰一者抛 URE（loser），一者正常（winner）；handler 仅一次
+            // 恰一者抛唯一键异常（loser），一者正常（winner）；handler 仅一次
             int errors = (e1 != null ? 1 : 0) + (e2 != null ? 1 : 0);
             assertThat(errors).as("exactly one loser throws").isEqualTo(1);
             Throwable loser = e1 != null ? e1 : e2;
             Throwable cause = loser;
-            while (cause != null && !(cause instanceof UnexpectedRollbackException)) {
+            while (cause != null && !(cause instanceof DataIntegrityViolationException)) {
                 cause = cause.getCause();
             }
-            assertThat(cause).as("loser throws UnexpectedRollbackException (rollback-only)")
-                    .isInstanceOf(UnexpectedRollbackException.class);
+            assertThat(cause).as("loser propagates saveAndFlush uniqueness failure")
+                    .isInstanceOf(DataIntegrityViolationException.class);
             assertThat(handler.count.get()).as("handler invoked exactly once (winner)").isEqualTo(1);
         } finally {
             pool.shutdownNow();
@@ -335,7 +332,9 @@ class ReceivedEventIdempotencyTransactionIT {
         }
 
         @Override
-        public void save(IntegrationEventData<?> eventData, String consumerId) {
+        public void save(
+                com.orion.api.event.data.EventData<? extends com.orion.api.event.DomainEvent> eventData,
+                String consumerId) {
             saveLatch.countDown();
             delegate.save(eventData, consumerId);
         }
