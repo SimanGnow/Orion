@@ -1,5 +1,7 @@
 package com.orion.spring.event;
 
+import com.orion.api.annotation.Published;
+import com.orion.api.event.Delivery;
 import com.orion.api.event.DomainEvent;
 import com.orion.api.event.data.EventData;
 import com.orion.core.event.domain.TransactionCommittedEventPublisher;
@@ -28,15 +30,29 @@ public final class DefaultDurableEventPublisher implements DurableEventPublisher
     private final DeliveryPlanner deliveryPlanner;
     private final OutboxDeliveryWriter outboxDeliveryWriter;
     private final TransactionCommittedEventPublisher committedEventPublisher;
+    private final boolean distributedDeliveryEnabled;
 
     public DefaultDurableEventPublisher(
             DeliveryPlanner deliveryPlanner,
             OutboxDeliveryWriter outboxDeliveryWriter,
             TransactionCommittedEventPublisher committedEventPublisher) {
+        this(deliveryPlanner, outboxDeliveryWriter, committedEventPublisher, true);
+    }
+
+    /**
+     * Production wiring supplies whether exactly one neutral broker is available. The retained three-argument
+     * constructor keeps isolated existing callers source-compatible while starter-JPA closes the U2 gate.
+     */
+    public DefaultDurableEventPublisher(
+            DeliveryPlanner deliveryPlanner,
+            OutboxDeliveryWriter outboxDeliveryWriter,
+            TransactionCommittedEventPublisher committedEventPublisher,
+            boolean distributedDeliveryEnabled) {
         this.deliveryPlanner = Objects.requireNonNull(deliveryPlanner, "deliveryPlanner must not be null");
         this.outboxDeliveryWriter = Objects.requireNonNull(outboxDeliveryWriter, "outboxDeliveryWriter must not be null");
         this.committedEventPublisher = Objects.requireNonNull(
                 committedEventPublisher, "committedEventPublisher must not be null");
+        this.distributedDeliveryEnabled = distributedDeliveryEnabled;
     }
 
     @Override
@@ -55,6 +71,7 @@ public final class DefaultDurableEventPublisher implements DurableEventPublisher
         requireCallerTransaction();
         Objects.requireNonNull(source, "source must not be null");
 
+        rejectDeclaredLocalFirst(events);
         List<OutboxDelivery> deliveries = planAll(events);
         List<OutboxDeliveryKey> keys = validateU2DeliveryBatch(deliveries);
         outboxDeliveryWriter.appendAll(deliveries);
@@ -73,7 +90,7 @@ public final class DefaultDurableEventPublisher implements DurableEventPublisher
         return List.copyOf(deliveries);
     }
 
-    private static List<OutboxDeliveryKey> validateU2DeliveryBatch(List<OutboxDelivery> deliveries) {
+    private List<OutboxDeliveryKey> validateU2DeliveryBatch(List<OutboxDelivery> deliveries) {
         Set<OutboxDeliveryKey> uniqueKeys = new HashSet<>();
         Map<String, EnumSet<Channel>> channelsByEventId = new HashMap<>();
         List<OutboxDeliveryKey> keys = new ArrayList<>(deliveries.size());
@@ -86,6 +103,10 @@ public final class DefaultDurableEventPublisher implements DurableEventPublisher
             if (!uniqueKeys.add(key)) {
                 throw new IllegalArgumentException("duplicate delivery key in durable batch: " + key);
             }
+            if (key.channel() == Channel.DISTRIBUTED && !distributedDeliveryEnabled) {
+                throw new IllegalStateException(
+                        "DISTRIBUTED delivery requires exactly one EventBusImplementation in U2");
+            }
             EnumSet<Channel> channels = channelsByEventId.computeIfAbsent(
                     key.eventId(), ignored -> EnumSet.noneOf(Channel.class));
             channels.add(key.channel());
@@ -96,6 +117,20 @@ public final class DefaultDurableEventPublisher implements DurableEventPublisher
             keys.add(key);
         }
         return List.copyOf(keys);
+    }
+
+    private static void rejectDeclaredLocalFirst(
+            List<? extends EventData<? extends DomainEvent>> events) {
+        for (EventData<? extends DomainEvent> event : events) {
+            if (event == null || event.getPayload() == null) {
+                continue;
+            }
+            Published published = event.getPayload().getClass().getAnnotation(Published.class);
+            if (published != null && published.delivery() == Delivery.LOCAL_FIRST) {
+                throw new IllegalArgumentException(
+                        "LOCAL_FIRST delivery is disabled in U2 for event: " + event.getPayload().getId());
+            }
+        }
     }
 
     private static void requireCallerTransaction() {

@@ -3,28 +3,35 @@ package com.orion.starter.jpa;
 import com.orion.core.event.DomainEventCollector;
 import com.orion.core.event.domain.DomainEventBatchPublisher;
 import com.orion.core.event.domain.TransactionCommittedEventPublisher;
-import com.orion.event.bus.EventBus;
+import com.orion.event.bus.EventBusImplementation;
+import com.orion.event.core.delivery.DefaultDeliveryPlanner;
+import com.orion.event.core.delivery.DeliveryPlanner;
 import com.orion.event.core.delivery.DurableEventPublisher;
 import com.orion.event.core.domain.EventHandlerRegistry;
 import com.orion.event.core.receive.ReceivedEventRepository;
 import com.orion.outbox.core.port.WorkerIdGenerator;
 import com.orion.outbox.core.port.OutboxChannelPublisher;
 import com.orion.outbox.core.port.OutboxDeliveryReader;
+import com.orion.outbox.core.port.OutboxDeliveryWriter;
 import com.orion.outbox.core.service.OutboxEventService;
 import com.orion.outbox.jpa.event.process.DomainEventBatchProcessor;
 import com.orion.spring.event.DefaultDomainEventCollector;
+import com.orion.spring.event.DefaultDurableEventPublisher;
 import com.orion.spring.event.DefaultTransactionCommittedEventPublisher;
 import com.orion.spring.event.EventPublisherListener;
 import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
 import com.orion.spring.event.receive.ReceivedEventHandlerInvoker;
 import com.orion.starter.autoconfigure.OrionAutoConfig;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
+
+import java.util.List;
 
 /**
  * P1-7: starter-jpa 的持久化事件链装配——从原 starter 的 {@code DomainEventAutoConfig} /
@@ -72,6 +79,31 @@ public class OrionJpaStarterAutoConfig {
     }
 
     @Bean
+    @ConditionalOnMissingBean(DeliveryPlanner.class)
+    public DeliveryPlanner deliveryPlanner(ObjectProvider<EventBusImplementation> distributedPublishers) {
+        EventBusImplementation distributedPublisher = resolveSingleDistributedPublisher(
+                distributedPublishers, "delivery planning");
+        String transportTarget = distributedPublisher == null ? null : distributedPublisher.type();
+        if (transportTarget != null && transportTarget.isBlank()) {
+            throw new IllegalStateException("EventBusImplementation.type() must not be blank");
+        }
+        return new DefaultDeliveryPlanner(transportTarget);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(DurableEventPublisher.class)
+    public DurableEventPublisher durableEventPublisher(
+            DeliveryPlanner deliveryPlanner,
+            OutboxDeliveryWriter outboxDeliveryWriter,
+            TransactionCommittedEventPublisher transactionCommittedEventPublisher,
+            ObjectProvider<EventBusImplementation> distributedPublishers) {
+        boolean distributedDeliveryEnabled = resolveSingleDistributedPublisher(
+                distributedPublishers, "durable publishing") != null;
+        return new DefaultDurableEventPublisher(
+                deliveryPlanner, outboxDeliveryWriter, transactionCommittedEventPublisher, distributedDeliveryEnabled);
+    }
+
+    @Bean
     @ConditionalOnMissingBean
     public DomainEventBatchProcessor domainEventBatchProcessor(DurableEventPublisher durableEventPublisher) {
         return new DomainEventBatchProcessor(durableEventPublisher);
@@ -94,16 +126,26 @@ public class OrionJpaStarterAutoConfig {
 
     @Bean
     @ConditionalOnMissingBean
-    public EventPublisherListener eventPublisherListener(EventBus eventBus,
-                                                         OutboxEventService outboxEventService,
+    public EventPublisherListener eventPublisherListener(OutboxEventService outboxEventService,
                                                          WorkerIdGenerator workerIdGenerator,
                                                          OutboxDeliveryReader outboxDeliveryReader,
                                                          OutboxChannelPublisher outboxChannelPublisher) {
         return new EventPublisherListener(
-                eventBus,
                 outboxEventService,
                 workerIdGenerator,
                 outboxDeliveryReader,
                 outboxChannelPublisher);
+    }
+
+    private static EventBusImplementation resolveSingleDistributedPublisher(
+            ObjectProvider<EventBusImplementation> distributedPublishers,
+            String usage) {
+        List<EventBusImplementation> candidates = distributedPublishers.orderedStream().toList();
+        if (candidates.size() > 1) {
+            throw new IllegalStateException(
+                    "At most one EventBusImplementation may be active for U2 " + usage + "; found "
+                            + candidates.size());
+        }
+        return candidates.isEmpty() ? null : candidates.getFirst();
     }
 }

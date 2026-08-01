@@ -9,12 +9,14 @@ import com.orion.event.bus.DomainEventBus;
 import com.orion.event.bus.EventBus;
 import com.orion.event.bus.IntegrationEventBus;
 import com.orion.event.core.EventProcessingStrategy;
+import com.orion.event.core.delivery.DurableEventPublisher;
 import com.orion.event.core.domain.EventHandlerInvoker;
 import com.orion.eventbus.inmemory.InMemoryEventBus;
 import com.orion.eventbus.inmemory.NoOpIntegrationEventBus;
 import com.orion.eventbus.inmemory.SimpleEventBusManager;
 import com.orion.starter.properties.AsyncEventBusProperties;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -67,7 +69,12 @@ public class EventBusConfig {
     @Bean
     @Primary
     @ConditionalOnMissingBean(com.orion.event.bus.EventBus.class)
-    public EventBus eventBus(DomainEventBus domainBus, IntegrationEventBus integrationBus) {
-        return new SimpleEventBusManager(domainBus, integrationBus);
+    public EventBus eventBus(DomainEventBus domainBus,
+                             IntegrationEventBus integrationBus,
+                             ObjectProvider<DurableEventPublisher> durableEventPublisherProvider) {
+        return SimpleEventBusManager.withDurablePublisherSupplier(
+                domainBus,
+                integrationBus,
+                durableEventPublisherProvider::getIfAvailable);
     }
 }

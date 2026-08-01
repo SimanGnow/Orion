@@ -1,18 +1,22 @@
 package com.orion.it.outbox;
 
 import com.orion.core.outbox.OutboxEventEntity.EventState;
+import com.orion.event.bus.EventBusImplementation;
 import com.orion.event.core.delivery.Channel;
 import com.orion.event.core.delivery.OutboxDelivery;
 import com.orion.it.fixture.MySqlContainerFixture;
 import com.orion.outbox.core.port.OutboxChannelPublisher;
 import com.orion.outbox.core.port.OutboxDeliveryReader;
+import com.orion.outbox.core.port.OutboxDeliveryWriter;
 import com.orion.outbox.core.port.WorkerIdGenerator;
-import com.orion.outbox.core.service.OutboxEventMapper;
 import com.orion.outbox.jpa.config.OutboxJpaAutoConfig;
 import com.orion.outbox.jpa.entity.OutboxEvent;
 import com.orion.outbox.jpa.reader.JpaOutboxDeliveryReader;
 import com.orion.outbox.jpa.repository.OutboxEventRepository;
 import com.orion.outbox.jpa.repository.WorkerRegistryRepository;
+import com.orion.outbox.jpa.writer.JpaOutboxDeliveryWriter;
+import com.orion.outbox.core.service.DefaultOutboxChannelPublisher;
+import com.orion.starter.autoconfigure.OrionAutoConfig;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -71,6 +75,7 @@ class OutboxStartupAutoConfigIT {
             HibernateJpaAutoConfiguration.class,
             TransactionAutoConfiguration.class,
             SqlInitializationAutoConfiguration.class,
+            OrionAutoConfig.class,
             OutboxJpaAutoConfig.class
     })
     static class TestApplication {
@@ -85,15 +90,8 @@ class OutboxStartupAutoConfigIT {
         }
 
         @Bean
-        OutboxDeliveryReader outboxDeliveryReader(
-                OutboxEventRepository repository,
-                OutboxEventMapper eventMapper) {
-            return new JpaOutboxDeliveryReader(repository, eventMapper);
-        }
-
-        @Bean
-        RecordingChannelPublisher recordingChannelPublisher() {
-            return new RecordingChannelPublisher();
+        RecordingNeutralBroker recordingNeutralBroker() {
+            return new RecordingNeutralBroker();
         }
     }
 
@@ -104,10 +102,23 @@ class OutboxStartupAutoConfigIT {
     private WorkerRegistryRepository workerRegistryRepository;
 
     @Autowired
-    private RecordingChannelPublisher channelPublisher;
+    private RecordingNeutralBroker channelPublisher;
+
+    @Autowired
+    private OutboxDeliveryWriter outboxDeliveryWriter;
+
+    @Autowired
+    private OutboxDeliveryReader outboxDeliveryReader;
+
+    @Autowired
+    private OutboxChannelPublisher outboxChannelPublisher;
 
     @Test
     void killDashNinePredecessorIsRecoveredAndRepublishedWithinFiveSeconds() {
+        assertThat(outboxDeliveryWriter).isInstanceOf(JpaOutboxDeliveryWriter.class);
+        assertThat(outboxDeliveryReader).isInstanceOf(JpaOutboxDeliveryReader.class);
+        assertThat(outboxChannelPublisher).isInstanceOf(DefaultOutboxChannelPublisher.class);
+
         // ApplicationReadyEvent 已经在上下文初始化完成时触发；Awaitility 仅作防御性边界。
         Awaitility.await()
                 .atMost(Duration.ofSeconds(5))
@@ -132,12 +143,17 @@ class OutboxStartupAutoConfigIT {
                 .isNotNull();
     }
 
-    static final class RecordingChannelPublisher implements OutboxChannelPublisher {
+    static final class RecordingNeutralBroker implements EventBusImplementation {
         private final List<OutboxDelivery> deliveries = new ArrayList<>();
 
         @Override
         public void publish(OutboxDelivery delivery) {
             deliveries.add(delivery);
+        }
+
+        @Override
+        public String type() {
+            return "kafka";
         }
     }
 }

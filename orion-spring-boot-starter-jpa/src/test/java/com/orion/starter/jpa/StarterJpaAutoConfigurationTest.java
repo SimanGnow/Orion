@@ -1,27 +1,46 @@
 package com.orion.starter.jpa;
 
+import com.orion.api.annotation.Published;
+import com.orion.api.event.Delivery;
+import com.orion.api.event.DomainEvent;
 import com.orion.core.event.DomainEventCollector;
 import com.orion.core.event.domain.TransactionCommittedEventPublisher;
 import com.orion.event.bus.EventBus;
+import com.orion.event.bus.EventBusImplementation;
+import com.orion.event.core.delivery.Channel;
+import com.orion.event.core.delivery.DeliveryPlanner;
 import com.orion.event.core.delivery.DurableEventPublisher;
+import com.orion.event.core.delivery.DomainEventDataSnapshot;
+import com.orion.event.core.delivery.OutboxDelivery;
 import com.orion.event.core.domain.EventHandlerRegistry;
 import com.orion.event.core.receive.ReceivedEventRepository;
 import com.orion.outbox.core.port.WorkerIdGenerator;
 import com.orion.outbox.core.port.OutboxChannelPublisher;
 import com.orion.outbox.core.port.OutboxDeliveryReader;
+import com.orion.outbox.core.port.OutboxDeliveryWriter;
 import com.orion.outbox.core.service.OutboxEventService;
 import com.orion.outbox.jpa.event.process.DomainEventBatchProcessor;
+import com.orion.spring.event.DefaultDurableEventPublisher;
 import com.orion.spring.event.DefaultTransactionCommittedEventPublisher;
 import com.orion.spring.event.EventPublisherListener;
 import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
 import com.orion.spring.event.projection.InTransactionProjectionDispatcher;
 import com.orion.spring.event.receive.ReceivedEventHandlerInvoker;
+import com.orion.starter.autoconfigure.OrionAutoConfig;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.mockito.Mockito.mock;
 
 /**
@@ -45,6 +64,21 @@ class StarterJpaAutoConfigurationTest {
             // C2: InTransactionProjectionDispatcher 由 CoreEventConfig（starter-core）装配；
             // 生产 starter-jpa + starter-core 同时加载，本隔离测试补 dispatcher bean 以还原生产组合。
             .withBean(InTransactionProjectionDispatcher.class, InTransactionProjectionDispatcher::new);
+
+    private final ApplicationContextRunner durableRunner = new ApplicationContextRunner()
+            .withConfiguration(AutoConfigurations.of(OrionAutoConfig.class, OrionJpaStarterAutoConfig.class))
+            .withBean(RecordingOutboxDeliveryWriter.class, RecordingOutboxDeliveryWriter::new)
+            .withBean(OutboxEventService.class, NoopOutboxEventService::new)
+            .withBean(WorkerIdGenerator.class, NoopWorkerIdGenerator::new)
+            .withBean(OutboxDeliveryReader.class,
+                    () -> key -> { throw new AssertionError("listener must not run before commit"); })
+            .withBean(OutboxChannelPublisher.class,
+                    () -> delivery -> { throw new AssertionError("listener must not run before commit"); });
+
+    @AfterEach
+    void clearTransactionState() {
+        TransactionSynchronizationManager.clear();
+    }
 
     @Test
     @DisplayName("JPA bean 就绪时装配 outbox 链 + 集成 invoker")
@@ -176,5 +210,135 @@ class StarterJpaAutoConfigurationTest {
         runner.withBean(ReceivedEventRepository.class, () -> mock(ReceivedEventRepository.class))
                 .run(context -> assertThat(context.getBean(IntegrationEventHandlerInvoker.class).getConsumerId())
                         .isEqualTo("__default__"));
+    }
+
+    @Test
+    @DisplayName("U2：starter-JPA 装配真实 planner/durable publisher，core EventBus 惰性委派到它")
+    void wiresDurablePublisherAfterCoreEventBusRegistration() {
+        durableRunner.run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context).hasSingleBean(DeliveryPlanner.class);
+            assertThat(context).hasSingleBean(DurableEventPublisher.class);
+            assertThat(context.getBean(DurableEventPublisher.class))
+                    .isInstanceOf(DefaultDurableEventPublisher.class);
+
+            TransactionSynchronizationManager.setActualTransactionActive(true);
+            context.getBean(EventBus.class).publish(new DynamicLocalEvent());
+
+            RecordingOutboxDeliveryWriter writer = context.getBean(RecordingOutboxDeliveryWriter.class);
+            assertThat(writer.appended).singleElement().satisfies(delivery -> {
+                assertThat(delivery.channel()).isEqualTo(Channel.LOCAL);
+                assertThat(delivery.transportTarget()).isNull();
+            });
+        });
+    }
+
+    @Test
+    @DisplayName("U2：未扫描的动态事件仍在 Outbox 写入前拒绝 LOCAL_FIRST 与无 broker DISTRIBUTED")
+    void dynamicEventsCannotBypassU2DeliveryGates() {
+        durableRunner.run(context -> {
+            assertThat(context).hasNotFailed();
+            TransactionSynchronizationManager.setActualTransactionActive(true);
+            EventBus eventBus = context.getBean(EventBus.class);
+            RecordingOutboxDeliveryWriter writer = context.getBean(RecordingOutboxDeliveryWriter.class);
+
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> eventBus.publish(new DynamicLocalFirstEvent()))
+                    .withMessageContaining("LOCAL_FIRST");
+            assertThat(writer.appended).isEmpty();
+
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> eventBus.publish(new DynamicDistributedEvent()))
+                    .withMessageContaining("transportTarget");
+            assertThat(writer.appended).isEmpty();
+        });
+    }
+
+    @Test
+    @DisplayName("U2：planner 的 DISTRIBUTED transport target 只来自唯一中性 broker")
+    void plannerSnapshotsTheOnlyNeutralBrokerTarget() {
+        durableRunner.withBean(EventBusImplementation.class, () -> new FakeNeutralBroker("neutral-kafka"))
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+
+                    OutboxDelivery delivery = context.getBean(DeliveryPlanner.class)
+                            .plan(DomainEventDataSnapshot.from(new DynamicDistributedEvent()))
+                            .getFirst();
+
+                    assertThat(delivery.channel()).isEqualTo(Channel.DISTRIBUTED);
+                    assertThat(delivery.transportTarget()).isEqualTo("neutral-kafka");
+                });
+    }
+
+    @Test
+    @DisplayName("U2：自定义 planner 也不能绕过无 broker 的 DISTRIBUTED 写入门禁")
+    void customPlannerCannotWriteDistributedDeliveryWithoutNeutralBroker() {
+        durableRunner.withBean(DeliveryPlanner.class, () -> event -> List.of(new OutboxDelivery(
+                        event,
+                        Channel.DISTRIBUTED,
+                        "forged-target",
+                        "forged.topic",
+                        "forged-partition",
+                        "forged.type",
+                        1,
+                        null)))
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    TransactionSynchronizationManager.setActualTransactionActive(true);
+                    RecordingOutboxDeliveryWriter writer = context.getBean(RecordingOutboxDeliveryWriter.class);
+
+                    assertThatIllegalStateException()
+                            .isThrownBy(() -> context.getBean(EventBus.class).publish(new DynamicDistributedEvent()))
+                            .withMessageContaining("DISTRIBUTED")
+                            .withMessageContaining("EventBusImplementation");
+                    assertThat(writer.appended).isEmpty();
+                });
+    }
+
+    private static final class RecordingOutboxDeliveryWriter implements OutboxDeliveryWriter {
+        private final List<OutboxDelivery> appended = new ArrayList<>();
+
+        @Override
+        public void appendAll(List<OutboxDelivery> deliveries) {
+            appended.addAll(deliveries);
+        }
+    }
+
+    private static final class NoopOutboxEventService implements OutboxEventService {
+        @Override public boolean claim(com.orion.event.core.delivery.OutboxDeliveryKey key, String workerId) { return false; }
+        @Override public boolean claim(com.orion.event.core.delivery.OutboxDeliveryKey key, String workerId, Instant leaseExpiredBefore) { return false; }
+        @Override public boolean markSucceed(com.orion.event.core.delivery.OutboxDeliveryKey key, String workerId) { return false; }
+        @Override public boolean markFailed(com.orion.event.core.delivery.OutboxDeliveryKey key, String workerId, String errorMsg) { return false; }
+        @Override public boolean markParked(com.orion.event.core.delivery.OutboxDeliveryKey key, String workerId, String reason) { return false; }
+        @Override public int recoverStaleProcessing(String workerId) { return 0; }
+    }
+
+    private static final class NoopWorkerIdGenerator implements WorkerIdGenerator {
+        @Override public String currentWorkerId() { return "test-worker"; }
+        @Override public String currentHostname() { return "test-host"; }
+    }
+
+    private record FakeNeutralBroker(String type) implements EventBusImplementation {
+        @Override public void publish(OutboxDelivery delivery) { }
+    }
+
+    @Published(delivery = Delivery.LOCAL)
+    private static final class DynamicLocalEvent implements DomainEvent {
+        @Override public String getId() { return "dynamic-local"; }
+        @Override public Instant getRaisedAt() { return Instant.EPOCH; }
+    }
+
+    @Published(delivery = Delivery.DISTRIBUTED, topic = "dynamic.distributed")
+    @com.orion.event.core.registry.RegisteredEvent(type = "dynamic.distributed", version = 1)
+    private static final class DynamicDistributedEvent implements DomainEvent {
+        @Override public String getId() { return "dynamic-distributed"; }
+        @Override public Instant getRaisedAt() { return Instant.EPOCH; }
+    }
+
+    @Published(delivery = Delivery.LOCAL_FIRST, topic = "dynamic.local-first")
+    @com.orion.event.core.registry.RegisteredEvent(type = "dynamic.local-first", version = 1)
+    private static final class DynamicLocalFirstEvent implements DomainEvent {
+        @Override public String getId() { return "dynamic-local-first"; }
+        @Override public Instant getRaisedAt() { return Instant.EPOCH; }
     }
 }

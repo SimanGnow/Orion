@@ -76,13 +76,16 @@ class NeutralSendingRouteIsolationTest {
     }
 
     @Test
-    void onlyTheChannelPublisherAndBrokerAdaptersUseTheNeutralBrokerSpiAndEnvelope() {
+    void onlyTheChannelPublisherBrokerAdaptersAndU2CompositionRootsUseTheNeutralBrokerSpiAndEnvelope() {
         noClasses()
                 .that().resideOutsideOfPackages(
                         "com.orion.event.bus..",
                         "com.orion.outbox.core.service..",
                         "com.orion.eventbus.redis..",
-                        "com.orion.eventbus.kafka..")
+                        "com.orion.eventbus.kafka..",
+                        "com.orion.outbox.jpa.config..",
+                        "com.orion.starter.autoconfigure..",
+                        "com.orion.starter.jpa..")
                 .should().dependOnClassesThat().haveFullyQualifiedName(BUS_IMPLEMENTATION)
                 .check(PRODUCTION_CLASSES);
 
@@ -104,7 +107,9 @@ class NeutralSendingRouteIsolationTest {
     @Test
     void plannerAndWriterRemainOwnedByTheTransactionalPublishPath() {
         noClasses()
-                .that().resideOutsideOfPackage("com.orion.event.core.delivery..")
+                .that().resideOutsideOfPackages(
+                        "com.orion.event.core.delivery..",
+                        "com.orion.starter.jpa..")
                 .should().dependOnClassesThat().haveFullyQualifiedName(DELIVERY_PLANNER)
                 .check(PRODUCTION_CLASSES);
 
@@ -112,7 +117,9 @@ class NeutralSendingRouteIsolationTest {
                 .that().resideOutsideOfPackages(
                         "com.orion.outbox.core.port..",
                         "com.orion.outbox.jpa.writer..",
-                        "com.orion.spring.event..")
+                        "com.orion.outbox.jpa.config..",
+                        "com.orion.spring.event..",
+                        "com.orion.starter.jpa..")
                 .should().dependOnClassesThat().haveFullyQualifiedName(WRITER)
                 .check(PRODUCTION_CLASSES);
 

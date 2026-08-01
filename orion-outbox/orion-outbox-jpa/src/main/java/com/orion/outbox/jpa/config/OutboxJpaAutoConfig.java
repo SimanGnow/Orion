@@ -1,17 +1,22 @@
 package com.orion.outbox.jpa.config;
 
+import com.orion.event.bus.DomainEventBus;
+import com.orion.event.bus.EventBusImplementation;
 import com.orion.lock.DistributedLock;
 import com.orion.outbox.core.port.DefaultWorkerIdGenerator;
 import com.orion.outbox.core.port.OutboxChannelPublisher;
 import com.orion.outbox.core.port.OutboxDeliveryReader;
+import com.orion.outbox.core.port.OutboxDeliveryWriter;
 import com.orion.outbox.core.port.WorkerIdGenerator;
 import com.orion.outbox.core.compensator.EventCompensator;
+import com.orion.outbox.core.service.DefaultOutboxChannelPublisher;
 import com.orion.outbox.core.service.OutboxEventMapper;
 import com.orion.outbox.core.service.OutboxEventService;
 import com.orion.outbox.core.service.OutboxFindNextRetry;
 import com.orion.outbox.jpa.admin.OutboxAdmin;
 import com.orion.outbox.jpa.compensator.JpaEventCompensator;
 import com.orion.outbox.jpa.factory.JpaOutboxEventFactory;
+import com.orion.outbox.jpa.reader.JpaOutboxDeliveryReader;
 import com.orion.outbox.jpa.recovery.CompensationStartupRecovery;
 import com.orion.outbox.jpa.repository.OutboxEventRepository;
 import com.orion.outbox.jpa.repository.WorkerRegistryRepository;
@@ -20,6 +25,7 @@ import com.orion.outbox.jpa.scheduler.OutboxSchedulerProperties;
 import com.orion.outbox.jpa.service.JpaOutboxEventMapper;
 import com.orion.outbox.jpa.service.JpaOutboxEventService;
 import com.orion.outbox.jpa.service.JpaOutboxFindNextRetry;
+import com.orion.outbox.jpa.writer.JpaOutboxDeliveryWriter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -32,6 +38,8 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.scheduling.annotation.EnableScheduling;
+
+import java.util.List;
 
 /**
  * Outbox 自动配置类
@@ -97,6 +105,44 @@ public class OutboxJpaAutoConfig {
             ObjectProvider<com.orion.event.core.registry.EventTypeRegistry> eventTypeRegistry) {
         log.info("配置 JpaOutboxEventMapper");
         return new JpaOutboxEventMapper(eventTypeRegistry.getIfAvailable());
+    }
+
+    /** Registers the caller-transaction-bound writer used by the U2 durable publisher. */
+    @Bean
+    @ConditionalOnMissingBean(OutboxDeliveryWriter.class)
+    public JpaOutboxDeliveryWriter jpaOutboxDeliveryWriter(OutboxEventRepository repository) {
+        log.info("配置 JpaOutboxDeliveryWriter");
+        return new JpaOutboxDeliveryWriter(repository);
+    }
+
+    /** Registers the snapshot authority used by both AFTER_COMMIT and compensation paths. */
+    @Bean
+    @ConditionalOnMissingBean(OutboxDeliveryReader.class)
+    public JpaOutboxDeliveryReader jpaOutboxDeliveryReader(
+            OutboxEventRepository repository,
+            OutboxEventMapper eventMapper) {
+        log.info("配置 JpaOutboxDeliveryReader");
+        return new JpaOutboxDeliveryReader(repository, eventMapper);
+    }
+
+    /**
+     * Registers the one snapshot dispatcher. A missing neutral broker remains valid for LOCAL-only applications;
+     * more than one is invalid because the persisted target has no dynamic routing fallback.
+     */
+    @Bean
+    @ConditionalOnMissingBean(OutboxChannelPublisher.class)
+    public DefaultOutboxChannelPublisher defaultOutboxChannelPublisher(
+            DomainEventBus domainEventBus,
+            ObjectProvider<EventBusImplementation> distributedPublishers) {
+        List<EventBusImplementation> candidates = distributedPublishers.orderedStream().toList();
+        if (candidates.size() > 1) {
+            throw new IllegalStateException(
+                    "At most one EventBusImplementation may be active for U2 snapshot dispatch; found "
+                            + candidates.size());
+        }
+        return new DefaultOutboxChannelPublisher(
+                domainEventBus,
+                candidates.isEmpty() ? null : candidates.getFirst());
     }
 
     /**
