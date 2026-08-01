@@ -1,6 +1,7 @@
 package com.orion.eventbus.kafka.config;
 
 import com.orion.event.core.codec.EventJsonCodec;
+import com.orion.event.core.receive.EventTopicProvider;
 import com.orion.eventbus.kafka.KafkaIntegrationEventListener;
 import com.orion.eventbus.kafka.codec.KafkaIntegrationEventDeserializer;
 import com.orion.eventbus.kafka.codec.KafkaReceivedEventDeserializer;
@@ -31,6 +32,13 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class KafkaConsumerEndpointRegistrarTest {
+
+    @Test
+    void subscriptionConstructorDependsOnNeutralTopicProvider() {
+        assertThat(Arrays.stream(KafkaConsumerEndpointRegistrar.class.getConstructors())
+                .map(java.lang.reflect.Constructor::getParameterTypes))
+                .anySatisfy(parameters -> assertThat(parameters[1]).isEqualTo(EventTopicProvider.class));
+    }
 
     @Test
     void createsOneManualImmediateContainerPerPrefixedTopic() {
@@ -270,7 +278,7 @@ class KafkaConsumerEndpointRegistrarTest {
 
         TestingRegistrar(
                 ConsumerFactory<String, String> consumerFactory,
-                com.orion.event.core.integration.IntegrationEventTopicProvider topicProvider,
+                EventTopicProvider topicProvider,
                 KafkaIntegrationEventListener listener,
                 KafkaEventBusProperties properties) {
             super(consumerFactory, topicProvider, listener, properties);
@@ -278,7 +286,7 @@ class KafkaConsumerEndpointRegistrarTest {
 
         TestingRegistrar(
                 ConsumerFactory<String, String> consumerFactory,
-                com.orion.event.core.integration.IntegrationEventTopicProvider topicProvider,
+                EventTopicProvider topicProvider,
                 KafkaIntegrationEventListener listener,
                 KafkaEventBusProperties properties,
                 CommonErrorHandler errorHandler) {

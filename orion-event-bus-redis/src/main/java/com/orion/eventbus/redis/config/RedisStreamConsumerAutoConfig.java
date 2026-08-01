@@ -1,8 +1,8 @@
 package com.orion.eventbus.redis.config;
 
 import com.orion.event.core.codec.EventJsonCodec;
-import com.orion.event.core.integration.IntegrationEventTopicProvider;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
+import com.orion.event.core.receive.EventTopicProvider;
 import com.orion.event.core.receive.ReceivedEventConsumer;
 import com.orion.eventbus.redis.DeadLetterPublisher;
 import com.orion.eventbus.redis.RedisStreamListener;
@@ -37,7 +37,7 @@ import static org.springframework.data.redis.connection.stream.StreamOffset.crea
  * （listener / container / PEL recovery / DLQ / deserializer；2.1-C6c #13 归并迁移，
  * 自 {@link OrionEventBusRedisAutoConfig} 迁入，镜像 Kafka 侧 {@code KafkaConsumerAutoConfig} 拓扑）。
  *
- * <p>通过依赖抽象接口（{@link IntegrationEventTopicProvider}, {@link ReceivedEventConsumer}）
+ * <p>通过依赖抽象接口（{@link EventTopicProvider}, {@link ReceivedEventConsumer}）
  * 实现与业务逻辑的解耦，符合依赖倒置原则（DIP）。
  *
  * <p><b>装配时序（2.1-C6c #13，镜像 Kafka K3-followup#2）</b>：类级
@@ -111,12 +111,12 @@ public class RedisStreamConsumerAutoConfig {
      */
     @Bean
     @ConditionalOnMissingBean
-    @ConditionalOnBean(IntegrationEventTopicProvider.class)
+    @ConditionalOnBean(EventTopicProvider.class)
     @ConditionalOnProperty(prefix = "orion.redis.stream.recovery", name = "enabled",
             havingValue = "true", matchIfMissing = true)
     public RedisStreamPendingRecoveryScheduler redisStreamPendingRecoveryScheduler(
             StringRedisTemplate redisTemplate,
-            IntegrationEventTopicProvider topicProvider,
+            EventTopicProvider topicProvider,
             ReceivedEventConsumer eventConsumer,
             RedisStreamProperties properties,
             DeadLetterPublisher deadLetterPublisher,
@@ -130,7 +130,7 @@ public class RedisStreamConsumerAutoConfig {
     @Bean(destroyMethod = "stop")
     public StreamMessageListenerContainer<String, ObjectRecord<String, String>> listenerContainer(
             RedisConnectionFactory factory,
-            IntegrationEventTopicProvider topicProvider,
+            EventTopicProvider topicProvider,
             RedisStreamListener redisStreamListener,
             RedisStreamService redisStreamService) {
         var options = StreamMessageListenerContainer.StreamMessageListenerContainerOptions

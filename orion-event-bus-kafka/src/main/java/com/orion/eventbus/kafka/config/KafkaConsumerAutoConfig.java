@@ -1,8 +1,8 @@
 package com.orion.eventbus.kafka.config;
 
 import com.orion.event.core.codec.EventJsonCodec;
-import com.orion.event.core.integration.IntegrationEventTopicProvider;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
+import com.orion.event.core.receive.EventTopicProvider;
 import com.orion.event.core.receive.ReceivedEventConsumer;
 import com.orion.eventbus.kafka.KafkaIntegrationEventListener;
 import com.orion.eventbus.kafka.codec.KafkaIntegrationEventDeserializer;
@@ -119,7 +119,7 @@ public class KafkaConsumerAutoConfig {
     @ConditionalOnMissingBean
     public KafkaConsumerEndpointRegistrar kafkaConsumerEndpointRegistrar(
             @Qualifier("orionKafkaConsumerFactory") ConsumerFactory<String, String> consumerFactory,
-            IntegrationEventTopicProvider topicProvider,
+            EventTopicProvider topicProvider,
             KafkaIntegrationEventListener listener,
             KafkaEventBusProperties properties,
             ObjectProvider<CommonErrorHandler> errorHandlerProvider) {

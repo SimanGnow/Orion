@@ -16,7 +16,7 @@ import java.util.Optional;
 /**
  * {@link EventJsonCodec} 的 Gson 实现（P2-8）——`orion-event-bus-redis` <b>自持 Gson</b>，消化 P1-9 carve-out #7。
  *
- * <p>Gson 配置与原 {@code com.orion.core.kit.GsonKit} 完全一致（{@code disableHtmlEscaping} + Instant 适配
+ * <p>Gson 配置与迁移前的共享 Gson helper 完全一致（{@code disableHtmlEscaping} + Instant 适配
  * + {@code yyyy-MM-dd HH:mm:ss}），保证线上 JSON 字节格式不变（验收 ④）。{@link #decodeWithUpgrade} 接入
  * P2-5 升级链 + P2-4 类型注册表：先升级 JSON 中间态、再 resolve 反序列化。upgraderFactory / registry 可为空
  * （纯 redis 上下文无 starter-core 装配时按无升级 + 显式异常处理）。</p>

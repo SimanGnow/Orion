@@ -1,7 +1,7 @@
 package com.orion.eventbus.kafka;
 
-import com.orion.core.event.integration.IntegrationEvent;
 import com.orion.api.event.DomainEvent;
+import com.orion.api.event.IntegrationEvent;
 import com.orion.event.core.codec.EventJsonCodec;
 import com.orion.event.core.receive.ReceivedEventConsumer;
 import com.orion.event.core.receive.ReceivedEventEnvelope;
@@ -140,7 +140,10 @@ class KafkaIntegrationEventListenerTest {
         }
     }
 
-    static final class TestEvent extends IntegrationEvent {
+    static final class TestEvent implements IntegrationEvent {
+        @Override public String getTopic() { return TOPIC; }
+        @Override public String getId() { return "test-event"; }
+        @Override public Instant getRaisedAt() { return Instant.EPOCH; }
     }
 
     record PureEvent(String id) implements DomainEvent {

@@ -25,7 +25,7 @@ import java.util.concurrent.CompletableFuture;
  * 不再硬编码 {@code "event:stream:"} 前缀。业务方自定义 {@code orion.redis.stream.stream-key-prefix}
  * 时，consumer / recovery / publisher 三处一致使用同一 key，不会出现「写入和监听不在同一 stream」的错配。
  * <p>
- * P2-8：序列化改用注入的 {@link EventJsonCodec}（event-bus-redis 自持 Gson），不再依赖 orion-core 的 GsonKit。
+ * P2-8：序列化改用注入的 {@link EventJsonCodec}（event-bus-redis 自持 Gson）。
  * <p>
  * P3-1b：发布路径 topic 消费点从 {@code event.getPayload().getTopic()} 切到 {@link TopicResolver} 优先解析，
  * {@code getTopic()} 降级为 legacy fallback（[ADR-0003](../../../../../doc/project-refactor-plan/adr/0003-event-metadata-window.md)
@@ -104,7 +104,7 @@ public class RedisEventBus implements IntegrationEventBus, EventBusImplementatio
 
     /**
      * P3-1b + P3-2a review followup topic 解析：优先 {@link TopicResolver}，未命中回退 {@code payload.getTopic()}
-     * （{@code core.IntegrationEvent.getTopic()}，其构造期采用 API {@code @Subscribe} → 类名）。
+     * （{@code IntegrationEvent.getTopic()}）。
      *
      * <p>P3-2a 红线（ADR-0003 §2.2 裁决二 + 10 §7.4.2）：{@code @Published} 事件不回退 {@code @Subscribe}/类名。
      * {@link TopicResolver}（{@link DefaultTopicResolver} / {@code TopicRegistry} adapter）对 {@code @Published}

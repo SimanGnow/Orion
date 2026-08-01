@@ -1,7 +1,7 @@
 package com.orion.eventbus.kafka.codec;
 
 import com.orion.api.event.data.IntegrationEventData;
-import com.orion.core.event.integration.IntegrationEvent;
+import com.orion.api.event.IntegrationEvent;
 import com.orion.event.core.integration.BrokerPosition;
 import com.orion.event.core.integration.PositionedIntegrationEventData;
 import lombok.Getter;

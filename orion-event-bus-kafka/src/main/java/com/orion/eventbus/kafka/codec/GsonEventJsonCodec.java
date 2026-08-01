@@ -18,7 +18,7 @@ import java.util.Optional;
  * 与 Redis 的 {@code GsonEventJsonCodec} 共享 {@link EventJsonCodec} 接口但<b>独立装配</b>，避免跨 adapter
  * 耦合序列化库版本 / 依赖 starter-redis 引入无关 lettuce/Redisson。
  *
- * <p>Gson 配置与 Redis 版（及原 {@code com.orion.core.kit.GsonKit}）<b>完全一致</b>（{@code disableHtmlEscaping}
+ * <p>Gson 配置与 Redis 版（及迁移前的共享 Gson helper）<b>完全一致</b>（{@code disableHtmlEscaping}
  * + Instant 适配 + {@code yyyy-MM-dd HH:mm:ss}），保证 codec.encode 输出字节等价（验收⑤）。{@link #decodeWithUpgrade}
  * / {@link #decodeToLatest} 接入 P2-5 升级链 + P2-4 类型注册表（K3 消费路径复用）。upgraderFactory / registry 可为空
  * （纯 kafka 上下文无 starter-core 装配时按无升级 + 显式异常处理）。</p>

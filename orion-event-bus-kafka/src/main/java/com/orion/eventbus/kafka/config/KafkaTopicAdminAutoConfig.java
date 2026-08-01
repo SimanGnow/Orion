@@ -1,6 +1,6 @@
 package com.orion.eventbus.kafka.config;
 
-import com.orion.event.core.integration.IntegrationEventTopicProvider;
+import com.orion.event.core.receive.EventTopicProvider;
 import com.orion.eventbus.kafka.config.properties.KafkaEventBusProperties;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.springframework.beans.factory.ObjectProvider;
@@ -20,7 +20,7 @@ import java.util.Map;
  *
  * <p><b>不挂</b> {@code @ConditionalOnBean(IntegrationEventConsumer)}--publisher-only 模式（K5，无 consumer）下
  * {@code auto-create=true} 亦须生效（KafkaAdmin + provisioner 装配）。仅 {@code @ConditionalOnProperty auto-create=true}
- * 门控（默认 false，保守）。provisioner 经 {@link ObjectProvider} 取 {@link IntegrationEventTopicProvider}，缺省（publisher-only
+ * 门控（默认 false，保守）。provisioner 经 {@link ObjectProvider} 取 {@link EventTopicProvider}，缺省（publisher-only
  * 无订阅 topic 列表）no-op。
  *
  * <p><b>单 KafkaAdmin 策略（review followup#2#4）</b>：{@code @AutoConfiguration(beforeName = KafkaAutoConfiguration)}
@@ -52,7 +52,7 @@ public class KafkaTopicAdminAutoConfig {
     @ConditionalOnMissingBean
     public KafkaTopicProvisioner kafkaTopicProvisioner(
             KafkaAdmin kafkaAdmin,
-            ObjectProvider<IntegrationEventTopicProvider> topicProvider,
+            ObjectProvider<EventTopicProvider> topicProvider,
             KafkaEventBusProperties properties) {
         return new KafkaTopicProvisioner(kafkaAdmin, topicProvider.getIfAvailable(), properties);
     }

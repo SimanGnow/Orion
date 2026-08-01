@@ -127,15 +127,9 @@ class KafkaRedisDeserializerParityTest {
                 .isEqualTo("order-1");
     }
 
-    /**
-     * 2.1-K6 D5（README #11）：resolver 返回仅实现 api 契约、未继承 core {@link IntegrationEvent} 的类时，
-     * Kafka/Redis 两侧均应 isAssignableFrom 预校验 -> 准确 warn + null payload（跳过 decode），**无 unchecked CCE 误标**。
-     *
-     * <p>RED：Redis 侧当前 legacy 路径 unchecked cast 后直接 decode -> decode 被调用（CCE 被 catch 误标「反序列化失败」）。
-     * GREEN：Redis 侧对齐 Kafka {@code decodeLegacy}（isAssignableFrom + asSubclass）-> 跳过 decode。
-     */
+    /** U4：legacy resolver 的 API 契约类型不再被 adapter 的实现基类依赖拒绝。 */
     @Test
-    void illegalResolverTypeBothSidesSkipDecodeWithoutCceMislabel() {
+    void apiContractResolverTypeDecodesOnBothAdaptersWithoutImplementationBase() {
         RecordingCodec kafkaCodec = new RecordingCodec();
         RecordingCodec redisCodec = new RecordingCodec();
         KafkaIntegrationEventDeserializer kafka = new KafkaIntegrationEventDeserializer(kafkaCodec);
@@ -146,12 +140,10 @@ class KafkaRedisDeserializerParityTest {
         ReceivedIntegrationEventData redisData =
                 redis.deserialize(envelope(PAYLOAD), topic -> ApiOnlyEvent.class);
 
-        assertThat(kafkaData.getPayload()).isNull();
-        assertThat(redisData.getPayload()).isNull();
-        assertThat(kafkaCodec.decodeCalls)
-                .as("Kafka skips decode for non-core class (isAssignableFrom precheck)").isZero();
-        assertThat(redisCodec.decodeCalls)
-                .as("Redis skips decode for non-core class (no unchecked CCE mislabel)").isZero();
+        assertThat(kafkaData.getPayload()).isInstanceOf(ApiOnlyEvent.class);
+        assertThat(redisData.getPayload()).isInstanceOf(ApiOnlyEvent.class);
+        assertThat(kafkaCodec.decodeCalls).isEqualTo(1);
+        assertThat(redisCodec.decodeCalls).isEqualTo(1);
     }
 
     private static EventTypeRegistry registry(EventUpgraderFactory upgraders) {
@@ -215,14 +207,14 @@ class KafkaRedisDeserializerParityTest {
         @Override public Instant getRaisedAt() { return raisedAt; }
     }
 
-    /** 仅实现 api 契约、不继承 core {@link IntegrationEvent} 的事件--自定义 resolver 可合法返回此类（镜像 Kafka 侧 fixture）。 */
+    /** 仅实现 API 契约、不继承实现基类的事件。 */
     static final class ApiOnlyEvent implements com.orion.api.event.IntegrationEvent {
         @Override public String getTopic() { return TOPIC; }
         @Override public String getId() { return "api-only"; }
         @Override public Instant getRaisedAt() { return Instant.EPOCH; }
     }
 
-    /** 记录 decode 调用次数（断言「跳过 decode」的 isAssignableFrom 预校验）。 */
+    /** 记录 legacy decode 调用次数。 */
     static final class RecordingCodec implements EventJsonCodec {
         int decodeCalls;
 
@@ -232,7 +224,7 @@ class KafkaRedisDeserializerParityTest {
         @SuppressWarnings("unchecked")
         public <T> T decode(String json, Class<T> type) {
             decodeCalls++;
-            return null;
+            return (T) new ApiOnlyEvent();
         }
 
         @Override

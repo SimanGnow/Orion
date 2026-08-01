@@ -1,5 +1,6 @@
 package com.orion.eventbus.kafka.config;
 
+import com.orion.event.core.receive.EventTopicProvider;
 import com.orion.eventbus.kafka.config.properties.KafkaEventBusProperties;
 import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.apache.kafka.clients.admin.NewTopic;
@@ -24,6 +25,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * （review followup#5：partitions<1 / replicationFactor∉[1,Short.MAX] 抛异常）。真 broker 端到端由 {@code KafkaTopicProvisionerIT} 验证。
  */
 class KafkaTopicProvisionerTest {
+
+    @Test
+    void constructorDependsOnNeutralTopicProvider() {
+        assertThat(KafkaTopicProvisioner.class.getConstructors())
+                .singleElement()
+                .satisfies(constructor -> assertThat(constructor.getParameterTypes()[1])
+                        .isEqualTo(EventTopicProvider.class));
+    }
 
     @Test
     void buildTopicsCreatesBusinessAndDltPerLogicalTopicWhenAutoCreateTrue() {

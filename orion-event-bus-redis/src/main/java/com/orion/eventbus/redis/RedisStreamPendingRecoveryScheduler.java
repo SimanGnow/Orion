@@ -1,7 +1,7 @@
 package com.orion.eventbus.redis;
 
-import com.orion.event.core.integration.IntegrationEventTopicProvider;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
+import com.orion.event.core.receive.EventTopicProvider;
 import com.orion.event.core.receive.ReceivedEventConsumer;
 import com.orion.event.core.receive.ReceivedEventEnvelope;
 import com.orion.eventbus.redis.codec.RedisReceivedEventDeserializer;
@@ -38,7 +38,7 @@ import java.util.Map;
 public class RedisStreamPendingRecoveryScheduler {
 
     private final StringRedisTemplate redisTemplate;
-    private final IntegrationEventTopicProvider topicProvider;
+    private final EventTopicProvider topicProvider;
     private final ReceivedEventConsumer eventConsumer;
     private final RedisStreamProperties properties;
     private final DeadLetterPublisher deadLetterPublisher;

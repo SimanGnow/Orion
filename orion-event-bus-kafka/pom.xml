@@ -17,13 +17,6 @@
             <groupId>com.orion</groupId>
             <artifactId>orion-event-core</artifactId>
         </dependency>
-        <!-- ADR-0005 §2.7：orion-core 依赖为既有泄漏点（IntegrationEventHandlerInvoker 将 payload 下转
-             core.IntegrationEvent，IntegrationHandler 类型绑定到 core），与 Redis adapter 口径一致；
-             P3-1a 明确保留 core 抽象基类不变，当前无可执行排期，非本 adapter 引入。 -->
-        <dependency>
-            <groupId>com.orion</groupId>
-            <artifactId>orion-core</artifactId>
-        </dependency>
         <dependency>
             <groupId>com.orion</groupId>
             <artifactId>orion-api</artifactId>
@@ -90,7 +83,6 @@
                                     </excludes>
                                     <includes>
                                         <include>com.orion:orion-event-core</include>
-                                        <include>com.orion:orion-core</include>
                                         <include>com.orion:orion-api</include>
                                         <include>com.google.code.gson:gson</include>
                                         <include>org.springframework.boot:spring-boot</include>

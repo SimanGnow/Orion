@@ -1,10 +1,13 @@
 package com.orion.spring.event.integration;
 
 import com.orion.api.annotation.Published;
+import com.orion.api.event.Delivery;
+import com.orion.api.event.DomainEvent;
 import com.orion.api.event.IntegrationEvent;
 import com.orion.event.core.integration.DefaultTopicResolver;
 import com.orion.event.core.integration.IntegrationEventTopicProvider;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
+import com.orion.event.core.receive.EventTopicProvider;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -26,8 +29,9 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Topic 注册表
  *
- * <p>通过扫描 IntegrationEvent 子类自动注册集成事件的 Topic。
- * 同时实现 {@link IntegrationEventTopicProvider}（topic 集合）与
+ * <p>通过扫描 {@link DomainEvent} 实现类注册可跨进程接收的 Topic。
+ * 同时实现 {@link EventTopicProvider}（中立 topic 集合）、临时的
+ * {@link IntegrationEventTopicProvider} 与
  * {@link IntegrationEventTypeResolver}（topic → 具体类映射），
  * 供 Redis / Kafka 等消息队列模块在消费端做 typed 反序列化使用。
  *
@@ -43,7 +47,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * 配置参数通过构造函数注入，而非 {@code @ConfigurationProperties}，以保持模块独立性。
  */
 @Slf4j
-public class TopicRegistry implements IntegrationEventTopicProvider,
+public class TopicRegistry implements EventTopicProvider,
+        IntegrationEventTopicProvider,
         IntegrationEventTypeResolver,
         ApplicationListener<ContextRefreshedEvent> {
 
@@ -58,12 +63,8 @@ public class TopicRegistry implements IntegrationEventTopicProvider,
     private final Set<String> manualTopics;
     private final ApplicationContext applicationContext;
     private final Set<String> TOPICS = new HashSet<>();
-    /**
-     * Topic→class 映射保留 core {@code IntegrationEvent} 子类约束：该基类是红线类型，且
-     * {@code Class<? extends core.IntegrationEvent>} 可协变满足新端口返回的
-     * {@code Class<? extends api.IntegrationEvent>}。
-     */
-    private final Map<String, Class<? extends com.orion.core.event.integration.IntegrationEvent>> topicToClass = new ConcurrentHashMap<>();
+    /** U4 仅为 legacy 解码保留的 topic→Integration 类型映射；U5 随旧解码分支删除。 */
+    private final Map<String, Class<? extends IntegrationEvent>> topicToClass = new ConcurrentHashMap<>();
 
     /**
      * 构造函数 - 接收配置参数
@@ -109,11 +110,10 @@ public class TopicRegistry implements IntegrationEventTopicProvider,
         }
     }
 
-    @SuppressWarnings("unchecked")
     private void scanPackageForTopics(String scanPackage) {
         // 使用 Spring 的 ClassPathScanningCandidateComponentProvider 扫描类
         ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false);
-        scanner.addIncludeFilter(new AssignableTypeFilter(IntegrationEvent.class));
+        scanner.addIncludeFilter(new AssignableTypeFilter(DomainEvent.class));
 
         Set<BeanDefinition> candidates = scanner.findCandidateComponents(scanPackage);
 
@@ -122,15 +122,21 @@ public class TopicRegistry implements IntegrationEventTopicProvider,
                 String className = candidate.getBeanClassName();
                 Class<?> clazz = ClassUtils.forName(className, applicationContext.getClassLoader());
 
-                String topic = extractTopicFromEventClass(clazz);
-                if (StringUtils.isNotBlank(topic)) {
-                    TOPICS.add(topic);
-                    if (com.orion.core.event.integration.IntegrationEvent.class.isAssignableFrom(clazz)) {
-                        // core.IntegrationEvent 子类可存入 topicToClass（满足新旧 resolveType 返回类型约束）
-                        topicToClass.put(topic, (Class<? extends com.orion.core.event.integration.IntegrationEvent>) clazz);
+                Published published = clazz.getAnnotation(Published.class);
+                if (published != null) {
+                    if (published.delivery() == Delivery.LOCAL || StringUtils.isBlank(published.topic())) {
+                        continue;
                     }
-                    // P2+ 兜底：纯 api.IntegrationEvent 实现类（不继承 core 抽象类）仅注册 topic，
-                    // 无法写入 topicToClass（运行期实例确实满足 api 契约，但 resolveType 返回 null）
+                    registerDiscoveredTopic(published.topic(), clazz);
+                    continue;
+                }
+                if (!IntegrationEvent.class.isAssignableFrom(clazz)) {
+                    continue;
+                }
+
+                String topic = extractLegacyTopicFromEventClass(clazz);
+                if (StringUtils.isNotBlank(topic)) {
+                    registerDiscoveredTopic(topic, clazz);
                 }
             } catch (Exception e) {
                 log.warn("注册 topic 异常: {}", candidate.getBeanClassName(), e);
@@ -143,31 +149,25 @@ public class TopicRegistry implements IntegrationEventTopicProvider,
     }
 
     @Override
-    public Class<? extends com.orion.core.event.integration.IntegrationEvent> resolveType(String topic) {
+    public Class<? extends IntegrationEvent> resolveType(String topic) {
         return topic == null ? null : topicToClass.get(topic);
     }
 
     /**
      * 手动注册 topic → class 映射（供运行期动态扩展使用）。
      *
-     * <p>参数类型为 {@code Class<? extends api.IntegrationEvent>}（新 API 契约），
-     * 而非 {@code Class<? extends core.IntegrationEvent>}——公开方法不应收窄到兼容壳类型。
-     * 内部判断：如果传入的 class 同时是 {@code core.IntegrationEvent} 子类，
-     * 则写入 topicToClass 映射（满足 typed dispatch）；否则仅注册 topic
-     * （与扫描逻辑的 fallback 一致）。</p>
+     * <p>参数和内部映射均使用 {@code Class<? extends api.IntegrationEvent>}；legacy decoder
+     * 只依赖 API 契约，不再要求事件继承某个实现基类。</p>
      *
      * @param topic       topic 名称
      * @param eventClass  集成事件类（api 契约类型）
      */
-    @SuppressWarnings("unchecked")
     public void registerTopicClass(String topic, Class<? extends IntegrationEvent> eventClass) {
         if (StringUtils.isBlank(topic) || eventClass == null) {
             return;
         }
         TOPICS.add(topic);
-        if (com.orion.core.event.integration.IntegrationEvent.class.isAssignableFrom(eventClass)) {
-            topicToClass.put(topic, (Class<? extends com.orion.core.event.integration.IntegrationEvent>) eventClass);
-        }
+        topicToClass.put(topic, eventClass);
     }
 
     /**
@@ -180,7 +180,7 @@ public class TopicRegistry implements IntegrationEventTopicProvider,
      * 改由 {@code CoreEventConfig.topicResolver(TopicRegistry)} 以
      * {@code @ConditionalOnMissingBean(TopicResolver.class)} adapter bean 暴露本方法为
      * {@code TopicResolver}：业务自定义 resolver 存在时 adapter 退让，只有业务 resolver 作为
-     * {@code TopicResolver} 候选；本 bean 仍注册（供消费侧 {@code IntegrationEventTopicProvider} /
+     * {@code TopicResolver} 候选；本 bean 仍注册（供消费侧 {@code EventTopicProvider} 与临时的
      * {@code IntegrationEventTypeResolver} 注入），但不参与 publish 路径 bean 候选。
      *
      * <p>解析规则（ADR-0003 §2.2 裁决二 + §8 #16，分两支）：
@@ -189,8 +189,7 @@ public class TopicRegistry implements IntegrationEventTopicProvider,
      *       <b>不回退</b> {@code @Subscribe}/类名（遵 10 §7.4.2 红线），返回 {@code null} 让调用方
      *       （{@code RedisEventBus}）决定 fail-fast 或回退。</li>
  *   <li><b>非 {@code @Published} 事件</b>：{@code api.@Subscribe}（委托 {@link DefaultTopicResolver}）
- *       → {@code null}（类名兜底交 {@code RedisEventBus} 回退 {@code payload.getTopic()}，
- *       由 {@code core.IntegrationEvent} 负责类名推断）。</li>
+ *       → {@code null}（类名兜底交 {@code RedisEventBus} 回退 {@code payload.getTopic()}）。</li>
      * </ol>
      *
      * @param eventClass 集成事件类（api 契约类型）
@@ -209,7 +208,14 @@ public class TopicRegistry implements IntegrationEventTopicProvider,
         return DEFAULT_API_RESOLVER.resolveTopic(eventClass);
     }
 
-    private String extractTopicFromEventClass(Class<?> eventClass) {
+    private void registerDiscoveredTopic(String topic, Class<?> eventClass) {
+        TOPICS.add(topic);
+        if (IntegrationEvent.class.isAssignableFrom(eventClass)) {
+            topicToClass.put(topic, eventClass.asSubclass(IntegrationEvent.class));
+        }
+    }
+
+    private String extractLegacyTopicFromEventClass(Class<?> eventClass) {
         try {
             Object instance = eventClass.getDeclaredConstructor().newInstance();
             if (instance instanceof IntegrationEvent) {

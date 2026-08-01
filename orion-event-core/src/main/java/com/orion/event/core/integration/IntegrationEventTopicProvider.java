@@ -1,5 +1,7 @@
 package com.orion.event.core.integration;
 
+import com.orion.event.core.receive.EventTopicProvider;
+
 import java.util.Set;
 
 /**
@@ -20,7 +22,7 @@ import java.util.Set;
  *
  * @since 1.0
  */
-public interface IntegrationEventTopicProvider {
+public interface IntegrationEventTopicProvider extends EventTopicProvider {
 
     /**
      * 获取所有集成事件的 Topic。

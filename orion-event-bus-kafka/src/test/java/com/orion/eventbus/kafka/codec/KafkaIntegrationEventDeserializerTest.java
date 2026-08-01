@@ -1,6 +1,6 @@
 package com.orion.eventbus.kafka.codec;
 
-import com.orion.core.event.integration.IntegrationEvent;
+import com.orion.api.event.IntegrationEvent;
 import com.orion.event.core.codec.EventJsonCodec;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -143,13 +143,16 @@ class KafkaIntegrationEventDeserializerTest {
     }
 
     @Test
-    void resolverReturningNonCoreEventClassLogsAndYieldsNullPayloadWithoutDecoding() {
+    void resolverReturningApiEventClassDecodesWithoutImplementationBaseDependency() {
         IntegrationEventTypeResolver apiOnlyResolver = topic -> ApiOnlyEvent.class;
+        ApiOnlyEvent decoded = new ApiOnlyEvent();
+        codec.decodedPayload = decoded;
 
         KafkaReceivedIntegrationEventData data = deserializer.deserialize(record(ENVELOPE), apiOnlyResolver);
 
-        assertThat(data.getPayload()).isNull();
-        assertThat(codec.decodeCalls).isZero();
+        assertThat(data.getPayload()).isSameAs(decoded);
+        assertThat(codec.decodeCalls).isEqualTo(1);
+        assertThat(codec.decodedType).isEqualTo(ApiOnlyEvent.class);
     }
 
     private static ConsumerRecord<String, String> record(String value) {
@@ -206,11 +209,14 @@ class KafkaIntegrationEventDeserializerTest {
         }
     }
 
-    static final class TestEvent extends IntegrationEvent {
+    static final class TestEvent implements IntegrationEvent {
+        @Override public String getTopic() { return TOPIC; }
+        @Override public String getId() { return "test-event"; }
+        @Override public Instant getRaisedAt() { return Instant.EPOCH; }
     }
 
-    /** 仅实现 api 契约、不继承 core {@code IntegrationEvent} 的事件——自定义 resolver 可合法返回此类。 */
-    static final class ApiOnlyEvent implements com.orion.api.event.IntegrationEvent {
+    /** 仅实现 API 契约的事件——U4 legacy 解码不再要求实现基类。 */
+    static final class ApiOnlyEvent implements IntegrationEvent {
         @Override
         public String getTopic() {
             return TOPIC;

@@ -1,6 +1,6 @@
 package com.orion.eventbus.kafka.config;
 
-import com.orion.event.core.integration.IntegrationEventTopicProvider;
+import com.orion.event.core.receive.EventTopicProvider;
 import com.orion.eventbus.kafka.config.properties.KafkaEventBusProperties;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.springframework.beans.factory.SmartInitializingSingleton;
@@ -10,7 +10,7 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 /**
- * K4 topic 自动创建：{@code orion.kafka.topic.auto-create=true} 时按 {@link IntegrationEventTopicProvider#getTopics()}
+ * K4 topic 自动创建：{@code orion.kafka.topic.auto-create=true} 时按 {@link EventTopicProvider#getTopics()}
  * 构造业务 + DLT {@link NewTopic}，经 {@link KafkaAdmin#createOrModifyTopics} 显式创建（≠ broker
  * {@code auto.create.topics.enable}，ADR-0005 §2.6）。{@code autoCreate=false}（默认）或无 topicProvider 时 no-op。
  *
@@ -23,11 +23,11 @@ import java.util.stream.Stream;
 public class KafkaTopicProvisioner implements SmartInitializingSingleton {
 
     private final KafkaAdmin kafkaAdmin;
-    private final IntegrationEventTopicProvider topicProvider;
+    private final EventTopicProvider topicProvider;
     private final KafkaEventBusProperties properties;
 
     public KafkaTopicProvisioner(KafkaAdmin kafkaAdmin,
-                                 IntegrationEventTopicProvider topicProvider,
+                                 EventTopicProvider topicProvider,
                                  KafkaEventBusProperties properties) {
         this.kafkaAdmin = kafkaAdmin;
         this.topicProvider = topicProvider;

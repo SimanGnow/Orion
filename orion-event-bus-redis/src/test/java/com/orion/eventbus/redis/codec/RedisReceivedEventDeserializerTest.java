@@ -1,7 +1,7 @@
 package com.orion.eventbus.redis.codec;
 
 import com.orion.api.event.DomainEvent;
-import com.orion.core.event.integration.IntegrationEvent;
+import com.orion.api.event.IntegrationEvent;
 import com.orion.event.core.codec.EventJsonCodec;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
 import com.orion.event.core.receive.BrokerPosition;
@@ -187,10 +187,13 @@ class RedisReceivedEventDeserializerTest {
         @Override public String getArId() { return arId; }
     }
 
-    static final class LegacyEvent extends IntegrationEvent {
+    static class LegacyEvent implements IntegrationEvent {
+        @Override public String getTopic() { return TOPIC; }
+        @Override public String getId() { return "legacy-event"; }
+        @Override public Instant getRaisedAt() { return Instant.EPOCH; }
     }
 
-    static final class LegacyAggregateEvent extends IntegrationEvent {
+    static final class LegacyAggregateEvent extends LegacyEvent {
         @Override public String getArId() { return "aggregate-legacy"; }
     }
 

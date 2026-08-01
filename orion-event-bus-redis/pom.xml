@@ -17,12 +17,6 @@
             <groupId>com.orion</groupId>
             <artifactId>orion-event-core</artifactId>
         </dependency>
-        <!-- P2-8：Deserializer + ReceivedIntegrationEventData + GsonEventJsonCodec 已迁入本模块（消化 carve-out #7）；
-             仍依赖 orion-core 取 core 事件类型（IntegrationEvent 抽象基类等）。 -->
-        <dependency>
-            <groupId>com.orion</groupId>
-            <artifactId>orion-core</artifactId>
-        </dependency>
         <dependency>
             <groupId>com.orion</groupId>
             <artifactId>orion-api</artifactId>
@@ -80,7 +74,6 @@
                                     </excludes>
                                     <includes>
                                         <include>com.orion:orion-event-core</include>
-                                        <include>com.orion:orion-core</include>
                                         <include>com.orion:orion-api</include>
                                         <include>com.google.code.gson:gson</include>
                                         <include>org.springframework.boot:spring-boot-starter-data-redis</include>

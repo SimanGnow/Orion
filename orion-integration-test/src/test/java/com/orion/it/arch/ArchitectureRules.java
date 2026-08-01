@@ -178,15 +178,13 @@ public final class ArchitectureRules {
      *
      * <p>P2-8 消化 carve-out #7：{@code IntegrationEventDeserializer} + {@code ReceivedIntegrationEventData}
      * 已迁入本模块（{@code com.orion.eventbus.redis.codec..}），{@code GsonKit} 迁至 orion-outbox-jpa；
-     * 本模块自此<b>自持 Gson</b>（{@code com.google.gson..}，经 {@code EventJsonCodec}/{@code GsonEventJsonCodec}），
-     * {@code com.orion.core.kit..} 依赖移除。SR-3a 删除 event/bus 转发壳后，残留 orion-core 单点
-     * 仅为 {@code .event.integration..}（IntegrationEvent 等核心事件基类型）。</p>
+     * 本模块自此<b>自持 Gson</b>（{@code com.google.gson..}，经 {@code EventJsonCodec}/{@code GsonEventJsonCodec}）。
+     * U4 将 legacy wrapper 收窄到 API 契约，adapter 不再依赖实现基类。</p>
      */
     public static final String[] EVENT_BUS_REDIS_ALLOWED_PACKAGES = {
             "com.orion.eventbus.redis..",
             "com.orion.api..",
             "com.orion.event..",
-            "com.orion.core.event.integration..",
             "com.google.gson..",
             "java..",
             "org.slf4j..",
@@ -210,23 +208,19 @@ public final class ArchitectureRules {
      *       DeadLetterPublishingRecoverer / KafkaAdmin / NewTopic）+ {@code org.apache.kafka..}
      *       （spring-kafka {@code MessageListener} 暴露的原生 {@code ConsumerRecord} / {@code Headers}；
      *       redis 经 spring-data 抽象不触 lettuce，故无对应项）。</li>
-     *   <li>kafka 实现 real SPI {@code com.orion.event.bus.IntegrationEventBus}（ADR-0005 §2 SPI 表），
-     *       不经 redis 历史的 {@code com.orion.core.event.bus} 弃用 shim，故 allow-list 不含
-     *       {@code com.orion.core.event.bus..}；唯一 orion-core 表面为 {@code com.orion.core.event.integration..}
-     *       （{@code IntegrationEvent} 基类型，ADR-0005 §2.7 已知泄漏，P3-1a 保留 core 抽象基类）。</li>
+     *   <li>U4 将 legacy wrapper 收窄到 API 契约，Kafka adapter 不再依赖实现基类。</li>
      * </ul>
      *
      * <p>本任务（K1）模块仅含 {@code KafkaEventBusProperties} + {@code KafkaEventBus} 存根，依赖面 =
      * lombok + spring-boot context-properties + real SPI + orion-api，全部在白名单内。K2~K4 落地发布/消费/死信
      * 时 {@code org.springframework.kafka..} / {@code org.apache.kafka..} / {@code com.google.gson..} /
-     * {@code com.orion.core.event.integration..} 项被实际使用；K4 {@code DefaultErrorHandler} 重试用
+     * K4 {@code DefaultErrorHandler} 重试用
      * {@code org.springframework.util.backoff.FixedBackOff}（spring-core），故含 {@code org.springframework.util..}。
      */
     public static final String[] EVENT_BUS_KAFKA_ALLOWED_PACKAGES = {
             "com.orion.eventbus.kafka..",
             "com.orion.api..",
             "com.orion.event..",
-            "com.orion.core.event.integration..",
             "com.google.gson..",
             "java..",
             "org.slf4j..",

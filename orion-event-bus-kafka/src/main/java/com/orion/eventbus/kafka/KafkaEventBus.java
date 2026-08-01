@@ -42,8 +42,7 @@ import java.util.concurrent.ExecutionException;
  *
  * <p>构造器兼容红线（§8 #17 精神）：保留无 resolver-provider 的 3 参构造器委托空 provider。
  *
- * <p>orion-core 依赖口径同 redis（ADR-0005 §2.7：{@code IntegrationEventHandlerInvoker} 下转 {@code core.IntegrationEvent}，
- * 既有泄漏点；本发布路径不经 invoker，仅消费路径 K3 经由）。
+ * <p>U4 后发布与消费适配器仅依赖 API/event-core 契约，不依赖事件实现基类。
  */
 @Slf4j
 public class KafkaEventBus implements IntegrationEventBus, EventBusImplementation {

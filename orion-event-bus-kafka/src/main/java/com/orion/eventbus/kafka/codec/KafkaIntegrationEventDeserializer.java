@@ -3,7 +3,7 @@ package com.orion.eventbus.kafka.codec;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.orion.core.event.integration.IntegrationEvent;
+import com.orion.api.event.IntegrationEvent;
 import com.orion.event.core.codec.EventJsonCodec;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
 import com.orion.event.core.integration.SimpleBrokerPosition;
@@ -136,20 +136,11 @@ public final class KafkaIntegrationEventDeserializer {
             log.warn("Kafka topic 未在 TypeResolver 注册 topic={} eventId={}", record.topic(), data.getEventId());
             return;
         }
-        if (!IntegrationEvent.class.isAssignableFrom(apiClass)) {
-            // resolver 合法返回仅实现 api 契约、未继承 core IntegrationEvent 的类；codec.decode 目标类型绑定 core，
-            // 直接 decode 会 CCE 且被误标为「反序列化失败」。此处提前判定并给出准确诊断（P2 review followup）。
-            log.warn("Kafka topic 解析类型未继承 core IntegrationEvent，跳过 legacy 解码 topic={} type={} eventId={}",
-                    record.topic(), apiClass.getName(), data.getEventId());
-            return;
-        }
-        Class<? extends IntegrationEvent> eventClass = apiClass.asSubclass(IntegrationEvent.class);
-
         try {
-            data.setPayload(codec.decode(payload.toString(), eventClass));
+            data.setPayload(codec.decode(payload.toString(), apiClass));
         } catch (Throwable t) {
             log.warn("Kafka payload 反序列化到 {} 失败 topic={} eventId={}",
-                    eventClass.getName(), record.topic(), data.getEventId(), t);
+                    apiClass.getName(), record.topic(), data.getEventId(), t);
         }
     }
 

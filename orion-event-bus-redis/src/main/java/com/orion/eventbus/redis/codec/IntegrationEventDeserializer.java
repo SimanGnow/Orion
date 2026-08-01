@@ -3,14 +3,14 @@ package com.orion.eventbus.redis.codec;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.orion.core.event.integration.IntegrationEvent;
+import com.orion.api.event.IntegrationEvent;
 import com.orion.event.core.codec.EventJsonCodec;
 import lombok.extern.slf4j.Slf4j;
 
 import java.time.Instant;
 
 /**
- * 集成事件 JSON 反序列化工具（P2-8 由 orion-core 迁入 event-bus-redis——其唯一消费者；orion-core 自此零 Gson）。
+ * 集成事件 JSON 反序列化工具（P2-8 迁入 event-bus-redis，由 adapter 自持 Gson）。
  * <p>
  * listener / recovery scheduler 接收到 Redis Stream payload 后：
  * <ol>
@@ -119,20 +119,13 @@ public final class IntegrationEventDeserializer {
             if (apiClass == null) {
                 log.warn("topic 未在 TypeResolver 注册，无法 typed dispatch topic={} eventId={}",
                         topic, data.getEventId());
-            } else if (!IntegrationEvent.class.isAssignableFrom(apiClass)) {
-                // 2.1-K6 D5（对齐 Kafka decodeLegacy，README #11）：resolver 合法返回仅实现 api 契约、未继承
-                // core IntegrationEvent 的类；codec.decode 目标类型绑定 core，直接 decode 会 CCE 且被误标「反序列化失败」。
-                // 提前判定给准确诊断，跳过 decode（与 Kafka 侧等价，无 unchecked CCE 误标）。
-                log.warn("topic 解析类型未继承 core IntegrationEvent，跳过 legacy 解码 topic={} type={} eventId={}",
-                        topic, apiClass.getName(), data.getEventId());
             } else {
-                Class<? extends IntegrationEvent> eventClass = apiClass.asSubclass(IntegrationEvent.class);
                 try {
-                    IntegrationEvent payload = codec.decode(payloadObj.toString(), eventClass);
+                    IntegrationEvent payload = codec.decode(payloadObj.toString(), apiClass);
                     data.setPayload(payload);
                 } catch (Throwable t) {
                     log.warn("payload 反序列化到 {} 失败 topic={} eventId={}",
-                            eventClass.getName(), topic, data.getEventId(), t);
+                            apiClass.getName(), topic, data.getEventId(), t);
                 }
             }
         }

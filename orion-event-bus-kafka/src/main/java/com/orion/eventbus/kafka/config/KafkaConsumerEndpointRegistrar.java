@@ -1,6 +1,6 @@
 package com.orion.eventbus.kafka.config;
 
-import com.orion.event.core.integration.IntegrationEventTopicProvider;
+import com.orion.event.core.receive.EventTopicProvider;
 import com.orion.eventbus.kafka.KafkaIntegrationEventListener;
 import com.orion.eventbus.kafka.config.properties.KafkaEventBusProperties;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
@@ -37,7 +37,7 @@ public class KafkaConsumerEndpointRegistrar implements SmartLifecycle,
 
     public KafkaConsumerEndpointRegistrar(
             ConsumerFactory<String, String> consumerFactory,
-            IntegrationEventTopicProvider topicProvider,
+            EventTopicProvider topicProvider,
             KafkaIntegrationEventListener listener,
             KafkaEventBusProperties properties) {
         this(consumerFactory, topicProvider, listener, properties, null);
@@ -50,7 +50,7 @@ public class KafkaConsumerEndpointRegistrar implements SmartLifecycle,
      */
     public KafkaConsumerEndpointRegistrar(
             ConsumerFactory<String, String> consumerFactory,
-            IntegrationEventTopicProvider topicProvider,
+            EventTopicProvider topicProvider,
             KafkaIntegrationEventListener listener,
             KafkaEventBusProperties properties,
             CommonErrorHandler errorHandler) {

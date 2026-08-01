@@ -1,7 +1,7 @@
 package com.orion.eventbus.kafka.codec;
 
 import com.orion.api.event.DomainEvent;
-import com.orion.core.event.integration.IntegrationEvent;
+import com.orion.api.event.IntegrationEvent;
 import com.orion.event.core.codec.EventJsonCodec;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
 import com.orion.event.core.receive.BrokerPosition;
@@ -193,7 +193,10 @@ class KafkaReceivedEventDeserializerTest {
     }
 
     @com.orion.api.annotation.Subscribe(TOPIC)
-    static final class LegacyEvent extends IntegrationEvent {
+    static final class LegacyEvent implements IntegrationEvent {
+        @Override public String getTopic() { return TOPIC; }
+        @Override public String getId() { return "legacy-event"; }
+        @Override public Instant getRaisedAt() { return Instant.EPOCH; }
     }
 
     static final class CapturingCodec implements EventJsonCodec {
