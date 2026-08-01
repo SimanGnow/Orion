@@ -93,6 +93,23 @@ class DurableEventPublisherTest {
     }
 
     @Test
+    void durablePublisherRequiresTransactionSynchronizationBeforePlanningOrWriting() throws Exception {
+        RecordingPlanner planner = new RecordingPlanner();
+        RecordingWriter writer = new RecordingWriter();
+        RecordingCommitter committer = new RecordingCommitter();
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+
+        assertThatIllegalStateException()
+                .isThrownBy(() -> publish(newDurablePublisher(planner, writer, committer.proxy()),
+                        this, eventData("event-no-synchronization")))
+                .withMessageContaining("synchronization");
+
+        assertThat(planner.invocations).isZero();
+        assertThat(writer.appendCount).isZero();
+        assertThat(committer.signalCount).isZero();
+    }
+
+    @Test
     void localPlanWritesOneSnapshotThenEmitsItsKey() throws Exception {
         TestEventData event = eventData("event-local");
         RecordingPlanner planner = new RecordingPlanner();
@@ -101,7 +118,7 @@ class DurableEventPublisherTest {
         RecordingWriter writer = new RecordingWriter();
         RecordingCommitter committer = new RecordingCommitter();
         writer.order = committer.order;
-        TransactionSynchronizationManager.setActualTransactionActive(true);
+        beginTransaction();
 
         publish(newDurablePublisher(planner, writer, committer.proxy()), this, event);
 
@@ -122,7 +139,7 @@ class DurableEventPublisherTest {
         RecordingWriter writer = new RecordingWriter();
         RecordingCommitter committer = new RecordingCommitter();
         writer.order = committer.order;
-        TransactionSynchronizationManager.setActualTransactionActive(true);
+        beginTransaction();
 
         publish(newDurablePublisher(planner, writer, committer.proxy()), this, event);
 
@@ -133,13 +150,30 @@ class DurableEventPublisherTest {
     }
 
     @Test
+    void threeArgumentPublisherFailsClosedForDistributedDeliveryBeforeWriterInteraction() throws Exception {
+        TestEventData event = eventData("event-default-distributed");
+        RecordingPlanner planner = new RecordingPlanner();
+        planner.plan(event, List.of(delivery(event, Channel.DISTRIBUTED)));
+        RecordingWriter writer = new RecordingWriter();
+        RecordingCommitter committer = new RecordingCommitter();
+        beginTransaction();
+
+        assertThatIllegalStateException()
+                .isThrownBy(() -> publish(newDefaultDurablePublisher(planner, writer, committer.proxy()), this, event))
+                .withMessageContaining("EventBusImplementation");
+
+        assertThat(writer.appendCount).isZero();
+        assertThat(committer.signalCount).isZero();
+    }
+
+    @Test
     void localFirstPlanFailsBeforeWriterInteraction() throws Exception {
         TestEventData event = eventData("event-local-first");
         RecordingPlanner planner = new RecordingPlanner();
         planner.plan(event, List.of(delivery(event, Channel.LOCAL), delivery(event, Channel.DISTRIBUTED)));
         RecordingWriter writer = new RecordingWriter();
         RecordingCommitter committer = new RecordingCommitter();
-        TransactionSynchronizationManager.setActualTransactionActive(true);
+        beginTransaction();
 
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> publish(newDurablePublisher(planner, writer, committer.proxy()), this, event))
@@ -159,7 +193,7 @@ class DurableEventPublisherTest {
         planner.failFor(second.getEventId(), planningFailure);
         RecordingWriter writer = new RecordingWriter();
         RecordingCommitter committer = new RecordingCommitter();
-        TransactionSynchronizationManager.setActualTransactionActive(true);
+        beginTransaction();
 
         assertThatThrownBy(() -> publishAll(newDurablePublisher(planner, writer, committer.proxy()),
                 this, List.of(first, second))).isSameAs(planningFailure);
@@ -177,7 +211,7 @@ class DurableEventPublisherTest {
         planner.plan(event, List.of(delivery(event, Channel.LOCAL), delivery(event, Channel.LOCAL)));
         RecordingWriter writer = new RecordingWriter();
         RecordingCommitter committer = new RecordingCommitter();
-        TransactionSynchronizationManager.setActualTransactionActive(true);
+        beginTransaction();
 
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> publish(newDurablePublisher(planner, writer, committer.proxy()), this, event))
@@ -240,8 +274,23 @@ class DurableEventPublisherTest {
             TransactionCommittedEventPublisher committer) throws Exception {
         Class<?> type = loadRequiredClass(DEFAULT_DURABLE_PUBLISHER);
         return type.getConstructor(DeliveryPlanner.class, OutboxDeliveryWriter.class,
+                        TransactionCommittedEventPublisher.class, boolean.class)
+                .newInstance(planner, writer, committer, true);
+    }
+
+    private static Object newDefaultDurablePublisher(
+            DeliveryPlanner planner,
+            OutboxDeliveryWriter writer,
+            TransactionCommittedEventPublisher committer) throws Exception {
+        Class<?> type = loadRequiredClass(DEFAULT_DURABLE_PUBLISHER);
+        return type.getConstructor(DeliveryPlanner.class, OutboxDeliveryWriter.class,
                         TransactionCommittedEventPublisher.class)
                 .newInstance(planner, writer, committer);
+    }
+
+    private static void beginTransaction() {
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        TransactionSynchronizationManager.initSynchronization();
     }
 
     private static void publish(Object publisher, Object source, EventData<? extends DomainEvent> event) {

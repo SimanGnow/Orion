@@ -1,22 +1,15 @@
 package com.orion.starter.jpa;
 
-import com.orion.core.event.DomainEventCollector;
-import com.orion.core.event.domain.DomainEventBatchPublisher;
 import com.orion.core.event.domain.TransactionCommittedEventPublisher;
 import com.orion.event.bus.EventBusImplementation;
 import com.orion.event.core.delivery.DefaultDeliveryPlanner;
 import com.orion.event.core.delivery.DeliveryPlanner;
-import com.orion.event.core.delivery.DurableEventPublisher;
 import com.orion.event.core.domain.EventHandlerRegistry;
 import com.orion.event.core.receive.ReceivedEventRepository;
 import com.orion.outbox.core.port.WorkerIdGenerator;
 import com.orion.outbox.core.port.OutboxChannelPublisher;
 import com.orion.outbox.core.port.OutboxDeliveryReader;
-import com.orion.outbox.core.port.OutboxDeliveryWriter;
 import com.orion.outbox.core.service.OutboxEventService;
-import com.orion.outbox.jpa.event.process.DomainEventBatchProcessor;
-import com.orion.spring.event.DefaultDomainEventCollector;
-import com.orion.spring.event.DefaultDurableEventPublisher;
 import com.orion.spring.event.DefaultTransactionCommittedEventPublisher;
 import com.orion.spring.event.EventPublisherListener;
 import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
@@ -37,7 +30,8 @@ import java.util.List;
  * P1-7: starter-jpa 的持久化事件链装配——从原 starter 的 {@code DomainEventAutoConfig} /
  * {@code EventHandlerConfig} 摘出所有<b>JPA/Outbox 绑定</b>的 bean。依赖的实现 bean 来自：
  * {@code ReceivedEventRepository}←orion-jpa；{@code OutboxEventService}/{@code WorkerIdGenerator}←orion-outbox-jpa；
- * {@code DurableEventPublisher} 是 U2 唯一事务内 Outbox 计划入口。
+ * {@code DurableEventPublisher} 是 U2 唯一事务内 Outbox 计划入口；其默认实现与依赖它的
+ * batch/collector 位于后置的独立 auto-configuration，确保只有快照写入能力在场时才装配。
  * <p>{@code integrationEventHandlerInvoker} 加 {@code @ConditionalOnBean(ReceivedEventRepository)}：
  * 无 JPA 持久化时不装配（与 starter-core 的 ObjectProvider 协作）。</p>
  */
@@ -91,25 +85,6 @@ public class OrionJpaStarterAutoConfig {
     }
 
     @Bean
-    @ConditionalOnMissingBean(DurableEventPublisher.class)
-    public DurableEventPublisher durableEventPublisher(
-            DeliveryPlanner deliveryPlanner,
-            OutboxDeliveryWriter outboxDeliveryWriter,
-            TransactionCommittedEventPublisher transactionCommittedEventPublisher,
-            ObjectProvider<EventBusImplementation> distributedPublishers) {
-        boolean distributedDeliveryEnabled = resolveSingleDistributedPublisher(
-                distributedPublishers, "durable publishing") != null;
-        return new DefaultDurableEventPublisher(
-                deliveryPlanner, outboxDeliveryWriter, transactionCommittedEventPublisher, distributedDeliveryEnabled);
-    }
-
-    @Bean
-    @ConditionalOnMissingBean
-    public DomainEventBatchProcessor domainEventBatchProcessor(DurableEventPublisher durableEventPublisher) {
-        return new DomainEventBatchProcessor(durableEventPublisher);
-    }
-
-    @Bean
     @ConditionalOnMissingBean(TransactionCommittedEventPublisher.class)
     public TransactionCommittedEventPublisher transactionCommittedEventPublisher(
             ApplicationEventPublisher applicationEventPublisher) {
@@ -118,14 +93,8 @@ public class OrionJpaStarterAutoConfig {
 
     @Bean
     @ConditionalOnMissingBean
-    public DomainEventCollector domainEventCollector(DomainEventBatchPublisher batchPublisher,
-                                                     com.orion.spring.event.projection.InTransactionProjectionDispatcher inTransactionDispatcher) {
-        // C2: DefaultDomainEventCollector 注入同事务投影派发器（beforeCommit 内 persistAndPublish 之后 dispatch）
-        return new DefaultDomainEventCollector(batchPublisher, inTransactionDispatcher);
-    }
-
-    @Bean
-    @ConditionalOnMissingBean
+    @ConditionalOnBean({OutboxEventService.class, WorkerIdGenerator.class,
+            OutboxDeliveryReader.class, OutboxChannelPublisher.class})
     public EventPublisherListener eventPublisherListener(OutboxEventService outboxEventService,
                                                          WorkerIdGenerator workerIdGenerator,
                                                          OutboxDeliveryReader outboxDeliveryReader,

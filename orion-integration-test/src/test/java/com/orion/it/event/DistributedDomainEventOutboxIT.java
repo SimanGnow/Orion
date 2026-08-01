@@ -2,9 +2,7 @@ package com.orion.it.event;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.orion.api.annotation.Published;
 import com.orion.api.domain.EntityId;
-import com.orion.api.event.Delivery;
 import com.orion.core.domain.AggregateRoot;
 import com.orion.core.event.DomainEvent;
 import com.orion.core.event.DomainEventCollector;
@@ -24,6 +22,7 @@ import com.orion.eventbus.redis.config.RedisStreamConsumerAutoConfig;
 import com.orion.eventbus.redis.config.properties.RedisStreamProperties;
 import com.orion.it.fixture.MySqlContainerFixture;
 import com.orion.it.fixture.RedisContainerFixture;
+import com.orion.it.u2fixture.U2DynamicLocalFirstEvent;
 import com.orion.it.u2e2e.U2RedisDistributedEvent;
 import com.orion.jpa.config.OrionJpaAutoConfig;
 import com.orion.jpa.repository.ReceivedEventJpaRepository;
@@ -33,6 +32,8 @@ import com.orion.outbox.jpa.entity.OutboxEvent;
 import com.orion.outbox.jpa.repository.OutboxEventRepository;
 import com.orion.starter.autoconfigure.OrionAutoConfig;
 import com.orion.starter.jpa.OrionJpaStarterAutoConfig;
+import com.orion.starter.jpa.OrionJpaStarterDomainEventAutoConfig;
+import com.orion.starter.jpa.OrionJpaStarterDurablePublisherAutoConfig;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,7 +48,6 @@ import org.springframework.boot.autoconfigure.transaction.TransactionAutoConfigu
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -122,6 +122,8 @@ class DistributedDomainEventOutboxIT {
             OrionJpaAutoConfig.class,
             OutboxJpaAutoConfig.class,
             OrionJpaStarterAutoConfig.class,
+            OrionJpaStarterDurablePublisherAutoConfig.class,
+            OrionJpaStarterDomainEventAutoConfig.class,
             OrionEventBusRedisAutoConfig.class,
             RedisStreamConsumerAutoConfig.class
     })
@@ -171,9 +173,6 @@ class DistributedDomainEventOutboxIT {
     private RedisStreamProperties redisProperties;
 
     @Autowired
-    private StringRedisTemplate redisTemplate;
-
-    @Autowired
     private PlatformTransactionManager transactionManager;
 
     @Autowired
@@ -210,7 +209,7 @@ class DistributedDomainEventOutboxIT {
             assertThat(row.getTopic()).isNull();
             assertThat(localHandler.invocations()).isEqualTo(1);
         });
-        assertThat(streamEntries(TOPIC)).isEmpty();
+        assertThat(streamEntriesFor(event.getId(), TOPIC)).isEmpty();
     }
 
     @Test
@@ -225,7 +224,7 @@ class DistributedDomainEventOutboxIT {
 
         assertThat(outboxRepository.findByEventIdAndChannel(event.getId(), Channel.LOCAL)).isNull();
         assertThat(localHandler.invocations()).isZero();
-        assertThat(streamEntries(TOPIC)).isEmpty();
+        assertThat(streamEntriesFor(event.getId(), TOPIC)).isEmpty();
     }
 
     @Test
@@ -246,7 +245,7 @@ class DistributedDomainEventOutboxIT {
         });
 
         Awaitility.await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
-            List<StreamEntry> entries = streamEntries(TOPIC);
+            List<StreamEntry> entries = streamEntriesFor(event.getId(), TOPIC);
             assertThat(entries).singleElement().satisfies(entry -> {
                 JsonObject envelope = JsonParser.parseString(
                         entry.getFields().values().iterator().next()).getAsJsonObject();
@@ -316,12 +315,12 @@ class DistributedDomainEventOutboxIT {
             assertThat(parked.getState()).isEqualTo(EventState.PARKED);
             assertThat(untouchedSibling.getState()).isEqualTo(EventState.INIT);
         });
-        assertThat(streamEntries(MISMATCH_TOPIC)).isEmpty();
+        assertThat(streamEntriesFor(event.getId(), MISMATCH_TOPIC)).isEmpty();
     }
 
     @Test
     void dynamicallyPublishedLocalFirstEventFailsBeforeAnyOutboxWrite() {
-        DynamicLocalFirstEvent event = new DynamicLocalFirstEvent();
+        U2DynamicLocalFirstEvent event = new U2DynamicLocalFirstEvent();
 
         transactions.executeWithoutResult(status -> assertThatThrownBy(() -> eventBus.publish(event))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -329,7 +328,7 @@ class DistributedDomainEventOutboxIT {
 
         assertThat(outboxRepository.findByEventIdAndChannel(event.getId(), Channel.LOCAL)).isNull();
         assertThat(outboxRepository.findByEventIdAndChannel(event.getId(), Channel.DISTRIBUTED)).isNull();
-        assertThat(streamEntries(TOPIC)).isEmpty();
+        assertThat(streamEntriesFor(event.getId(), TOPIC)).isEmpty();
     }
 
     private U2RedisDistributedEvent distributedEvent(String status) {
@@ -343,18 +342,31 @@ class DistributedDomainEventOutboxIT {
         }
     }
 
+    /**
+     * Keep the Redis stream and its consumer group alive across test methods. Deleting the key after the listener
+     * container has registered its group would turn the next receive into NOGROUP and test an artificial topology.
+     */
+    private List<StreamEntry> streamEntriesFor(String eventId, String topic) {
+        return streamEntries(topic).stream()
+                .filter(entry -> entry.getFields().values().stream().anyMatch(body -> hasEventId(body, eventId)))
+                .toList();
+    }
+
+    private static boolean hasEventId(String body, String eventId) {
+        try {
+            JsonObject envelope = JsonParser.parseString(body).getAsJsonObject();
+            return envelope.has("eventId") && eventId.equals(envelope.get("eventId").getAsString());
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
+
     private void clearState() {
         if (outboxRepository != null) {
             outboxRepository.deleteAll();
         }
         if (receivedEventRepository != null) {
             receivedEventRepository.deleteAll();
-        }
-        if (redisTemplate != null && redisProperties != null) {
-            Set<String> keys = redisTemplate.keys(redisProperties.getStreamKeyPrefix() + "*");
-            if (keys != null && !keys.isEmpty()) {
-                redisTemplate.delete(keys);
-            }
         }
         if (localHandler != null) {
             localHandler.reset();
@@ -378,11 +390,6 @@ class DistributedDomainEventOutboxIT {
 
     /** Deliberately unannotated: default U2 planning must create only the LOCAL snapshot. */
     private static final class LocalAggregateEvent extends DomainEvent {
-    }
-
-    /** Excluded from scan-packages on purpose: U2's runtime gate must still reject it before writer I/O. */
-    @Published(delivery = Delivery.LOCAL_FIRST, topic = "u2.e2e.local-first")
-    private static final class DynamicLocalFirstEvent extends DomainEvent {
     }
 
     private record TestId(String value) implements EntityId {

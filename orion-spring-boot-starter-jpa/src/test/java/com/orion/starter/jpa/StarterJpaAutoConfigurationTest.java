@@ -41,6 +41,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 /**
@@ -53,7 +54,10 @@ class StarterJpaAutoConfigurationTest {
 
     /** starter-jpa autoconfig + JPA/Outbox 能力 bean 的 mock 替身（构造期不触库）。 */
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(OrionJpaStarterAutoConfig.class))
+            .withConfiguration(AutoConfigurations.of(
+                    OrionJpaStarterAutoConfig.class,
+                    OrionJpaStarterDurablePublisherAutoConfig.class,
+                    OrionJpaStarterDomainEventAutoConfig.class))
             .withBean(DurableEventPublisher.class, () -> mock(DurableEventPublisher.class))
             .withBean(OutboxEventService.class, () -> mock(OutboxEventService.class))
             .withBean(WorkerIdGenerator.class, () -> mock(WorkerIdGenerator.class))
@@ -66,7 +70,11 @@ class StarterJpaAutoConfigurationTest {
             .withBean(InTransactionProjectionDispatcher.class, InTransactionProjectionDispatcher::new);
 
     private final ApplicationContextRunner durableRunner = new ApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(OrionAutoConfig.class, OrionJpaStarterAutoConfig.class))
+            .withConfiguration(AutoConfigurations.of(
+                    OrionAutoConfig.class,
+                    OrionJpaStarterAutoConfig.class,
+                    OrionJpaStarterDurablePublisherAutoConfig.class,
+                    OrionJpaStarterDomainEventAutoConfig.class))
             .withBean(RecordingOutboxDeliveryWriter.class, RecordingOutboxDeliveryWriter::new)
             .withBean(OutboxEventService.class, NoopOutboxEventService::new)
             .withBean(WorkerIdGenerator.class, NoopWorkerIdGenerator::new)
@@ -74,6 +82,15 @@ class StarterJpaAutoConfigurationTest {
                     () -> key -> { throw new AssertionError("listener must not run before commit"); })
             .withBean(OutboxChannelPublisher.class,
                     () -> delivery -> { throw new AssertionError("listener must not run before commit"); });
+
+    private final ApplicationContextRunner noOutboxRunner = new ApplicationContextRunner()
+            .withConfiguration(AutoConfigurations.of(
+                    OrionAutoConfig.class,
+                    OrionJpaStarterAutoConfig.class,
+                    OrionJpaStarterDurablePublisherAutoConfig.class,
+                    OrionJpaStarterDomainEventAutoConfig.class))
+            .withBean(EventBus.class, () -> mock(EventBus.class))
+            .withBean(InTransactionProjectionDispatcher.class, InTransactionProjectionDispatcher::new);
 
     @AfterEach
     void clearTransactionState() {
@@ -105,6 +122,18 @@ class StarterJpaAutoConfigurationTest {
     }
 
     @Test
+    @DisplayName("U2：没有 Outbox snapshot capability 时不装配 durable 发布链")
+    void durableOutboxChainBacksOffWithoutOutboxSnapshotCapability() {
+        noOutboxRunner.run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context).doesNotHaveBean(DurableEventPublisher.class);
+            assertThat(context).doesNotHaveBean(DomainEventBatchProcessor.class);
+            assertThat(context).doesNotHaveBean(DomainEventCollector.class);
+            assertThat(context).doesNotHaveBean(EventPublisherListener.class);
+        });
+    }
+
+    @Test
     @DisplayName("默认装配 DefaultTransactionCommittedEventPublisher 作为端口实现")
     void registersDefaultTransactionCommittedEventPublisherByDefault() {
         runner.run(context -> {
@@ -114,6 +143,19 @@ class StarterJpaAutoConfigurationTest {
                     .isInstanceOf(DefaultTransactionCommittedEventPublisher.class);
             // DomainEventBatchProcessor 经统一 durable 入口注入，正常装配
             assertThat(context).hasSingleBean(DomainEventBatchProcessor.class);
+        });
+    }
+
+    @Test
+    @DisplayName("U2：默认 committed publisher 在事务内立即拒绝 legacy typed signal")
+    void defaultCommittedPublisherRejectsLegacyTypedSignalsBeforeAfterCommit() {
+        durableRunner.run(context -> {
+            assertThat(context).hasNotFailed();
+
+            assertThatThrownBy(() -> context.getBean(TransactionCommittedEventPublisher.class)
+                    .publishDomainEvents(this, List.of()))
+                    .isInstanceOf(UnsupportedOperationException.class)
+                    .hasMessageContaining("Legacy committed-event publishing is disabled in U2");
         });
     }
 
@@ -222,7 +264,7 @@ class StarterJpaAutoConfigurationTest {
             assertThat(context.getBean(DurableEventPublisher.class))
                     .isInstanceOf(DefaultDurableEventPublisher.class);
 
-            TransactionSynchronizationManager.setActualTransactionActive(true);
+            beginTransaction();
             context.getBean(EventBus.class).publish(new DynamicLocalEvent());
 
             RecordingOutboxDeliveryWriter writer = context.getBean(RecordingOutboxDeliveryWriter.class);
@@ -238,7 +280,7 @@ class StarterJpaAutoConfigurationTest {
     void dynamicEventsCannotBypassU2DeliveryGates() {
         durableRunner.run(context -> {
             assertThat(context).hasNotFailed();
-            TransactionSynchronizationManager.setActualTransactionActive(true);
+            beginTransaction();
             EventBus eventBus = context.getBean(EventBus.class);
             RecordingOutboxDeliveryWriter writer = context.getBean(RecordingOutboxDeliveryWriter.class);
 
@@ -284,7 +326,7 @@ class StarterJpaAutoConfigurationTest {
                         null)))
                 .run(context -> {
                     assertThat(context).hasNotFailed();
-                    TransactionSynchronizationManager.setActualTransactionActive(true);
+                    beginTransaction();
                     RecordingOutboxDeliveryWriter writer = context.getBean(RecordingOutboxDeliveryWriter.class);
 
                     assertThatIllegalStateException()
@@ -293,6 +335,11 @@ class StarterJpaAutoConfigurationTest {
                             .withMessageContaining("EventBusImplementation");
                     assertThat(writer.appended).isEmpty();
                 });
+    }
+
+    private static void beginTransaction() {
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        TransactionSynchronizationManager.initSynchronization();
     }
 
     private static final class RecordingOutboxDeliveryWriter implements OutboxDeliveryWriter {

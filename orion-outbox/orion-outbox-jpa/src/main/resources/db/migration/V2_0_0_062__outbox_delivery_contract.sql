@@ -17,17 +17,17 @@ WHERE channel IS NULL;
 ALTER TABLE outbox_event
     ADD CONSTRAINT ck_outbox_event_u2_preflight CHECK (
         event_id IS NOT NULL
-        AND CHAR_LENGTH(TRIM(event_id)) > 0
+        AND REGEXP_LIKE(event_id, '[^[:space:]]')
         AND channel IS NOT NULL
-        AND CHAR_LENGTH(TRIM(channel)) > 0
+        AND REGEXP_LIKE(channel, '[^[:space:]]')
         AND (
             channel <> 'DISTRIBUTED'
             OR state NOT IN ('INIT', 'PROCESSING', 'FAILED')
             OR (
                 transport_target IS NOT NULL
-                AND CHAR_LENGTH(TRIM(transport_target)) > 0
+                AND REGEXP_LIKE(transport_target, '[^[:space:]]')
                 AND topic IS NOT NULL
-                AND CHAR_LENGTH(TRIM(topic)) > 0
+                AND REGEXP_LIKE(topic, '[^[:space:]]')
             )
         )
     );
@@ -38,7 +38,7 @@ ALTER TABLE outbox_event
     DROP INDEX idx_event_id,
     ADD CONSTRAINT uk_outbox_event_channel UNIQUE (event_id, channel),
     ADD CONSTRAINT ck_outbox_event_event_id_not_blank CHECK (
-        CHAR_LENGTH(TRIM(event_id)) > 0
+        REGEXP_LIKE(event_id, '[^[:space:]]')
     );
 
 -- The permanent contract is a non-blank event identity, two NOT NULL columns, and the composite unique key.

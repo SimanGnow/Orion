@@ -14,21 +14,21 @@ WHERE channel IS NULL;
 -- Must be zero before V062. Blank values are invalid as well as NULL values.
 SELECT id, event_id, channel, state
 FROM outbox_event
-WHERE event_id IS NULL OR CHAR_LENGTH(TRIM(event_id)) = 0
+WHERE event_id IS NULL OR NOT REGEXP_LIKE(event_id, '[^[:space:]]')
 ORDER BY id;
 
 SELECT COUNT(*) AS invalid_event_id_count
 FROM outbox_event
-WHERE event_id IS NULL OR CHAR_LENGTH(TRIM(event_id)) = 0;
+WHERE event_id IS NULL OR NOT REGEXP_LIKE(event_id, '[^[:space:]]');
 
 SELECT id, event_id, channel, state
 FROM outbox_event
-WHERE channel IS NULL OR CHAR_LENGTH(TRIM(channel)) = 0
+WHERE channel IS NULL OR NOT REGEXP_LIKE(channel, '[^[:space:]]')
 ORDER BY id;
 
 SELECT COUNT(*) AS invalid_channel_count
 FROM outbox_event
-WHERE channel IS NULL OR CHAR_LENGTH(TRIM(channel)) = 0;
+WHERE channel IS NULL OR NOT REGEXP_LIKE(channel, '[^[:space:]]');
 
 -- Every non-terminal DISTRIBUTED snapshot must be publishable without runtime re-resolution.
 SELECT id, event_id, channel, state, transport_target, topic
@@ -36,8 +36,8 @@ FROM outbox_event
 WHERE channel = 'DISTRIBUTED'
   AND state IN ('INIT', 'PROCESSING', 'FAILED')
   AND (
-      transport_target IS NULL OR CHAR_LENGTH(TRIM(transport_target)) = 0
-      OR topic IS NULL OR CHAR_LENGTH(TRIM(topic)) = 0
+      transport_target IS NULL OR NOT REGEXP_LIKE(transport_target, '[^[:space:]]')
+      OR topic IS NULL OR NOT REGEXP_LIKE(topic, '[^[:space:]]')
   )
 ORDER BY id;
 
@@ -46,8 +46,8 @@ FROM outbox_event
 WHERE channel = 'DISTRIBUTED'
   AND state IN ('INIT', 'PROCESSING', 'FAILED')
   AND (
-      transport_target IS NULL OR CHAR_LENGTH(TRIM(transport_target)) = 0
-      OR topic IS NULL OR CHAR_LENGTH(TRIM(topic)) = 0
+      transport_target IS NULL OR NOT REGEXP_LIKE(transport_target, '[^[:space:]]')
+      OR topic IS NULL OR NOT REGEXP_LIKE(topic, '[^[:space:]]')
   );
 
 -- Do not mutate topic or transport_target generically here. Drain the rows to a terminal state,

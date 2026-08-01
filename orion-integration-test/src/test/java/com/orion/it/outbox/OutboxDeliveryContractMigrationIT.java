@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -81,6 +82,27 @@ class OutboxDeliveryContractMigrationIT {
                     VALUES
                         (NULL, 'BrokenEvent', JSON_OBJECT(), 'DOMAIN', 'broken.event', 'INIT')
                     """);
+
+            assertThatThrownBy(() -> apply(connection, MIGRATION))
+                    .isInstanceOf(RuntimeException.class);
+
+            assertThat(indexColumns(connection, "idx_event_id")).containsExactly("event_id");
+            assertThat(hasUniqueIndex(connection, List.of("event_id", "channel"))).isFalse();
+            assertThat(columnNullable(connection, "event_id")).isTrue();
+        }
+    }
+
+    @Test
+    void tabAndLineBreakOnlyIdentityAbortsBeforeReplacingTheLegacyUniqueKey() throws Exception {
+        try (Connection connection = open();
+             PreparedStatement statement = connection.prepareStatement("""
+                     INSERT INTO outbox_event
+                         (event_id, event_class, event_data, event_kind, event_type, state)
+                     VALUES
+                         (?, 'BrokenEvent', JSON_OBJECT(), 'DOMAIN', 'broken.event', 'INIT')
+                     """)) {
+            statement.setString(1, "\t\n");
+            statement.executeUpdate();
 
             assertThatThrownBy(() -> apply(connection, MIGRATION))
                     .isInstanceOf(RuntimeException.class);

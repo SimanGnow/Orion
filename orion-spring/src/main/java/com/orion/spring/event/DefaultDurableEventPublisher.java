@@ -36,12 +36,12 @@ public final class DefaultDurableEventPublisher implements DurableEventPublisher
             DeliveryPlanner deliveryPlanner,
             OutboxDeliveryWriter outboxDeliveryWriter,
             TransactionCommittedEventPublisher committedEventPublisher) {
-        this(deliveryPlanner, outboxDeliveryWriter, committedEventPublisher, true);
+        this(deliveryPlanner, outboxDeliveryWriter, committedEventPublisher, false);
     }
 
     /**
      * Production wiring supplies whether exactly one neutral broker is available. The retained three-argument
-     * constructor keeps isolated existing callers source-compatible while starter-JPA closes the U2 gate.
+     * constructor deliberately fails closed for DISTRIBUTED deliveries so custom wiring cannot bypass the U2 gate.
      */
     public DefaultDurableEventPublisher(
             DeliveryPlanner deliveryPlanner,
@@ -136,6 +136,10 @@ public final class DefaultDurableEventPublisher implements DurableEventPublisher
     private static void requireCallerTransaction() {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("Durable event publishing requires an active caller transaction");
+        }
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            throw new IllegalStateException(
+                    "Durable event publishing requires active transaction synchronization for AFTER_COMMIT dispatch");
         }
     }
 }

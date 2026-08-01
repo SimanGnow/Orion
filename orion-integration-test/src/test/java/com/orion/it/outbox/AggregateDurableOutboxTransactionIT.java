@@ -86,7 +86,8 @@ class AggregateDurableOutboxTransactionIT {
         var durablePublisher = new DefaultDurableEventPublisher(
                 new DefaultDeliveryPlanner("kafka"),
                 new JpaOutboxDeliveryWriter(repository),
-                committedPublisher);
+                committedPublisher,
+                true);
         collector = new DefaultDomainEventCollector(
                 new DomainEventBatchProcessor(durablePublisher),
                 new InTransactionProjectionDispatcher());

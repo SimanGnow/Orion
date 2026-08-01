@@ -1,9 +1,7 @@
 package com.orion.spring.event;
 
-import com.orion.api.event.EventProcessingMode;
 import com.orion.event.bus.EventBus;
 import com.orion.event.bus.TransportTargetMismatchException;
-import com.orion.event.core.delivery.Channel;
 import com.orion.event.core.delivery.OutboxDelivery;
 import com.orion.event.core.delivery.OutboxDeliveryKey;
 import com.orion.outbox.core.port.OutboxChannelPublisher;
@@ -19,31 +17,28 @@ import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.util.List;
 import java.util.Objects;
-import java.util.function.Consumer;
-import java.util.function.Function;
 
 /**
  * Advances one persisted Outbox delivery through the AFTER_COMMIT state machine.
  *
  * <p>U2 production handling accepts only {@link OutboxDeliveryTransactionCommittedEvent}: it claims the exact
  * key, reloads its immutable snapshot, dispatches the recorded channel, then transitions the same key. Legacy
- * overloads remain only for U5 compilation compatibility and likewise use per-channel keys for state changes.</p>
+ * overloads remain only for U5 source compatibility and reject direct invocation; they are not Spring listeners.</p>
  */
 @Slf4j
 public class EventPublisherListener {
 
-    private final EventBus eventBus;
     private final OutboxEventService outboxEventService;
     private final WorkerIdGenerator workerIdGenerator;
     private final OutboxDeliveryReader outboxDeliveryReader;
     private final OutboxChannelPublisher outboxChannelPublisher;
 
-    /** Retains the pre-U2 construction shape for legacy committed-event listeners. */
+    /** Retains the pre-U2 construction shape for source compatibility; legacy dispatch is disabled in U2. */
     public EventPublisherListener(
             EventBus eventBus,
             OutboxEventService outboxEventService,
             WorkerIdGenerator workerIdGenerator) {
-        this(eventBus, outboxEventService, workerIdGenerator, null, null);
+        this(outboxEventService, workerIdGenerator, null, null);
     }
 
     /** Creates the U2 snapshot-only listener without enabling any legacy EventBus route. */
@@ -55,14 +50,13 @@ public class EventPublisherListener {
         this(null, outboxEventService, workerIdGenerator, outboxDeliveryReader, outboxChannelPublisher);
     }
 
-    /** Full compatibility constructor used while both the legacy and U2 listeners coexist. */
+    /** Retains the pre-U2 construction shape for source compatibility; the EventBus is deliberately unused. */
     public EventPublisherListener(
             EventBus eventBus,
             OutboxEventService outboxEventService,
             WorkerIdGenerator workerIdGenerator,
             OutboxDeliveryReader outboxDeliveryReader,
             OutboxChannelPublisher outboxChannelPublisher) {
-        this.eventBus = eventBus;
         this.outboxEventService = Objects.requireNonNull(outboxEventService, "outboxEventService must not be null");
         this.workerIdGenerator = Objects.requireNonNull(workerIdGenerator, "workerIdGenerator must not be null");
         this.outboxDeliveryReader = outboxDeliveryReader;
@@ -97,48 +91,12 @@ public class EventPublisherListener {
         }
     }
 
-    @TransactionalEventListener
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void handle(IntegrationEventTransactionCommittedEvent event) {
-        requireLegacyEventBus();
-        processLegacyEvents(
-                event.getEvents(),
-                eventData -> new OutboxDeliveryKey(eventData.getEventId(), Channel.DISTRIBUTED),
-                eventData -> eventBus.integration().publish(eventData).join());
+        throw legacyCommittedEventDispatchDisabled();
     }
 
-    @TransactionalEventListener
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void handle(DomainEventTransactionCommittedEvent event) {
-        requireLegacyEventBus();
-        processLegacyEvents(
-                event.getEvents(),
-                eventData -> new OutboxDeliveryKey(eventData.getEventId(), Channel.LOCAL),
-                eventData -> eventBus.domain().publish(EventProcessingMode.SYNC, eventData));
-    }
-
-    private <T> void processLegacyEvents(
-            List<T> events,
-            Function<T, OutboxDeliveryKey> keyExtractor,
-            Consumer<T> publisher) {
-        String workerId = workerIdGenerator.currentWorkerId();
-        for (T eventData : events) {
-            OutboxDeliveryKey key = keyExtractor.apply(eventData);
-            if (!outboxEventService.claim(key, workerId)) {
-                log.warn("跳过 legacy delivery {}：claim 失败（可能不在 INIT/FAILED 状态或已被其他 worker 持有）", key);
-                continue;
-            }
-
-            try {
-                publisher.accept(eventData);
-                if (!outboxEventService.markSucceed(key, workerId)) {
-                    log.warn("legacy delivery {} 已发布但 markSucceed 失败：worker={}，存在重复发布风险",
-                            key, workerId);
-                }
-            } catch (Exception exception) {
-                markFailed(key, workerId, exception);
-            }
-        }
+        throw legacyCommittedEventDispatchDisabled();
     }
 
     private OutboxDeliveryReader requireSnapshotReader() {
@@ -155,10 +113,9 @@ public class EventPublisherListener {
         return outboxChannelPublisher;
     }
 
-    private void requireLegacyEventBus() {
-        if (eventBus == null) {
-            throw new IllegalStateException("EventBus is required for legacy committed-event dispatch");
-        }
+    private static UnsupportedOperationException legacyCommittedEventDispatchDisabled() {
+        return new UnsupportedOperationException(
+                "Legacy committed-event dispatch is disabled in U2; dispatch persisted delivery snapshots instead");
     }
 
     private void markFailed(OutboxDeliveryKey key, String workerId, Exception exception) {

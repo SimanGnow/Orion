@@ -1,8 +1,12 @@
 package com.orion.it.arch;
 
 import com.orion.event.bus.EventBus;
+import com.orion.spring.event.EventPublisherListener;
+import com.orion.spring.event.domain.DomainEventTransactionCommittedEvent;
+import com.orion.spring.event.integration.IntegrationEventTransactionCommittedEvent;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -16,7 +20,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * U2 is an activation phase, not the U5/U6 retirement phase. These source guards make that boundary executable:
- * legacy compatibility remains available while origin-consumer receipt logic remains only a persisted/wire reserve.
+ * legacy type shapes remain available while production dispatch is snapshot-only and origin-consumer receipt logic
+ * remains only a persisted/wire reserve.
  */
 @DisplayName("U2 guard: phase boundaries remain closed")
 class U2PhaseBoundaryGuardTest {
@@ -51,6 +56,17 @@ class U2PhaseBoundaryGuardTest {
 
         assertThat(Stream.of(EventBus.class.getDeclaredMethods()).map(method -> method.getName()).toList())
                 .contains("domain", "integration", "publish");
+    }
+
+    @Test
+    @DisplayName("legacy committed events retain only source shape and cannot reactivate an AFTER_COMMIT route")
+    void legacyCommittedEventsAreNotTransactionalListenersInU2() throws NoSuchMethodException {
+        assertThat(EventPublisherListener.class
+                .getMethod("handle", DomainEventTransactionCommittedEvent.class)
+                .isAnnotationPresent(TransactionalEventListener.class)).isFalse();
+        assertThat(EventPublisherListener.class
+                .getMethod("handle", IntegrationEventTransactionCommittedEvent.class)
+                .isAnnotationPresent(TransactionalEventListener.class)).isFalse();
     }
 
     @Test

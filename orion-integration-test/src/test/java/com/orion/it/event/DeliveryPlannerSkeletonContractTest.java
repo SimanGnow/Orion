@@ -19,11 +19,12 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * U1/U3 contract for the pure-Java delivery planning boundary.
+ * U1/U3 contract for the pure-Java delivery planning boundary, activated by U2 through its two explicit entry
+ * points only.
  *
  * <p>The public shape is tested reflectively so the initial missing-contract RED is an assertion failure,
- * not a compilation failure. The architecture rule separately proves that U3 has not wired the planner into
- * an active production route; capability implementations may now consume the immutable snapshot.</p>
+ * not a compilation failure. The architecture rule separately limits U2 planner consumption to the durable
+ * publisher and its starter wiring; capability implementations consume only immutable snapshots.</p>
  */
 class DeliveryPlannerSkeletonContractTest {
 
@@ -31,6 +32,11 @@ class DeliveryPlannerSkeletonContractTest {
     private static final String CHANNEL = DELIVERY_PACKAGE + ".Channel";
     private static final String OUTBOX_DELIVERY = DELIVERY_PACKAGE + ".OutboxDelivery";
     private static final String DELIVERY_PLANNER = DELIVERY_PACKAGE + ".DeliveryPlanner";
+    private static final String DURABLE_PUBLISHER = "com.orion.spring.event.DefaultDurableEventPublisher";
+    private static final String JPA_STARTER_AUTO_CONFIGURATION =
+            "com.orion.starter.jpa.OrionJpaStarterAutoConfig";
+    private static final String JPA_DURABLE_PUBLISHER_AUTO_CONFIGURATION =
+            "com.orion.starter.jpa.OrionJpaStarterDurablePublisherAutoConfig";
 
     @Test
     void channelContainsOnlyPhysicalDeliveryChannels() {
@@ -100,7 +106,7 @@ class DeliveryPlannerSkeletonContractTest {
     }
 
     @Test
-    void deliveryPlannerHasNoProductionCallSitesOutsideItsCapabilityPackage() {
+    void deliveryPlannerHasOnlyTheU2DurablePublisherAndStarterWiringOutsideItsCapabilityPackage() {
         JavaClasses productionClasses = new ClassFileImporter()
                 .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
                 .importPackages("com.orion");
@@ -109,6 +115,9 @@ class DeliveryPlannerSkeletonContractTest {
                 .contains(CHANNEL, OUTBOX_DELIVERY, DELIVERY_PLANNER);
         noClasses()
                 .that().resideOutsideOfPackage(DELIVERY_PACKAGE + "..")
+                .and().doNotHaveFullyQualifiedName(DURABLE_PUBLISHER)
+                .and().doNotHaveFullyQualifiedName(JPA_STARTER_AUTO_CONFIGURATION)
+                .and().doNotHaveFullyQualifiedName(JPA_DURABLE_PUBLISHER_AUTO_CONFIGURATION)
                 .should().dependOnClassesThat().haveFullyQualifiedName(DELIVERY_PLANNER)
                 .check(productionClasses);
     }

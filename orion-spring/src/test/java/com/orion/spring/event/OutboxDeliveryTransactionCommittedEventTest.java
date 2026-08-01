@@ -2,10 +2,7 @@ package com.orion.spring.event;
 
 import com.orion.api.event.DomainEvent;
 import com.orion.api.event.data.EventData;
-import com.orion.core.event.data.GenericDomainEventData;
 import com.orion.core.event.domain.TransactionCommittedEventPublisher;
-import com.orion.event.bus.DomainEventBus;
-import com.orion.event.bus.EventBus;
 import com.orion.event.bus.TransportTargetMismatchException;
 import com.orion.event.core.delivery.Channel;
 import com.orion.event.core.delivery.OutboxDelivery;
@@ -15,14 +12,17 @@ import com.orion.outbox.core.port.OutboxDeliveryReader;
 import com.orion.outbox.core.port.WorkerIdGenerator;
 import com.orion.outbox.core.service.OutboxEventService;
 import com.orion.spring.event.domain.DomainEventTransactionCommittedEvent;
+import com.orion.spring.event.integration.IntegrationEventTransactionCommittedEvent;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.lang.reflect.Field;
 import java.time.Instant;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -166,29 +166,24 @@ class OutboxDeliveryTransactionCommittedEventTest {
     }
 
     @Test
-    void legacyDomainOverloadUsesTheLocalDeliveryKeyForStateTransitions() {
-        EventBus eventBus = mock(EventBus.class);
-        DomainEventBus domainEventBus = mock(DomainEventBus.class);
-        OutboxEventService service = mock(OutboxEventService.class);
-        OutboxDeliveryReader reader = mock(OutboxDeliveryReader.class);
-        OutboxChannelPublisher channelPublisher = mock(OutboxChannelPublisher.class);
-        WorkerIdGenerator workerIdGenerator = mock(WorkerIdGenerator.class);
-        when(workerIdGenerator.currentWorkerId()).thenReturn(WORKER_ID);
-        when(eventBus.domain()).thenReturn(domainEventBus);
-        LegacyDomainEvent payload = new LegacyDomainEvent();
-        GenericDomainEventData<LegacyDomainEvent> eventData = GenericDomainEventData.fromEvent(payload);
-        OutboxDeliveryKey key = new OutboxDeliveryKey(payload.getId(), Channel.LOCAL);
-        when(service.claim(key, WORKER_ID)).thenReturn(true);
-        when(service.markSucceed(key, WORKER_ID)).thenReturn(true);
-        EventPublisherListener listener = new EventPublisherListener(
-                eventBus, service, workerIdGenerator, reader, channelPublisher);
+    void legacyCommittedEventShapesAreRetainedOnlyForU5CompilationCompatibility() throws NoSuchMethodException {
+        ApplicationEventPublisher applicationEvents = mock(ApplicationEventPublisher.class);
+        TransactionCommittedEventPublisher publisher = new DefaultTransactionCommittedEventPublisher(applicationEvents);
 
-        listener.handle(new DomainEventTransactionCommittedEvent(this, List.of(eventData)));
+        assertThatThrownBy(() -> publisher.publishDomainEvents(this, List.of()))
+                .isInstanceOf(UnsupportedOperationException.class)
+                .hasMessageContaining("Legacy committed-event publishing is disabled in U2");
+        assertThatThrownBy(() -> publisher.publishIntegrationEvents(this, List.of()))
+                .isInstanceOf(UnsupportedOperationException.class)
+                .hasMessageContaining("Legacy committed-event publishing is disabled in U2");
+        verifyNoInteractions(applicationEvents);
 
-        verify(service).claim(key, WORKER_ID);
-        verify(domainEventBus).publish(com.orion.api.event.EventProcessingMode.SYNC, eventData);
-        verify(service).markSucceed(key, WORKER_ID);
-        verifyNoInteractions(reader, channelPublisher);
+        assertThat(EventPublisherListener.class
+                .getMethod("handle", DomainEventTransactionCommittedEvent.class)
+                .isAnnotationPresent(TransactionalEventListener.class)).isFalse();
+        assertThat(EventPublisherListener.class
+                .getMethod("handle", IntegrationEventTransactionCommittedEvent.class)
+                .isAnnotationPresent(TransactionalEventListener.class)).isFalse();
     }
 
     private static EventPublisherListener listener(
@@ -252,6 +247,4 @@ class OutboxDeliveryTransactionCommittedEventTest {
         }
     }
 
-    private static final class LegacyDomainEvent extends com.orion.core.event.DomainEvent {
-    }
 }
