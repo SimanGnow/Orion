@@ -69,6 +69,24 @@ public final class KafkaIntegrationEventDeserializer {
             return data;
         }
 
+        return deserialize(record, root, resolver, data);
+    }
+
+    KafkaReceivedIntegrationEventData deserialize(
+            ConsumerRecord<String, String> record,
+            JsonObject root,
+            IntegrationEventTypeResolver resolver) {
+        KafkaReceivedIntegrationEventData data = new KafkaReceivedIntegrationEventData();
+        data.setTopic(resolveLogicalTopic(record.topic()));
+        data.setBrokerPosition(SimpleBrokerPosition.kafka(record.topic(), record.partition(), record.offset()));
+        return deserialize(record, root, resolver, data);
+    }
+
+    private KafkaReceivedIntegrationEventData deserialize(
+            ConsumerRecord<String, String> record,
+            JsonObject root,
+            IntegrationEventTypeResolver resolver,
+            KafkaReceivedIntegrationEventData data) {
         readMetadata(root, data);
         JsonObject payload = root.has("payload") && root.get("payload").isJsonObject()
                 ? root.getAsJsonObject("payload") : null;

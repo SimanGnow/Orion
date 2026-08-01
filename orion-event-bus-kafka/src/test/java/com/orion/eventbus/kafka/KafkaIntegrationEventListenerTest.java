@@ -1,15 +1,20 @@
 package com.orion.eventbus.kafka;
 
-import com.orion.api.event.data.IntegrationEventData;
 import com.orion.core.event.integration.IntegrationEvent;
+import com.orion.api.event.DomainEvent;
 import com.orion.event.core.codec.EventJsonCodec;
+import com.orion.event.core.receive.ReceivedEventConsumer;
+import com.orion.event.core.receive.ReceivedEventEnvelope;
 import com.orion.eventbus.kafka.codec.KafkaIntegrationEventDeserializer;
+import com.orion.eventbus.kafka.codec.KafkaReceivedEventDeserializer;
+import com.orion.eventbus.kafka.config.properties.KafkaEventBusProperties;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.Test;
 import org.springframework.kafka.support.Acknowledgment;
 
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -20,11 +25,29 @@ class KafkaIntegrationEventListenerTest {
     private static final String ENVELOPE =
             "{\"eventId\":\"event-1\",\"timestamp\":\"2026-07-11T01:02:03Z\","
                     + "\"payload\":{\"id\":\"payload-id\",\"topic\":\"orders.created\"}}";
+    private static final String CANONICAL_ENVELOPE =
+            "{\"eventId\":\"event-1\",\"timestamp\":\"2026-07-11T01:02:03Z\","
+                    + "\"eventType\":\"order.created.v1\",\"schemaVersion\":1,"
+                    + "\"topic\":\"orders.created\",\"partitionKey\":\"key\","
+                    + "\"originConsumerId\":null,\"payload\":{\"id\":\"event-1\"}}";
+
+    @Test
+    void headerlessCanonicalPureDomainEventAcknowledgesAfterNeutralConsume() {
+        PureEvent payload = new PureEvent("event-1");
+        AtomicReference<ReceivedEventEnvelope<?>> consumed = new AtomicReference<>();
+        CountingAcknowledgment acknowledgment = new CountingAcknowledgment();
+        KafkaIntegrationEventListener listener = listener(payload, consumed::set);
+
+        listener.onMessage(new ConsumerRecord<>(TOPIC, 0, 42L, "key", CANONICAL_ENVELOPE), acknowledgment);
+
+        assertThat(consumed.get().payload()).isSameAs(payload);
+        assertThat(acknowledgment.count).hasValue(1);
+    }
 
     @Test
     void successfulConsumeAcknowledgesExactlyOnce() {
         TestEvent payload = new TestEvent();
-        AtomicReference<IntegrationEventData<?>> consumed = new AtomicReference<>();
+        AtomicReference<ReceivedEventEnvelope<?>> consumed = new AtomicReference<>();
         CountingAcknowledgment acknowledgment = new CountingAcknowledgment();
         KafkaIntegrationEventListener listener = listener(payload, consumed::set);
 
@@ -63,13 +86,16 @@ class KafkaIntegrationEventListenerTest {
     }
 
     private static KafkaIntegrationEventListener listener(
-            IntegrationEvent decodedPayload,
-            com.orion.event.core.integration.IntegrationEventConsumer consumer) {
+            DomainEvent decodedPayload,
+            ReceivedEventConsumer consumer) {
         EventJsonCodec codec = new FixedPayloadCodec(decodedPayload);
         return new KafkaIntegrationEventListener(
                 consumer,
                 topic -> TOPIC.equals(topic) ? TestEvent.class : null,
-                new KafkaIntegrationEventDeserializer(codec));
+                new KafkaReceivedEventDeserializer(
+                        codec,
+                        new KafkaEventBusProperties(),
+                        new KafkaIntegrationEventDeserializer(codec)));
     }
 
     private static ConsumerRecord<String, String> record() {
@@ -86,9 +112,9 @@ class KafkaIntegrationEventListenerTest {
     }
 
     static final class FixedPayloadCodec implements EventJsonCodec {
-        private final IntegrationEvent payload;
+        private final DomainEvent payload;
 
-        FixedPayloadCodec(IntegrationEvent payload) {
+        FixedPayloadCodec(DomainEvent payload) {
             this.payload = payload;
         }
 
@@ -107,8 +133,18 @@ class KafkaIntegrationEventListenerTest {
         public Object decodeWithUpgrade(String json, String eventType, int fromVersion, int toVersion) {
             throw new UnsupportedOperationException();
         }
+
+        @Override
+        public Object decodeToLatest(String json, String eventType, int fromVersion) {
+            return payload;
+        }
     }
 
     static final class TestEvent extends IntegrationEvent {
+    }
+
+    record PureEvent(String id) implements DomainEvent {
+        @Override public String getId() { return id; }
+        @Override public Instant getRaisedAt() { return Instant.EPOCH; }
     }
 }

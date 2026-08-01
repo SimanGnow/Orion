@@ -1,19 +1,20 @@
 package com.orion.it.kafka;
 
-import com.orion.api.event.data.IntegrationEventData;
 import com.orion.core.event.integration.IntegrationEvent;
-import com.orion.core.event.integration.IntegrationHandler;
+import com.orion.event.core.domain.DomainEventHandler;
+import com.orion.event.core.domain.EventHandlerRegistry;
 import com.orion.event.core.receive.ReceivedEventRepository;
 import com.orion.event.core.codec.EventJsonCodec;
-import com.orion.event.core.integration.IntegrationEventConsumer;
 import com.orion.event.core.integration.IntegrationEventTopicProvider;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
+import com.orion.event.core.receive.ReceivedEventConsumer;
+import com.orion.event.core.registry.DefaultEventTypeRegistry;
 import com.orion.eventbus.kafka.codec.GsonEventJsonCodec;
 import com.orion.eventbus.kafka.config.KafkaConsumerAutoConfig;
 import com.orion.eventbus.kafka.config.KafkaDltProducerHolder;
 import com.orion.eventbus.kafka.config.properties.KafkaEventBusProperties;
 import com.orion.it.fixture.KafkaContainerFixture;
-import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
+import com.orion.spring.event.receive.ReceivedEventHandlerInvoker;
 import org.apache.kafka.clients.admin.AdminClient;
 import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.apache.kafka.clients.admin.NewTopic;
@@ -89,10 +90,16 @@ class KafkaDltRecoveryIT {
     private static final String NORMAL_TOPIC = "k4.normal";
     private static final String POISON_TOPIC = "k4.poison";
     private static final String RECOVER_TOPIC = "k4.recover";
+    private static final String PURE_POISON_TOPIC = "k4.pure.poison";
+    private static final String PURE_EVENT_TYPE = "k4.pure-domain";
     private static final String NO_DLT_TOPIC = "k4.nodlt"; // DLT topic 故意不预建（DLT 发送失败安全用例）
-    private static final Set<String> TOPICS = Set.of(NORMAL_TOPIC, POISON_TOPIC, RECOVER_TOPIC, NO_DLT_TOPIC);
+    private static final Set<String> TOPICS = Set.of(
+            NORMAL_TOPIC, POISON_TOPIC, RECOVER_TOPIC, PURE_POISON_TOPIC, NO_DLT_TOPIC);
     private static final Set<String> DLT_TOPICS = Set.of(
-            NORMAL_TOPIC + DLT_SUFFIX, POISON_TOPIC + DLT_SUFFIX, RECOVER_TOPIC + DLT_SUFFIX); // 不含 NO_DLT_TOPIC.dlt
+            NORMAL_TOPIC + DLT_SUFFIX,
+            POISON_TOPIC + DLT_SUFFIX,
+            RECOVER_TOPIC + DLT_SUFFIX,
+            PURE_POISON_TOPIC + DLT_SUFFIX); // 不含 NO_DLT_TOPIC.dlt
     private static final EventJsonCodec ENVELOPE_CODEC = new GsonEventJsonCodec();
 
     @Container
@@ -124,7 +131,9 @@ class KafkaDltRecoveryIT {
 
         @Bean
         EventJsonCodec eventJsonCodec() {
-            return new GsonEventJsonCodec();
+            DefaultEventTypeRegistry registry = new DefaultEventTypeRegistry();
+            registry.register(PURE_EVENT_TYPE, 1, PureDltEvent.class);
+            return new GsonEventJsonCodec(null, registry);
         }
 
         @Bean
@@ -134,7 +143,8 @@ class KafkaDltRecoveryIT {
 
         @Bean
         IntegrationEventTypeResolver typeResolver() {
-            return topic -> TOPICS.contains(topic) ? DltEvent.class : null;
+            return topic -> !PURE_POISON_TOPIC.equals(topic) && TOPICS.contains(topic)
+                    ? DltEvent.class : null;
         }
 
         @Bean
@@ -148,23 +158,25 @@ class KafkaDltRecoveryIT {
         }
 
         @Bean
-        IntegrationEventConsumer integrationEventConsumer(
+        ReceivedEventConsumer receivedEventConsumer(
                 DuplicateRejectingRepository repository,
                 CountingHandler handler) {
-            IntegrationEventHandlerInvoker invoker = new IntegrationEventHandlerInvoker(repository, GROUP);
+            ReceivedEventHandlerInvoker invoker = new ReceivedEventHandlerInvoker(
+                    repository, new EventHandlerRegistry(), GROUP);
             invoker.registerHandler(handler);
-            return eventData -> {
-                DltEvent event = (DltEvent) eventData.getPayload();
+            return envelope -> {
+                String name = envelope.payload() instanceof DltEvent event
+                        ? event.name : envelope.payload().getId();
                 // review followup#2#5：② 测试用 latch 卡住第 2 次 attempt（确定性断言 mid-retry offset，去时序竞争）
-                if (handler.attempts(event.name) >= 1) {
+                if (handler.attempts(name) >= 1) {
                     handler.signalSubsequentEntered();
                     handler.awaitRetryGate();
                 }
-                handler.recordAttempt(event.name);
-                if (handler.shouldFail(event.name)) {
-                    throw new IllegalStateException("test-induced failure: " + event.name);
+                handler.recordAttempt(name);
+                if (handler.shouldFail(name)) {
+                    throw new IllegalStateException("test-induced failure: " + name);
                 }
-                invoker.consume(eventData);
+                invoker.consume(envelope);
             };
         }
 
@@ -234,6 +246,25 @@ class KafkaDltRecoveryIT {
         assertThat(hasFailureHeader).as("③ DLT 含失败原因 header（IllegalStateException）").isTrue();
         // ⑥ 不无限重投：attempts 稳定在 max-attempts
         assertThat(handler.attempts(name)).as("⑥ 不无限重投").isEqualTo(MAX_ATTEMPTS);
+    }
+
+    @Test
+    void headerlessCanonicalPureDomainFailureRetriesThenReachesDlt() throws Exception {
+        String eventId = "pure-poison-" + UUID.randomUUID();
+        handler.fail(eventId);
+        String envelope = canonicalEnvelope(eventId);
+        RecordMetadata metadata = send(PURE_POISON_TOPIC, envelope);
+
+        Awaitility.await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(handler.attempts(eventId)).isEqualTo(MAX_ATTEMPTS));
+        Awaitility.await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(() -> assertThat(committedOffset(PURE_POISON_TOPIC))
+                        .isGreaterThan(metadata.offset()));
+
+        assertThat(consumeAll(PURE_POISON_TOPIC + DLT_SUFFIX, Duration.ofSeconds(5)))
+                .singleElement()
+                .extracting(ConsumerRecord::value)
+                .isEqualTo(envelope);
     }
 
     // ---------- ② 重试内 offset 不推进（mid-retry 断言，latch 去时序竞争）；末次成功不触发 DLT ----------
@@ -351,6 +382,16 @@ class KafkaDltRecoveryIT {
                 + event.getRaisedAt() + "\",\"payload\":" + ENVELOPE_CODEC.encode(event) + "}";
     }
 
+    private static String canonicalEnvelope(String eventId) {
+        return "{\"eventId\":\"" + eventId + "\","
+                + "\"timestamp\":\"2026-08-01T01:02:03Z\","
+                + "\"eventType\":\"" + PURE_EVENT_TYPE + "\",\"schemaVersion\":1,"
+                + "\"topic\":\"" + PURE_POISON_TOPIC + "\",\"partitionKey\":\"aggregate-1\","
+                + "\"originConsumerId\":\"origin-A\","
+                + "\"payload\":{\"id\":\"" + eventId + "\","
+                + "\"raisedAt\":\"2026-08-01T01:02:03Z\"}}";
+    }
+
     private static long committedOffset(String topic) throws Exception {
         Properties properties = new Properties();
         properties.put(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers());
@@ -415,7 +456,7 @@ class KafkaDltRecoveryIT {
         }
     }
 
-    static final class CountingHandler implements IntegrationHandler<DltEvent> {
+    static final class CountingHandler implements DomainEventHandler<DltEvent> {
         private final Map<String, AtomicInteger> attempts = new ConcurrentHashMap<>();
         private final Map<String, AtomicInteger> successes = new ConcurrentHashMap<>();
         private final Set<String> permanentFailures = ConcurrentHashMap.newKeySet();
@@ -512,5 +553,16 @@ class KafkaDltRecoveryIT {
         DltEvent(String name) {
             this.name = name;
         }
+    }
+
+    public static final class PureDltEvent implements com.orion.api.event.DomainEvent {
+        private String id;
+        private java.time.Instant raisedAt;
+
+        public PureDltEvent() {
+        }
+
+        @Override public String getId() { return id; }
+        @Override public java.time.Instant getRaisedAt() { return raisedAt; }
     }
 }

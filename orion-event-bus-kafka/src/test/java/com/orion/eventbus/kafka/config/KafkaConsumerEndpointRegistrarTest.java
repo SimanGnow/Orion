@@ -3,6 +3,7 @@ package com.orion.eventbus.kafka.config;
 import com.orion.event.core.codec.EventJsonCodec;
 import com.orion.eventbus.kafka.KafkaIntegrationEventListener;
 import com.orion.eventbus.kafka.codec.KafkaIntegrationEventDeserializer;
+import com.orion.eventbus.kafka.codec.KafkaReceivedEventDeserializer;
 import com.orion.eventbus.kafka.config.properties.KafkaEventBusProperties;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -213,10 +214,13 @@ class KafkaConsumerEndpointRegistrarTest {
     private static KafkaIntegrationEventListener listenerInstance;
 
     private static KafkaIntegrationEventListener listener() {
+        KafkaEventBusProperties properties = properties();
+        NoOpCodec codec = new NoOpCodec();
         listenerInstance = new KafkaIntegrationEventListener(
                 data -> { },
                 topic -> null,
-                new KafkaIntegrationEventDeserializer(new NoOpCodec()));
+                new KafkaReceivedEventDeserializer(
+                        codec, properties, new KafkaIntegrationEventDeserializer(codec)));
         return listenerInstance;
     }
 

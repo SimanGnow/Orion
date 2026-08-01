@@ -1,9 +1,9 @@
 package com.orion.eventbus.kafka;
 
-import com.orion.event.core.integration.IntegrationEventConsumer;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
-import com.orion.eventbus.kafka.codec.KafkaIntegrationEventDeserializer;
-import com.orion.eventbus.kafka.codec.KafkaReceivedIntegrationEventData;
+import com.orion.event.core.receive.ReceivedEventConsumer;
+import com.orion.event.core.receive.ReceivedEventEnvelope;
+import com.orion.eventbus.kafka.codec.KafkaReceivedEventDeserializer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.springframework.kafka.listener.AcknowledgingMessageListener;
 import org.springframework.kafka.support.Acknowledgment;
@@ -16,14 +16,14 @@ import org.springframework.kafka.support.Acknowledgment;
  */
 public final class KafkaIntegrationEventListener implements AcknowledgingMessageListener<String, String> {
 
-    private final IntegrationEventConsumer eventConsumer;
+    private final ReceivedEventConsumer eventConsumer;
     private final IntegrationEventTypeResolver typeResolver;
-    private final KafkaIntegrationEventDeserializer deserializer;
+    private final KafkaReceivedEventDeserializer deserializer;
 
     public KafkaIntegrationEventListener(
-            IntegrationEventConsumer eventConsumer,
+            ReceivedEventConsumer eventConsumer,
             IntegrationEventTypeResolver typeResolver,
-            KafkaIntegrationEventDeserializer deserializer) {
+            KafkaReceivedEventDeserializer deserializer) {
         this.eventConsumer = eventConsumer;
         this.typeResolver = typeResolver;
         this.deserializer = deserializer;
@@ -31,12 +31,7 @@ public final class KafkaIntegrationEventListener implements AcknowledgingMessage
 
     @Override
     public void onMessage(ConsumerRecord<String, String> record, Acknowledgment acknowledgment) {
-        KafkaReceivedIntegrationEventData data = deserializer.deserialize(record, typeResolver);
-        if (data.getPayload() == null) {
-            throw new KafkaIntegrationEventConsumptionException(
-                    record.topic(), record.partition(), record.offset());
-        }
-
+        ReceivedEventEnvelope<?> data = deserializer.deserialize(record, typeResolver);
         eventConsumer.consume(data);
         acknowledgment.acknowledge();
     }

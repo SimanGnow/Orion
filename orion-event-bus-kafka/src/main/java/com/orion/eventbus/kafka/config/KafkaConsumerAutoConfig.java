@@ -1,11 +1,12 @@
 package com.orion.eventbus.kafka.config;
 
 import com.orion.event.core.codec.EventJsonCodec;
-import com.orion.event.core.integration.IntegrationEventConsumer;
 import com.orion.event.core.integration.IntegrationEventTopicProvider;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
+import com.orion.event.core.receive.ReceivedEventConsumer;
 import com.orion.eventbus.kafka.KafkaIntegrationEventListener;
 import com.orion.eventbus.kafka.codec.KafkaIntegrationEventDeserializer;
+import com.orion.eventbus.kafka.codec.KafkaReceivedEventDeserializer;
 import com.orion.eventbus.kafka.config.properties.KafkaEventBusProperties;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -42,8 +43,8 @@ import java.util.function.BiFunction;
  * <p>负责 typed decode、手动 ACK、per-topic container（K3）+ {@link DefaultErrorHandler} + {@link DeadLetterPublishingRecoverer}
  * 重试/死信闭环（K4）。topic 自动创建独立于消费翼，由 {@link KafkaTopicAdminAutoConfig}（不挂 consumer 门控）装配（review followup#1）。
  *
- * <p><b>装配时序（followup#2）</b>：类级 {@code @ConditionalOnBean(IntegrationEventConsumer)} 只能看到「已处理」的
- * bean 定义，而生产 {@code IntegrationEventConsumer}（{@code IntegrationEventHandlerInvoker}）由 starter-jpa 的
+ * <p><b>装配时序（followup#2）</b>：类级 {@code @ConditionalOnBean(ReceivedEventConsumer)} 只能看到「已处理」的
+ * bean 定义，而生产 {@code ReceivedEventConsumer}（{@code ReceivedEventHandlerInvoker}）由 starter-jpa 的
  * {@code OrionJpaStarterAutoConfig} 装配。故须 {@code afterName} 声明晚于它（字符串引用，不引入 starter-jpa 模块依赖）——
  * 否则 K5 经 imports 同时注册两 auto-config 时，本类按 FQCN 字母序先于 starter-jpa 求值，条件不满足，
  * 应用正常启动但消费翼整体静默跳过。{@code OrionEventBusKafkaAutoConfig} 保留在 after 中以复用其 codec。
@@ -56,7 +57,7 @@ import java.util.function.BiFunction;
 @AutoConfiguration(
         after = OrionEventBusKafkaAutoConfig.class,
         afterName = "com.orion.starter.jpa.OrionJpaStarterAutoConfig")
-@ConditionalOnBean(IntegrationEventConsumer.class)
+@ConditionalOnBean(ReceivedEventConsumer.class)
 @EnableConfigurationProperties({KafkaEventBusProperties.class, KafkaProperties.class})
 public class KafkaConsumerAutoConfig {
 
@@ -95,10 +96,19 @@ public class KafkaConsumerAutoConfig {
 
     @Bean
     @ConditionalOnMissingBean
+    public KafkaReceivedEventDeserializer kafkaReceivedEventDeserializer(
+            EventJsonCodec codec,
+            KafkaEventBusProperties properties,
+            KafkaIntegrationEventDeserializer legacyDeserializer) {
+        return new KafkaReceivedEventDeserializer(codec, properties, legacyDeserializer);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
     public KafkaIntegrationEventListener kafkaIntegrationEventListener(
-            IntegrationEventConsumer eventConsumer,
+            ReceivedEventConsumer eventConsumer,
             ObjectProvider<IntegrationEventTypeResolver> typeResolver,
-            KafkaIntegrationEventDeserializer deserializer) {
+            KafkaReceivedEventDeserializer deserializer) {
         return new KafkaIntegrationEventListener(
                 eventConsumer,
                 typeResolver.getIfAvailable(),

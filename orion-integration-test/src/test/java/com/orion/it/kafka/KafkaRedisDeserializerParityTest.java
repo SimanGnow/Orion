@@ -7,10 +7,16 @@ import com.orion.event.core.registry.DefaultEventTypeRegistry;
 import com.orion.event.core.registry.EventTypeRegistry;
 import com.orion.event.core.registry.EventUpgrader;
 import com.orion.event.core.registry.EventUpgraderFactory;
+import com.orion.event.core.receive.BrokerPosition;
+import com.orion.event.core.receive.ReceivedEventEnvelope;
 import com.orion.eventbus.kafka.codec.KafkaIntegrationEventDeserializer;
+import com.orion.eventbus.kafka.codec.KafkaReceivedEventDeserializer;
 import com.orion.eventbus.kafka.codec.KafkaReceivedIntegrationEventData;
+import com.orion.eventbus.kafka.config.properties.KafkaEventBusProperties;
 import com.orion.eventbus.redis.codec.IntegrationEventDeserializer;
 import com.orion.eventbus.redis.codec.ReceivedIntegrationEventData;
+import com.orion.eventbus.redis.codec.RedisReceivedEventDeserializer;
+import com.orion.eventbus.redis.config.properties.RedisStreamProperties;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.Test;
 
@@ -26,6 +32,53 @@ class KafkaRedisDeserializerParityTest {
     private static final String TOPIC = "k3.orders";
     private static final String PAYLOAD =
             "{\"orderId\":\"order-1\",\"topic\":\"" + TOPIC + "\"}";
+    private static final String CANONICAL_TYPE = "u4.pure-order";
+
+    @Test
+    void headerlessCanonicalBodyProducesEqualLogicalFieldsAndAdapterSpecificPositions() {
+        DefaultEventTypeRegistry kafkaRegistry = new DefaultEventTypeRegistry();
+        kafkaRegistry.register(CANONICAL_TYPE, 1, CanonicalPureEvent.class);
+        DefaultEventTypeRegistry redisRegistry = new DefaultEventTypeRegistry();
+        redisRegistry.register(CANONICAL_TYPE, 1, CanonicalPureEvent.class);
+        EventJsonCodec kafkaCodec = new com.orion.eventbus.kafka.codec.GsonEventJsonCodec(null, kafkaRegistry);
+        EventJsonCodec redisCodec = new com.orion.eventbus.redis.codec.GsonEventJsonCodec(null, redisRegistry);
+
+        KafkaEventBusProperties kafkaProperties = new KafkaEventBusProperties();
+        kafkaProperties.setTopicPrefix("orion.");
+        KafkaReceivedEventDeserializer kafka = new KafkaReceivedEventDeserializer(
+                kafkaCodec,
+                kafkaProperties,
+                new KafkaIntegrationEventDeserializer(kafkaCodec, "orion."));
+        RedisStreamProperties redisProperties = new RedisStreamProperties();
+        RedisReceivedEventDeserializer redis = new RedisReceivedEventDeserializer(
+                redisCodec,
+                redisProperties,
+                new IntegrationEventDeserializer(redisCodec));
+
+        String json = canonicalEnvelope();
+        ConsumerRecord<String, String> kafkaRecord =
+                new ConsumerRecord<>("orion." + TOPIC, 3, 17L, "order-1", json);
+        ReceivedEventEnvelope<?> kafkaData = kafka.deserialize(kafkaRecord, topic -> {
+            throw new AssertionError("canonical Kafka must not use legacy resolver");
+        });
+        ReceivedEventEnvelope<?> redisData = redis.deserialize(
+                json, redisProperties.buildStreamKey(TOPIC), "1754000000000-2", topic -> {
+                    throw new AssertionError("canonical Redis must not use legacy resolver");
+                });
+
+        assertThat(kafkaData.eventId()).isEqualTo(redisData.eventId()).isEqualTo("event-canonical");
+        assertThat(kafkaData.timestamp()).isEqualTo(redisData.timestamp());
+        assertThat(kafkaData.eventType()).isEqualTo(redisData.eventType()).isEqualTo(CANONICAL_TYPE);
+        assertThat(kafkaData.schemaVersion()).isEqualTo(redisData.schemaVersion()).isEqualTo(1);
+        assertThat(kafkaData.topic()).isEqualTo(redisData.topic()).isEqualTo(TOPIC);
+        assertThat(kafkaData.partitionKey()).isEqualTo(redisData.partitionKey()).isEqualTo("order-1");
+        assertThat(kafkaData.originConsumerId()).isEqualTo(redisData.originConsumerId()).isEqualTo("origin-A");
+        assertThat(kafkaData.payload()).isInstanceOf(CanonicalPureEvent.class);
+        assertThat(redisData.payload()).isInstanceOf(CanonicalPureEvent.class);
+        assertThat(kafkaData.brokerPosition()).isEqualTo(BrokerPosition.kafka("orion." + TOPIC, 3, 17L));
+        assertThat(redisData.brokerPosition()).isEqualTo(
+                BrokerPosition.redis(redisProperties.buildStreamKey(TOPIC), "1754000000000-2"));
+    }
 
     @Test
     void versionedKafkaHeadersAndRedisEnvelopeUpgradeToEquivalentPayloads() {
@@ -128,6 +181,16 @@ class KafkaRedisDeserializerParityTest {
         return "{\"eventId\":\"event-1\",\"payload\":" + payload + "}";
     }
 
+    private static String canonicalEnvelope() {
+        return "{\"eventId\":\"event-canonical\","
+                + "\"timestamp\":\"2026-08-01T01:02:03Z\","
+                + "\"eventType\":\"" + CANONICAL_TYPE + "\",\"schemaVersion\":1,"
+                + "\"topic\":\"" + TOPIC + "\",\"partitionKey\":\"order-1\","
+                + "\"originConsumerId\":\"origin-A\","
+                + "\"payload\":{\"id\":\"event-canonical\","
+                + "\"raisedAt\":\"2026-08-01T01:00:00Z\"}}";
+    }
+
     static class OrderV1 extends IntegrationEvent {
         String orderId;
     }
@@ -139,6 +202,17 @@ class KafkaRedisDeserializerParityTest {
 
     static class PlainOrder extends IntegrationEvent {
         String orderId;
+    }
+
+    public static class CanonicalPureEvent implements com.orion.api.event.DomainEvent {
+        private String id;
+        private Instant raisedAt;
+
+        public CanonicalPureEvent() {
+        }
+
+        @Override public String getId() { return id; }
+        @Override public Instant getRaisedAt() { return raisedAt; }
     }
 
     /** 仅实现 api 契约、不继承 core {@link IntegrationEvent} 的事件--自定义 resolver 可合法返回此类（镜像 Kafka 侧 fixture）。 */

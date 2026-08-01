@@ -1,19 +1,20 @@
 package com.orion.it.kafka;
 
-import com.orion.api.event.data.IntegrationEventData;
 import com.orion.core.event.integration.IntegrationEvent;
-import com.orion.core.event.integration.IntegrationHandler;
+import com.orion.event.core.domain.DomainEventHandler;
+import com.orion.event.core.domain.EventHandlerRegistry;
 import com.orion.event.core.receive.ReceivedEventRepository;
 import com.orion.event.core.codec.EventJsonCodec;
-import com.orion.event.core.integration.IntegrationEventConsumer;
 import com.orion.event.core.integration.IntegrationEventTopicProvider;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
+import com.orion.event.core.receive.ReceivedEventConsumer;
+import com.orion.event.core.registry.DefaultEventTypeRegistry;
 import com.orion.eventbus.kafka.codec.GsonEventJsonCodec;
 import com.orion.eventbus.kafka.config.KafkaConsumerAutoConfig;
 import com.orion.eventbus.kafka.config.KafkaConsumerEndpointRegistrar;
 import com.orion.eventbus.kafka.config.properties.KafkaEventBusProperties;
 import com.orion.it.fixture.KafkaContainerFixture;
-import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
+import com.orion.spring.event.receive.ReceivedEventHandlerInvoker;
 import org.apache.kafka.clients.admin.AdminClient;
 import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.apache.kafka.clients.admin.NewTopic;
@@ -60,7 +61,9 @@ class KafkaConsumerManualAckIT {
     private static final String SUCCESS_TOPIC = "k3.manual.success";
     private static final String FAILURE_TOPIC = "k3.manual.failure";
     private static final String DUPLICATE_TOPIC = "k3.manual.duplicate";
-    private static final Set<String> TOPICS = Set.of(SUCCESS_TOPIC, FAILURE_TOPIC, DUPLICATE_TOPIC);
+    private static final String PURE_TOPIC = "k3.manual.pure";
+    private static final String PURE_EVENT_TYPE = "k3.manual.pure-domain";
+    private static final Set<String> TOPICS = Set.of(SUCCESS_TOPIC, FAILURE_TOPIC, DUPLICATE_TOPIC, PURE_TOPIC);
     private static final EventJsonCodec ENVELOPE_CODEC = new GsonEventJsonCodec();
 
     @Container
@@ -86,7 +89,9 @@ class KafkaConsumerManualAckIT {
 
         @Bean
         EventJsonCodec eventJsonCodec() {
-            return new GsonEventJsonCodec();
+            DefaultEventTypeRegistry registry = new DefaultEventTypeRegistry();
+            registry.register(PURE_EVENT_TYPE, 1, PureManualAckEvent.class);
+            return new GsonEventJsonCodec(null, registry);
         }
 
         @Bean
@@ -96,7 +101,7 @@ class KafkaConsumerManualAckIT {
 
         @Bean
         IntegrationEventTypeResolver typeResolver() {
-            return topic -> TOPICS.contains(topic) ? ManualAckEvent.class : null;
+            return topic -> !PURE_TOPIC.equals(topic) && TOPICS.contains(topic) ? ManualAckEvent.class : null;
         }
 
         @Bean
@@ -110,24 +115,36 @@ class KafkaConsumerManualAckIT {
         }
 
         @Bean
-        IntegrationEventConsumer integrationEventConsumer(
+        PureCountingHandler pureCountingHandler() {
+            return new PureCountingHandler();
+        }
+
+        @Bean
+        ReceivedEventConsumer receivedEventConsumer(
                 DuplicateRejectingRepository repository,
-                CountingHandler handler) {
-            IntegrationEventHandlerInvoker invoker = new IntegrationEventHandlerInvoker(repository, GROUP);
+                CountingHandler handler,
+                PureCountingHandler pureHandler) {
+            ReceivedEventHandlerInvoker invoker = new ReceivedEventHandlerInvoker(
+                    repository, new EventHandlerRegistry(), GROUP);
             invoker.registerHandler(handler);
-            return eventData -> {
-                ManualAckEvent event = (ManualAckEvent) eventData.getPayload();
-                handler.recordAttempt(event.name);
-                if (handler.shouldFail(event.name)) {
-                    throw new IllegalStateException("test-induced failure: " + event.name);
+            invoker.registerHandler(pureHandler);
+            return envelope -> {
+                if (envelope.payload() instanceof ManualAckEvent event) {
+                    handler.recordAttempt(event.name);
+                    if (handler.shouldFail(event.name)) {
+                        throw new IllegalStateException("test-induced failure: " + event.name);
+                    }
                 }
-                invoker.consume(eventData);
+                invoker.consume(envelope);
             };
         }
     }
 
     @Autowired
     private CountingHandler handler;
+
+    @Autowired
+    private PureCountingHandler pureHandler;
 
     @Autowired
     private KafkaConsumerEndpointRegistrar registrar;
@@ -178,6 +195,18 @@ class KafkaConsumerManualAckIT {
         assertThat(handler.successes(name)).isEqualTo(1);
     }
 
+    @Test
+    void rawHeaderlessCanonicalPureDomainEventCommitsOffset() throws Exception {
+        String eventId = "pure-" + UUID.randomUUID();
+        RecordMetadata metadata = send(PURE_TOPIC, canonicalEnvelope(eventId));
+
+        Awaitility.await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(() -> assertThat(pureHandler.successes(eventId)).isEqualTo(1));
+        Awaitility.await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(() -> assertThat(committedOffset(PURE_TOPIC))
+                        .isGreaterThan(metadata.offset()));
+    }
+
     private static void createTopics() {
         Properties properties = new Properties();
         properties.put(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers());
@@ -205,6 +234,16 @@ class KafkaConsumerManualAckIT {
     private static String envelope(ManualAckEvent event) {
         return "{\"eventId\":\"" + event.getId() + "\",\"timestamp\":\""
                 + event.getRaisedAt() + "\",\"payload\":" + ENVELOPE_CODEC.encode(event) + "}";
+    }
+
+    private static String canonicalEnvelope(String eventId) {
+        return "{\"eventId\":\"" + eventId + "\","
+                + "\"timestamp\":\"2026-08-01T01:02:03Z\","
+                + "\"eventType\":\"" + PURE_EVENT_TYPE + "\",\"schemaVersion\":1,"
+                + "\"topic\":\"" + PURE_TOPIC + "\",\"partitionKey\":\"aggregate-1\","
+                + "\"originConsumerId\":\"origin-A\","
+                + "\"payload\":{\"id\":\"" + eventId + "\","
+                + "\"raisedAt\":\"2026-08-01T01:02:03Z\"}}";
     }
 
     private static long committedOffset(String topic) throws Exception {
@@ -241,7 +280,7 @@ class KafkaConsumerManualAckIT {
         }
     }
 
-    static final class CountingHandler implements IntegrationHandler<ManualAckEvent> {
+    static final class CountingHandler implements DomainEventHandler<ManualAckEvent> {
         private final Map<String, AtomicInteger> attempts = new ConcurrentHashMap<>();
         private final Map<String, AtomicInteger> successes = new ConcurrentHashMap<>();
         private final Set<String> failures = ConcurrentHashMap.newKeySet();
@@ -273,6 +312,30 @@ class KafkaConsumerManualAckIT {
         @Override
         public void handle(ManualAckEvent event) {
             successes.computeIfAbsent(event.name, ignored -> new AtomicInteger()).incrementAndGet();
+        }
+    }
+
+    public static final class PureManualAckEvent implements com.orion.api.event.DomainEvent {
+        private String id;
+        private java.time.Instant raisedAt;
+
+        public PureManualAckEvent() {
+        }
+
+        @Override public String getId() { return id; }
+        @Override public java.time.Instant getRaisedAt() { return raisedAt; }
+    }
+
+    static final class PureCountingHandler implements DomainEventHandler<PureManualAckEvent> {
+        private final Map<String, AtomicInteger> successes = new ConcurrentHashMap<>();
+
+        @Override
+        public void handle(PureManualAckEvent event) {
+            successes.computeIfAbsent(event.getId(), ignored -> new AtomicInteger()).incrementAndGet();
+        }
+
+        int successes(String eventId) {
+            return successes.getOrDefault(eventId, new AtomicInteger()).get();
         }
     }
 
