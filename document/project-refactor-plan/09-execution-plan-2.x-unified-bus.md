@@ -4,7 +4,7 @@
 > 权威裁决：[ADR-0008](./adr/0008-unified-event-model-and-bus.md)
 > 设计基线：[`../../docs/superpowers/specs/2026-07-30-unified-event-bus-merge-kickoff-design.md`](../../docs/superpowers/specs/2026-07-30-unified-event-bus-merge-kickoff-design.md)
 > 迁移指南：[`migration/2.3-unified-event-bus-upgrade.md`](./migration/2.3-unified-event-bus-upgrade.md)
-> 状态：**U0、U1、U3 已验收；U4 中性消费能力已交付，正在收口验收；下一编码任务 U2**
+> 状态：**U0、U1、U3、U4 已验收；下一任务 U2**
 > 版本策略：2.2 为 SR 退役终点；本计划在 **2.3 破坏性窗口**执行，终态零 Deprecated、零 Integration 兼容面。
 
 ---
