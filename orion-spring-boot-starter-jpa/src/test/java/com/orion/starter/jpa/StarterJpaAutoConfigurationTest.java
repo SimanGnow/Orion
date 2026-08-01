@@ -2,14 +2,13 @@ package com.orion.starter.jpa;
 
 import com.orion.core.event.DomainEventCollector;
 import com.orion.core.event.domain.TransactionCommittedEventPublisher;
-import com.orion.core.outbox.OutboxEventFactory;
 import com.orion.event.bus.EventBus;
+import com.orion.event.core.delivery.DurableEventPublisher;
 import com.orion.event.core.domain.EventHandlerRegistry;
 import com.orion.event.core.receive.ReceivedEventRepository;
 import com.orion.outbox.core.port.WorkerIdGenerator;
 import com.orion.outbox.core.service.OutboxEventService;
 import com.orion.outbox.jpa.event.process.DomainEventBatchProcessor;
-import com.orion.outbox.jpa.repository.OutboxEventRepository;
 import com.orion.spring.event.DefaultTransactionCommittedEventPublisher;
 import com.orion.spring.event.EventPublisherListener;
 import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
@@ -24,18 +23,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 /**
- * P1-7 starter-jpa：在 JPA/Outbox 实现 bean（mock 替身）存在时，装配 outbox 持久化事件链；
+ * P1-7 starter-jpa：在 JPA/Outbox 能力 bean（mock 替身）存在时，装配 outbox 持久化事件链；
  * {@code integrationEventHandlerInvoker} 仅当存在 {@code ReceivedEventRepository} 时装配。
  * 真实 H2/MySQL 端到端由 P0-9 IT 覆盖；本处聚焦 autoconfig 装配与 @ConditionalOnBean 门控。
  */
 @DisplayName("starter-jpa 自动配置（outbox 持久化事件链）")
 class StarterJpaAutoConfigurationTest {
 
-    /** starter-jpa autoconfig + JPA/Outbox 实现 bean 的 mock 替身（构造期不触库）。 */
+    /** starter-jpa autoconfig + JPA/Outbox 能力 bean 的 mock 替身（构造期不触库）。 */
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(OrionJpaStarterAutoConfig.class))
-            .withBean(OutboxEventRepository.class, () -> mock(OutboxEventRepository.class))
-            .withBean(OutboxEventFactory.class, () -> mock(OutboxEventFactory.class))
+            .withBean(DurableEventPublisher.class, () -> mock(DurableEventPublisher.class))
             .withBean(OutboxEventService.class, () -> mock(OutboxEventService.class))
             .withBean(WorkerIdGenerator.class, () -> mock(WorkerIdGenerator.class))
             .withBean(EventBus.class, () -> mock(EventBus.class))
@@ -76,7 +74,7 @@ class StarterJpaAutoConfigurationTest {
             assertThat(context).hasSingleBean(TransactionCommittedEventPublisher.class);
             assertThat(context.getBean(TransactionCommittedEventPublisher.class))
                     .isInstanceOf(DefaultTransactionCommittedEventPublisher.class);
-            // DomainEventBatchProcessor 按端口接口注入，正常装配
+            // DomainEventBatchProcessor 经统一 durable 入口注入，正常装配
             assertThat(context).hasSingleBean(DomainEventBatchProcessor.class);
         });
     }
@@ -86,7 +84,7 @@ class StarterJpaAutoConfigurationTest {
     void defaultPublisherBacksOffWhenCustomPortBeanProvided() {
         // GA-0b review followup [P2]：@ConditionalOnMissingBean(TransactionCommittedEventPublisher.class)
         // 按接口类型判断——业务提供自定义端口实现时，默认 DefaultTransactionCommittedEventPublisher 不注册，
-        // DomainEventBatchProcessor 按接口注入自定义实现，正常装配。
+        // 默认 committed-event 适配器退让，不影响 batch processor 的 durable 入口装配。
         TransactionCommittedEventPublisher customPublisher = new TransactionCommittedEventPublisher() {
             @Override public void publishDomainEvents(Object source, java.util.List events) { }
             @Override public void publishIntegrationEvents(Object source, java.util.List events) { }

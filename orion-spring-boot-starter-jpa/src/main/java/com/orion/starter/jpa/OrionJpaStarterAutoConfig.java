@@ -3,14 +3,13 @@ package com.orion.starter.jpa;
 import com.orion.core.event.DomainEventCollector;
 import com.orion.core.event.domain.DomainEventBatchPublisher;
 import com.orion.core.event.domain.TransactionCommittedEventPublisher;
-import com.orion.core.outbox.OutboxEventFactory;
 import com.orion.event.bus.EventBus;
+import com.orion.event.core.delivery.DurableEventPublisher;
 import com.orion.event.core.domain.EventHandlerRegistry;
 import com.orion.event.core.receive.ReceivedEventRepository;
 import com.orion.outbox.core.port.WorkerIdGenerator;
 import com.orion.outbox.core.service.OutboxEventService;
 import com.orion.outbox.jpa.event.process.DomainEventBatchProcessor;
-import com.orion.outbox.jpa.repository.OutboxEventRepository;
 import com.orion.spring.event.DefaultDomainEventCollector;
 import com.orion.spring.event.DefaultTransactionCommittedEventPublisher;
 import com.orion.spring.event.EventPublisherListener;
@@ -28,8 +27,8 @@ import org.springframework.context.annotation.Bean;
 /**
  * P1-7: starter-jpa 的持久化事件链装配——从原 starter 的 {@code DomainEventAutoConfig} /
  * {@code EventHandlerConfig} 摘出所有<b>JPA/Outbox 绑定</b>的 bean。依赖的实现 bean 来自：
- * {@code ReceivedEventRepository}←orion-jpa；{@code OutboxEventService}/{@code OutboxEventRepository}/
- * {@code OutboxEventFactory}/{@code WorkerIdGenerator}←orion-outbox-jpa。
+ * {@code ReceivedEventRepository}←orion-jpa；{@code OutboxEventService}/{@code WorkerIdGenerator}←orion-outbox-jpa；
+ * {@code DurableEventPublisher} 是 U2 唯一事务内 Outbox 计划入口。
  * <p>{@code integrationEventHandlerInvoker} 加 {@code @ConditionalOnBean(ReceivedEventRepository)}：
  * 无 JPA 持久化时不装配（与 starter-core 的 ObjectProvider 协作）。</p>
  */
@@ -72,11 +71,8 @@ public class OrionJpaStarterAutoConfig {
 
     @Bean
     @ConditionalOnMissingBean
-    public DomainEventBatchProcessor domainEventBatchProcessor(
-            OutboxEventRepository outboxRepository,
-            OutboxEventFactory outboxEventFactory,
-            TransactionCommittedEventPublisher transactionCommittedEventPublisher) {
-        return new DomainEventBatchProcessor(outboxRepository, outboxEventFactory, transactionCommittedEventPublisher);
+    public DomainEventBatchProcessor domainEventBatchProcessor(DurableEventPublisher durableEventPublisher) {
+        return new DomainEventBatchProcessor(durableEventPublisher);
     }
 
     @Bean

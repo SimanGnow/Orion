@@ -30,6 +30,8 @@ class NeutralSendingRouteIsolationTest {
             "com.orion.outbox.jpa.reader.JpaOutboxDeliveryReader";
     private static final String JPA_OUTBOX_MAPPER =
             "com.orion.outbox.jpa.service.JpaOutboxEventMapper";
+    private static final String BATCH_PROCESSOR =
+            "com.orion.outbox.jpa.event.process.DomainEventBatchProcessor";
     private static final String CHANNEL_PUBLISHER =
             "com.orion.outbox.core.service.DefaultOutboxChannelPublisher";
     private static final String DURABLE_PUBLISHER =
@@ -130,6 +132,23 @@ class NeutralSendingRouteIsolationTest {
             noClasses()
                     .that().haveFullyQualifiedName(DURABLE_PUBLISHER)
                     .should().dependOnClassesThat().haveFullyQualifiedName(dispatchType)
+                    .check(PRODUCTION_CLASSES);
+        }
+    }
+
+    @Test
+    void aggregateBatchProcessorOnlyUsesTheNeutralDurablePublishingPort() {
+        assertThat(PRODUCTION_CLASSES.stream().map(javaClass -> javaClass.getName()))
+                .contains(BATCH_PROCESSOR);
+
+        for (String legacyDependency : List.of(
+                "com.orion.core.outbox.OutboxEventFactory",
+                "com.orion.outbox.jpa.entity.OutboxEvent",
+                "com.orion.outbox.jpa.repository.OutboxEventRepository",
+                "com.orion.core.event.domain.TransactionCommittedEventPublisher")) {
+            noClasses()
+                    .that().haveFullyQualifiedName(BATCH_PROCESSOR)
+                    .should().dependOnClassesThat().haveFullyQualifiedName(legacyDependency)
                     .check(PRODUCTION_CLASSES);
         }
     }
