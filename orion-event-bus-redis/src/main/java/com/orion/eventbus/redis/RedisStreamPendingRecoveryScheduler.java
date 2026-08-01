@@ -1,12 +1,10 @@
 package com.orion.eventbus.redis;
 
-import com.orion.api.event.data.IntegrationEventData;
-import com.orion.event.core.integration.IntegrationEventConsumer;
-import com.orion.eventbus.redis.codec.IntegrationEventDeserializer;
-import com.orion.eventbus.redis.codec.RedisReceivedIntegrationEventData;
 import com.orion.event.core.integration.IntegrationEventTopicProvider;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
-import com.orion.eventbus.redis.codec.ReceivedIntegrationEventData;
+import com.orion.event.core.receive.ReceivedEventConsumer;
+import com.orion.event.core.receive.ReceivedEventEnvelope;
+import com.orion.eventbus.redis.codec.RedisReceivedEventDeserializer;
 import com.orion.eventbus.redis.config.properties.RedisStreamProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -41,13 +39,13 @@ public class RedisStreamPendingRecoveryScheduler {
 
     private final StringRedisTemplate redisTemplate;
     private final IntegrationEventTopicProvider topicProvider;
-    private final IntegrationEventConsumer eventConsumer;
+    private final ReceivedEventConsumer eventConsumer;
     private final RedisStreamProperties properties;
     private final DeadLetterPublisher deadLetterPublisher;
-    /** 可选；缺失时 payload 为 null，重投会被消费方跳过，留 PEL 等下一轮（最终 DLQ） */
+    /** Temporary legacy topic-to-type resolver; canonical decode never calls it. */
     private final IntegrationEventTypeResolver typeResolver;
-    /** P2-8 followup [P1]：注入的反序列化器（持装配的 EventJsonCodec），替代原 static 工具内硬编码的 codec。 */
-    private final IntegrationEventDeserializer deserializer;
+    /** Strict canonical decoder plus temporary legacy normalization seam. */
+    private final RedisReceivedEventDeserializer deserializer;
 
     /**
      * 周期扫描所有 topic 的 PEL，接管 idle 过长 / 投递超限的 entry。
@@ -176,17 +174,9 @@ public class RedisStreamPendingRecoveryScheduler {
             }
 
             try {
-                IntegrationEventData<?> data = deserializer.deserialize(payload, typeResolver);
-                if (data.getPayload() == null) {
-                    log.warn("Recovery 重投跳过：payload 为 null（TypeResolver 未配置或 topic 未注册）stream={} recordId={}",
-                            streamKey, rec.getId());
-                    // 不 ACK；留 PEL，下一轮 deliveryCount +1 直到进 DLQ
-                    continue;
-                }
-                // C3a: PEL 重投也须 attach BrokerPosition（与首投一致，否则停-投-续断层）
-                RedisReceivedIntegrationEventData positionedData =
-                        RedisReceivedIntegrationEventData.from(data, streamKey, rec.getId().toString());
-                eventConsumer.consume(positionedData);
+                ReceivedEventEnvelope<?> data = deserializer.deserialize(
+                        payload, streamKey, rec.getId().toString(), typeResolver);
+                eventConsumer.consume(data);
                 redisTemplate.opsForStream().acknowledge(streamKey, consumerGroup, rec.getId());
                 log.info("Recovery 重投成功 stream={} recordId={}", streamKey, rec.getId());
                 success++;

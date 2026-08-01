@@ -1,21 +1,23 @@
 package com.orion.it.event;
 
-import com.orion.api.event.data.IntegrationEventData;
 import com.orion.core.event.integration.IntegrationEvent;
-import com.orion.core.event.integration.IntegrationHandler;
+import com.orion.event.core.domain.DomainEventHandler;
+import com.orion.event.core.domain.EventHandlerRegistry;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
+import com.orion.event.core.registry.DefaultEventTypeRegistry;
 import com.orion.eventbus.redis.DeadLetterPublisher;
 import com.orion.eventbus.redis.RedisStreamListener;
 import com.orion.eventbus.redis.RedisStreamPendingRecoveryScheduler;
 import com.orion.eventbus.redis.RedisStreamService;
 import com.orion.eventbus.redis.codec.GsonEventJsonCodec;
 import com.orion.eventbus.redis.codec.IntegrationEventDeserializer;
+import com.orion.eventbus.redis.codec.RedisReceivedEventDeserializer;
 import com.orion.eventbus.redis.config.properties.RedisStreamProperties;
 import com.orion.it.fixture.MySqlContainerFixture;
 import com.orion.it.fixture.RedisContainerFixture;
 import com.orion.jpa.repository.JpaReceivedEventRepository;
 import com.orion.jpa.repository.ReceivedEventJpaRepository;
-import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
+import com.orion.spring.event.receive.ReceivedEventHandlerInvoker;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -120,10 +122,12 @@ class RedisReplayIdempotencyIT {
     private String fullConsumerGroup;
     private String consumerName;
     private CountingHandler handler;
-    private IntegrationEventHandlerInvoker invoker;
+    private ReceivedEventHandlerInvoker invoker;
     private RedisStreamListener listener;
     private RedisStreamPendingRecoveryScheduler recoveryScheduler;
     private IntegrationEventDeserializer deserializer;
+    private RedisReceivedEventDeserializer neutralDeserializer;
+    private PureDomainCountingHandler pureDomainHandler;
 
     @BeforeAll
     static void setUpRedisInfra() {
@@ -164,12 +168,19 @@ class RedisReplayIdempotencyIT {
         jpaRepository.deleteAll();
 
         handler = new CountingHandler();
-        invoker = new IntegrationEventHandlerInvoker(receivedEventRepository, CONSUMER_ID);
+        pureDomainHandler = new PureDomainCountingHandler();
+        EventHandlerRegistry handlerRegistry = new EventHandlerRegistry();
+        invoker = new ReceivedEventHandlerInvoker(receivedEventRepository, handlerRegistry, CONSUMER_ID);
         invoker.registerHandler(handler);
-        deserializer = new IntegrationEventDeserializer(new GsonEventJsonCodec());
-        listener = new RedisStreamListener(invoker, redisTemplate, properties, typeResolver, deserializer);
+        invoker.registerHandler(pureDomainHandler);
+        DefaultEventTypeRegistry typeRegistry = new DefaultEventTypeRegistry();
+        typeRegistry.register("replay.pure-domain", 1, ReplayPureDomainEvent.class);
+        GsonEventJsonCodec codec = new GsonEventJsonCodec(null, typeRegistry);
+        deserializer = new IntegrationEventDeserializer(codec);
+        neutralDeserializer = new RedisReceivedEventDeserializer(codec, properties, deserializer);
+        listener = new RedisStreamListener(invoker, redisTemplate, properties, typeResolver, neutralDeserializer);
         recoveryScheduler = new RedisStreamPendingRecoveryScheduler(
-                redisTemplate, () -> Set.of(TOPIC), invoker, properties, dlqPublisher, typeResolver, deserializer);
+                redisTemplate, () -> Set.of(TOPIC), invoker, properties, dlqPublisher, typeResolver, neutralDeserializer);
 
         streamService.streamBindingGroup(streamKey, fullConsumerGroup);
     }
@@ -197,7 +208,8 @@ class RedisReplayIdempotencyIT {
 
         // 模拟首投处理完成但 ACK 前崩溃：XREADGROUP 让 entry 进 PEL（不 onMessage/ACK）+ 手工 consume 落库
         readIntoPelWithoutAck();
-        invoker.consume(deserializer.deserialize(envelope(eventId), typeResolver));
+        invoker.consume(neutralDeserializer.deserialize(
+                envelope(eventId), streamKey, "manual-0", typeResolver));
         assertThat(handler.count.get()).isEqualTo(1);
         assertThat(pendingCount()).as("ACK 前崩溃：entry 留 PEL").isEqualTo(1);
 
@@ -208,6 +220,21 @@ class RedisReplayIdempotencyIT {
         assertThat(handler.count.get()).as("Redis 重投经 received_event 幂等跳过，handler 不重复执行").isEqualTo(1);
         assertThat(jpaRepository.count()).as("received_event 仍单行").isEqualTo(1);
         assertThat(pendingCount()).as("重投成功后 PEL 清空").isZero();
+    }
+
+    @Test
+    void duplicateCanonicalPureDomainDeliveryUsesSameReceiptIdentity() {
+        String eventId = "evt-pure-" + UUID.randomUUID();
+        streamService.sendMessage(streamKey, canonicalEnvelope(eventId));
+        streamService.sendMessage(streamKey, canonicalEnvelope(eventId));
+
+        int dispatched = dispatchPendingMessages();
+
+        assertThat(dispatched).isEqualTo(2);
+        assertThat(pureDomainHandler.count).hasValue(1);
+        assertThat(receivedEventRepository.exists(CONSUMER_ID, eventId)).isTrue();
+        assertThat(jpaRepository.count()).isEqualTo(1);
+        assertThat(pendingCount()).isZero();
     }
 
     // ---------- helpers ----------
@@ -223,6 +250,16 @@ class RedisReplayIdempotencyIT {
                 + "\"payload\":{\"id\":\"" + eventId + "\","
                 + "\"topic\":\"" + TOPIC + "\","
                 + "\"raisedAt\":\"2026-01-01T00:00:00Z\"}}";
+    }
+
+    private static String canonicalEnvelope(String eventId) {
+        return "{\"eventId\":\"" + eventId + "\","
+                + "\"timestamp\":\"2026-08-01T01:02:03Z\","
+                + "\"eventType\":\"replay.pure-domain\",\"schemaVersion\":1,"
+                + "\"topic\":\"" + TOPIC + "\",\"partitionKey\":\"aggregate-1\","
+                + "\"originConsumerId\":\"origin-A\","
+                + "\"payload\":{\"id\":\"" + eventId + "\","
+                + "\"raisedAt\":\"2026-08-01T01:02:03Z\"}}";
     }
 
     /** 手工 XREADGROUP 让 entry 进 PEL（创建 pending），不调 listener/不 ACK——模拟"已投递但崩溃"。 */
@@ -264,11 +301,31 @@ class RedisReplayIdempotencyIT {
         }
     }
 
-    static class CountingHandler implements IntegrationHandler<ReplayTestEvent> {
+    static class CountingHandler implements DomainEventHandler<ReplayTestEvent> {
         final AtomicInteger count = new AtomicInteger();
 
         @Override
         public void handle(ReplayTestEvent integrationEvent) {
+            count.incrementAndGet();
+        }
+    }
+
+    public static class ReplayPureDomainEvent implements com.orion.api.event.DomainEvent {
+        private String id;
+        private java.time.Instant raisedAt;
+
+        public ReplayPureDomainEvent() {
+        }
+
+        @Override public String getId() { return id; }
+        @Override public java.time.Instant getRaisedAt() { return raisedAt; }
+    }
+
+    static class PureDomainCountingHandler implements DomainEventHandler<ReplayPureDomainEvent> {
+        final AtomicInteger count = new AtomicInteger();
+
+        @Override
+        public void handle(ReplayPureDomainEvent event) {
             count.incrementAndGet();
         }
     }

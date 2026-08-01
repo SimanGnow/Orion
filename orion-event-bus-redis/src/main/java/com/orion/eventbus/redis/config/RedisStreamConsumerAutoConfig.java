@@ -1,14 +1,15 @@
 package com.orion.eventbus.redis.config;
 
 import com.orion.event.core.codec.EventJsonCodec;
-import com.orion.event.core.integration.IntegrationEventConsumer;
 import com.orion.event.core.integration.IntegrationEventTopicProvider;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
+import com.orion.event.core.receive.ReceivedEventConsumer;
 import com.orion.eventbus.redis.DeadLetterPublisher;
 import com.orion.eventbus.redis.RedisStreamListener;
 import com.orion.eventbus.redis.RedisStreamPendingRecoveryScheduler;
 import com.orion.eventbus.redis.RedisStreamService;
 import com.orion.eventbus.redis.codec.IntegrationEventDeserializer;
+import com.orion.eventbus.redis.codec.RedisReceivedEventDeserializer;
 import com.orion.eventbus.redis.config.properties.RedisStreamProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -36,11 +37,11 @@ import static org.springframework.data.redis.connection.stream.StreamOffset.crea
  * （listener / container / PEL recovery / DLQ / deserializer；2.1-C6c #13 归并迁移，
  * 自 {@link OrionEventBusRedisAutoConfig} 迁入，镜像 Kafka 侧 {@code KafkaConsumerAutoConfig} 拓扑）。
  *
- * <p>通过依赖抽象接口（{@link IntegrationEventTopicProvider}, {@link IntegrationEventConsumer}）
+ * <p>通过依赖抽象接口（{@link IntegrationEventTopicProvider}, {@link ReceivedEventConsumer}）
  * 实现与业务逻辑的解耦，符合依赖倒置原则（DIP）。
  *
  * <p><b>装配时序（2.1-C6c #13，镜像 Kafka K3-followup#2）</b>：类级
- * {@code @ConditionalOnBean(IntegrationEventConsumer)} 只能看到「已处理」的自动配置注册的 bean；
+ * {@code @ConditionalOnBean(ReceivedEventConsumer)} 只能看到「已处理」的自动配置注册的 bean；
  * 该 bean 由 {@code OrionJpaStarterAutoConfig} 装配。故须 {@code afterName} 声明晚于它
  * （字符串引用，不引入 starter-jpa 模块依赖）——否则字母序 {@code com.orion.eventbus.redis} &lt;
  * {@code com.orion.starter.jpa} 使本类条件先求值，消费组件静默缺席（生产静默不消费）。
@@ -49,7 +50,7 @@ import static org.springframework.data.redis.connection.stream.StreamOffset.crea
 @Slf4j
 @AutoConfiguration(after = OrionEventBusRedisAutoConfig.class,
         afterName = "com.orion.starter.jpa.OrionJpaStarterAutoConfig")
-@ConditionalOnBean(IntegrationEventConsumer.class)
+@ConditionalOnBean(ReceivedEventConsumer.class)
 @EnableScheduling
 @RequiredArgsConstructor
 public class RedisStreamConsumerAutoConfig {
@@ -67,16 +68,25 @@ public class RedisStreamConsumerAutoConfig {
         return new IntegrationEventDeserializer(codec);
     }
 
+    @Bean
+    @ConditionalOnMissingBean
+    public RedisReceivedEventDeserializer redisReceivedEventDeserializer(
+            EventJsonCodec codec,
+            RedisStreamProperties properties,
+            IntegrationEventDeserializer legacyDeserializer) {
+        return new RedisReceivedEventDeserializer(codec, properties, legacyDeserializer);
+    }
+
     /**
      * 消费监听适配器（2.1-C6c #13 自 OrionEventBusRedisAutoConfig 迁入，实现原样；
-     * {@code IntegrationEventConsumer} 条件由类级承接）。
+     * {@code ReceivedEventConsumer} 条件由类级承接）。
      */
     @Bean
-    public RedisStreamListener redisStreamListener(IntegrationEventConsumer eventConsumer,
+    public RedisStreamListener redisStreamListener(ReceivedEventConsumer eventConsumer,
                                                    StringRedisTemplate redisTemplate,
                                                    RedisStreamProperties properties,
                                                    ObjectProvider<IntegrationEventTypeResolver> typeResolverProvider,
-                                                   IntegrationEventDeserializer deserializer) {
+                                                   RedisReceivedEventDeserializer deserializer) {
         return new RedisStreamListener(eventConsumer, redisTemplate, properties,
                 typeResolverProvider.getIfAvailable(), deserializer);
     }
@@ -107,11 +117,11 @@ public class RedisStreamConsumerAutoConfig {
     public RedisStreamPendingRecoveryScheduler redisStreamPendingRecoveryScheduler(
             StringRedisTemplate redisTemplate,
             IntegrationEventTopicProvider topicProvider,
-            IntegrationEventConsumer eventConsumer,
+            ReceivedEventConsumer eventConsumer,
             RedisStreamProperties properties,
             DeadLetterPublisher deadLetterPublisher,
             ObjectProvider<IntegrationEventTypeResolver> typeResolverProvider,
-            IntegrationEventDeserializer deserializer) {
+            RedisReceivedEventDeserializer deserializer) {
         return new RedisStreamPendingRecoveryScheduler(
                 redisTemplate, topicProvider, eventConsumer, properties, deadLetterPublisher,
                 typeResolverProvider.getIfAvailable(), deserializer);

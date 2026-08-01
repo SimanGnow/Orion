@@ -1,10 +1,10 @@
 package com.orion.it.redis;
 
-import com.orion.api.event.data.IntegrationEventData;
 import com.orion.core.event.integration.IntegrationEvent;
-import com.orion.event.core.integration.IntegrationEventConsumer;
 import com.orion.event.core.integration.IntegrationEventTopicProvider;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
+import com.orion.event.core.receive.ReceivedEventConsumer;
+import com.orion.event.core.receive.ReceivedEventEnvelope;
 import com.orion.it.fixture.RedisContainerFixture;
 import com.orion.eventbus.redis.DeadLetterPublisher;
 import com.orion.eventbus.redis.RedisStreamListener;
@@ -12,6 +12,7 @@ import com.orion.eventbus.redis.RedisStreamPendingRecoveryScheduler;
 import com.orion.eventbus.redis.RedisStreamService;
 import com.orion.eventbus.redis.codec.GsonEventJsonCodec;
 import com.orion.eventbus.redis.codec.IntegrationEventDeserializer;
+import com.orion.eventbus.redis.codec.RedisReceivedEventDeserializer;
 import com.orion.eventbus.redis.config.properties.RedisStreamProperties;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterAll;
@@ -77,6 +78,7 @@ class RedisStreamRecoveryIT {
     private static DeadLetterPublisher dlqPublisher;
     private static ControllableConsumer consumer;
     private static IntegrationEventDeserializer deserializer;
+    private static RedisReceivedEventDeserializer neutralDeserializer;
     private static RedisStreamListener listener;
     private static RedisStreamPendingRecoveryScheduler recoveryScheduler;
 
@@ -110,10 +112,12 @@ class RedisStreamRecoveryIT {
         typeResolver = topic -> TOPIC.equals(topic) ? P07TestEvent.class : null;
         dlqPublisher = new DeadLetterPublisher(redisTemplate, properties);
         consumer = new ControllableConsumer();
-        deserializer = new IntegrationEventDeserializer(new GsonEventJsonCodec());
-        listener = new RedisStreamListener(consumer, redisTemplate, properties, typeResolver, deserializer);
+        GsonEventJsonCodec codec = new GsonEventJsonCodec();
+        deserializer = new IntegrationEventDeserializer(codec);
+        neutralDeserializer = new RedisReceivedEventDeserializer(codec, properties, deserializer);
+        listener = new RedisStreamListener(consumer, redisTemplate, properties, typeResolver, neutralDeserializer);
         recoveryScheduler = new RedisStreamPendingRecoveryScheduler(
-                redisTemplate, topicProvider, consumer, properties, dlqPublisher, typeResolver, deserializer);
+                redisTemplate, topicProvider, consumer, properties, dlqPublisher, typeResolver, neutralDeserializer);
     }
 
     @AfterAll
@@ -332,13 +336,13 @@ class RedisStreamRecoveryIT {
     }
 
     /** 测试用 consumer：可控制是否抛异常 + 计数 */
-    static class ControllableConsumer implements IntegrationEventConsumer {
+    static class ControllableConsumer implements ReceivedEventConsumer {
         final AtomicBoolean shouldFail = new AtomicBoolean(false);
         final AtomicInteger received = new AtomicInteger();
         final List<String> receivedIds = new CopyOnWriteArrayList<>();
 
         @Override
-        public void consume(IntegrationEventData<?> eventData) {
+        public void consume(ReceivedEventEnvelope<? extends com.orion.api.event.DomainEvent> eventData) {
             received.incrementAndGet();
             if (eventData != null) {
                 receivedIds.add(eventData.getEventId());

@@ -69,6 +69,14 @@ public final class IntegrationEventDeserializer {
             return data;
         }
 
+        return deserialize(root, resolver);
+    }
+
+    ReceivedIntegrationEventData deserialize(
+            JsonObject root,
+            com.orion.event.core.integration.IntegrationEventTypeResolver resolver) {
+        ReceivedIntegrationEventData data = new ReceivedIntegrationEventData();
+
         if (root.has("eventId") && !root.get("eventId").isJsonNull()) {
             data.setEventId(root.get("eventId").getAsString());
         }
@@ -91,7 +99,7 @@ public final class IntegrationEventDeserializer {
                 ? root.get("eventType").getAsString() : null;
         Integer envSchemaVersion = (root.has("schemaVersion") && !root.get("schemaVersion").isJsonNull())
                 ? root.get("schemaVersion").getAsInt() : null;
-        if (envEventType != null && envSchemaVersion != null && payloadObj != null) {
+        if (envEventType != null && envSchemaVersion != null && envSchemaVersion > 0 && payloadObj != null) {
             try {
                 Object upgraded = codec.decodeToLatest(payloadObj.toString(), envEventType, envSchemaVersion);
                 data.setPayload((IntegrationEvent) upgraded);

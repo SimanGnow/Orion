@@ -3,15 +3,20 @@ package com.orion.it.redis;
 import com.orion.api.event.data.IntegrationEventData;
 import com.orion.event.bus.IntegrationEventBus;
 import com.orion.core.event.integration.IntegrationEvent;
-import com.orion.event.core.integration.IntegrationEventConsumer;
+import com.orion.event.core.domain.DomainEventHandler;
+import com.orion.event.core.domain.EventHandlerRegistry;
 import com.orion.event.core.integration.IntegrationEventTopicProvider;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
-import com.orion.core.event.integration.IntegrationHandler;
+import com.orion.event.core.receive.ReceivedEventConsumer;
 import com.orion.event.core.receive.ReceivedEventRepository;
-import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
+import com.orion.event.core.registry.DefaultEventTypeRegistry;
+import com.orion.event.core.registry.EventTypeRegistry;
+import com.orion.spring.event.receive.ReceivedEventHandlerInvoker;
 import com.orion.it.fixture.RedisContainerFixture;
 import com.orion.eventbus.redis.RedisStreamPendingRecoveryScheduler;
+import com.orion.eventbus.redis.RedisStreamService;
 import com.orion.eventbus.redis.config.OrionEventBusRedisAutoConfig;
+import com.orion.eventbus.redis.config.properties.RedisStreamProperties;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -100,15 +105,35 @@ class RedisStreamFidelityIT {
         }
 
         @Bean
-        IntegrationEventConsumer integrationEventConsumer(ReceivedEventRepository repo) {
-            return new IntegrationEventHandlerInvoker(repo, "__default__");
+        EventHandlerRegistry eventHandlerRegistry() {
+            return new EventHandlerRegistry();
         }
 
         @Bean
-        FidelityHandler fidelityHandler(IntegrationEventConsumer consumer) {
+        ReceivedEventConsumer receivedEventConsumer(
+                ReceivedEventRepository repo,
+                EventHandlerRegistry registry) {
+            return new ReceivedEventHandlerInvoker(repo, registry, "__default__");
+        }
+
+        @Bean
+        EventTypeRegistry eventTypeRegistry() {
+            DefaultEventTypeRegistry registry = new DefaultEventTypeRegistry();
+            registry.register("fidelity.pure-domain", 1, PureCanonicalEvent.class);
+            return registry;
+        }
+
+        @Bean
+        FidelityHandler fidelityHandler(ReceivedEventConsumer consumer) {
             FidelityHandler handler = new FidelityHandler();
-            // 真实路径：业务侧把 handler 注册到 Invoker
-            ((IntegrationEventHandlerInvoker) consumer).registerHandler(handler);
+            ((ReceivedEventHandlerInvoker) consumer).registerHandler(handler);
+            return handler;
+        }
+
+        @Bean
+        PureCanonicalHandler pureCanonicalHandler(ReceivedEventConsumer consumer) {
+            PureCanonicalHandler handler = new PureCanonicalHandler();
+            ((ReceivedEventHandlerInvoker) consumer).registerHandler(handler);
             return handler;
         }
     }
@@ -120,11 +145,21 @@ class RedisStreamFidelityIT {
     private FidelityHandler handler;
 
     @Autowired
+    private PureCanonicalHandler pureCanonicalHandler;
+
+    @Autowired
+    private RedisStreamService streamService;
+
+    @Autowired
+    private RedisStreamProperties redisProperties;
+
+    @Autowired
     private RedisStreamPendingRecoveryScheduler recoveryScheduler;
 
     @AfterEach
     void resetHandler() {
         handler.reset();
+        pureCanonicalHandler.count.set(0);
     }
 
     /**
@@ -183,6 +218,25 @@ class RedisStreamFidelityIT {
                                 .isGreaterThan(afterFirstFailure));
     }
 
+    @Test
+    void rawCanonicalPureDomainEnvelopeTraversesRealRedisContainer() {
+        String eventId = "evt-pure-domain-" + UUID.randomUUID();
+        String json = "{\"eventId\":\"" + eventId + "\","
+                + "\"timestamp\":\"2026-08-01T01:02:03Z\","
+                + "\"eventType\":\"fidelity.pure-domain\",\"schemaVersion\":1,"
+                + "\"topic\":\"" + TOPIC + "\",\"partitionKey\":\"aggregate-1\","
+                + "\"originConsumerId\":\"origin-A\","
+                + "\"payload\":{\"id\":\"" + eventId + "\","
+                + "\"raisedAt\":\"2026-08-01T01:02:03Z\"}}";
+
+        streamService.sendMessage(redisProperties.buildStreamKey(TOPIC), json);
+
+        Awaitility.await()
+                .atMost(Duration.ofSeconds(5))
+                .pollInterval(Duration.ofMillis(100))
+                .untilAsserted(() -> assertThat(pureCanonicalHandler.count).hasValue(1));
+    }
+
     // ---------- 真实测试用 IntegrationEvent + Data + Handler ----------
 
     @com.orion.api.annotation.Subscribe(TOPIC)
@@ -215,7 +269,7 @@ class RedisStreamFidelityIT {
         @Override public Class<FidelityEvent> getType() { return FidelityEvent.class; }
     }
 
-    public static class FidelityHandler implements IntegrationHandler<FidelityEvent> {
+    public static class FidelityHandler implements DomainEventHandler<FidelityEvent> {
         final AtomicInteger invokedTimes = new AtomicInteger();
         final java.util.concurrent.atomic.AtomicReference<FidelityEvent> lastEvent = new java.util.concurrent.atomic.AtomicReference<>();
         final AtomicBoolean shouldFail = new AtomicBoolean(false);
@@ -233,6 +287,26 @@ class RedisStreamFidelityIT {
             invokedTimes.set(0);
             lastEvent.set(null);
             shouldFail.set(false);
+        }
+    }
+
+    public static class PureCanonicalEvent implements com.orion.api.event.DomainEvent {
+        private String id;
+        private Instant raisedAt;
+
+        public PureCanonicalEvent() {
+        }
+
+        @Override public String getId() { return id; }
+        @Override public Instant getRaisedAt() { return raisedAt; }
+    }
+
+    public static class PureCanonicalHandler implements DomainEventHandler<PureCanonicalEvent> {
+        final AtomicInteger count = new AtomicInteger();
+
+        @Override
+        public void handle(PureCanonicalEvent event) {
+            count.incrementAndGet();
         }
     }
 
