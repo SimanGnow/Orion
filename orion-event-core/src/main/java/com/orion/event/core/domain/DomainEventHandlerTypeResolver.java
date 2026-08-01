@@ -1,5 +1,7 @@
 package com.orion.event.core.domain;
 
+import com.orion.api.event.DomainEvent;
+
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 
@@ -8,9 +10,13 @@ final class DomainEventHandlerTypeResolver {
     private DomainEventHandlerTypeResolver() {
     }
 
-    static Class<?> resolve(Object handler) {
+    static Class<? extends DomainEvent> resolve(Object handler) {
         Class<?> resolved = resolve(handler.getClass());
-        return resolved == null ? Object.class : resolved;
+        if (resolved == null || !DomainEvent.class.isAssignableFrom(resolved)) {
+            throw new IllegalArgumentException(
+                    "Unable to resolve DomainEventHandler event type: " + handler.getClass().getName());
+        }
+        return resolved.asSubclass(DomainEvent.class);
     }
 
     private static Class<?> resolve(Class<?> type) {

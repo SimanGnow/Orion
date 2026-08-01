@@ -9,6 +9,7 @@ import com.orion.api.filter.FilterType;
 import com.orion.event.core.EventProcessingStrategy;
 import com.orion.event.core.domain.DomainEventHandler;
 import com.orion.event.core.domain.EventExchange;
+import com.orion.event.core.domain.EventHandlerRegistry;
 import com.orion.event.core.domain.EventHandlerInvoker;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
@@ -52,6 +53,22 @@ class InMemoryEventBusTest {
         assertThat(handler.handledOn.get())
                 .as("SYNC must run handler on caller thread")
                 .isSameAs(caller);
+        assertThat(handler.invokedCount.get()).isEqualTo(1);
+    }
+
+    @Test
+    void invokersShareOnePayloadHandlerRegistration() {
+        EventHandlerRegistry registry = new EventHandlerRegistry();
+        EventHandlerInvoker registrationSide = new EventHandlerInvoker(registry);
+        EventHandlerInvoker dispatchSide = new EventHandlerInvoker(registry);
+        CapturingHandler handler = new CapturingHandler();
+        registrationSide.registerHandler(handler);
+        InMemoryEventBus bus = new InMemoryEventBus(
+                dispatchSide,
+                strategiesWithDirectAutoAnd(directStrategy()));
+
+        bus.publish(EventProcessingMode.SYNC, eventData("evt-shared", new SampleEvent("shared")));
+
         assertThat(handler.invokedCount.get()).isEqualTo(1);
     }
 

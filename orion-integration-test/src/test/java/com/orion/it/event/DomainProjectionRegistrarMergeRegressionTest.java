@@ -4,22 +4,25 @@ import com.orion.api.event.DomainEvent;
 import com.orion.api.event.data.DomainEventData;
 import com.orion.core.event.annotation.ProjectionProcess;
 import com.orion.event.core.domain.DomainEventHandler;
+import com.orion.event.core.domain.EventHandlerRegistry;
 import com.orion.event.core.domain.EventHandlerInvoker;
 import com.orion.example.domain.event.OrderCreatedEvent;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.annotation.Order;
 import org.springframework.context.support.StaticApplicationContext;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * P3-1a-2 N1 收口回归 + 站点 #6 handler 链 fail-fast 负向用例。
+ * P3 projection classification regression plus U4 unified payload handler registration.
  *
  * <p>裁决基线：[ADR-0004 §2.4 #1 + §2.6](../doc/project-refactor-plan/adr/0004-event-type-hierarchy-merge.md) /
  * [09-P3-1a §8 #9](../doc/project-refactor-plan/09-execution-plan-p3-1a.md)。
@@ -29,34 +32,33 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * 本测试构造合成 {@code @ProjectionProcess} bean，含 {@code on(OrderCreatedEvent)} + {@code on(PublishedDistributedEvent)}
  * 两个方法，验证：
  * <ul>
- *   <li>① {@code afterSingletonsInstantiated()} 不抛（排除生效，未触发 #6 fail-fast）</li>
+ *   <li>① {@code afterSingletonsInstantiated()} 不抛（投影分类排除生效）</li>
  *   <li>② {@code on(OrderCreatedEvent)} 被注册——发 {@code DomainEventData<OrderCreatedEvent>} 触发计数</li>
  *   <li>③ {@code on(PublishedDistributedEvent)} 不被注册——发 {@code DomainEventData<PublishedDistributedEvent>} 不触发</li>
  * </ul>
  *
- * <p>站点 #6 fail-fast（{@link EventHandlerInvoker#registerHandler}）：resolved 事件类型 IS-A
- * {@link com.orion.api.event.IntegrationEvent} 即抛 {@link IllegalStateException}。覆盖两条注册路径：
+ * <p>U4 removes the historical site #6 fail-fast from {@link EventHandlerInvoker#registerHandler}. The regression
+ * covers both registration paths:
  * <ul>
  *   <li>④ {@code registerHandler(Class<?>, ...)} 显式 eventType 路径</li>
  *   <li>⑤ {@code registerHandler(DomainEventHandler<?>)} resolver 路径（解析泛型后命中汇聚点）</li>
  *   <li>⑥ 正向基线：{@code registerHandler(DomainEvent子类型, ...)} 正常注册（不抛）</li>
  * </ul>
  */
-@DisplayName("P3-1a-2 N1 收口回归 + 站点 #6 handler 链 fail-fast")
+@DisplayName("P3 projection classification + U4 unified payload handlers")
 class DomainProjectionRegistrarMergeRegressionTest {
 
     // ── N1 收口回归（站点 #1）──────────────────────────────────
 
     @Test
-    @DisplayName("N1-① afterSingletonsInstantiated() 不抛（IntegrationEvent 排除生效，未触发 #6 fail-fast）")
+    @DisplayName("N1-① afterSingletonsInstantiated() 不抛（IntegrationEvent 投影分类排除生效）")
     void n1_excludesIntegrationEvent_noFailFast() {
         TestProjection projection = new TestProjection();
         EventHandlerInvoker invoker = new EventHandlerInvoker();
         DomainProjectionRegistrarHarness harness = new DomainProjectionRegistrarHarness(invoker, projection);
 
-        // 不抛即证：DomainProjectionRegistrar 排除 on(PublishedDistributedEvent)，未触发 EventHandlerInvoker fail-fast
         assertThatCode(harness::instantiate)
-                .as("排除 on(IntegrationEvent子类型) 后不触发 #6 fail-fast")
+                .as("排除 on(IntegrationEvent子类型) 后投影注册完成")
                 .doesNotThrowAnyException();
     }
 
@@ -89,24 +91,21 @@ class DomainProjectionRegistrarMergeRegressionTest {
                 .isZero();
     }
 
-    // ── 站点 #6 handler 链 fail-fast（EventHandlerInvoker）──────
+    // ── U4 统一 payload handler 注册面 ────────────────────────
 
     @Test
-    @DisplayName("#6-④ registerHandler(IntegrationEvent子类型, handler) → IllegalStateException")
-    void site6_explicitEventTypeArg_throwsFailFast() {
+    @DisplayName("#6-④ registerHandler(IntegrationEvent子类型, handler) → 注册成功")
+    void site6_explicitEventTypeArg_registersSuccessfully() {
         EventHandlerInvoker invoker = new EventHandlerInvoker();
         DomainEventHandler<DomainEvent> dummyHandler = event -> { /* no-op */ };
 
-        assertThatThrownBy(() -> invoker.registerHandler(PublishedDistributedEvent.class, dummyHandler))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("DomainEventHandler<集成事件子类型>")
-                .hasMessageContaining("P3-3 单总线前禁止")
-                .hasMessageContaining("ADR-0004 §2.6");
+        assertThatCode(() -> invoker.registerHandler(PublishedDistributedEvent.class, dummyHandler))
+                .doesNotThrowAnyException();
     }
 
     @Test
-    @DisplayName("#6-⑤ registerHandler(DomainEventHandler<IntegrationEvent子类型>) → resolver 路径抛 IllegalStateException")
-    void site6_resolverPath_throwsFailFast() {
+    @DisplayName("#6-⑤ registerHandler(DomainEventHandler<IntegrationEvent子类型>) → resolver 注册成功")
+    void site6_resolverPath_registersSuccessfully() {
         EventHandlerInvoker invoker = new EventHandlerInvoker();
         DomainEventHandler<PublishedDistributedEvent> handler = new DomainEventHandler<>() {
             @Override
@@ -115,9 +114,8 @@ class DomainProjectionRegistrarMergeRegressionTest {
             }
         };
 
-        assertThatThrownBy(() -> invoker.registerHandler(handler))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("DomainEventHandler<集成事件子类型>");
+        assertThatCode(() -> invoker.registerHandler(handler))
+                .doesNotThrowAnyException();
     }
 
     @Test
@@ -132,8 +130,21 @@ class DomainProjectionRegistrarMergeRegressionTest {
         };
 
         assertThatCode(() -> invoker.registerHandler(OrderCreatedEvent.class, handler))
-                .as("DomainEvent 子类型 handler 正常注册（不触发 fail-fast）")
+                .as("DomainEvent 子类型 handler 正常注册")
                 .doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("U4 shared registry preserves @Order across unified payload handlers")
+    void sharedRegistryPreservesHandlerOrder() {
+        EventHandlerRegistry registry = new EventHandlerRegistry();
+        List<String> trace = new ArrayList<>();
+        registry.registerHandler(new LateHandler(trace));
+        registry.registerHandler(new EarlyHandler(trace));
+
+        registry.dispatch(new PublishedDistributedEvent());
+
+        assertThat(trace).containsExactly("early", "late");
     }
 
     // ── 合成 fixture ──────────────────────────────────────────
@@ -142,9 +153,8 @@ class DomainProjectionRegistrarMergeRegressionTest {
      * 合成 {@code @ProjectionProcess} bean：含 {@code on(OrderCreatedEvent)}（领域事件）+
      * {@code on(PublishedDistributedEvent)}（集成事件）两个方法。
      *
-     * <p>N1 收口验证：合并后若 {@code DomainProjectionRegistrar} 不排除集成事件，
-     * {@code on(PublishedDistributedEvent)} 会被误注册 → 注册时触发 #6 fail-fast →
-     * {@code afterSingletonsInstantiated()} 抛。本 fixture 配合 N1 测试验证排除生效。</p>
+     * <p>N1 收口验证：{@code DomainProjectionRegistrar} 仍按投影语义排除历史 IntegrationEvent 子类型，
+     * 与 U4 允许业务 payload handler 统一注册是两条独立边界。</p>
      */
     @ProjectionProcess
     static class TestProjection {
@@ -157,6 +167,34 @@ class DomainProjectionRegistrarMergeRegressionTest {
 
         public void on(PublishedDistributedEvent event) {
             integrationInvokeCount.incrementAndGet();
+        }
+    }
+
+    @Order(2)
+    private static final class LateHandler implements DomainEventHandler<PublishedDistributedEvent> {
+        private final List<String> trace;
+
+        private LateHandler(List<String> trace) {
+            this.trace = trace;
+        }
+
+        @Override
+        public void handle(PublishedDistributedEvent domainEvent) {
+            trace.add("late");
+        }
+    }
+
+    @Order(1)
+    private static final class EarlyHandler implements DomainEventHandler<PublishedDistributedEvent> {
+        private final List<String> trace;
+
+        private EarlyHandler(List<String> trace) {
+            this.trace = trace;
+        }
+
+        @Override
+        public void handle(PublishedDistributedEvent domainEvent) {
+            trace.add("early");
         }
     }
 
