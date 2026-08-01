@@ -285,11 +285,16 @@ U5；receipt 仓储、统一注册面与双通道快照全部在场。
 冻结 2.3 公共 API/删除 manifest；重跑 Redis/Kafka 双 adapter fidelity、Outbox/receipt 并发、事务和启动
 capability 组合；建立性能基线并处理双重 JSON 解析等已知热点；完成文档与示例最终对账。
 
+U4 暂留的 Redis/Kafka canonical 根字段解析与校验重复在此收口：U5 删除 legacy decoder 后，抽取两个
+adapter 共同依赖的 Gson receive-codec 薄模块，统一 canonical root 解析、公共字段校验与 codec 调用；
+`orion-event-core` 继续保持零 Gson，adapter 只保留 broker topic/key 校验和位点派生。
+
 ### 影响文件
 
 - `orion-integration-test` 的 ArchUnit/源码/字节码守卫
 - Redis/Kafka Testcontainers fidelity 与并发套件
 - benchmark / 性能报告
+- 共享 Gson receive-codec 模块与 Redis/Kafka canonical parser parity 守卫
 - acceptance、架构、迁移、配置与示例文档
 
 ### 验收
@@ -298,6 +303,7 @@ capability 组合；建立性能基线并处理双重 JSON 解析等已知热点
 - Redis/Kafka 对 topic/type/schema/partition/upgrade/receipt 的等价测试全部通过。
 - LOCAL、DISTRIBUTED、LOCAL_FIRST、无 broker、无事务、target mismatch 的矩阵齐全。
 - 完整 Reactor 基线稳定，性能无不可接受回退；若未达标，U7 内消除双重 JSON 解析。
+- Redis/Kafka 不再各自维护 canonical root 字段提取/校验 helper；共享 parser 的成功、畸形字段与升级矩阵一致。
 - 2.3 升级指南可由 2.2 用户逐项执行，无未归属遗留。
 
 ### 依赖

@@ -272,6 +272,9 @@ U4 is accepted only when all of the following are proven:
 
 ## 12. Deferred work
 
-- U4 may leave the current Gson tree plus codec double parse in place. U7 owns the performance gate and removes it if
-  the measured budget fails.
+- U4 may leave the current Gson tree plus codec double parse and duplicated Redis/Kafka canonical root validation in
+  place. Parity guards cover success, malformed fields, upgrade, and no-legacy-fallback behavior. After U5 removes the
+  legacy decoder family, U7 owns extraction of a shared Gson receive-codec module; `orion-event-core` remains
+  JSON-library-free and adapters retain only broker-specific checks/positions. U7 also removes double parsing if the
+  measured budget fails.
 - Per-binding receipt identities and strict local-then-distributed sequencing require separate ADRs.
