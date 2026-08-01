@@ -2,13 +2,19 @@ package com.orion.outbox.jpa.service;
 
 import com.orion.core.event.DomainEvent;
 import com.orion.api.event.data.DomainEventData;
+import com.orion.api.event.data.IntegrationEventData;
 import com.orion.core.outbox.OutboxEventEntity;
+import com.orion.event.core.delivery.Channel;
+import com.orion.event.core.delivery.OutboxDelivery;
 import com.orion.event.core.registry.DefaultEventTypeRegistry;
 import com.orion.event.core.registry.EventTypeRegistry;
 import com.orion.event.core.registry.RegisteredEvent;
 import com.orion.outbox.jpa.entity.OutboxEvent;
+import com.orion.outbox.jpa.kit.GsonKit;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.time.Instant;
 import java.util.List;
 
@@ -188,5 +194,83 @@ class JpaOutboxEventMapperTest {
         Object data = new JpaOutboxEventMapper().mapToEventData(row);
 
         assertThat(((DomainEventData<?>) data).getPayload()).isInstanceOf(SampleDomainEvent.class);
+    }
+
+    @Test
+    void neutralDeliveryCopiesEveryPersistedSnapshotFieldRatherThanEventKindRoute() {
+        Instant persistedRaisedAt = Instant.parse("2026-08-02T08:00:00Z");
+        SampleDomainEvent payload = new SampleDomainEvent("snapshot");
+        OutboxEvent row = new OutboxEvent(wrap(payload));
+        row.setRaisedAt(persistedRaisedAt);
+        row.setEventTypeName("stored.order.created");
+        row.setSchemaVersion(7);
+        row.setStreamId("stored-partition-key");
+        row.setChannel(Channel.DISTRIBUTED);
+        row.setTransportTarget("stored-kafka");
+        row.setTopic("stored.orders.topic");
+        row.setOriginConsumerId("stored-origin-consumer");
+
+        OutboxDelivery delivery = mapToDelivery(new JpaOutboxEventMapper(), row);
+
+        assertThat(delivery.eventData().getEventId()).isEqualTo(row.getEventId());
+        assertThat(delivery.eventData().getTimestamp()).isEqualTo(persistedRaisedAt);
+        assertThat(delivery.eventData().getPayload()).isInstanceOf(SampleDomainEvent.class);
+        assertThat(delivery.channel()).isEqualTo(Channel.DISTRIBUTED);
+        assertThat(delivery.transportTarget()).isEqualTo("stored-kafka");
+        assertThat(delivery.topic()).isEqualTo("stored.orders.topic");
+        assertThat(delivery.partitionKey()).isEqualTo("stored-partition-key");
+        assertThat(delivery.eventType()).isEqualTo("stored.order.created");
+        assertThat(delivery.schemaVersion()).isEqualTo(7);
+        assertThat(delivery.originConsumerId()).isEqualTo("stored-origin-consumer");
+    }
+
+    @Test
+    void neutralDeliveryKeepsHistoricalIntegrationPayloadButUsesPersistedChannel() {
+        Instant persistedRaisedAt = Instant.parse("2026-08-02T08:05:00Z");
+        LegacyIntegrationEvent payload = new LegacyIntegrationEvent();
+        OutboxEvent row = new OutboxEvent();
+        row.setEventId(payload.getId());
+        row.setEventClass(LegacyIntegrationEvent.class.getName());
+        row.setEventData(GsonKit.toJson(payload));
+        row.setEventKind(OutboxEventEntity.EventType.INTEGRATION);
+        row.setRaisedAt(persistedRaisedAt);
+        row.setChannel(Channel.LOCAL);
+        row.setTransportTarget(null);
+        row.setTopic(null);
+        row.setStreamId("legacy-partition-key");
+        row.setEventTypeName(null);
+        row.setSchemaVersion(1);
+
+        OutboxDelivery delivery = mapToDelivery(new JpaOutboxEventMapper(), row);
+
+        assertThat(delivery.eventData()).isInstanceOf(IntegrationEventData.class);
+        assertThat(delivery.eventData().getPayload()).isInstanceOf(LegacyIntegrationEvent.class);
+        assertThat(delivery.eventData().getTimestamp()).isEqualTo(persistedRaisedAt);
+        assertThat(delivery.channel()).isEqualTo(Channel.LOCAL);
+        assertThat(delivery.transportTarget()).isNull();
+        assertThat(delivery.topic()).isNull();
+        assertThat(delivery.partitionKey()).isEqualTo("legacy-partition-key");
+    }
+
+    private static OutboxDelivery mapToDelivery(JpaOutboxEventMapper mapper, OutboxEvent row) {
+        try {
+            Method method = JpaOutboxEventMapper.class.getMethod("mapToDelivery", Object.class);
+            return (OutboxDelivery) method.invoke(mapper, row);
+        } catch (NoSuchMethodException exception) {
+            throw new AssertionError("JpaOutboxEventMapper must expose mapToDelivery(Object)", exception);
+        } catch (IllegalAccessException exception) {
+            throw new AssertionError(exception);
+        } catch (InvocationTargetException exception) {
+            if (exception.getCause() instanceof RuntimeException runtimeException) {
+                throw runtimeException;
+            }
+            throw new AssertionError(exception.getCause());
+        }
+    }
+
+    static class LegacyIntegrationEvent extends com.orion.core.event.integration.IntegrationEvent {
+        LegacyIntegrationEvent() {
+            super();
+        }
     }
 }

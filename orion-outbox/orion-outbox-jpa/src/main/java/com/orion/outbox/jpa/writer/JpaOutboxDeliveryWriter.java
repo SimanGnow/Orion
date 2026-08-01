@@ -2,6 +2,7 @@ package com.orion.outbox.jpa.writer;
 
 import com.orion.event.core.delivery.Channel;
 import com.orion.event.core.delivery.OutboxDelivery;
+import com.orion.event.core.delivery.OutboxDeliveryKey;
 import com.orion.outbox.core.port.OutboxDeliveryWriter;
 import com.orion.outbox.jpa.entity.OutboxEvent;
 import com.orion.outbox.jpa.repository.OutboxEventRepository;
@@ -31,16 +32,16 @@ public final class JpaOutboxDeliveryWriter implements OutboxDeliveryWriter {
                     "Outbox deliveries must be appended inside the caller transaction");
         }
         deliveries.forEach(JpaOutboxDeliveryWriter::validate);
-        ensureDistinctEventIds(deliveries);
+        ensureDistinctDeliveryKeys(deliveries);
         repository.saveAll(deliveries.stream().map(OutboxEvent::new).toList());
     }
 
-    private static void ensureDistinctEventIds(List<OutboxDelivery> deliveries) {
-        var eventIds = new HashSet<String>();
+    private static void ensureDistinctDeliveryKeys(List<OutboxDelivery> deliveries) {
+        var keys = new HashSet<OutboxDeliveryKey>();
         for (OutboxDelivery delivery : deliveries) {
-            String eventId = delivery.eventData().getEventId();
-            if (!eventIds.add(eventId)) {
-                throw new IllegalArgumentException("duplicate eventId in delivery batch: " + eventId);
+            OutboxDeliveryKey key = OutboxDeliveryKey.from(delivery);
+            if (!keys.add(key)) {
+                throw new IllegalArgumentException("duplicate delivery key in delivery batch: " + key);
             }
         }
     }

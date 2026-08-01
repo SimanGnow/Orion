@@ -8,11 +8,14 @@ import com.orion.core.outbox.OutboxEventEntity;
 import com.orion.event.core.delivery.Channel;
 import com.orion.event.core.delivery.DefaultDeliveryPlanner;
 import com.orion.event.core.delivery.OutboxDelivery;
+import com.orion.event.core.delivery.OutboxDeliveryKey;
 import com.orion.event.core.registry.RegisteredEvent;
 import com.orion.it.fixture.MySqlContainerFixture;
 import com.orion.outbox.jpa.entity.OutboxEvent;
 import com.orion.outbox.jpa.kit.GsonKit;
+import com.orion.outbox.jpa.reader.JpaOutboxDeliveryReader;
 import com.orion.outbox.jpa.repository.OutboxEventRepository;
+import com.orion.outbox.jpa.service.JpaOutboxEventMapper;
 import com.orion.outbox.jpa.writer.JpaOutboxDeliveryWriter;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,7 +42,6 @@ import java.time.Instant;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -76,11 +78,13 @@ class OutboxDeliveryWriterTransactionIT {
     private PlatformTransactionManager transactionManager;
 
     private JpaOutboxDeliveryWriter writer;
+    private JpaOutboxDeliveryReader reader;
     private TransactionTemplate transactions;
 
     @BeforeEach
     void setUp() {
         writer = new JpaOutboxDeliveryWriter(repository);
+        reader = new JpaOutboxDeliveryReader(repository, new JpaOutboxEventMapper());
         transactions = new TransactionTemplate(transactionManager);
     }
 
@@ -159,17 +163,42 @@ class OutboxDeliveryWriterTransactionIT {
     }
 
     @Test
-    void localFirstDuplicatePlanFailsBeforeAnyInsert() {
+    void localFirstPlanPersistsOneRowPerActualChannel() {
         LocalFirstTestEvent event = new LocalFirstTestEvent(
                 "event-local-first", "aggregate-1", RAISED_AT);
         List<OutboxDelivery> plan = new DefaultDeliveryPlanner("kafka")
                 .plan(new TestEventData(event.getId(), event, event.getRaisedAt()));
 
-        assertThatIllegalArgumentException()
-                .isThrownBy(() -> transactions.executeWithoutResult(status -> writer.appendAll(plan)))
-                .withMessageContaining("duplicate eventId");
+        transactions.executeWithoutResult(status -> writer.appendAll(plan));
 
-        assertThat(repository.count()).isZero();
+        assertThat(repository.findAll()).hasSize(2);
+        assertThat(repository.findByEventIdAndChannel(event.getId(), Channel.LOCAL)).isNotNull();
+        assertThat(repository.findByEventIdAndChannel(event.getId(), Channel.DISTRIBUTED)).isNotNull();
+    }
+
+    @Test
+    void readerReloadsThePersistedRouteAfterTheCurrentBrokerFixtureChanges() {
+        DistributedTestEvent event = new DistributedTestEvent(
+                "event-reader-snapshot", "aggregate-reader", RAISED_AT);
+        TestEventData eventData = new TestEventData(event.getId(), event, event.getRaisedAt());
+        OutboxDelivery persisted = new DefaultDeliveryPlanner("kafka").plan(eventData).getFirst();
+
+        transactions.executeWithoutResult(status -> writer.appendAll(List.of(persisted)));
+
+        OutboxDelivery currentRuntimePlan = new DefaultDeliveryPlanner("redis").plan(eventData).getFirst();
+        OutboxDelivery restored = reader.require(OutboxDeliveryKey.from(persisted));
+
+        assertThat(currentRuntimePlan.transportTarget()).isEqualTo("redis");
+        assertThat(restored.eventData().getEventId()).isEqualTo(persisted.eventData().getEventId());
+        assertThat(restored.eventData().getTimestamp()).isEqualTo(persisted.eventData().getTimestamp());
+        assertThat(restored.channel()).isEqualTo(persisted.channel());
+        assertThat(restored.transportTarget()).isEqualTo("kafka");
+        assertThat(restored.transportTarget()).isNotEqualTo(currentRuntimePlan.transportTarget());
+        assertThat(restored.topic()).isEqualTo(persisted.topic());
+        assertThat(restored.partitionKey()).isEqualTo(persisted.partitionKey());
+        assertThat(restored.eventType()).isEqualTo(persisted.eventType());
+        assertThat(restored.schemaVersion()).isEqualTo(persisted.schemaVersion());
+        assertThat(restored.originConsumerId()).isEqualTo(persisted.originConsumerId());
     }
 
     private static OutboxDelivery delivery(String eventId, Channel channel) {
@@ -210,6 +239,30 @@ class OutboxDeliveryWriterTransactionIT {
     @Published(delivery = Delivery.LOCAL_FIRST, topic = "orders.published")
     @RegisteredEvent(type = "orders.published", version = 2)
     private record LocalFirstTestEvent(String id, String arId, Instant raisedAt) implements DomainEvent {
+        @Override
+        public String getId() {
+            return id;
+        }
+
+        @Override
+        public String getArId() {
+            return arId;
+        }
+
+        @Override
+        public Instant getRaisedAt() {
+            return raisedAt;
+        }
+
+        @Override
+        public Long getVersion() {
+            return 1L;
+        }
+    }
+
+    @Published(delivery = Delivery.DISTRIBUTED, topic = "snapshot.orders.topic")
+    @RegisteredEvent(type = "snapshot.orders.created", version = 5)
+    private record DistributedTestEvent(String id, String arId, Instant raisedAt) implements DomainEvent {
         @Override
         public String getId() {
             return id;

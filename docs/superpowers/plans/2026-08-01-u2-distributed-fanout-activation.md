@@ -176,7 +176,7 @@ git commit -m "refactor(2.3-U2): key outbox state by channel"
 - [ ] Run:
 
 ```bash
-mvn -pl orion-outbox-jpa,orion-integration-test -am \
+mvn -pl orion-outbox/orion-outbox-jpa,orion-integration-test -am \
   -Dtest=JpaOutboxDeliveryWriterTest,JpaOutboxEventMapperTest,JpaOutboxDeliveryReaderTest,OutboxDeliveryWriterTransactionIT \
   -Dsurefire.failIfNoSpecifiedTests=false test
 ```

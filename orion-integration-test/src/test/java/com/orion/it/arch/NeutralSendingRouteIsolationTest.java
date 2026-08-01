@@ -24,6 +24,16 @@ class NeutralSendingRouteIsolationTest {
             "com.orion.event.bus.EventBusImplementation";
     private static final String WRITER =
             "com.orion.outbox.core.port.OutboxDeliveryWriter";
+    private static final String SNAPSHOT_READER =
+            "com.orion.outbox.core.port.OutboxDeliveryReader";
+    private static final String JPA_SNAPSHOT_READER =
+            "com.orion.outbox.jpa.reader.JpaOutboxDeliveryReader";
+    private static final String JPA_OUTBOX_MAPPER =
+            "com.orion.outbox.jpa.service.JpaOutboxEventMapper";
+    private static final List<String> SNAPSHOT_ROUTE_INPUTS = List.of(
+            DELIVERY_PLANNER,
+            "com.orion.event.core.metadata.MetadataResolver",
+            "com.orion.event.core.integration.TopicResolver");
 
     private static final List<String> CLOSED_ROUTE_TYPES = List.of(
             "com.orion.event.bus.EventBus",
@@ -87,6 +97,21 @@ class NeutralSendingRouteIsolationTest {
                         "com.orion.outbox.jpa.writer..")
                 .should().dependOnClassesThat().haveFullyQualifiedName(WRITER)
                 .check(PRODUCTION_CLASSES);
+    }
+
+    @Test
+    void snapshotReaderAndMapperCannotReresolveRoutes() {
+        assertThat(PRODUCTION_CLASSES.stream().map(javaClass -> javaClass.getName()))
+                .contains(SNAPSHOT_READER, JPA_SNAPSHOT_READER, JPA_OUTBOX_MAPPER);
+
+        for (String snapshotType : List.of(SNAPSHOT_READER, JPA_SNAPSHOT_READER, JPA_OUTBOX_MAPPER)) {
+            for (String routeInput : SNAPSHOT_ROUTE_INPUTS) {
+                noClasses()
+                        .that().haveFullyQualifiedName(snapshotType)
+                        .should().dependOnClassesThat().haveFullyQualifiedName(routeInput)
+                        .check(PRODUCTION_CLASSES);
+            }
+        }
     }
 
     @Test
