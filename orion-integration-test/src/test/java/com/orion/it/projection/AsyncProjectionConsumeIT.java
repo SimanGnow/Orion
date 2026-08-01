@@ -7,6 +7,7 @@ import com.orion.event.core.domain.EventHandlerRegistry;
 import com.orion.event.core.receive.ReceivedEventRepository;
 import com.orion.event.core.receive.BrokerPosition;
 import com.orion.event.core.receive.ReceivedEventEnvelope;
+import com.orion.event.core.registry.RegisteredEvent;
 import com.orion.it.fixture.MySqlContainerFixture;
 import com.orion.projection.Projection;
 import com.orion.projection.ProjectionCheckpointStore;
@@ -163,6 +164,7 @@ class AsyncProjectionConsumeIT {
     // --- fixtures ---
 
     @Published(delivery = Delivery.DISTRIBUTED, topic = "order-events")
+    @RegisteredEvent(type = "order-events", version = 1)
     static class TestDomainEvent implements DomainEvent {
         private final String id = java.util.UUID.randomUUID().toString();
         @Override public String getId() { return id; }

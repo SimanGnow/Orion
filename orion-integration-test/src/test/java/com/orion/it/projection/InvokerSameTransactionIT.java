@@ -5,6 +5,7 @@ import com.orion.api.event.Delivery;
 import com.orion.api.event.DomainEvent;
 import com.orion.event.core.domain.EventHandlerRegistry;
 import com.orion.event.core.receive.ReceivedEventRepository;
+import com.orion.event.core.registry.RegisteredEvent;
 import com.orion.event.core.receive.BrokerPosition;
 import com.orion.event.core.receive.ReceivedEventEnvelope;
 import com.orion.it.fixture.MySqlContainerFixture;
@@ -208,6 +209,7 @@ class InvokerSameTransactionIT {
     // --- Test fixtures (top-level for JPA scanning) ---
 
     @Published(delivery = Delivery.DISTRIBUTED, topic = "test-topic")
+    @RegisteredEvent(type = "test-topic", version = 1)
     static class TestDomainEvent implements DomainEvent {
         private final String id = java.util.UUID.randomUUID().toString();
         @Override public String getId() { return id; }

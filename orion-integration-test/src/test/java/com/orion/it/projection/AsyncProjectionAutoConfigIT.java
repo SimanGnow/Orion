@@ -7,6 +7,7 @@ import com.orion.core.outbox.OutboxEventFactory;
 import com.orion.event.bus.EventBus;
 import com.orion.event.core.receive.BrokerPosition;
 import com.orion.event.core.receive.ReceivedEventEnvelope;
+import com.orion.event.core.registry.RegisteredEvent;
 import com.orion.eventbus.kafka.config.KafkaConsumerAutoConfig;
 import com.orion.eventbus.kafka.config.KafkaTopicAdminAutoConfig;
 import com.orion.eventbus.kafka.config.OrionEventBusKafkaAutoConfig;
@@ -182,6 +183,7 @@ class AsyncProjectionAutoConfigIT {
     }
 
     @Published(delivery = Delivery.DISTRIBUTED, topic = "autoconfig-topic")
+    @RegisteredEvent(type = "autoconfig-topic", version = 1)
     static class TestDomainEvent implements DomainEvent {
         private final String id = java.util.UUID.randomUUID().toString();
         @Override public String getId() { return id; }
