@@ -5,12 +5,18 @@ import com.orion.api.event.DomainEvent;
 import com.orion.api.event.data.IntegrationEventData;
 import com.orion.core.event.integration.IntegrationEvent;
 import com.orion.core.event.integration.IntegrationHandler;
+import com.orion.core.outbox.OutboxEventEntity.EventState;
+import com.orion.event.bus.EventBus;
 import com.orion.event.bus.IntegrationEventBus;
+import com.orion.event.core.delivery.Channel;
 import com.orion.event.core.domain.DomainEventHandler;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
 import com.orion.event.core.receive.EventTopicProvider;
 import com.orion.event.core.registry.EventTypeRegistry;
+import com.orion.outbox.jpa.entity.OutboxEvent;
+import com.orion.outbox.jpa.repository.OutboxEventRepository;
 import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
+import com.orion.starter.kafka.u2e2e.U2KafkaDistributedEvent;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.observation.DefaultMeterObservationHandler;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -43,6 +49,8 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.kafka.KafkaContainer;
@@ -89,7 +97,9 @@ import static org.assertj.core.api.Assertions.assertThat;
         "orion.kafka.dlt-enabled=true",
         "orion.kafka.max-attempts=3",
         "orion.kafka.retry-interval-ms=1000",
-        "orion.kafka.auto-offset-reset=earliest"
+        "orion.kafka.auto-offset-reset=earliest",
+        "orion.event.scan-packages=com.orion.starter.kafka.u2e2e",
+        "orion.outbox.scheduler.enabled=false"
 })
 class KafkaEventBusFidelityIT {
 
@@ -99,6 +109,7 @@ class KafkaEventBusFidelityIT {
     static final String PURE_TOPIC = "k6.fidelity.pure";
     static final String PURE_DLT_TOPIC = PURE_TOPIC + ".dlt";
     static final String PURE_EVENT_TYPE = "k6.fidelity.pure-domain";
+    static final String U2_OUTBOX_TOPIC = "u2.e2e.kafka.distributed";
 
     @Container
     @ServiceConnection
@@ -122,7 +133,8 @@ class KafkaEventBusFidelityIT {
                     new NewTopic(TOPIC, FIDELITY_PARTITIONS, (short) 1),
                     new NewTopic(DLT_TOPIC, 1, (short) 1),
                     new NewTopic(PURE_TOPIC, FIDELITY_PARTITIONS, (short) 1),
-                    new NewTopic(PURE_DLT_TOPIC, 1, (short) 1)))
+                    new NewTopic(PURE_DLT_TOPIC, 1, (short) 1),
+                    new NewTopic(U2_OUTBOX_TOPIC, 1, (short) 1)))
                     .all().get(15, TimeUnit.SECONDS);
         } catch (Exception e) {
             throw new RuntimeException(e);
@@ -147,7 +159,7 @@ class KafkaEventBusFidelityIT {
         @Bean
         @Primary
         EventTopicProvider topicProvider() {
-            return () -> Set.of(TOPIC, PURE_TOPIC);
+            return () -> Set.of(TOPIC, PURE_TOPIC, U2_OUTBOX_TOPIC);
         }
 
         @Bean
@@ -166,6 +178,11 @@ class KafkaEventBusFidelityIT {
         @Bean
         PureCanonicalHandler pureCanonicalHandler() {
             return new PureCanonicalHandler();
+        }
+
+        @Bean
+        U2OutboxSiblingHandler u2OutboxSiblingHandler() {
+            return new U2OutboxSiblingHandler();
         }
 
         @Bean
@@ -191,6 +208,9 @@ class KafkaEventBusFidelityIT {
     private IntegrationEventBus eventBus;
 
     @Autowired
+    private EventBus durableEventBus;
+
+    @Autowired
     private FidelityHandler handler;
 
     @Autowired
@@ -201,6 +221,15 @@ class KafkaEventBusFidelityIT {
 
     @Autowired
     private javax.sql.DataSource dataSource;
+
+    @Autowired
+    private OutboxEventRepository outboxRepository;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private U2OutboxSiblingHandler u2OutboxSiblingHandler;
 
     /**
      * 场景①：publish -> 真 broker -> 真 listener -> 真实事务 invoker -> typed handler 派发。
@@ -249,6 +278,40 @@ class KafkaEventBusFidelityIT {
                         .isGreaterThan(metadata.offset()));
 
         assertThat(pureCanonicalHandler.countFor(eventId)).isEqualTo(1);
+    }
+
+    /**
+     * U2 真实链路：纯 API {@link DomainEvent} 进入当前事务的 durable outbox 计划；commit 后仅按已持久化
+     * Kafka 快照发送，producer ack 后 outbox 成功，再由真 listener 以 receipt 保护消费并提交 offset。
+     */
+    @Test
+    void u2OutboxPublishedPureDomainEventReceivesKafkaAckOffsetAndJpaReceipt() throws Exception {
+        String eventId = "u2-kafka-" + UUID.randomUUID();
+        U2KafkaDistributedEvent event = new U2KafkaDistributedEvent(
+                eventId, "aggregate-" + eventId, Instant.now(), "accepted");
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> durableEventBus.publish(event));
+
+        Awaitility.await().atMost(Duration.ofSeconds(15)).pollInterval(Duration.ofMillis(200))
+                .untilAsserted(() -> {
+                    OutboxEvent row = outboxRepository.findByEventIdAndChannel(eventId, Channel.DISTRIBUTED);
+                    assertThat(row).isNotNull();
+                    assertThat(row.getState())
+                            .as("Kafka producer broker acknowledgement 后 outbox 才能推进为 SUCCEED")
+                            .isEqualTo(EventState.SUCCEED);
+                    assertThat(row.getTransportTarget()).isEqualTo("kafka");
+                    assertThat(row.getTopic()).isEqualTo(U2_OUTBOX_TOPIC);
+                    assertThat(u2OutboxSiblingHandler.countFor(eventId))
+                            .as("真 Kafka listener 对纯 DomainEvent 完成 typed sibling dispatch")
+                            .isEqualTo(1);
+                    assertThat(u2OutboxSiblingHandler.statusFor(eventId)).isEqualTo("accepted");
+                    assertThat(receivedEventCount(eventId))
+                            .as("listener 完成事务 receipt，消费幂等键持久化")
+                            .isEqualTo(1);
+                    assertThat(committedOffset(U2_OUTBOX_TOPIC, 0))
+                            .as("receipt 提交后才允许 Kafka consumer offset 前进")
+                            .isGreaterThanOrEqualTo(1L);
+                });
     }
 
     /**
@@ -587,6 +650,26 @@ class KafkaEventBusFidelityIT {
         static final class Blocker {
             private final CountDownLatch entered = new CountDownLatch(1);
             private final CountDownLatch release = new CountDownLatch(1);
+        }
+    }
+
+    /** U2 Kafka sibling-service consumer fixture: shared neutral handler registry performs typed dispatch. */
+    public static class U2OutboxSiblingHandler implements DomainEventHandler<U2KafkaDistributedEvent> {
+        private final Map<String, AtomicInteger> perIdCount = new ConcurrentHashMap<>();
+        private final Map<String, String> statusById = new ConcurrentHashMap<>();
+
+        @Override
+        public void handle(U2KafkaDistributedEvent event) {
+            perIdCount.computeIfAbsent(event.getId(), ignored -> new AtomicInteger()).incrementAndGet();
+            statusById.put(event.getId(), event.getStatus());
+        }
+
+        int countFor(String eventId) {
+            return perIdCount.getOrDefault(eventId, new AtomicInteger()).get();
+        }
+
+        String statusFor(String eventId) {
+            return statusById.get(eventId);
         }
     }
 }

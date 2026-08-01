@@ -1,0 +1,451 @@
+package com.orion.it.event;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.orion.api.annotation.Published;
+import com.orion.api.domain.EntityId;
+import com.orion.api.event.Delivery;
+import com.orion.core.domain.AggregateRoot;
+import com.orion.core.event.DomainEvent;
+import com.orion.core.event.DomainEventCollector;
+import com.orion.core.event.domain.TransactionCommittedEventPublisher;
+import com.orion.core.outbox.OutboxEventEntity.EventState;
+import com.orion.event.bus.EventBus;
+import com.orion.event.bus.EventBusImplementation;
+import com.orion.event.core.delivery.Channel;
+import com.orion.event.core.delivery.DomainEventDataSnapshot;
+import com.orion.event.core.delivery.OutboxDelivery;
+import com.orion.event.core.delivery.OutboxDeliveryKey;
+import com.orion.event.core.domain.DomainEventHandler;
+import com.orion.event.core.receive.EventTopicProvider;
+import com.orion.eventbus.redis.RedisStreamPendingRecoveryScheduler;
+import com.orion.eventbus.redis.config.OrionEventBusRedisAutoConfig;
+import com.orion.eventbus.redis.config.RedisStreamConsumerAutoConfig;
+import com.orion.eventbus.redis.config.properties.RedisStreamProperties;
+import com.orion.it.fixture.MySqlContainerFixture;
+import com.orion.it.fixture.RedisContainerFixture;
+import com.orion.it.u2e2e.U2RedisDistributedEvent;
+import com.orion.jpa.config.OrionJpaAutoConfig;
+import com.orion.jpa.repository.ReceivedEventJpaRepository;
+import com.orion.outbox.core.port.OutboxDeliveryWriter;
+import com.orion.outbox.jpa.config.OutboxJpaAutoConfig;
+import com.orion.outbox.jpa.entity.OutboxEvent;
+import com.orion.outbox.jpa.repository.OutboxEventRepository;
+import com.orion.starter.autoconfigure.OrionAutoConfig;
+import com.orion.starter.jpa.OrionJpaStarterAutoConfig;
+import org.awaitility.Awaitility;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.SpringBootConfiguration;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
+import org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration;
+import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
+import org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration;
+import org.springframework.boot.autoconfigure.transaction.TransactionAutoConfiguration;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.annotation.Bean;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.mysql.MySQLContainer;
+import redis.clients.jedis.Jedis;
+import redis.clients.jedis.resps.StreamEntry;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * U2 causal proof using the production transaction, snapshot, Redis wire, receipt, and retry topology.
+ *
+ * <p>The one context deliberately imports only the Redis adapter. The integration-test classpath also contains
+ * Kafka for cross-adapter guards, so using broad auto-discovery here would correctly trigger the ADR-0005
+ * dual-broker guard instead of exercising the selected Redis deployment.</p>
+ */
+@SpringBootTest(classes = DistributedDomainEventOutboxIT.TestApplication.class)
+@Testcontainers
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+@TestPropertySource(properties = {
+        "spring.jpa.hibernate.ddl-auto=create-drop",
+        "spring.jpa.show-sql=false",
+        "orion.event.scan-packages=com.orion.it.u2e2e",
+        "orion.redis.stream.stream-key-prefix=u2:e2e:",
+        "orion.redis.stream.consumer-group=u2-e2e-redis",
+        "orion.redis.stream.recovery.scan-interval-ms=60000",
+        "orion.redis.stream.recovery.min-idle-time-ms=1",
+        "orion.outbox.scheduler.enabled=false"
+})
+class DistributedDomainEventOutboxIT {
+
+    private static final String TOPIC = "u2.e2e.distributed";
+    private static final String MISMATCH_TOPIC = "u2.e2e.target-mismatch";
+    private static final String CONSUMER_ID = "u2-e2e-redis";
+
+    @Container
+    @ServiceConnection
+    static final MySQLContainer MYSQL = MySqlContainerFixture.newContainer();
+
+    @Container
+    static final GenericContainer<?> REDIS = RedisContainerFixture.newContainer();
+
+    @DynamicPropertySource
+    static void redisProperties(DynamicPropertyRegistry registry) {
+        registry.add("spring.data.redis.host", REDIS::getHost);
+        registry.add("spring.data.redis.port", () -> REDIS.getMappedPort(RedisContainerFixture.REDIS_PORT));
+    }
+
+    @SpringBootConfiguration
+    @ImportAutoConfiguration({
+            DataSourceAutoConfiguration.class,
+            HibernateJpaAutoConfiguration.class,
+            TransactionAutoConfiguration.class,
+            RedisAutoConfiguration.class,
+            OrionAutoConfig.class,
+            OrionJpaAutoConfig.class,
+            OutboxJpaAutoConfig.class,
+            OrionJpaStarterAutoConfig.class,
+            OrionEventBusRedisAutoConfig.class,
+            RedisStreamConsumerAutoConfig.class
+    })
+    static class TestApplication {
+
+        @Bean
+        EventTopicProvider eventTopicProvider() {
+            return () -> Set.of(TOPIC);
+        }
+
+        @Bean
+        LocalHandler localHandler() {
+            return new LocalHandler();
+        }
+
+        @Bean
+        SiblingServiceHandler siblingServiceHandler() {
+            return new SiblingServiceHandler();
+        }
+    }
+
+    @Autowired
+    private DomainEventCollector domainEventCollector;
+
+    @Autowired
+    private EventBus eventBus;
+
+    @Autowired
+    private EventBusImplementation distributedPublisher;
+
+    @Autowired
+    private OutboxDeliveryWriter outboxDeliveryWriter;
+
+    @Autowired
+    private OutboxEventRepository outboxRepository;
+
+    @Autowired
+    private ReceivedEventJpaRepository receivedEventRepository;
+
+    @Autowired
+    private TransactionCommittedEventPublisher committedEventPublisher;
+
+    @Autowired
+    private RedisStreamPendingRecoveryScheduler pendingRecoveryScheduler;
+
+    @Autowired
+    private RedisStreamProperties redisProperties;
+
+    @Autowired
+    private StringRedisTemplate redisTemplate;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private LocalHandler localHandler;
+
+    @Autowired
+    private SiblingServiceHandler siblingServiceHandler;
+
+    private TransactionTemplate transactions;
+
+    @BeforeEach
+    void setUp() {
+        transactions = new TransactionTemplate(transactionManager);
+        clearState();
+    }
+
+    @AfterEach
+    void tearDown() {
+        clearState();
+    }
+
+    @Test
+    void unannotatedAggregateEventKeepsLocalDeliveryEquivalentAfterCommit() {
+        TestAggregate aggregate = new TestAggregate("aggregate-local-" + UUID.randomUUID());
+        LocalAggregateEvent event = aggregate.raiseLocal();
+
+        transactions.executeWithoutResult(status -> domainEventCollector.collectFrom(aggregate));
+
+        Awaitility.await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
+            OutboxEvent row = outboxRepository.findByEventIdAndChannel(event.getId(), Channel.LOCAL);
+            assertThat(row).isNotNull();
+            assertThat(row.getState()).isEqualTo(EventState.SUCCEED);
+            assertThat(row.getTransportTarget()).isNull();
+            assertThat(row.getTopic()).isNull();
+            assertThat(localHandler.invocations()).isEqualTo(1);
+        });
+        assertThat(streamEntries(TOPIC)).isEmpty();
+    }
+
+    @Test
+    void rolledBackAggregateEventWritesNoSnapshotAndDoesNotInvokeTheLocalHandler() {
+        TestAggregate aggregate = new TestAggregate("aggregate-rollback-" + UUID.randomUUID());
+        LocalAggregateEvent event = aggregate.raiseLocal();
+
+        transactions.executeWithoutResult(status -> {
+            domainEventCollector.collectFrom(aggregate);
+            status.setRollbackOnly();
+        });
+
+        assertThat(outboxRepository.findByEventIdAndChannel(event.getId(), Channel.LOCAL)).isNull();
+        assertThat(localHandler.invocations()).isZero();
+        assertThat(streamEntries(TOPIC)).isEmpty();
+    }
+
+    @Test
+    void publishedPureDomainEventTravelsThroughOutboxRedisCanonicalWireSiblingHandlerAndReceipt() {
+        U2RedisDistributedEvent event = distributedEvent("accepted");
+
+        transactions.executeWithoutResult(status -> eventBus.publish(event));
+
+        Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
+            OutboxEvent row = outboxRepository.findByEventIdAndChannel(event.getId(), Channel.DISTRIBUTED);
+            assertThat(row).isNotNull();
+            assertThat(row.getState()).isEqualTo(EventState.SUCCEED);
+            assertThat(row.getTransportTarget()).isEqualTo("redis");
+            assertThat(row.getTopic()).isEqualTo(TOPIC);
+            assertThat(siblingServiceHandler.successfulSideEffects()).isEqualTo(1);
+            assertThat(siblingServiceHandler.lastStatus()).isEqualTo("accepted");
+            assertThat(receivedEventRepository.existsByConsumerIdAndEventId(CONSUMER_ID, event.getId())).isTrue();
+        });
+
+        Awaitility.await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
+            List<StreamEntry> entries = streamEntries(TOPIC);
+            assertThat(entries).singleElement().satisfies(entry -> {
+                JsonObject envelope = JsonParser.parseString(
+                        entry.getFields().values().iterator().next()).getAsJsonObject();
+                assertThat(envelope.get("eventId").getAsString()).isEqualTo(event.getId());
+                assertThat(envelope.get("eventType").getAsString()).isEqualTo("u2.e2e.distributed");
+                assertThat(envelope.get("schemaVersion").getAsInt()).isEqualTo(1);
+                assertThat(envelope.get("topic").getAsString()).isEqualTo(TOPIC);
+                assertThat(envelope.get("partitionKey").getAsString()).isEqualTo(event.getArId());
+                assertThat(envelope.getAsJsonObject("payload").get("status").getAsString())
+                        .isEqualTo("accepted");
+            });
+        });
+    }
+
+    @Test
+    void ordinaryBrokerRedeliveryCommitsOneReceiptAndOneSameConsumerSideEffect() {
+        U2RedisDistributedEvent event = distributedEvent("retry-once");
+        siblingServiceHandler.failNextAttempt();
+
+        transactions.executeWithoutResult(status -> eventBus.publish(event));
+
+        Awaitility.await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(() -> assertThat(siblingServiceHandler.attempts()).isGreaterThanOrEqualTo(1));
+        assertThat(receivedEventRepository.existsByConsumerIdAndEventId(CONSUMER_ID, event.getId())).isFalse();
+
+        Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
+            pendingRecoveryScheduler.runOnce();
+            assertThat(siblingServiceHandler.successfulSideEffects()).isEqualTo(1);
+            assertThat(siblingServiceHandler.attempts()).isGreaterThanOrEqualTo(2);
+            assertThat(receivedEventRepository.existsByConsumerIdAndEventId(CONSUMER_ID, event.getId())).isTrue();
+        });
+    }
+
+    @Test
+    void storedTargetMismatchParksOnlyTheExactDistributedRowWithoutRedisIo() {
+        U2RedisDistributedEvent event = distributedEvent("mismatch");
+        OutboxDeliveryKey distributedKey = new OutboxDeliveryKey(event.getId(), Channel.DISTRIBUTED);
+        OutboxDelivery localSibling = new OutboxDelivery(
+                DomainEventDataSnapshot.from(event),
+                Channel.LOCAL,
+                null,
+                null,
+                event.getArId(),
+                "u2.e2e.distributed",
+                1,
+                null);
+        OutboxDelivery mismatchedDistributed = new OutboxDelivery(
+                DomainEventDataSnapshot.from(event),
+                Channel.DISTRIBUTED,
+                "kafka",
+                MISMATCH_TOPIC,
+                event.getArId(),
+                "u2.e2e.distributed",
+                1,
+                null);
+
+        transactions.executeWithoutResult(status -> {
+            // The writer accepts persisted sibling rows for recovery/migration compatibility; U2's public planner
+            // never creates this LOCAL_FIRST-shaped pair.
+            outboxDeliveryWriter.appendAll(List.of(localSibling, mismatchedDistributed));
+            committedEventPublisher.publishDeliveries(this, List.of(distributedKey));
+        });
+
+        Awaitility.await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
+            OutboxEvent parked = outboxRepository.findByEventIdAndChannel(event.getId(), Channel.DISTRIBUTED);
+            OutboxEvent untouchedSibling = outboxRepository.findByEventIdAndChannel(event.getId(), Channel.LOCAL);
+            assertThat(parked.getState()).isEqualTo(EventState.PARKED);
+            assertThat(untouchedSibling.getState()).isEqualTo(EventState.INIT);
+        });
+        assertThat(streamEntries(MISMATCH_TOPIC)).isEmpty();
+    }
+
+    @Test
+    void dynamicallyPublishedLocalFirstEventFailsBeforeAnyOutboxWrite() {
+        DynamicLocalFirstEvent event = new DynamicLocalFirstEvent();
+
+        transactions.executeWithoutResult(status -> assertThatThrownBy(() -> eventBus.publish(event))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("LOCAL_FIRST"));
+
+        assertThat(outboxRepository.findByEventIdAndChannel(event.getId(), Channel.LOCAL)).isNull();
+        assertThat(outboxRepository.findByEventIdAndChannel(event.getId(), Channel.DISTRIBUTED)).isNull();
+        assertThat(streamEntries(TOPIC)).isEmpty();
+    }
+
+    private U2RedisDistributedEvent distributedEvent(String status) {
+        String eventId = "u2-e2e-" + UUID.randomUUID();
+        return new U2RedisDistributedEvent(eventId, "aggregate-" + eventId, Instant.now(), status);
+    }
+
+    private List<StreamEntry> streamEntries(String topic) {
+        try (Jedis jedis = RedisContainerFixture.newClient(REDIS)) {
+            return jedis.xrange(redisProperties.buildStreamKey(topic), "-", "+");
+        }
+    }
+
+    private void clearState() {
+        if (outboxRepository != null) {
+            outboxRepository.deleteAll();
+        }
+        if (receivedEventRepository != null) {
+            receivedEventRepository.deleteAll();
+        }
+        if (redisTemplate != null && redisProperties != null) {
+            Set<String> keys = redisTemplate.keys(redisProperties.getStreamKeyPrefix() + "*");
+            if (keys != null && !keys.isEmpty()) {
+                redisTemplate.delete(keys);
+            }
+        }
+        if (localHandler != null) {
+            localHandler.reset();
+        }
+        if (siblingServiceHandler != null) {
+            siblingServiceHandler.reset();
+        }
+    }
+
+    private static final class TestAggregate extends AggregateRoot<TestId> {
+        private TestAggregate(String id) {
+            super(new TestId(id));
+        }
+
+        private LocalAggregateEvent raiseLocal() {
+            LocalAggregateEvent event = new LocalAggregateEvent();
+            raiseEvent(event);
+            return event;
+        }
+    }
+
+    /** Deliberately unannotated: default U2 planning must create only the LOCAL snapshot. */
+    private static final class LocalAggregateEvent extends DomainEvent {
+    }
+
+    /** Excluded from scan-packages on purpose: U2's runtime gate must still reject it before writer I/O. */
+    @Published(delivery = Delivery.LOCAL_FIRST, topic = "u2.e2e.local-first")
+    private static final class DynamicLocalFirstEvent extends DomainEvent {
+    }
+
+    private record TestId(String value) implements EntityId {
+        @Override
+        public String getValue() {
+            return value;
+        }
+    }
+
+    static final class LocalHandler implements DomainEventHandler<LocalAggregateEvent> {
+        private final AtomicInteger invocations = new AtomicInteger();
+
+        @Override
+        public void handle(LocalAggregateEvent event) {
+            invocations.incrementAndGet();
+        }
+
+        int invocations() {
+            return invocations.get();
+        }
+
+        void reset() {
+            invocations.set(0);
+        }
+    }
+
+    static final class SiblingServiceHandler implements DomainEventHandler<U2RedisDistributedEvent> {
+        private final AtomicInteger attempts = new AtomicInteger();
+        private final AtomicInteger successfulSideEffects = new AtomicInteger();
+        private final AtomicBoolean failNextAttempt = new AtomicBoolean();
+        private final AtomicReference<String> lastStatus = new AtomicReference<>();
+
+        @Override
+        public void handle(U2RedisDistributedEvent event) {
+            attempts.incrementAndGet();
+            if (failNextAttempt.compareAndSet(true, false)) {
+                throw new IllegalStateException("test-induced sibling failure");
+            }
+            successfulSideEffects.incrementAndGet();
+            lastStatus.set(event.getStatus());
+        }
+
+        void failNextAttempt() {
+            failNextAttempt.set(true);
+        }
+
+        int attempts() {
+            return attempts.get();
+        }
+
+        int successfulSideEffects() {
+            return successfulSideEffects.get();
+        }
+
+        String lastStatus() {
+            return lastStatus.get();
+        }
+
+        void reset() {
+            attempts.set(0);
+            successfulSideEffects.set(0);
+            failNextAttempt.set(false);
+            lastStatus.set(null);
+        }
+    }
+}
