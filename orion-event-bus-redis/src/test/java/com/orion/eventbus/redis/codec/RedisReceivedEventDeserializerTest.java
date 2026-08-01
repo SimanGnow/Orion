@@ -136,6 +136,28 @@ class RedisReceivedEventDeserializerTest {
     }
 
     @Test
+    void legacyRootTopicResolvesTypeWhenPayloadDoesNotCarryTopic() {
+        LegacyEvent legacy = new LegacyEvent();
+        CapturingCodec codec = new CapturingCodec(null, null);
+        codec.legacyResult = legacy;
+        AtomicInteger resolverCalls = new AtomicInteger();
+        String json = "{\"eventId\":\"legacy-envelope-id\","
+                + "\"timestamp\":\"2026-08-01T02:03:04Z\","
+                + "\"topic\":\"" + TOPIC + "\",\"payload\":{}}";
+
+        ReceivedEventEnvelope<?> envelope = deserializer(codec).deserialize(
+                json, STREAM_KEY, RECORD_ID, topic -> {
+                    resolverCalls.incrementAndGet();
+                    assertThat(topic).isEqualTo(TOPIC);
+                    return LegacyEvent.class;
+                });
+
+        assertThat(resolverCalls).hasValue(1);
+        assertThat(envelope.topic()).isEqualTo(TOPIC);
+        assertThat(envelope.payload()).isSameAs(legacy);
+    }
+
+    @Test
     void legacyRootMetadataOverridesPayloadWhileOriginStaysNullAndAggregateIdWinsPartitionFallback() {
         LegacyAggregateEvent legacy = new LegacyAggregateEvent();
         CapturingCodec codec = new CapturingCodec(legacy, null);

@@ -1,7 +1,7 @@
 package com.orion.it.redis;
 
 import com.orion.core.event.integration.IntegrationEvent;
-import com.orion.event.core.integration.IntegrationEventTopicProvider;
+import com.orion.event.core.receive.EventTopicProvider;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
 import com.orion.event.core.receive.ReceivedEventConsumer;
 import com.orion.event.core.receive.ReceivedEventEnvelope;
@@ -73,7 +73,7 @@ class RedisStreamRecoveryIT {
     private static StringRedisTemplate redisTemplate;
     private static RedisStreamService streamService;
     private static RedisStreamProperties properties;
-    private static IntegrationEventTopicProvider topicProvider;
+    private static EventTopicProvider topicProvider;
     private static IntegrationEventTypeResolver typeResolver;
     private static DeadLetterPublisher dlqPublisher;
     private static ControllableConsumer consumer;

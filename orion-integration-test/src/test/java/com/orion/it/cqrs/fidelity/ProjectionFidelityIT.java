@@ -17,7 +17,7 @@ import com.orion.core.event.integration.IntegrationEvent;
 import com.orion.event.core.receive.ReceivedEventRepository;
 import com.orion.core.outbox.OutboxEventFactory;
 import com.orion.event.core.codec.EventJsonCodec;
-import com.orion.event.core.integration.IntegrationEventTopicProvider;
+import com.orion.event.core.receive.EventTopicProvider;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
 import com.orion.eventbus.kafka.codec.GsonEventJsonCodec;
 import com.orion.eventbus.kafka.config.KafkaConsumerAutoConfig;
@@ -1092,7 +1092,7 @@ class ProjectionFidelityIT {
          */
         @Bean
         @Primary
-        IntegrationEventTopicProvider topicProvider() {
+        EventTopicProvider topicProvider() {
             return () -> Set.of(ASYNC_TOPIC, MONGO_TOPIC, ORDER_TOPIC);
         }
 
@@ -1326,7 +1326,7 @@ class ProjectionFidelityIT {
 
         @Bean
         @Primary
-        IntegrationEventTopicProvider topicProvider() {
+        EventTopicProvider topicProvider() {
             return () -> Set.of(RESUME_TOPIC);
         }
 

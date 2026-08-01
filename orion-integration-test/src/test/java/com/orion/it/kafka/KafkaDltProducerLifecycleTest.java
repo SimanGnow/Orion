@@ -1,8 +1,8 @@
 package com.orion.it.kafka;
 
 import com.orion.event.core.codec.EventJsonCodec;
-import com.orion.event.core.integration.IntegrationEventConsumer;
-import com.orion.event.core.integration.IntegrationEventTopicProvider;
+import com.orion.event.core.receive.EventTopicProvider;
+import com.orion.event.core.receive.ReceivedEventConsumer;
 import com.orion.eventbus.kafka.codec.GsonEventJsonCodec;
 import com.orion.eventbus.kafka.config.KafkaConsumerAutoConfig;
 import com.orion.eventbus.kafka.config.KafkaDltProducerHolder;
@@ -34,8 +34,8 @@ class KafkaDltProducerLifecycleTest {
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(KafkaConsumerAutoConfig.class))
             .withBean(EventJsonCodec.class, GsonEventJsonCodec::new)
-            .withBean(IntegrationEventTopicProvider.class, () -> Set::of)
-            .withBean(IntegrationEventConsumer.class, () -> (IntegrationEventConsumer) eventData -> { });
+            .withBean(EventTopicProvider.class, () -> Set::of)
+            .withBean(ReceivedEventConsumer.class, () -> envelope -> { });
 
     @Test
     @DisplayName("dlt-enabled=true -> orionDltProducerHolder bean 装配")

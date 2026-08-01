@@ -4,8 +4,9 @@ import com.orion.api.event.IntegrationEvent;
 import com.orion.api.event.data.IntegrationEventData;
 import com.orion.event.bus.IntegrationEventBus;
 import com.orion.event.core.receive.ReceivedEventRepository;
-import com.orion.event.core.integration.IntegrationEventConsumer;
-import com.orion.event.core.integration.IntegrationEventTopicProvider;
+import com.orion.event.core.domain.EventHandlerRegistry;
+import com.orion.event.core.receive.EventTopicProvider;
+import com.orion.event.core.receive.ReceivedEventConsumer;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
 import com.orion.event.core.integration.TopicResolver;
 import com.orion.eventbus.redis.config.OrionEventBusRedisAutoConfig;
@@ -13,7 +14,7 @@ import com.orion.eventbus.redis.config.RedisStreamConsumerAutoConfig;
 import com.orion.eventbus.redis.config.properties.RedisStreamProperties;
 import com.orion.it.fixture.RedisContainerFixture;
 import com.orion.it.violation.PublishedDistributedNoTopicWithSubscribeEvent;
-import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
+import com.orion.spring.event.receive.ReceivedEventHandlerInvoker;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -95,7 +96,7 @@ class RedisEventBusTopicResolverStubIT {
         }
 
         @Bean
-        IntegrationEventTopicProvider topicProvider() {
+        EventTopicProvider topicProvider() {
             return () -> Set.of(STUB_TOPIC);
         }
 
@@ -110,8 +111,8 @@ class RedisEventBusTopicResolverStubIT {
         }
 
         @Bean
-        IntegrationEventConsumer integrationEventConsumer(ReceivedEventRepository repo) {
-            return new IntegrationEventHandlerInvoker(repo, "__default__");
+        ReceivedEventConsumer receivedEventConsumer(ReceivedEventRepository repo) {
+            return new ReceivedEventHandlerInvoker(repo, new EventHandlerRegistry(), "__default__");
         }
     }
 

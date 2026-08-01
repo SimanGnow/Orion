@@ -1,7 +1,7 @@
 package com.orion.it.kafka;
 
 import com.orion.event.core.codec.EventJsonCodec;
-import com.orion.event.core.integration.IntegrationEventTopicProvider;
+import com.orion.event.core.receive.EventTopicProvider;
 import com.orion.eventbus.kafka.codec.GsonEventJsonCodec;
 import com.orion.eventbus.kafka.config.KafkaTopicAdminAutoConfig;
 import org.junit.jupiter.api.DisplayName;
@@ -35,7 +35,7 @@ class KafkaTopicAdminAssemblyTest {
             // bean，不依赖 publisher auto-config。全 kafka 三 config + Boot 组合由 starter-kafka 模块的
             // StarterKafkaCoreCompositionTest / StarterKafkaBootIT（redis-free）覆盖。
             .withBean(EventJsonCodec.class, GsonEventJsonCodec::new)
-            .withBean(IntegrationEventTopicProvider.class, () -> Set::of);
+            .withBean(EventTopicProvider.class, () -> Set::of);
 
     @Test
     @DisplayName("auto-create=true + Boot KafkaAutoConfiguration -> 单 orionKafkaAdmin（Boot 的见之跳过）")

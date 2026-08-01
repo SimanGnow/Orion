@@ -5,8 +5,8 @@ import com.orion.api.event.data.IntegrationEventData;
 import com.orion.core.event.integration.IntegrationEvent;
 import com.orion.core.event.integration.IntegrationHandler;
 import com.orion.event.bus.IntegrationEventBus;
-import com.orion.event.core.integration.IntegrationEventConsumer;
-import com.orion.event.core.integration.IntegrationEventTopicProvider;
+import com.orion.event.core.receive.ReceivedEventConsumer;
+import com.orion.event.core.receive.EventTopicProvider;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
 import com.orion.eventbus.redis.RedisEventBus;
 import com.orion.eventbus.redis.RedisStreamListener;
@@ -44,14 +44,14 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 2.1-C6c #13：starter-redis 组合装配回归（全量自动发现 + 真 Redis/MySQL 容器）。
  *
  * <p><b>断言组 A（#13 业务 RED）</b>：{@code @EnableAutoConfiguration} 全量发现（真实
- * AutoConfiguration 排序器）+ starter-jpa 在场（提供 {@code IntegrationEventConsumer}）时，
+ * AutoConfiguration 排序器）+ starter-jpa 在场（提供 {@code ReceivedEventConsumer}）时，
  * Redis 消费组件（listenerContainer / RedisStreamListener / RedisStreamPendingRecoveryScheduler）
  * 必须在场。afterName 缺失时 Redis 侧条件早于 {@code OrionJpaStarterAutoConfig} 求值
  * （字母序 {@code com.orion.eventbus.redis} &lt; {@code com.orion.starter.jpa}，且发布配置
  * {@code @AutoConfigureBefore(OrionAutoConfig)} 链）→ 消费组件静默缺席，本断言确定性红。
  *
  * <p><b>禁止</b>：手工 {@code @ImportAutoConfiguration} 指定顺序（掩盖时序缺陷）；
- * 手注 {@code IntegrationEventConsumer} fixture（该 bean 必须只经 starter-jpa 自动配置提供，
+ * 手注 {@code ReceivedEventConsumer} fixture（该 bean 必须只经 starter-jpa 自动配置提供，
  * 否则 RED 消失）。全量发现消费侧先例：starter-kafka {@code AsyncProjectionCheckpointResumeIT}。
  *
  * <p>设计依据：{@code docs/superpowers/specs/2026-07-26-c6c-redis-projection-fidelity-design.md} §3。
@@ -110,11 +110,11 @@ class StarterRedisBootIT {
     }
 
     @Test
-    @DisplayName("正向边界：无 starter-jpa（无 IntegrationEventConsumer）时消费组件优雅缺席、发布组件仍在")
+    @DisplayName("正向边界：无 starter-jpa（无 ReceivedEventConsumer）时消费组件优雅缺席、发布组件仍在")
     void publishOnlyCompositionKeepsConsumerComponentsAbsent() {
         try (ConfigurableApplicationContext ctx = startApp(TestApp.class,
                 Map.of("spring.autoconfigure.exclude", "com.orion.starter.jpa.OrionJpaStarterAutoConfig"))) {
-            assertThat(ctx.getBeanNamesForType(IntegrationEventConsumer.class))
+            assertThat(ctx.getBeanNamesForType(ReceivedEventConsumer.class))
                     .as("排除 starter-jpa 后无消费者 bean（前提）").isEmpty();
             assertThat(ctx.getBeanNamesForType(StreamMessageListenerContainer.class))
                     .as("消费组件应优雅缺席（按需激活语义不破）").isEmpty();
@@ -157,7 +157,7 @@ class StarterRedisBootIT {
 
         @Bean
         @Primary
-        IntegrationEventTopicProvider topicProvider() {
+        EventTopicProvider topicProvider() {
             return () -> Set.of(TOPIC);
         }
 

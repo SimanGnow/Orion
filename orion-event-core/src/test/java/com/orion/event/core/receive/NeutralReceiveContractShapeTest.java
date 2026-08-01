@@ -2,6 +2,7 @@ package com.orion.event.core.receive;
 
 import com.orion.api.event.DomainEvent;
 import com.orion.api.event.data.EventData;
+import com.orion.event.core.integration.IntegrationEventTopicProvider;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
@@ -58,6 +59,12 @@ class NeutralReceiveContractShapeTest {
 
         assertThat(getArId.isDefault()).isTrue();
         assertThat(getVersion.isDefault()).isTrue();
+    }
+
+    @Test
+    void legacyTopicProviderDoesNotImplementTheNeutralSubscriptionPort() {
+        assertThat(EventTopicProvider.class.isAssignableFrom(IntegrationEventTopicProvider.class))
+                .isFalse();
     }
 
     private static void assertSingleDomainEventBound(Class<?> type) {

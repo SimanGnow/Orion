@@ -2,8 +2,8 @@ package com.orion.it.kafka;
 
 import com.orion.event.core.receive.ReceivedEventRepository;
 import com.orion.event.core.codec.EventJsonCodec;
-import com.orion.event.core.integration.IntegrationEventConsumer;
-import com.orion.event.core.integration.IntegrationEventTopicProvider;
+import com.orion.event.core.receive.EventTopicProvider;
+import com.orion.event.core.receive.ReceivedEventConsumer;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
 import com.orion.eventbus.kafka.codec.GsonEventJsonCodec;
 import com.orion.eventbus.kafka.config.KafkaConsumerAutoConfig;
@@ -85,7 +85,7 @@ class KafkaObservationSurfaceIT {
         }
 
         @Bean
-        IntegrationEventTopicProvider topicProvider() {
+        EventTopicProvider topicProvider() {
             return () -> TOPICS;
         }
 
@@ -100,8 +100,8 @@ class KafkaObservationSurfaceIT {
         }
 
         @Bean
-        IntegrationEventConsumer integrationEventConsumer() {
-            return eventData -> { }; // no-op -- 本 IT 只验观测面事件，不验消费
+        ReceivedEventConsumer receivedEventConsumer() {
+            return envelope -> { }; // no-op -- 本 IT 只验观测面事件，不验消费
         }
 
         @Bean

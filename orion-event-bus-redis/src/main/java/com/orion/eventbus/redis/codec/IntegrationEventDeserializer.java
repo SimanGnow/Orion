@@ -90,8 +90,9 @@ public final class IntegrationEventDeserializer {
 
         JsonObject payloadObj = (root.has("payload") && root.get("payload").isJsonObject())
                 ? root.getAsJsonObject("payload") : null;
-        String topic = (payloadObj != null && payloadObj.has("topic") && !payloadObj.get("topic").isJsonNull())
-                ? payloadObj.get("topic").getAsString() : null;
+        String rootTopic = nonBlankText(root, "topic");
+        String payloadTopic = nonBlankText(payloadObj, "topic");
+        String topic = rootTopic != null ? rootTopic : payloadTopic;
         data.setTopic(topic);
 
         // P2-11 versioned 分支：根含 eventType + schemaVersion → 经 registry 升级到最新版本再反序列化
@@ -131,5 +132,17 @@ public final class IntegrationEventDeserializer {
         }
 
         return data;
+    }
+
+    private static String nonBlankText(JsonObject object, String name) {
+        if (object == null || !object.has(name) || object.get(name).isJsonNull()) {
+            return null;
+        }
+        try {
+            String value = object.get(name).getAsString();
+            return value == null || value.isBlank() ? null : value;
+        } catch (RuntimeException ignored) {
+            return null;
+        }
     }
 }

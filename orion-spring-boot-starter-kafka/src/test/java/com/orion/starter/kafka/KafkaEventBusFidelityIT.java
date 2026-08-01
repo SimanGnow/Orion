@@ -1,12 +1,15 @@
 package com.orion.starter.kafka;
 
 import com.orion.api.annotation.Subscribe;
+import com.orion.api.event.DomainEvent;
 import com.orion.api.event.data.IntegrationEventData;
 import com.orion.core.event.integration.IntegrationEvent;
 import com.orion.core.event.integration.IntegrationHandler;
 import com.orion.event.bus.IntegrationEventBus;
-import com.orion.event.core.integration.IntegrationEventTopicProvider;
+import com.orion.event.core.domain.DomainEventHandler;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
+import com.orion.event.core.receive.EventTopicProvider;
+import com.orion.event.core.registry.EventTypeRegistry;
 import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.observation.DefaultMeterObservationHandler;
@@ -17,8 +20,14 @@ import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
+import org.apache.kafka.clients.consumer.OffsetAndMetadata;
+import org.apache.kafka.clients.producer.KafkaProducer;
+import org.apache.kafka.clients.producer.ProducerConfig;
+import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.clients.producer.RecordMetadata;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.StringDeserializer;
+import org.apache.kafka.common.serialization.StringSerializer;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,6 +37,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -50,6 +60,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -85,6 +96,9 @@ class KafkaEventBusFidelityIT {
     static final int FIDELITY_PARTITIONS = 3;
     static final String TOPIC = "k6.fidelity";
     static final String DLT_TOPIC = TOPIC + ".dlt";
+    static final String PURE_TOPIC = "k6.fidelity.pure";
+    static final String PURE_DLT_TOPIC = PURE_TOPIC + ".dlt";
+    static final String PURE_EVENT_TYPE = "k6.fidelity.pure-domain";
 
     @Container
     @ServiceConnection
@@ -106,7 +120,9 @@ class KafkaEventBusFidelityIT {
                 AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers()))) {
             admin.createTopics(List.of(
                     new NewTopic(TOPIC, FIDELITY_PARTITIONS, (short) 1),
-                    new NewTopic(DLT_TOPIC, 1, (short) 1)))
+                    new NewTopic(DLT_TOPIC, 1, (short) 1),
+                    new NewTopic(PURE_TOPIC, FIDELITY_PARTITIONS, (short) 1),
+                    new NewTopic(PURE_DLT_TOPIC, 1, (short) 1)))
                     .all().get(15, TimeUnit.SECONDS);
         } catch (Exception e) {
             throw new RuntimeException(e);
@@ -130,8 +146,8 @@ class KafkaEventBusFidelityIT {
 
         @Bean
         @Primary
-        IntegrationEventTopicProvider topicProvider() {
-            return () -> Set.of(TOPIC);
+        EventTopicProvider topicProvider() {
+            return () -> Set.of(TOPIC, PURE_TOPIC);
         }
 
         @Bean
@@ -145,6 +161,16 @@ class KafkaEventBusFidelityIT {
             FidelityHandler handler = new FidelityHandler();
             invoker.registerHandler(handler);
             return handler;
+        }
+
+        @Bean
+        PureCanonicalHandler pureCanonicalHandler() {
+            return new PureCanonicalHandler();
+        }
+
+        @Bean
+        SmartInitializingSingleton pureCanonicalEventRegistration(EventTypeRegistry registry) {
+            return () -> registry.register(PURE_EVENT_TYPE, 1, PureCanonicalEvent.class);
         }
 
         /** 2.1-K6 D4 observation：SimpleMeterRegistry + ObservationRegistry + DefaultMeterObservationHandler。 */
@@ -166,6 +192,9 @@ class KafkaEventBusFidelityIT {
 
     @Autowired
     private FidelityHandler handler;
+
+    @Autowired
+    private PureCanonicalHandler pureCanonicalHandler;
 
     @Autowired
     private MeterRegistry meterRegistry;
@@ -193,6 +222,33 @@ class KafkaEventBusFidelityIT {
                 .untilAsserted(() -> assertThat(handler.countFor(payloadId))
                         .as("publish 经真 broker -> 真 listener -> 真实事务 invoker 派发到 typed handler")
                         .isGreaterThanOrEqualTo(1));
+    }
+
+    @Test
+    void rawCanonicalDomainEventCommitsJpaReceiptBeforeKafkaOffset() throws Exception {
+        String eventId = "k6-pure-" + UUID.randomUUID();
+        String partitionKey = "aggregate-" + UUID.randomUUID();
+        PureCanonicalHandler.Blocker blocker = pureCanonicalHandler.block(eventId);
+        RecordMetadata metadata = sendRawCanonical(eventId, partitionKey);
+
+        assertThat(blocker.entered.await(15, TimeUnit.SECONDS)).isTrue();
+        try {
+            assertThat(receivedEventCount(eventId))
+                    .as("handler 阻塞时 receipt 仍在事务内，对外不可见")
+                    .isZero();
+            assertThat(committedOffset(PURE_TOPIC, metadata.partition()))
+                    .as("handler/receipt 事务未完成前不得提交 Kafka offset")
+                    .isLessThanOrEqualTo(metadata.offset());
+        } finally {
+            blocker.release.countDown();
+        }
+        Awaitility.await().atMost(Duration.ofSeconds(15)).pollInterval(Duration.ofMillis(200))
+                .untilAsserted(() -> assertThat(receivedEventCount(eventId)).isEqualTo(1));
+        Awaitility.await().atMost(Duration.ofSeconds(15)).pollInterval(Duration.ofMillis(200))
+                .untilAsserted(() -> assertThat(committedOffset(PURE_TOPIC, metadata.partition()))
+                        .isGreaterThan(metadata.offset()));
+
+        assertThat(pureCanonicalHandler.countFor(eventId)).isEqualTo(1);
     }
 
     /**
@@ -229,6 +285,35 @@ class KafkaEventBusFidelityIT {
         return new JdbcTemplate(dataSource)
                 .queryForObject("SELECT COUNT(*) FROM received_event WHERE consumer_id = ? AND event_id = ?",
                         Integer.class, "k6-fidelity", payloadId);
+    }
+
+    private static RecordMetadata sendRawCanonical(String eventId, String partitionKey) throws Exception {
+        String body = "{\"eventId\":\"" + eventId + "\","
+                + "\"timestamp\":\"2026-08-01T01:02:03Z\","
+                + "\"eventType\":\"" + PURE_EVENT_TYPE + "\",\"schemaVersion\":1,"
+                + "\"topic\":\"" + PURE_TOPIC + "\","
+                + "\"partitionKey\":\"" + partitionKey + "\","
+                + "\"payload\":{\"id\":\"" + eventId + "\","
+                + "\"raisedAt\":\"2026-08-01T01:02:03Z\"}}";
+        Map<String, Object> config = Map.of(
+                ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers(),
+                ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class,
+                ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class,
+                ProducerConfig.ACKS_CONFIG, "all");
+        try (KafkaProducer<String, String> producer = new KafkaProducer<>(config)) {
+            return producer.send(new ProducerRecord<>(PURE_TOPIC, partitionKey, body))
+                    .get(15, TimeUnit.SECONDS);
+        }
+    }
+
+    private static long committedOffset(String topic, int partition) throws Exception {
+        try (AdminClient admin = AdminClient.create(Map.of(
+                AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers()))) {
+            Map<TopicPartition, OffsetAndMetadata> offsets = admin.listConsumerGroupOffsets("k6-fidelity")
+                    .partitionsToOffsetAndMetadata().get(15, TimeUnit.SECONDS);
+            OffsetAndMetadata offset = offsets.get(new TopicPartition(topic, partition));
+            return offset == null ? -1L : offset.offset();
+        }
     }
 
     /**
@@ -457,6 +542,51 @@ class KafkaEventBusFidelityIT {
         int countFor(String id) {
             AtomicInteger c = perIdCount.get(id);
             return c == null ? 0 : c.get();
+        }
+    }
+
+    public static class PureCanonicalEvent implements DomainEvent {
+        private String id;
+        private Instant raisedAt;
+
+        @Override public String getId() { return id; }
+        @Override public Instant getRaisedAt() { return raisedAt; }
+    }
+
+    public static class PureCanonicalHandler implements DomainEventHandler<PureCanonicalEvent> {
+        private final Map<String, AtomicInteger> perIdCount = new ConcurrentHashMap<>();
+        private final Map<String, Blocker> blockers = new ConcurrentHashMap<>();
+
+        Blocker block(String eventId) {
+            Blocker blocker = new Blocker();
+            blockers.put(eventId, blocker);
+            return blocker;
+        }
+
+        @Override
+        public void handle(PureCanonicalEvent event) {
+            Blocker blocker = blockers.remove(event.getId());
+            if (blocker != null) {
+                blocker.entered.countDown();
+                try {
+                    if (!blocker.release.await(15, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("timed out waiting to release canonical handler");
+                    }
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("canonical handler interrupted", interrupted);
+                }
+            }
+            perIdCount.computeIfAbsent(event.getId(), ignored -> new AtomicInteger()).incrementAndGet();
+        }
+
+        int countFor(String eventId) {
+            return perIdCount.getOrDefault(eventId, new AtomicInteger()).get();
+        }
+
+        static final class Blocker {
+            private final CountDownLatch entered = new CountDownLatch(1);
+            private final CountDownLatch release = new CountDownLatch(1);
         }
     }
 }

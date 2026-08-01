@@ -4,7 +4,8 @@ import com.orion.event.core.receive.ReceivedEventRepository;
 import com.orion.core.outbox.OutboxEventFactory;
 import com.orion.event.bus.EventBus;
 import com.orion.event.core.codec.EventJsonCodec;
-import com.orion.event.core.integration.IntegrationEventTopicProvider;
+import com.orion.event.core.domain.EventHandlerRegistry;
+import com.orion.event.core.receive.EventTopicProvider;
 import com.orion.eventbus.kafka.KafkaIntegrationEventListener;
 import com.orion.eventbus.kafka.codec.GsonEventJsonCodec;
 import com.orion.eventbus.kafka.config.KafkaConsumerAutoConfig;
@@ -30,13 +31,13 @@ import static org.mockito.Mockito.mock;
 /**
  * 2.1-K3 review followup #2：真实 starter 组合装配测试（K5 imports 注册前置回归）。
  *
- * <p>{@code KafkaConsumerAutoConfig} 类级 {@code @ConditionalOnBean(IntegrationEventConsumer)} 只能看到
+ * <p>{@code KafkaConsumerAutoConfig} 类级 {@code @ConditionalOnBean(ReceivedEventConsumer)} 只能看到
  * 「已处理」的 bean 定义；生产 invoker 定义在 starter-jpa {@code OrionJpaStarterAutoConfig}。
  * {@link AutoConfigurations#of} 采用与生产 imports 相同的排序规则（FQCN 字母序 + before/after 约束），
  * {@code com.orion.eventbus.kafka...} 字母序先于 {@code com.orion.starter.jpa...}——无 {@code afterName}
  * 约束时条件过早求值，应用正常启动但消费翼整体静默跳过。既有 {@code KafkaConsumerManualAckIT} 用
  * 用户级 {@code @Bean} 提供 consumer（先于全部 auto-config 注册），掩盖了该时序，故本测试不提供任何
- * 用户级 {@code IntegrationEventConsumer}。
+ * 用户级 {@code ReceivedEventConsumer}。
  *
  * <p>空 topic provider（0 容器）确保 SmartLifecycle 启动不触 broker，纯装配断言。
  */
@@ -55,11 +56,12 @@ class KafkaConsumerStarterAssemblyTest {
             // C2: InTransactionProjectionDispatcher 由 CoreEventConfig（starter-core）装配；
             // 生产 starter-jpa+starter-core 同时加载，本隔离测试补 dispatcher bean 以还原生产组合。
             .withBean(InTransactionProjectionDispatcher.class, InTransactionProjectionDispatcher::new)
-            // invoker 装配门槛：ReceivedEventRepository 在场（invoker 即消费翼所需 IntegrationEventConsumer）
+            // invoker 装配门槛：ReceivedEventRepository 在场（invoker 即消费翼所需 ReceivedEventConsumer）
             .withBean(ReceivedEventRepository.class, () -> mock(ReceivedEventRepository.class))
+            .withBean(EventHandlerRegistry.class, EventHandlerRegistry::new)
             // kafka 消费翼依赖：codec + 空 topic provider
             .withBean(EventJsonCodec.class, GsonEventJsonCodec::new)
-            .withBean(IntegrationEventTopicProvider.class, () -> Set::of);
+            .withBean(EventTopicProvider.class, () -> Set::of);
 
     @Test
     @DisplayName("invoker 来自 starter-jpa 时消费翼完整装配（无用户级 consumer bean）")

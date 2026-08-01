@@ -5,7 +5,7 @@ import com.orion.event.bus.IntegrationEventBus;
 import com.orion.core.event.integration.IntegrationEvent;
 import com.orion.event.core.domain.DomainEventHandler;
 import com.orion.event.core.domain.EventHandlerRegistry;
-import com.orion.event.core.integration.IntegrationEventTopicProvider;
+import com.orion.event.core.receive.EventTopicProvider;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
 import com.orion.event.core.receive.ReceivedEventConsumer;
 import com.orion.event.core.receive.ReceivedEventRepository;
@@ -90,7 +90,7 @@ class RedisStreamFidelityIT {
     static class TestApp {
 
         @Bean
-        IntegrationEventTopicProvider topicProvider() {
+        EventTopicProvider topicProvider() {
             return () -> Set.of(TOPIC);
         }
 

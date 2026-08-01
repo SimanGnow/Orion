@@ -1,6 +1,6 @@
 package com.orion.it.kafka;
 
-import com.orion.event.core.integration.IntegrationEventTopicProvider;
+import com.orion.event.core.receive.EventTopicProvider;
 import com.orion.eventbus.kafka.config.KafkaTopicAdminAutoConfig;
 import com.orion.eventbus.kafka.config.properties.KafkaEventBusProperties;
 import com.orion.it.fixture.KafkaContainerFixture;
@@ -32,7 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>不预建 topic（broker {@code auto.create.topics.enable=false}），上下文刷新后 {@code KafkaTopicProvisioner} 经
  * {@code orionKafkaAdmin.createOrModifyTopics} 自动创建业务 + DLT topic；AdminClient.listTopics 验证存在。
  *
- * <p><b>review followup#1</b>：仅导入 {@link KafkaTopicAdminAutoConfig}（独立于消费翼，不挂 {@code @ConditionalOnBean(IntegrationEventConsumer)}），
+ * <p><b>review followup#1</b>：仅导入 {@link KafkaTopicAdminAutoConfig}（独立于消费翼，不挂 {@code @ConditionalOnBean(ReceivedEventConsumer)}），
  * 不提供假 consumer--证明 publisher-only（无 consumer）下 {@code auto-create=true} 亦生效。
  * <b>review followup#3</b>：仅设 {@code orion.kafka.bootstrap-servers}（不设 {@code spring.kafka.*}）--{@code orionKafkaAdmin}
  * 走 orion 地址（权威，不退让 Boot admin），覆盖 admin/consumer 分叉。
@@ -70,9 +70,9 @@ class KafkaTopicProvisionerIT {
     @ImportAutoConfiguration(KafkaTopicAdminAutoConfig.class)
     static class TestApp {
 
-        // review followup#1：不提供 IntegrationEventConsumer（证明 topic provisioning 不挂 consumer 门控）
+        // review followup#1：不提供 ReceivedEventConsumer（证明 topic provisioning 不挂 consumer 门控）
         @Bean
-        IntegrationEventTopicProvider topicProvider() {
+        EventTopicProvider topicProvider() {
             return () -> TOPICS;
         }
     }

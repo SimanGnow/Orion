@@ -15,7 +15,7 @@ import static org.mockito.Mockito.mock;
 
 /**
  * P1-7 starter-redis：仅引入 starter-redis（无 MySQL）应能启动。
- * <p>无 {@code IntegrationEventConsumer}（消费侧去重需 jpa 的 ReceivedEventRepository）时：
+ * <p>无 {@code ReceivedEventConsumer}（消费侧去重需 jpa 的 ReceivedEventRepository）时：
  * {@code RedisEventBus}（发布）装配，{@code RedisStreamListener} + {@code StreamMessageListenerContainer}
  * 经 {@code @ConditionalOnBean} 退让——上下文不因缺消费者而启动失败（用 mock 连接工厂，不真连库）。
  * 真容器端到端由 RedisStreamFidelityIT / RedisLockReleaseIT（Testcontainers）覆盖。
@@ -29,7 +29,7 @@ class StarterRedisAutoConfigurationTest {
             .withBean(RedisConnectionFactory.class, () -> mock(RedisConnectionFactory.class));
 
     @Test
-    @DisplayName("无 IntegrationEventConsumer：RedisEventBus 在、listener/container 退让、上下文起")
+    @DisplayName("无 ReceivedEventConsumer：RedisEventBus 在、listener/container 退让、上下文起")
     void redisBusStartsWithoutConsumer() {
         runner.run(context -> {
             assertThat(context).hasNotFailed();

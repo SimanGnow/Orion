@@ -6,7 +6,7 @@ import com.orion.core.event.integration.IntegrationEvent;
 import com.orion.core.event.integration.IntegrationHandler;
 import com.orion.event.bus.IntegrationEventBus;
 import com.orion.event.core.codec.EventJsonCodec;
-import com.orion.event.core.integration.IntegrationEventTopicProvider;
+import com.orion.event.core.receive.EventTopicProvider;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
 import com.orion.eventbus.kafka.codec.GsonEventJsonCodec;
 import com.orion.eventbus.kafka.config.KafkaConsumerAutoConfig;
@@ -90,7 +90,7 @@ class KafkaPublishConsumeLatencyBenchmark {
     })
     static class TestApp {
         @Bean EventJsonCodec eventJsonCodec() { return new GsonEventJsonCodec(); }
-        @Bean IntegrationEventTopicProvider topicProvider() { return () -> java.util.Set.of(TOPIC); }
+        @Bean EventTopicProvider topicProvider() { return () -> java.util.Set.of(TOPIC); }
         @Bean IntegrationEventTypeResolver typeResolver() { return topic -> TOPIC.equals(topic) ? BenchEvent.class : null; }
         @Bean BenchHandler benchHandler() { return new BenchHandler(); }
         @Bean

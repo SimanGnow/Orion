@@ -4,7 +4,7 @@ import com.orion.api.annotation.Subscribe;
 import com.orion.api.event.data.IntegrationEventData;
 import com.orion.core.event.integration.IntegrationEvent;
 import com.orion.event.core.codec.EventJsonCodec;
-import com.orion.event.core.integration.IntegrationEventTopicProvider;
+import com.orion.event.core.receive.EventTopicProvider;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
 import com.orion.eventbus.kafka.codec.GsonEventJsonCodec;
 import com.orion.projection.Projection;
@@ -272,7 +272,7 @@ class AsyncProjectionCheckpointResumeIT {
 
         @Bean
         @Primary
-        IntegrationEventTopicProvider topicProvider() {
+        EventTopicProvider topicProvider() {
             return () -> Set.of(TOPIC);
         }
 

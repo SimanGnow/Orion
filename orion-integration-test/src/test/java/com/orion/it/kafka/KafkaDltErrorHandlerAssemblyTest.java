@@ -1,8 +1,8 @@
 package com.orion.it.kafka;
 
 import com.orion.event.core.codec.EventJsonCodec;
-import com.orion.event.core.integration.IntegrationEventConsumer;
-import com.orion.event.core.integration.IntegrationEventTopicProvider;
+import com.orion.event.core.receive.EventTopicProvider;
+import com.orion.event.core.receive.ReceivedEventConsumer;
 import com.orion.eventbus.kafka.codec.GsonEventJsonCodec;
 import com.orion.eventbus.kafka.config.KafkaConsumerAutoConfig;
 import org.junit.jupiter.api.DisplayName;
@@ -42,8 +42,8 @@ class KafkaDltErrorHandlerAssemblyTest {
             // bean，不依赖 publisher auto-config。全 kafka 三 config + Boot 组合由 starter-kafka 模块的
             // StarterKafkaCoreCompositionTest / StarterKafkaBootIT（redis-free）覆盖。
             .withBean(EventJsonCodec.class, GsonEventJsonCodec::new)
-            .withBean(IntegrationEventTopicProvider.class, () -> Set::of)
-            .withBean(IntegrationEventConsumer.class, () -> (IntegrationEventConsumer) eventData -> { });
+            .withBean(EventTopicProvider.class, () -> Set::of)
+            .withBean(ReceivedEventConsumer.class, () -> envelope -> { });
 
     @Test
     @DisplayName("dlt-enabled=true（默认）-> DefaultErrorHandler 装配（Boot KafkaAutoConfiguration 在场不跳过）")
