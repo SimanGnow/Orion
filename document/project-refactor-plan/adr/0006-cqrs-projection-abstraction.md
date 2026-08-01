@@ -9,6 +9,12 @@
 > **2026-07-31 后续裁决**：[ADR-0008](./0008-unified-event-model-and-bus.md) 接受 2.3 单总线。
 > Projection / ProjectionStore / checkpoint SPI 和同资源事务要求不变；变化仅在绑定层：U4/U6 用中性
 > received envelope、统一 handler 注册面和共享 receipt 替代本地/Integration 双 invoker。
+>
+> **2026-08-01 U4 覆盖裁决**：**ADR-0008/U4 supersedes §2.6** 中“`LOCAL_FIRST` 的 Redis 腿可直接
+> 驱动 C3a 异步投影”的旧表述。异步投影属于 broker-only envelope handler，不存在于本地腿；在现行
+> `(consumerId,eventId)` 整组 receipt 下，本地腿先记 receipt 会使 broker 投影永久跳过。因此权威规则为：
+> **LOCAL_FIRST + broker-only ReceivedEventHandler => U6 startup fail-fast**。支持该组合须另立 ADR 设计
+> per-binding receipt identity；`DISTRIBUTED` 异步投影与共享 `DomainEventHandler` 不受影响。
 
 本 ADR 是 C0 非编码任务，目的：把 2.1 主线之一「CQRS 投影抽象」的 **additive 技术验证定位、SPI 面（`Projection` / `ProjectionStore` / `ProjectionCheckpoint`）、双通道参考实现边界、不做 rebuild 的硬约束、幂等/进度职责分层、单总线前向兼容红线** 写死，作为 C1~C6b 编码任务的范围基线（C6c Redis Fidelity 为 C6b 后 backlog）。一旦接受，后续任务不得在未另起 ADR 的情况下扩大到「引入 event store」「破坏性总线合并」「读侧另造查询抽象」——这三项分别归未来 ES 立项、[ADR-0002](./0002-unified-event-bus-design.md) §4 阶段三/四、以及既有 `Query`/`QueryHandler` 面。
 
@@ -116,7 +122,7 @@ Orion 无 event store；outbox 是 AFTER_COMMIT「发布即走」+ **仅失败�
 | `LOCAL` | `IN_TRANSACTION` | 同事务强一致（投影写与写模型同事务，命令提交即读模型可见；投影失败回滚写模型） |
 | `LOCAL` | `AFTER_COMMIT` | 本地最终一致（写模型提交后派发；投影失败不影响写模型，读模型有瞬时滞后） |
 | `DISTRIBUTED` | broker consumer（C3a） | 跨进程最终一致；**不触发本地事务投影**（C2 gate 3） |
-| `LOCAL_FIRST` | 本地腿按绑定执行，Redis 腿异步 | 双投递；`LOCAL_FIRST` **仍有 local 腿**（按 `IN_TRANSACTION`/`AFTER_COMMIT` 绑定执行一次），但**不决定**投影事务时机；Redis 腿由 C3a 异步消费 |
+| `LOCAL_FIRST` | 本地腿按绑定执行；broker-only 异步投影禁止绑定 | 双投递；`LOCAL_FIRST` **仍有 local 腿**（按 `IN_TRANSACTION`/`AFTER_COMMIT` 绑定执行一次），但**不决定**投影事务时机；U6 对 broker-only `ReceivedEventHandler` 启动 fail-fast，见页首 U4 覆盖裁决 |
 
 > **`local.durable` 不是 per-projection opt-in**（2026-07-19 回写）：它是本地腿是否经 Outbox 的可靠性配置（ADR-0002 §2.3 `orion.event.local.durable`，默认 true；关掉则本地腿退化纯内存派发、无补偿）。同事务强一致由 `ProjectionDispatchPhase=IN_TRANSACTION` 表达，**不**由 `local.durable` 表达——`local.durable` 是全局可靠性谱系，非投影级开关。
 

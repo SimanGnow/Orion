@@ -4,7 +4,7 @@
 > 权威裁决：[ADR-0008](./adr/0008-unified-event-model-and-bus.md)
 > 设计基线：[`../../docs/superpowers/specs/2026-07-30-unified-event-bus-merge-kickoff-design.md`](../../docs/superpowers/specs/2026-07-30-unified-event-bus-merge-kickoff-design.md)
 > 迁移指南：[`migration/2.3-unified-event-bus-upgrade.md`](./migration/2.3-unified-event-bus-upgrade.md)
-> 状态：**U0、U1、U3 已验收；下一任务 U4（中性消费与 receipt SPI）**
+> 状态：**U0、U1、U3 已验收；U4 中性消费能力已交付，正在收口验收；下一编码任务 U2**
 > 版本策略：2.2 为 SR 退役终点；本计划在 **2.3 破坏性窗口**执行，终态零 Deprecated、零 Integration 兼容面。
 
 ---
@@ -137,7 +137,7 @@ U1。
 ### 范围
 
 建立 `ReceivedEventEnvelope<T extends DomainEvent> extends EventData<T>` 和统一 handler 注册面；将
-`ReceivedEventRepository.save(...)` 改为
+`com.orion.event.core.receive.ReceivedEventRepository#save(...)` 改为
 `save(EventData<? extends DomainEvent>, String consumerId)`；Redis/Kafka 反序列化、typed dispatch、
 position、receipt 全部摘除 Integration 类型约束。为避免 U2 前断链，旧 Integration 路由可在分支中短暂
 委托中性能力，但不新增 shim/Deprecated，U5 必须整族删除。
@@ -158,6 +158,8 @@ position、receipt 全部摘除 Integration 类型约束。为避免 U2 前断�
 - `(consumer_id,event_id)` 唯一约束与并发先到者胜语义不变。
 - repository 生产实现、调用点和测试不再要求 Integration payload。
 - 无外部实现兼容层；公共 SPI 破坏进入 2.3 迁移指南。
+- broker-only envelope handler 与业务 payload handler 分开登记；U6 固定执行
+  **LOCAL_FIRST + broker-only ReceivedEventHandler => U6 startup fail-fast**，DISTRIBUTED 异步投影不受影响。
 
 ### 依赖
 

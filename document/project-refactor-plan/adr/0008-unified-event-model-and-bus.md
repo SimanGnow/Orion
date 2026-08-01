@@ -118,7 +118,8 @@ fail-loud 并 park，禁止改投当前 broker。切换 Redis/Kafka 前先 drain
 
 ### 2.6 消费与 receipt 类型边界
 
-owner 已确认不存在外部 `ReceivedEventRepository` 实现者，故 2.3 直接打开一次公共 SPI 破坏：
+owner 已确认不存在外部 `ReceivedEventRepository` 实现者，故 2.3 直接打开一次公共 SPI 破坏。仓储权威
+FQN 是 `com.orion.event.core.receive.ReceivedEventRepository`：
 
 - `ReceivedEventRepository.save(...)` 改为中性契约
   `save(EventData<? extends DomainEvent>, String consumerId)`；
@@ -145,6 +146,12 @@ owner 已确认不存在外部 `ReceivedEventRepository` 实现者，故 2.3 直
 
 这套语义也保留远端兜底：若本地腿终态失败、没有成功 receipt，远端腿仍可处理。
 
+`ReceivedEventHandler` 是 broker-only envelope handler，不属于两腿共享的业务 handler 注册面。现行 receipt
+按 `(consumerId,eventId)` 对整组 handler 去重，若允许它绑定 `LOCAL_FIRST`，本地腿先记 receipt 会令 broker
+腿的异步投影永久跳过。因此 U6 的额外启动约束是：
+**LOCAL_FIRST + broker-only ReceivedEventHandler => U6 startup fail-fast**。支持该组合须另立 ADR 设计
+per-binding receipt identity；`DISTRIBUTED` 异步投影不受影响。此项明确覆盖 ADR-0006 §2.6 的旧描述。
+
 若未来需要“本地成功后才允许远端投递”，必须新增独立的
 `LOCAL_THEN_DISTRIBUTED` 模式并另立 ADR，设计跨行依赖、失败终态与补偿调度；不得修改
 `LOCAL_FIRST` 的现有语义。
@@ -156,7 +163,8 @@ owner 已确认不存在外部 `ReceivedEventRepository` 实现者，故 2.3 直
 - ADR-0003/0004 的 `@Published`、metadata、类型层级工作是本次迁移地基；Integration 终态由本 ADR覆盖。
 - ADR-0005 的单 broker adapter、fidelity 和失败语义继续有效；publisher/consumer 的 Integration 命名在
   U3～U5 中性化。
-- ADR-0006 的投影、checkpoint 与 receipt 事务要求继续有效；双 invoker 绑定改为统一注册面。
+- ADR-0006 的投影、checkpoint 与 receipt 事务要求继续有效；双 invoker 绑定改为统一注册面；其 §2.6
+  关于 LOCAL_FIRST broker 异步投影的旧描述由本 ADR 的 broker-only 启动限制覆盖。
 - ADR-0007 的零 Deprecated 终态继续有效；只有 §2.6 明确打开的 repository 类型边界覆盖其旧红线。
 
 ---

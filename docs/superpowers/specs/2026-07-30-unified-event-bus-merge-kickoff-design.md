@@ -168,9 +168,9 @@ public interface EventBusImplementation {
 **类型边界硬约束（r5 owner 裁决）**：不放宽或包装旧 `IntegrationEventData`，而是在 2.3 彻底删除
 Integration 数据/消费契约。U4 新建中性
 `ReceivedEventEnvelope<T extends DomainEvent> extends EventData<T>` 承载
-topic/eventType/schemaVersion/broker position，并可直接进入 receipt repository；
-`ReceivedEventRepository.save(...)` 改为
-`save(EventData<? extends DomainEvent>, consumerId)`。owner 已确认无外部 repository 实现，故不提供
+topic/eventType/schemaVersion/broker position，并可直接进入 receipt repository；仓储权威 FQN 为
+`com.orion.event.core.receive.ReceivedEventRepository`，其 `save(...)` 改为
+`save(EventData<? extends DomainEvent>, String consumerId)`。owner 已确认无外部 repository 实现，故不提供
 旧签名 bridge。`received_event` 表、`(consumer_id,event_id)` 唯一约束和事务/并发仲裁语义保持不变。
 
 ### 5.5 LocalFirst + 双层去重（阶段四）
@@ -182,6 +182,11 @@ topic/eventType/schemaVersion/broker position，并可直接进入 receipt repos
   `origin_consumer_id` header 仅保留为观测/诊断元数据；任何 ACK-skip 必须以 receipt 为依据。
 - **前置约束：LOCAL_FIRST 的消费注册面必须统一**——今日本地腿走 `EventHandlerInvoker`（`orion-event-core`，本地 handler 集）、broker 腿走 `IntegrationEventHandlerInvoker`（`orion-spring`，另一 handler 集），两腿 handler 集不同则「重复」概念不成立、skip 必错。U4 统一 api 级 handler 契约后，U6 要求 LOCAL_FIRST 事件的本地/远端派发命中**同一注册面**；本地腿的 receipt 写入进本地派发同一事务（装配在 starter-jpa 侧，镜像 `IntegrationEventHandlerInvoker`）。
 - **LOCAL_FIRST 需要幂等仓储在场**：`ReceivedEventRepository` 缺席（无 starter-jpa）时声明 LOCAL_FIRST → 启动 fail-fast（配置错误），不静默降级。
+- **broker-only handler 禁止项（U4 owner 覆盖裁决）**：`ReceivedEventHandler` 不属于两腿共享的业务
+  handler 注册面，现行整组 receipt 无法安全去重该绑定。因此固定规则是
+  **LOCAL_FIRST + broker-only ReceivedEventHandler => U6 startup fail-fast**；异步投影属于此类。
+  支持该组合须另立 per-binding receipt ADR，`DISTRIBUTED` 异步投影不受影响。本项覆盖 ADR-0006 §2.6
+  “Redis 腿可驱动 C3a 异步投影”的旧描述。
 - **交付门（r4，修复激活序倒挂）**：本节三项安全前置（双腿 receipts、注册面统一、无仓储 fail-fast）全部由 U6 交付，因此 **U2 只开通 DISTRIBUTED**——`@Published(LOCAL_FIRST)` 在 U6 前由启动校验（`PublishedEventContractValidator` 扩展 gate 规则）fail-fast 拒绝，U6 交付安全前置后一并解除。避免 U2~U6 窗口重新暴露 r2 已识别的注册面不一致/误重复问题。
 - **顺序语义已裁决**：双投递、无跨通道顺序屏障；「先本地」仅为 happy path 发布次序。未来严格
   “本地成功后再远端”必须新建 `LOCAL_THEN_DISTRIBUTED` 模式并另立 ADR。
