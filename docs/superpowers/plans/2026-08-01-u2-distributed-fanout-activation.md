@@ -46,7 +46,9 @@ git commit -m "docs(2.3-U2): design distributed fan-out activation"
 - `EventBus.publish(E)` and aggregate collection require a caller transaction. Do not create `REQUIRES_NEW`, immediate
   broker fallback, or a no-transaction persistence path.
 - Committed events carry keys, never payload snapshots. Listener and compensation must reload the row.
-- Delete all eventId-only single-row state operations; do not leave overloads that become ambiguous in U6.
+- U2 final state deletes all eventId-only single-row state operations; do not leave overloads that become ambiguous in
+  U6. Task 2 may retain a documented compile-only bridge while the dormant legacy listener/compensator are replaced
+  in Tasks 7–8. No new U2 path may call that bridge, and Task 8 removes it once the last legacy caller is gone.
 - Preserve Integration/dual-bus/legacy codec types until U5, but remove their production call from the aggregate path.
 - Do not implement origin-consumer receipts or LOCAL_FIRST handler sharing.
 - `PARKED` is excluded from automatic retry. Only target mismatch maps to it in U2.
@@ -123,8 +125,10 @@ boolean markParked(OutboxDeliveryKey key, String workerId, String reason);
 
 - [ ] Write repository/service RED cases using two rows with the same eventId: claiming or marking one channel must
   leave the sibling untouched; wrong worker and wrong channel affect zero rows.
-- [ ] Update every conditional JPQL statement to match both eventId and channel. Replace
-  `findByEventId` with `findByEventIdAndChannel`; do not retain eventId-only update methods.
+- [ ] Update every new U2 conditional JPQL statement to match both eventId and channel, and use
+  `findByEventIdAndChannel` from all new code and test support. Retain eventId-only repository/service methods only
+  as a documented temporary compilation bridge for the pre-U2 listener/compensator: they must have no new U2
+  callers and are physically removed in Tasks 7–8 after those callers switch to keys.
 - [ ] Add `PARKED` to both currently published `OutboxEventEntity.EventState` declarations and prove retry preparation
   rejects it. `JpaOutboxFindNextRetry` must never select it.
 - [ ] Migrate tests/test-support fixtures mechanically to explicit LOCAL keys; add dedicated dual-channel concurrency
@@ -132,8 +136,8 @@ boolean markParked(OutboxDeliveryKey key, String workerId, String reason);
 - [ ] Run:
 
 ```bash
-mvn -pl orion-event-core,orion-outbox-jpa,orion-test-support-jpa,orion-integration-test -am \
-  -Dtest=OutboxDeliveryKeyTest,JpaOutboxEventServiceTest,OutboxStateMachineIT,OutboxConcurrencyIT,OutboxLeaseRecoveryIT \
+mvn -pl orion-event-core,orion-outbox/orion-outbox-jpa,orion-test-support-jpa,orion-integration-test -am \
+  -Dtest=OutboxDeliveryKeyTest,OutboxEventServicePerChannelContractTest,JpaOutboxEventServiceTest,OutboxStateMachineIT,OutboxConcurrencyIT,OutboxLeaseRecoveryIT \
   -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 
@@ -287,6 +291,8 @@ git commit -m "refactor(2.3-U2): plan aggregate events transactionally"
 - [ ] Add target mismatch RED/GREEN: call `markParked`, never `markFailed`, and do not retry/change target.
 - [ ] Keep legacy listener overloads only for U5 compilation compatibility; add a production-call graph guard proving
   the new durable publisher emits only the key event.
+- [ ] Replace the legacy listener's eventId-only status calls with key calls. The temporary eventId-only service and
+  repository bridge remains only if the legacy compensator still compiles against it; no new listener code may use it.
 - [ ] Add a real transaction test proving the listener does not run on rollback and runs after commit using the
   persisted snapshot rather than the in-memory event.
 - [ ] Commit:
@@ -311,6 +317,8 @@ git commit -m "feat(2.3-U2): dispatch committed delivery snapshots"
 - [ ] Preserve cursor, retry-count, lease steal, worker ownership, truncation and batch-sleep behavior.
 - [ ] Add a mutation-sentinel recovery test proving a failed stored DISTRIBUTED row keeps its stored topic/target even
   after runtime configuration changes.
+- [ ] After both listener and compensator use `OutboxDeliveryKey`, delete `findByEventId` and all eventId-only
+  claim/succeed/fail overloads, then add a source-shape guard proving the single-row API is key-only.
 - [ ] Run focused scheduler/recovery/concurrency/performance correctness suites.
 - [ ] Commit:
 

@@ -97,7 +97,7 @@ class OutboxDeliveryWriterTransactionIT {
         transactions.executeWithoutResult(status -> writer.appendAll(List.of(local, distributed)));
 
         assertThat(repository.findAll()).hasSize(2);
-        OutboxEvent row = repository.findByEventId("event-distributed");
+        OutboxEvent row = repository.findByEventIdAndChannel("event-distributed", Channel.DISTRIBUTED);
         assertThat(row.getEventId()).isEqualTo("event-distributed");
         assertThat(row.getEventClass()).isEqualTo(TestEvent.class.getName());
         assertThat(GsonKit.fromJson(row.getEventData(), Object.class))

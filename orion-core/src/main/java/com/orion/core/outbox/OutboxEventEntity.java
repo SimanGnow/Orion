@@ -131,7 +131,8 @@ public interface OutboxEventEntity {
      * <pre>
      *   INIT ──claim──▶ PROCESSING ──succeed──▶ SUCCEED
      *                       │
-     *                       └──fail──▶ FAILED ──claim──▶ PROCESSING
+     *                       ├──fail──▶ FAILED ──claim──▶ PROCESSING
+     *                       └──park──▶ PARKED（运维终态，不自动重试）
      * </pre>
      * <b>P0-3 起 PREPARED 重命名为 PROCESSING</b>，对齐 worker_id 抢占语义。
      */
@@ -140,7 +141,8 @@ public interface OutboxEventEntity {
         INIT(0, "init"),
         PROCESSING(1, "processing"),
         SUCCEED(2, "succeed"),
-        FAILED(-1, "failed");
+        FAILED(-1, "failed"),
+        PARKED(-2, "parked");
 
         private final Integer code;
         private final String name;

@@ -7,6 +7,7 @@ import com.orion.api.event.IntegrationEvent;
 import com.orion.api.event.data.IntegrationEventData;
 import com.orion.core.outbox.OutboxEventEntity.EventState;
 import com.orion.core.outbox.OutboxEventEntity.EventType;
+import com.orion.event.core.delivery.Channel;
 import com.orion.it.outbox.TestRecoveredIntegrationEvent;
 import com.orion.outbox.core.port.WorkerIdGenerator;
 import com.orion.outbox.core.service.OutboxEventService;
@@ -114,6 +115,7 @@ class OutboxCompensationThroughputBenchmark {
             row.setEventClass(TestRecoveredIntegrationEvent.class.getName());
             row.setEventData("{}");
             row.setEventKind(EventType.INTEGRATION);
+            row.setChannel(Channel.DISTRIBUTED);
             row.setState(EventState.FAILED);
             row.setWorkerId(null);
             row.setClaimAt(null);

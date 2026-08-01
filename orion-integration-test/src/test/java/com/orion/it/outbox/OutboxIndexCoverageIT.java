@@ -1,6 +1,7 @@
 package com.orion.it.outbox;
 
 import com.orion.core.outbox.OutboxEventEntity.EventState;
+import com.orion.event.core.delivery.Channel;
 import com.orion.it.fixture.MySqlContainerFixture;
 import com.orion.jpa.entity.DomainEventRecord;
 import com.orion.jpa.repository.DomainEventRecordRepository;
@@ -113,15 +114,25 @@ class OutboxIndexCoverageIT {
     // ---------- 索引存在性（基线） ----------
 
     @Test
-    void allOutboxCompositeIndexesArePresent() {
+    void allOutboxCompositeIndexesIncludePerChannelDeliveryIdentity() {
         Set<String> indexNames = collectIndexNames("outbox_event");
         assertThat(indexNames).contains(
-                "idx_event_id",
+                "uk_outbox_event_channel",
                 "idx_outbox_worker_state",
                 "idx_outbox_state_retry",
                 "idx_outbox_state_time",
                 "idx_outbox_state_claim"
         );
+        assertThat(indexNames).doesNotContain("idx_event_id");
+
+        List<Map<String, Object>> deliveryIdentity = jdbc().queryForList(
+                "SHOW INDEX FROM outbox_event WHERE Key_name = 'uk_outbox_event_channel'");
+        assertThat(deliveryIdentity).hasSize(2);
+        assertThat(deliveryIdentity)
+                .extracting(row -> asString(row.get("Column_name")))
+                .containsExactly("event_id", "channel");
+        assertThat(deliveryIdentity)
+                .allSatisfy(row -> assertThat(((Number) row.get("Non_unique")).intValue()).isZero());
     }
 
     @Test
@@ -267,6 +278,7 @@ class OutboxIndexCoverageIT {
         row.setEventClass("com.orion.test.FakeEvent");
         row.setEventData("{}");
         row.setEventKind(com.orion.core.outbox.OutboxEventEntity.EventType.INTEGRATION);
+        row.setChannel(Channel.DISTRIBUTED);
         row.setState(state);
         row.setRetryCount(0);
         row.setMaxRetries(3);
@@ -280,6 +292,7 @@ class OutboxIndexCoverageIT {
         row.setEventClass("com.orion.test.FakeEvent");
         row.setEventData("{}");
         row.setEventKind(com.orion.core.outbox.OutboxEventEntity.EventType.INTEGRATION);
+        row.setChannel(Channel.DISTRIBUTED);
         row.setState(EventState.PROCESSING);
         row.setWorkerId("stale-worker");
         row.setClaimAt(claimAt);

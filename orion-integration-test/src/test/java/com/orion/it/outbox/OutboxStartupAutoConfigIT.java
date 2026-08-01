@@ -3,6 +3,7 @@ package com.orion.it.outbox;
 import com.orion.event.bus.DomainEventBus;
 import com.orion.event.bus.EventBus;
 import com.orion.event.bus.IntegrationEventBus;
+import com.orion.event.core.delivery.Channel;
 import com.orion.core.outbox.OutboxEventEntity.EventState;
 import com.orion.outbox.core.port.WorkerIdGenerator;
 import com.orion.it.fixture.MySqlContainerFixture;
@@ -145,7 +146,8 @@ class OutboxStartupAutoConfigIT {
                             .as("回放后的 FAILED 行应在 5s 内通过 EventBus 重新发布")
                             .isEqualTo(1);
 
-                    OutboxEvent row = outboxRepository.findByEventId("evt-startup-recovered");
+                    OutboxEvent row = outboxRepository.findByEventIdAndChannel(
+                            "evt-startup-recovered", Channel.DISTRIBUTED);
                     assertThat(row.getState()).isEqualTo(EventState.SUCCEED);
                     assertThat(row.getWorkerId()).isEqualTo(CURRENT_WORKER_ID);
                     assertThat(row.getProcessedAt()).isNotNull();

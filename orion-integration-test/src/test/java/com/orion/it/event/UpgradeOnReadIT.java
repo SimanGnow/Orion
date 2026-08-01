@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.orion.api.event.data.DomainEventData;
 import com.orion.core.event.DomainEvent;
+import com.orion.event.core.delivery.Channel;
 import com.orion.event.core.registry.DefaultEventTypeRegistry;
 import com.orion.event.core.registry.EventTypeRegistry;
 import com.orion.event.core.registry.EventUpgrader;
@@ -115,7 +116,7 @@ class UpgradeOnReadIT {
         OrderV1 v1 = new OrderV1("o1");
         outboxRepository.saveAndFlush(new OutboxEvent(wrap(v1, "agg-outbox-1")));
 
-        OutboxEvent loaded = outboxRepository.findByEventId(v1.getId());
+        OutboxEvent loaded = outboxRepository.findByEventIdAndChannel(v1.getId(), Channel.LOCAL);
         assertThat(loaded.getEventTypeName()).isEqualTo(ORDER_TYPE);
         assertThat(loaded.getSchemaVersion()).isEqualTo(1);
         Object data = new JpaOutboxEventMapper(registry).mapToEventData(loaded);
@@ -147,7 +148,8 @@ class UpgradeOnReadIT {
         PlainEvent e = new PlainEvent("keep");
         outboxRepository.saveAndFlush(new OutboxEvent(wrap(e, "agg-plain-1")));
 
-        Object data = new JpaOutboxEventMapper(registry).mapToEventData(outboxRepository.findByEventId(e.getId()));
+        Object data = new JpaOutboxEventMapper(registry)
+                .mapToEventData(outboxRepository.findByEventIdAndChannel(e.getId(), Channel.LOCAL));
 
         assertThat(((DomainEventData<?>) data).getPayload()).isInstanceOf(PlainEvent.class);
         assertThat(((PlainEvent) ((DomainEventData<?>) data).getPayload()).name).isEqualTo("keep");

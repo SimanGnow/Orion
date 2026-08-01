@@ -2,6 +2,7 @@ package com.orion.it.outbox;
 
 import com.orion.api.event.data.IntegrationEventData;
 import com.orion.core.outbox.OutboxEventEntity;
+import com.orion.event.core.delivery.Channel;
 import com.orion.it.fixture.MySqlContainerFixture;
 import com.orion.outbox.jpa.entity.OutboxEvent;
 import com.orion.outbox.jpa.repository.OutboxEventRepository;
@@ -108,6 +109,7 @@ class HistoricalEventDeserializationIT {
         historicalRow.setEventClass(TestRecoveredIntegrationEvent.class.getName());
         historicalRow.setEventData(historicalEventData);
         historicalRow.setEventKind(OutboxEventEntity.EventType.INTEGRATION);
+        historicalRow.setChannel(Channel.DISTRIBUTED);
         historicalRow.setEventTypeName(null); // 历史行 event_type=NULL——触发 event_class 回退
         historicalRow.setState(OutboxEventEntity.EventState.FAILED);
         historicalRow.setRetryCount(0);

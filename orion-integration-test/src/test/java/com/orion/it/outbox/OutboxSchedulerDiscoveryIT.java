@@ -3,6 +3,7 @@ package com.orion.it.outbox;
 import com.orion.event.bus.DomainEventBus;
 import com.orion.event.bus.EventBus;
 import com.orion.event.bus.IntegrationEventBus;
+import com.orion.event.core.delivery.Channel;
 import com.orion.core.outbox.OutboxEventEntity.EventState;
 import com.orion.outbox.core.port.WorkerIdGenerator;
 import com.orion.it.fixture.MySqlContainerFixture;
@@ -164,7 +165,7 @@ class OutboxSchedulerDiscoveryIT {
         assertThat(processed).as("compensator 应自主发现并处理过期 PROCESSING").isEqualTo(1);
         assertThat(integrationBus.size()).as("事件应通过 publish 真正发出").isEqualTo(1);
 
-        OutboxEvent row = outboxRepository.findByEventId("evt-stale-discovery");
+        OutboxEvent row = outboxRepository.findByEventIdAndChannel("evt-stale-discovery", Channel.DISTRIBUTED);
         assertThat(row.getState()).isEqualTo(EventState.SUCCEED);
         assertThat(row.getWorkerId()).isEqualTo("alive-host#current");
         assertThat(row.getProcessedAt()).isNotNull();
@@ -187,9 +188,26 @@ class OutboxSchedulerDiscoveryIT {
         assertThat(processed).as("lease 未过期的 PROCESSING 不应被接管").isZero();
         assertThat(integrationBus.size()).isZero();
 
-        OutboxEvent row = outboxRepository.findByEventId("evt-active");
+        OutboxEvent row = outboxRepository.findByEventIdAndChannel("evt-active", Channel.DISTRIBUTED);
         assertThat(row.getWorkerId()).as("原 worker 不应被覆盖").isEqualTo("active-host#alive");
         assertThat(row.getState()).isEqualTo(EventState.PROCESSING);
+    }
+
+    @Test
+    void compensateNeverDiscoversParkedRows() {
+        outboxRepository.saveAndFlush(buildIntegrationRow(
+                "evt-parked", "operator",
+                EventState.PARKED,
+                Instant.now().minus(Duration.ofMinutes(2)),
+                Instant.now().minus(Duration.ofMinutes(2))
+        ));
+
+        int processed = compensator.compensate(10, 5);
+
+        assertThat(processed).as("PARKED 是运维终态，不能被自动补偿重新投递").isZero();
+        assertThat(integrationBus.size()).isZero();
+        assertThat(outboxRepository.findByEventIdAndChannel("evt-parked", Channel.DISTRIBUTED).getState())
+                .isEqualTo(EventState.PARKED);
     }
 
     private static OutboxEvent buildIntegrationRow(String eventId, String workerId,
@@ -199,6 +217,7 @@ class OutboxSchedulerDiscoveryIT {
         row.setEventClass(TestRecoveredIntegrationEvent.class.getName());
         row.setEventData("{\"id\":\"" + eventId + "\",\"topic\":\"recovery-topic\"}");
         row.setEventKind(com.orion.core.outbox.OutboxEventEntity.EventType.INTEGRATION);
+        row.setChannel(Channel.DISTRIBUTED);
         row.setState(state);
         row.setWorkerId(workerId);
         row.setClaimAt(claimAt);

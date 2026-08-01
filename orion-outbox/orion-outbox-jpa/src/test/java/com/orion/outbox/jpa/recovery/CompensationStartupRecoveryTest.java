@@ -1,6 +1,7 @@
 package com.orion.outbox.jpa.recovery;
 
 import com.orion.core.outbox.OutboxEventEntity.EventState;
+import com.orion.event.core.delivery.Channel;
 import com.orion.outbox.core.port.WorkerIdGenerator;
 import com.orion.outbox.core.compensator.EventCompensator;
 import com.orion.outbox.core.service.OutboxEventService;
@@ -119,12 +120,12 @@ class CompensationStartupRecoveryTest {
         newRecovery(fixedGenerator(myWorkerId, hostname)).onApplicationReady();
 
         assertThat(workerRegistryRepository.findById(myWorkerId)).isPresent();
-        OutboxEvent stuck = outboxEventRepository.findByEventId("evt-stuck");
+        OutboxEvent stuck = outboxEventRepository.findByEventIdAndChannel("evt-stuck", Channel.DISTRIBUTED);
         assertThat(stuck.getState()).isEqualTo(EventState.FAILED);
         assertThat(stuck.getWorkerId()).isNull();
         assertThat(stuck.getClaimAt()).isNull();
 
-        OutboxEvent done = outboxEventRepository.findByEventId("evt-done");
+        OutboxEvent done = outboxEventRepository.findByEventIdAndChannel("evt-done", Channel.DISTRIBUTED);
         assertThat(done.getState()).isEqualTo(EventState.SUCCEED);
 
         WorkerRegistryRecord prev = workerRegistryRepository.findById(prevWorkerId).orElseThrow();
@@ -159,7 +160,7 @@ class CompensationStartupRecoveryTest {
 
         newRecovery(fixedGenerator(myWorkerId, hostname)).onApplicationReady();
 
-        OutboxEvent leftover = outboxEventRepository.findByEventId("evt-leftover");
+        OutboxEvent leftover = outboxEventRepository.findByEventIdAndChannel("evt-leftover", Channel.DISTRIBUTED);
         assertThat(leftover.getState()).isEqualTo(EventState.PROCESSING);
         assertThat(leftover.getWorkerId()).isEqualTo(gracefulWorkerId);
     }
@@ -188,7 +189,7 @@ class CompensationStartupRecoveryTest {
 
         newRecovery(fixedGenerator(myWorkerId, myHostname)).onApplicationReady();
 
-        OutboxEvent foreign = outboxEventRepository.findByEventId("evt-foreign");
+        OutboxEvent foreign = outboxEventRepository.findByEventIdAndChannel("evt-foreign", Channel.DISTRIBUTED);
         assertThat(foreign.getState()).isEqualTo(EventState.PROCESSING);
         assertThat(foreign.getWorkerId()).isEqualTo(foreignWorkerId);
 
@@ -234,6 +235,7 @@ class CompensationStartupRecoveryTest {
         row.setEventClass("com.orion.test.FakeEvent");
         row.setEventData("{}");
         row.setEventKind(com.orion.core.outbox.OutboxEventEntity.EventType.INTEGRATION);
+        row.setChannel(Channel.DISTRIBUTED);
         row.setState(state);
         row.setWorkerId(workerId);
         if (state == EventState.PROCESSING) {

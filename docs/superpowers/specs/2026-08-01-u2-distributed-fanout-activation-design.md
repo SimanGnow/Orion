@@ -48,8 +48,9 @@ U2 不交付：
    transaction-bound committed event；业务事务回滚时二者均不产生外部效果。
 2. **持久化快照是唯一发布真相。** committed event 只携带 `OutboxDeliveryKey(eventId, channel)`；
    listener 必须按 key 重新读取行，不能发布 committed event 中的 payload/headers。
-3. **状态身份与唯一键一致。** find/claim/succeed/fail/park 全部按 `(eventId, channel)`；不得保留
-   eventId-only 状态推进重载。
+3. **状态身份与唯一键一致。** U2 的最终 find/claim/succeed/fail/park 全部按 `(eventId, channel)`，不得
+   保留 eventId-only 状态推进重载。实现顺序上，Task 2 可为尚未替换的旧 listener/compensator 保留严格
+   compile-only 的单键桥；所有新 U2 路径和测试支持均不得调用它，Task 8 在旧调用者全部切到 key 后物理删除。
 4. **补偿与 happy path 同构。** 两者共享 snapshot reader、channel publisher 和状态错误分类；差别仅在
    发现候选行与 lease-aware claim。
 5. **路由只在计划期解析一次。** 持久化后不读取 `@Published`、`@RegisteredEvent`、TopicResolver 或当前

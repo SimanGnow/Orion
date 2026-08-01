@@ -1,5 +1,9 @@
 package com.orion.outbox.core.service;
 
+import com.orion.event.core.delivery.OutboxDeliveryKey;
+
+import java.time.Instant;
+
 /**
  * Outbox 事件服务接口
  * <p>
@@ -15,8 +19,27 @@ package com.orion.outbox.core.service;
  */
 public interface OutboxEventService {
 
+    /** U2 per-channel variant. */
+    boolean claim(OutboxDeliveryKey key, String workerId);
+
+    /** U2 lease-aware per-channel variant. */
+    boolean claim(OutboxDeliveryKey key, String workerId, Instant leaseExpiredBefore);
+
+    /** U2 per-channel success transition. */
+    boolean markSucceed(OutboxDeliveryKey key, String workerId);
+
+    /** U2 per-channel retryable failure transition. */
+    boolean markFailed(OutboxDeliveryKey key, String workerId, String errorMsg);
+
+    /** U2 per-channel terminal non-retryable failure transition. */
+    boolean markParked(OutboxDeliveryKey key, String workerId, String reason);
+
     /**
      * 原子地把事件从 INIT/FAILED 抢占到 PROCESSING，由 {@code workerId} 持有。
+     * <p>
+     * <b>Transitional compatibility bridge:</b> this String overload exists only while the pre-U2
+     * listener/compensator are replaced in Tasks 7–8. New U2 production code and test support must use
+     * {@link OutboxDeliveryKey}; all String overloads are deleted once those callers move to keys.
      * <p>
      * SQL 语义：UPDATE outbox_event SET state='PROCESSING', worker_id=?, claim_at=NOW()
      * WHERE event_id=? AND state IN ('INIT','FAILED')
