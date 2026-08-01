@@ -1,85 +1,183 @@
 package com.orion.spring.event;
 
 import com.orion.api.event.EventProcessingMode;
-import com.orion.api.event.data.DomainEventData;
-import com.orion.api.event.data.IntegrationEventData;
 import com.orion.event.bus.EventBus;
+import com.orion.event.bus.TransportTargetMismatchException;
+import com.orion.event.core.delivery.Channel;
+import com.orion.event.core.delivery.OutboxDelivery;
+import com.orion.event.core.delivery.OutboxDeliveryKey;
+import com.orion.outbox.core.port.OutboxChannelPublisher;
+import com.orion.outbox.core.port.OutboxDeliveryReader;
 import com.orion.outbox.core.port.WorkerIdGenerator;
+import com.orion.outbox.core.service.OutboxEventService;
 import com.orion.spring.event.domain.DomainEventTransactionCommittedEvent;
 import com.orion.spring.event.integration.IntegrationEventTransactionCommittedEvent;
-import com.orion.outbox.core.service.OutboxEventService;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
- * 监听事务提交后事件，按 outbox 状态机推进事件发布。
- * <p>
- * P0-3 起：使用 worker_id 抢占模型；{@link OutboxEventService#claim(String, String)} 抢占失败时跳过。
- * P0-4 起：workerId 通过 {@link WorkerIdGenerator} 统一从 JVM 注入，与 worker_registry 中本实例的注册行对齐；
- * 本路径使用无 lease 分支的 claim（事件刚刚被本事务持久化为 INIT，不存在 lease 过期 PROCESSING 需窃取）。
+ * Advances one persisted Outbox delivery through the AFTER_COMMIT state machine.
+ *
+ * <p>U2 production handling accepts only {@link OutboxDeliveryTransactionCommittedEvent}: it claims the exact
+ * key, reloads its immutable snapshot, dispatches the recorded channel, then transitions the same key. Legacy
+ * overloads remain only for U5 compilation compatibility and likewise use per-channel keys for state changes.</p>
  */
 @Slf4j
-@RequiredArgsConstructor
 public class EventPublisherListener {
 
     private final EventBus eventBus;
     private final OutboxEventService outboxEventService;
     private final WorkerIdGenerator workerIdGenerator;
+    private final OutboxDeliveryReader outboxDeliveryReader;
+    private final OutboxChannelPublisher outboxChannelPublisher;
+
+    /** Retains the pre-U2 construction shape for legacy committed-event listeners. */
+    public EventPublisherListener(
+            EventBus eventBus,
+            OutboxEventService outboxEventService,
+            WorkerIdGenerator workerIdGenerator) {
+        this(eventBus, outboxEventService, workerIdGenerator, null, null);
+    }
+
+    /** Creates the U2 snapshot-only listener without enabling any legacy EventBus route. */
+    public EventPublisherListener(
+            OutboxEventService outboxEventService,
+            WorkerIdGenerator workerIdGenerator,
+            OutboxDeliveryReader outboxDeliveryReader,
+            OutboxChannelPublisher outboxChannelPublisher) {
+        this(null, outboxEventService, workerIdGenerator, outboxDeliveryReader, outboxChannelPublisher);
+    }
+
+    /** Full compatibility constructor used while both the legacy and U2 listeners coexist. */
+    public EventPublisherListener(
+            EventBus eventBus,
+            OutboxEventService outboxEventService,
+            WorkerIdGenerator workerIdGenerator,
+            OutboxDeliveryReader outboxDeliveryReader,
+            OutboxChannelPublisher outboxChannelPublisher) {
+        this.eventBus = eventBus;
+        this.outboxEventService = Objects.requireNonNull(outboxEventService, "outboxEventService must not be null");
+        this.workerIdGenerator = Objects.requireNonNull(workerIdGenerator, "workerIdGenerator must not be null");
+        this.outboxDeliveryReader = outboxDeliveryReader;
+        this.outboxChannelPublisher = outboxChannelPublisher;
+    }
+
+    @TransactionalEventListener
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void handle(OutboxDeliveryTransactionCommittedEvent event) {
+        Objects.requireNonNull(event, "event must not be null");
+        OutboxDeliveryReader reader = requireSnapshotReader();
+        OutboxChannelPublisher publisher = requireChannelPublisher();
+        String workerId = workerIdGenerator.currentWorkerId();
+
+        for (OutboxDeliveryKey key : event.getKeys()) {
+            if (!outboxEventService.claim(key, workerId)) {
+                log.warn("跳过 delivery {}：claim 失败（可能不在 INIT/FAILED 状态或已被其他 worker 持有）", key);
+                continue;
+            }
+
+            try {
+                OutboxDelivery delivery = reader.require(key);
+                publisher.publish(delivery);
+                if (!outboxEventService.markSucceed(key, workerId)) {
+                    log.warn("delivery {} 已发布但 markSucceed 失败：worker={}，存在重复发布风险", key, workerId);
+                }
+            } catch (TransportTargetMismatchException mismatch) {
+                markParked(key, workerId, mismatch);
+            } catch (Exception exception) {
+                markFailed(key, workerId, exception);
+            }
+        }
+    }
 
     @TransactionalEventListener
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void handle(IntegrationEventTransactionCommittedEvent event) {
-        // P2-11 followup [P1]：integration publish 返回 CompletableFuture——必须 join 让失败抛入下方 catch 走 markFailed，
-        // 否则 RedisEventBus.publish 内部抛错只会变成 failed future 被默默丢弃，listener 仍 markSucceed（silent loss）。
-        processEvents(event.getEvents(), eventData -> eventBus.integration().publish(eventData).join());
+        requireLegacyEventBus();
+        processLegacyEvents(
+                event.getEvents(),
+                eventData -> new OutboxDeliveryKey(eventData.getEventId(), Channel.DISTRIBUTED),
+                eventData -> eventBus.integration().publish(eventData).join());
     }
 
     @TransactionalEventListener
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void handle(DomainEventTransactionCommittedEvent event) {
-        processEvents(event.getEvents(), eventData -> eventBus.domain().publish(EventProcessingMode.SYNC, eventData));
+        requireLegacyEventBus();
+        processLegacyEvents(
+                event.getEvents(),
+                eventData -> new OutboxDeliveryKey(eventData.getEventId(), Channel.LOCAL),
+                eventData -> eventBus.domain().publish(EventProcessingMode.SYNC, eventData));
     }
 
-    private <T> void processEvents(List<T> events, Consumer<T> publisher) {
+    private <T> void processLegacyEvents(
+            List<T> events,
+            Function<T, OutboxDeliveryKey> keyExtractor,
+            Consumer<T> publisher) {
         String workerId = workerIdGenerator.currentWorkerId();
         for (T eventData : events) {
-            String eventId = extractEventId(eventData);
-            if (!outboxEventService.claim(eventId, workerId)) {
-                log.warn("跳过事件 {}：claim 失败（可能不在 INIT/FAILED 状态或已被其他 worker 持有）", eventId);
+            OutboxDeliveryKey key = keyExtractor.apply(eventData);
+            if (!outboxEventService.claim(key, workerId)) {
+                log.warn("跳过 legacy delivery {}：claim 失败（可能不在 INIT/FAILED 状态或已被其他 worker 持有）", key);
                 continue;
             }
 
             try {
                 publisher.accept(eventData);
-                if (!outboxEventService.markSucceed(eventId, workerId)) {
-                    // 事件已成功发布，但 markSucceed 返回 0 — 通常意味着本 worker 的 lease 已过期、
-                    // 行被其他 worker 抢回；后续补偿调度可能重复发布。需要观测并按需告警。
-                    log.warn("事件 {} 已发布但 markSucceed 失败：worker={}，行可能已被其他 worker 抢回，存在重复发布风险",
-                            eventId, workerId);
+                if (!outboxEventService.markSucceed(key, workerId)) {
+                    log.warn("legacy delivery {} 已发布但 markSucceed 失败：worker={}，存在重复发布风险",
+                            key, workerId);
                 }
-            } catch (Exception e) {
-                boolean marked = outboxEventService.markFailed(eventId, workerId, e.getMessage());
-                if (marked) {
-                    log.warn("事件 {} 发布失败已标记 FAILED：worker={}", eventId, workerId, e);
-                } else {
-                    log.warn("事件 {} 发布失败但 markFailed 也失败：worker={}，行可能已被其他 worker 抢回", eventId, workerId, e);
-                }
+            } catch (Exception exception) {
+                markFailed(key, workerId, exception);
             }
         }
     }
 
-    private <T> String extractEventId(T eventData) {
-        if (eventData instanceof IntegrationEventData<?> integrationEvent) {
-            return integrationEvent.getEventId();
-        } else if (eventData instanceof DomainEventData<?> domainEvent) {
-            return domainEvent.getEventId();
+    private OutboxDeliveryReader requireSnapshotReader() {
+        if (outboxDeliveryReader == null) {
+            throw new IllegalStateException("OutboxDeliveryReader is required for snapshot delivery dispatch");
         }
-        throw new IllegalArgumentException("Unsupported event type: " + eventData.getClass());
+        return outboxDeliveryReader;
+    }
+
+    private OutboxChannelPublisher requireChannelPublisher() {
+        if (outboxChannelPublisher == null) {
+            throw new IllegalStateException("OutboxChannelPublisher is required for snapshot delivery dispatch");
+        }
+        return outboxChannelPublisher;
+    }
+
+    private void requireLegacyEventBus() {
+        if (eventBus == null) {
+            throw new IllegalStateException("EventBus is required for legacy committed-event dispatch");
+        }
+    }
+
+    private void markFailed(OutboxDeliveryKey key, String workerId, Exception exception) {
+        boolean marked = outboxEventService.markFailed(key, workerId, exception.getMessage());
+        if (marked) {
+            log.warn("delivery {} 发布失败已标记 FAILED：worker={}", key, workerId, exception);
+        } else {
+            log.warn("delivery {} 发布失败但 markFailed 也失败：worker={}，行可能已被其他 worker 抢回",
+                    key, workerId, exception);
+        }
+    }
+
+    private void markParked(OutboxDeliveryKey key, String workerId, TransportTargetMismatchException mismatch) {
+        boolean marked = outboxEventService.markParked(key, workerId, mismatch.getMessage());
+        if (marked) {
+            log.warn("delivery {} 的 transport target 不匹配，已标记 PARKED：worker={}", key, workerId, mismatch);
+        } else {
+            log.warn("delivery {} 的 transport target 不匹配但 markParked 失败：worker={}",
+                    key, workerId, mismatch);
+        }
     }
 }

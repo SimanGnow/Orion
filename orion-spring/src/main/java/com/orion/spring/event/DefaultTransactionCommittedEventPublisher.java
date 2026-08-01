@@ -3,6 +3,7 @@ package com.orion.spring.event;
 import com.orion.core.event.data.GenericDomainEventData;
 import com.orion.core.event.data.GenericIntegrationEventData;
 import com.orion.core.event.domain.TransactionCommittedEventPublisher;
+import com.orion.event.core.delivery.OutboxDeliveryKey;
 import com.orion.spring.event.domain.DomainEventTransactionCommittedEvent;
 import com.orion.spring.event.integration.IntegrationEventTransactionCommittedEvent;
 import lombok.RequiredArgsConstructor;
@@ -40,5 +41,10 @@ public class DefaultTransactionCommittedEventPublisher implements TransactionCom
     @Override
     public void publishIntegrationEvents(Object source, List<GenericIntegrationEventData<?>> events) {
         applicationEventPublisher.publishEvent(new IntegrationEventTransactionCommittedEvent(source, events));
+    }
+
+    @Override
+    public void publishDeliveries(Object source, List<OutboxDeliveryKey> keys) {
+        applicationEventPublisher.publishEvent(new OutboxDeliveryTransactionCommittedEvent(source, keys));
     }
 }

@@ -36,6 +36,8 @@ class NeutralSendingRouteIsolationTest {
             "com.orion.outbox.core.service.DefaultOutboxChannelPublisher";
     private static final String DURABLE_PUBLISHER =
             "com.orion.spring.event.DefaultDurableEventPublisher";
+    private static final String SNAPSHOT_LISTENER =
+            "com.orion.spring.event.EventPublisherListener";
     private static final List<String> SNAPSHOT_ROUTE_INPUTS = List.of(
             DELIVERY_PLANNER,
             "com.orion.event.core.metadata.MetadataResolver",
@@ -149,6 +151,27 @@ class NeutralSendingRouteIsolationTest {
             noClasses()
                     .that().haveFullyQualifiedName(BATCH_PROCESSOR)
                     .should().dependOnClassesThat().haveFullyQualifiedName(legacyDependency)
+                    .check(PRODUCTION_CLASSES);
+        }
+    }
+
+    @Test
+    void durableAndSnapshotListenerPathsCannotReresolveOrUseLegacyPayloadEvents() {
+        for (String routeType : List.of(DURABLE_PUBLISHER, SNAPSHOT_LISTENER)) {
+            for (String routeInput : SNAPSHOT_ROUTE_INPUTS) {
+                noClasses()
+                        .that().haveFullyQualifiedName(routeType)
+                        .should().dependOnClassesThat().haveFullyQualifiedName(routeInput)
+                        .check(PRODUCTION_CLASSES);
+            }
+        }
+
+        for (String legacyPayloadEvent : List.of(
+                "com.orion.spring.event.domain.DomainEventTransactionCommittedEvent",
+                "com.orion.spring.event.integration.IntegrationEventTransactionCommittedEvent")) {
+            noClasses()
+                    .that().haveFullyQualifiedName(DURABLE_PUBLISHER)
+                    .should().dependOnClassesThat().haveFullyQualifiedName(legacyPayloadEvent)
                     .check(PRODUCTION_CLASSES);
         }
     }

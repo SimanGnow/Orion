@@ -7,6 +7,8 @@ import com.orion.event.core.delivery.DurableEventPublisher;
 import com.orion.event.core.domain.EventHandlerRegistry;
 import com.orion.event.core.receive.ReceivedEventRepository;
 import com.orion.outbox.core.port.WorkerIdGenerator;
+import com.orion.outbox.core.port.OutboxChannelPublisher;
+import com.orion.outbox.core.port.OutboxDeliveryReader;
 import com.orion.outbox.core.service.OutboxEventService;
 import com.orion.outbox.jpa.event.process.DomainEventBatchProcessor;
 import com.orion.spring.event.DefaultTransactionCommittedEventPublisher;
@@ -36,6 +38,8 @@ class StarterJpaAutoConfigurationTest {
             .withBean(DurableEventPublisher.class, () -> mock(DurableEventPublisher.class))
             .withBean(OutboxEventService.class, () -> mock(OutboxEventService.class))
             .withBean(WorkerIdGenerator.class, () -> mock(WorkerIdGenerator.class))
+            .withBean(OutboxDeliveryReader.class, () -> mock(OutboxDeliveryReader.class))
+            .withBean(OutboxChannelPublisher.class, () -> mock(OutboxChannelPublisher.class))
             .withBean(EventBus.class, () -> mock(EventBus.class))
             .withBean(EventHandlerRegistry.class, EventHandlerRegistry::new)
             // C2: InTransactionProjectionDispatcher 由 CoreEventConfig（starter-core）装配；

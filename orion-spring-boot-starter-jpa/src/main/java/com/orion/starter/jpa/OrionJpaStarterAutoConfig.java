@@ -8,6 +8,8 @@ import com.orion.event.core.delivery.DurableEventPublisher;
 import com.orion.event.core.domain.EventHandlerRegistry;
 import com.orion.event.core.receive.ReceivedEventRepository;
 import com.orion.outbox.core.port.WorkerIdGenerator;
+import com.orion.outbox.core.port.OutboxChannelPublisher;
+import com.orion.outbox.core.port.OutboxDeliveryReader;
 import com.orion.outbox.core.service.OutboxEventService;
 import com.orion.outbox.jpa.event.process.DomainEventBatchProcessor;
 import com.orion.spring.event.DefaultDomainEventCollector;
@@ -94,7 +96,14 @@ public class OrionJpaStarterAutoConfig {
     @ConditionalOnMissingBean
     public EventPublisherListener eventPublisherListener(EventBus eventBus,
                                                          OutboxEventService outboxEventService,
-                                                         WorkerIdGenerator workerIdGenerator) {
-        return new EventPublisherListener(eventBus, outboxEventService, workerIdGenerator);
+                                                         WorkerIdGenerator workerIdGenerator,
+                                                         OutboxDeliveryReader outboxDeliveryReader,
+                                                         OutboxChannelPublisher outboxChannelPublisher) {
+        return new EventPublisherListener(
+                eventBus,
+                outboxEventService,
+                workerIdGenerator,
+                outboxDeliveryReader,
+                outboxChannelPublisher);
     }
 }
