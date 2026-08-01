@@ -1,6 +1,6 @@
 # U2 DISTRIBUTED Fan-out Activation Design
 
-> 状态：待 owner 批准（2026-08-01）  
+> 状态：已获 owner 批准（2026-08-01；V062 身份合同选 A：拒绝 NULL/空白 `event_id`）
 > 分支：`refactor/2x-u2-distributed-fanout-activation`  
 > 基线：`22771da`（U4 已验收）  
 > 权威裁决：[ADR-0008](../../../document/project-refactor-plan/adr/0008-unified-event-model-and-bus.md)  
@@ -12,6 +12,7 @@ U1 已扩展 Outbox 快照列，U3/U4 已交付未接生产路由的中性发送
 这些能力接入生产发布链，并执行 `V2_0_0_062`：
 
 - `channel` 收紧为非空；
+- `event_id` 收紧为非空且非空白；
 - 唯一身份从 `event_id` 切为 `(event_id, channel)`；
 - 聚合收集与显式 `EventBus.publish(event)` 都在调用方事务内生成、持久化不可变快照；
 - AFTER_COMMIT happy path 与补偿只读取快照并按通道派发；
@@ -126,14 +127,17 @@ public record OutboxDeliveryKey(String eventId, Channel channel) { ... }
 
 V062 的执行顺序：
 
-1. 运维 preflight 脚本在旧实例停止后再次按 `event_kind` 回填 null channel，输出并断言 null 计数为 0；
+1. 运维 preflight 脚本在旧实例停止后再次按 `event_kind` 回填 null channel，输出并断言 null channel 与
+   NULL/空白 `event_id` 计数均为 0；
 2. 输出非终态 DISTRIBUTED 且 topic/target 空白的行；必须先 drain，或由部署方一次性 backfill 到 0；
-3. migration 先增加一个**临时、随后删除**的 preflight CHECK，重复拒绝 null channel/缺失分布式快照；
-4. 原子 ALTER：`channel NOT NULL`、删除 `idx_event_id`、新增
+3. migration 先增加一个**临时、随后删除**的 preflight CHECK，重复拒绝 NULL/空白 identity、NULL/空白
+   channel 与缺失分布式快照；
+4. 原子 ALTER：`event_id NOT NULL`、永久 nonblank CHECK、`channel NOT NULL`、删除 `idx_event_id`、新增
    `uk_outbox_event_channel(event_id, channel)`；
 5. 删除临时 CHECK。topic/target 不增加永久条件约束，LOCAL 行仍合法为空。
 
-临时 CHECK 只用于防止绕过运维步骤，不改变 ADR-0008 的“写入端 + preflight 保证分布式快照完整”口径。
+临时 CHECK 只用于防止绕过运维步骤；永久 `event_id` nonblank CHECK 与复合唯一键共同形成数据库级 delivery
+identity。它们不改变 ADR-0008 的“写入端 + preflight 保证分布式快照完整”口径。
 真 MySQL 测试必须证明坏数据在唯一键置换前被拒绝，修复后升级成功，并能插入同 eventId 的 LOCAL 与
 DISTRIBUTED 两行。
 

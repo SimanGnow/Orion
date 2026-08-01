@@ -106,7 +106,8 @@ fail-loud 并 park，禁止改投当前 broker。切换 Redis/Kafka 前先 drain
 2.3 不支持多 broker 同时活跃。
 
 `LOCAL_FIRST` 需要同一 `event_id` 的两行，因此 U1 expand 先增加新列并保留旧键，U2 contract 才把唯一约束
-切换到 `(event_id, channel)`。该切换是不可逆点。
+切换到 `(event_id, channel)`。U2 preflight 必须拒绝 NULL/空白 `event_id`，V062 随后以 `NOT NULL` 与永久
+nonblank CHECK 固化该 identity；该切换是不可逆点。
 
 ### 2.5 Broker 缺失策略
 

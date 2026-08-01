@@ -7,6 +7,8 @@ import com.orion.event.core.delivery.Channel;
 import jakarta.persistence.Column;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.Index;
+import jakarta.persistence.Table;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
@@ -15,7 +17,7 @@ import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** U1 compatible Java/JPA contract for nullable Outbox delivery snapshots. */
+/** U2 Java/JPA contract for per-channel Outbox delivery snapshots. */
 class OutboxSnapshotContractTest {
 
     @Test
@@ -39,15 +41,17 @@ class OutboxSnapshotContractTest {
     }
 
     @Test
-    void entityMapsExactlyFourNullableSnapshotColumns() {
-        assertColumn("channel", "channel", 16);
+    void entityMapsV062IdentityAndLeavesOnlyOptionalSnapshotsNullable() {
+        assertColumn("eventId", "event_id", 255, false);
+        assertColumn("channel", "channel", 16, false);
         Field channel = requiredField("channel");
         assertThat(channel.getType()).isEqualTo(Channel.class);
         assertThat(channel.getAnnotation(Enumerated.class).value()).isEqualTo(EnumType.STRING);
 
-        assertColumn("transportTarget", "transport_target", 16);
-        assertColumn("topic", "topic", 255);
-        assertColumn("originConsumerId", "origin_consumer_id", 255);
+        assertColumn("transportTarget", "transport_target", 16, true);
+        assertColumn("topic", "topic", 255, true);
+        assertColumn("originConsumerId", "origin_consumer_id", 255, true);
+        assertPerChannelUniqueIndex();
     }
 
     @Test
@@ -64,7 +68,7 @@ class OutboxSnapshotContractTest {
     }
 
     @Test
-    void nullPersistedChannelFallsBackToLegacyEventKind() throws Exception {
+    void legacySourceCompatibilityFallbackDoesNotRelaxV062PersistenceMapping() throws Exception {
         OutboxEvent row = new OutboxEvent();
         row.setEventKind(com.orion.core.outbox.OutboxEventEntity.EventType.INTEGRATION);
 
@@ -83,13 +87,29 @@ class OutboxSnapshotContractTest {
         }
     }
 
-    private static void assertColumn(String fieldName, String columnName, int length) {
+    private static void assertColumn(String fieldName, String columnName, int length, boolean nullable) {
         Field field = requiredField(fieldName);
         Column column = field.getAnnotation(Column.class);
         assertThat(column).as(fieldName + " must be a JPA column").isNotNull();
         assertThat(column.name()).isEqualTo(columnName);
         assertThat(column.length()).isEqualTo(length);
-        assertThat(column.nullable()).isTrue();
+        assertThat(column.nullable()).isEqualTo(nullable);
+    }
+
+    private static void assertPerChannelUniqueIndex() {
+        Table table = OutboxEvent.class.getAnnotation(Table.class);
+        assertThat(table).isNotNull();
+        assertThat(table.indexes())
+                .extracting(Index::name)
+                .contains("uk_outbox_event_channel")
+                .doesNotContain("idx_event_id");
+        assertThat(table.indexes())
+                .filteredOn(index -> index.name().equals("uk_outbox_event_channel"))
+                .singleElement()
+                .satisfies(index -> {
+                    assertThat(index.columnList()).isEqualTo("event_id, channel");
+                    assertThat(index.unique()).isTrue();
+                });
     }
 
     private static void assertReservedSnapshotIsNull(OutboxEvent row) throws Exception {

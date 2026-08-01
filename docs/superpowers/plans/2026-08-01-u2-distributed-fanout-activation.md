@@ -34,7 +34,8 @@ git add docs/superpowers/specs/2026-08-01-u2-distributed-fanout-activation-desig
 git commit -m "docs(2.3-U2): design distributed fan-out activation"
 ```
 
-- U2 is an irreversible phase. Do not execute Task 1 or later until the owner approves the design.
+- U2 is an irreversible phase. Owner approval is recorded in the design; V062 uses owner option A: preflight rejects
+  NULL/blank `event_id`, then the database makes it `NOT NULL` with a permanent nonblank CHECK.
 - Every new behavioral assertion must be observed RED before its production change. Record RED/GREEN commands and
   failure reasons for the acceptance report.
 
@@ -62,6 +63,7 @@ git commit -m "docs(2.3-U2): design distributed fan-out activation"
 - Create: `orion-outbox/orion-outbox-jpa/src/main/resources/db/migration/V2_0_0_062__outbox_delivery_contract.sql`
 - Create: `orion-integration-test/src/test/java/com/orion/it/outbox/OutboxDeliveryContractMigrationIT.java`
 - Modify: `orion-outbox/orion-outbox-jpa/src/main/java/com/orion/outbox/jpa/entity/OutboxEvent.java`
+- Modify: `orion-integration-test/src/test/java/com/orion/it/flyway/FlywayBaselineIT.java`
 - Modify: `document/project-refactor-plan/migration/2.3-unified-event-bus-upgrade.md`
 
 - [ ] Write a compiling resource-level RED that requires both SQL resources and asserts the migration contains a
@@ -71,12 +73,13 @@ git commit -m "docs(2.3-U2): design distributed fan-out activation"
   emit non-terminal DISTRIBUTED rows with blank topic/target, and contain no generic topic mutation.
 - [ ] Add a minimal V062 text skeleton and make only the resource shape test GREEN.
 - [ ] Add true-MySQL behavioral RED cases incrementally:
-  1. a null/invalid distributed snapshot prevents contract activation before unique-key replacement;
+  1. a null/blank `event_id` or invalid distributed snapshot prevents contract activation before unique-key replacement;
   2. a clean preflight permits V062;
   3. channel becomes non-null;
   4. the old unique index disappears and the new composite unique index exists;
   5. the same event ID accepts one LOCAL plus one DISTRIBUTED row but rejects duplicate same-channel rows.
-- [ ] Implement V062 with a temporary preflight CHECK followed by the composite contract ALTER and CHECK removal.
+- [ ] Implement V062 with a temporary preflight CHECK, then `event_id NOT NULL` plus a permanent nonblank CHECK,
+  followed by the composite contract ALTER and temporary CHECK removal.
   Confirm bad-data failure leaves `idx_event_id` in place.
 - [ ] Change the entity table index metadata and channel nullability to match V062.
 - [ ] Update the migration guide with the executable script path, required audit output, and roll-forward warning.

@@ -24,7 +24,7 @@ import java.time.Instant;
  */
 @Entity
 @Table(name = "outbox_event", indexes = {
-    @Index(name = "idx_event_id", columnList = "event_id", unique = true),
+    @Index(name = "uk_outbox_event_channel", columnList = "event_id, channel", unique = true),
     // P0-3: worker_id 抢占查询（recoverStaleProcessing 等）
     @Index(name = "idx_outbox_worker_state", columnList = "worker_id, state"),
     // P0-5: 补偿调度 INIT/FAILED 主路径
@@ -44,7 +44,8 @@ public class OutboxEvent implements OutboxEventEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    /** 事件ID */
+    /** U2 durable delivery identity; V062 makes null/blank values illegal. */
+    @Column(name = "event_id", length = 255, nullable = false)
     private String eventId;
 
     /** 事件完整类名 */
@@ -84,11 +85,9 @@ public class OutboxEvent implements OutboxEventEntity {
     @ColumnDefault("0")
     private long sequenceNo = 0L;
 
-    /**
-     * 实际投递通道快照。U1 仅固化既有单通道拓扑；混版旧 writer 可留下 null。
-     */
+    /** Actual delivery channel snapshot; V062 makes it part of the durable identity. */
     @Enumerated(EnumType.STRING)
-    @Column(name = "channel", length = 16)
+    @Column(name = "channel", length = 16, nullable = false)
     private Channel channel;
 
     /** 分布式传输适配器快照；U1 可空且不写入。 */
