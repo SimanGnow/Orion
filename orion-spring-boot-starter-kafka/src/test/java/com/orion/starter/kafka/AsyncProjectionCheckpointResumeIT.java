@@ -1,11 +1,14 @@
 package com.orion.starter.kafka;
 
+import com.orion.api.annotation.Published;
 import com.orion.api.annotation.Subscribe;
+import com.orion.api.event.Delivery;
 import com.orion.api.event.data.IntegrationEventData;
 import com.orion.core.event.integration.IntegrationEvent;
 import com.orion.event.core.codec.EventJsonCodec;
 import com.orion.event.core.receive.EventTopicProvider;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
+import com.orion.event.core.registry.RegisteredEvent;
 import com.orion.eventbus.kafka.codec.GsonEventJsonCodec;
 import com.orion.projection.Projection;
 import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
@@ -316,6 +319,8 @@ class AsyncProjectionCheckpointResumeIT {
     // --- fixtures ---
 
     @Subscribe(TOPIC)
+    @Published(delivery = Delivery.DISTRIBUTED, topic = TOPIC)
+    @RegisteredEvent(type = TOPIC, version = 1)
     static class ResumeEvent extends IntegrationEvent {
         private final String arId;
 
@@ -352,10 +357,12 @@ class AsyncProjectionCheckpointResumeIT {
     static class ResumeEventData implements IntegrationEventData<ResumeEvent> {
         private final ResumeEvent payload;
         private final String eventId;
+        private final Instant timestamp;
 
         ResumeEventData(ResumeEvent payload) {
             this.payload = payload;
             this.eventId = "env-" + UUID.randomUUID();
+            this.timestamp = Instant.now();
         }
 
         @Override
@@ -365,7 +372,7 @@ class AsyncProjectionCheckpointResumeIT {
 
         @Override
         public Instant getTimestamp() {
-            return Instant.now();
+            return timestamp;
         }
 
         @Override
