@@ -25,9 +25,14 @@
 mvn -q clean test-compile
 mvn -q -pl orion-integration-test -am \
   -Dtest=U5IntegrationRetirementGuardTest \
-  -Dsurefire.failIfNoSpecifiedTests=false test
+  -Dsurefire.failIfNoSpecifiedTests=false \
+  -DargLine="-javaagent:/Users/simanone/.m2/repository/net/bytebuddy/byte-buddy-agent/1.15.4/byte-buddy-agent-1.15.4.jar" test
+mvn -q \
+  -DargLine="-javaagent:/Users/simanone/.m2/repository/net/bytebuddy/byte-buddy-agent/1.15.4/byte-buddy-agent-1.15.4.jar" test
 ```
 
-结果：clean 全 Reactor test-compile 通过；U5 retirement guard **3 / 0 / 0 / 0**。
+结果：clean 全 Reactor test-compile 通过；U5 retirement guard **3 / 0 / 0 / 0**；全 Reactor 测试
+**479 / 0 / 0 / 0**（其中 `orion-integration-test` **259 / 0 / 0 / 0**）。显式 Byte Buddy agent
+用于避免受限环境下 Mockito 自附加 agent 失败。
 
 U5 之后仍需执行 U6 的 LOCAL_FIRST/receipt 约束和 U7 的终态 parser、性能及冻结 manifest 门禁。

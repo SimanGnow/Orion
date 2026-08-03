@@ -42,12 +42,10 @@ class NeutralSendingRouteIsolationTest {
             "com.orion.outbox.core.compensator.CompensationExecutor";
     private static final List<String> SNAPSHOT_ROUTE_INPUTS = List.of(
             DELIVERY_PLANNER,
-            "com.orion.event.core.metadata.MetadataResolver",
-            "com.orion.event.core.integration.TopicResolver");
+            "com.orion.event.core.metadata.MetadataResolver");
 
     private static final List<String> CLOSED_ROUTE_TYPES = List.of(
             "com.orion.event.bus.EventBus",
-            "com.orion.eventbus.inmemory.SimpleEventBusManager",
             "com.orion.outbox.jpa.event.process.DomainEventBatchProcessor",
             "com.orion.core.event.domain.TransactionCommittedEventPublisher",
             "com.orion.spring.event.DefaultTransactionCommittedEventPublisher",
@@ -138,8 +136,7 @@ class NeutralSendingRouteIsolationTest {
         for (String dispatchType : List.of(
                 CHANNEL_PUBLISHER,
                 "com.orion.outbox.core.port.OutboxChannelPublisher",
-                BUS_IMPLEMENTATION,
-                "com.orion.event.bus.DomainEventBus")) {
+                BUS_IMPLEMENTATION)) {
             noClasses()
                     .that().haveFullyQualifiedName(DURABLE_PUBLISHER)
                     .should().dependOnClassesThat().haveFullyQualifiedName(dispatchType)
@@ -175,14 +172,6 @@ class NeutralSendingRouteIsolationTest {
             }
         }
 
-        for (String legacyPayloadEvent : List.of(
-                "com.orion.spring.event.domain.DomainEventTransactionCommittedEvent",
-                "com.orion.spring.event.integration.IntegrationEventTransactionCommittedEvent")) {
-            noClasses()
-                    .that().haveFullyQualifiedName(DURABLE_PUBLISHER)
-                    .should().dependOnClassesThat().haveFullyQualifiedName(legacyPayloadEvent)
-                    .check(PRODUCTION_CLASSES);
-        }
     }
 
     @Test
@@ -199,8 +188,6 @@ class NeutralSendingRouteIsolationTest {
 
         for (String legacyDispatchType : List.of(
                 "com.orion.event.bus.EventBus",
-                "com.orion.event.bus.DomainEventBus",
-                "com.orion.event.bus.IntegrationEventBus",
                 "com.orion.outbox.core.service.OutboxEventMapper")) {
             noClasses()
                     .that().haveFullyQualifiedName(SNAPSHOT_COMPENSATOR)
@@ -227,7 +214,7 @@ class NeutralSendingRouteIsolationTest {
     @Test
     void eventBusAndCodecShapesStaySerializerAndRouteNeutral() {
         assertThat(Arrays.stream(EventBus.class.getDeclaredMethods()).map(Method::getName))
-                .containsExactlyInAnyOrder("domain", "integration", "publish");
+                .containsExactly("publish");
         assertThat(Arrays.stream(EventJsonCodec.class.getDeclaredMethods())
                 .flatMap(method -> Arrays.stream(method.getParameterTypes())))
                 .noneMatch(type -> type.getName().startsWith("com.google.gson"));
