@@ -4,9 +4,9 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.orion.api.event.DomainEvent;
 import com.orion.api.event.data.EventData;
-import com.orion.event.bus.EventBusImplementation;
 import com.orion.event.core.delivery.Channel;
 import com.orion.event.core.delivery.OutboxDelivery;
+import com.orion.event.transport.EventTransport;
 import com.orion.eventbus.kafka.KafkaEventBus;
 import com.orion.eventbus.kafka.config.OrionEventBusKafkaAutoConfig;
 import com.orion.starter.autoconfigure.OrionAutoConfig;
@@ -73,9 +73,9 @@ class KafkaNeutralPublisherFidelityIT {
 
         runner.run(context -> {
             assertThat(context).hasNotFailed();
-            assertThat(context).hasSingleBean(EventBusImplementation.class);
-            EventBusImplementation eventBus = context.getBean(EventBusImplementation.class);
-            assertThat(eventBus).isInstanceOf(KafkaEventBus.class);
+            assertThat(context).hasSingleBean(EventTransport.class);
+            EventTransport eventTransport = context.getBean(EventTransport.class);
+            assertThat(eventTransport).isInstanceOf(KafkaEventBus.class);
 
             KafkaFidelityEvent payload = new KafkaFidelityEvent(
                     "event-kafka-fidelity", "aggregate-kafka", RAISED_AT, "accepted");
@@ -89,7 +89,7 @@ class KafkaNeutralPublisherFidelityIT {
                     6,
                     "kafka-origin");
 
-            eventBus.publish(delivery);
+            eventTransport.send(delivery);
 
             ConsumerRecord<String, String> record = consumeRecord("event-kafka-fidelity");
             assertThat(record).isNotNull();

@@ -475,10 +475,6 @@ class ProjectionRedisFidelityIT {
             return mock(WorkerIdGenerator.class);
         }
 
-        @Bean
-        com.orion.event.bus.EventBus eventBus() {
-            return mock(com.orion.event.bus.EventBus.class);
-        }
     }
 
     // ---------- 断言辅助 ----------
@@ -688,9 +684,5 @@ class ProjectionRedisFidelityIT {
             return mock(WorkerIdGenerator.class);
         }
 
-        @Bean
-        com.orion.event.bus.EventBus eventBus() {
-            return mock(com.orion.event.bus.EventBus.class);
-        }
     }
 }

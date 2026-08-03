@@ -1,7 +1,7 @@
 package com.orion.outbox.jpa.config;
 
-import com.orion.event.bus.EventBusImplementation;
 import com.orion.lock.DistributedLock;
+import com.orion.event.transport.EventTransport;
 import com.orion.outbox.core.port.DefaultWorkerIdGenerator;
 import com.orion.outbox.core.port.OutboxChannelPublisher;
 import com.orion.outbox.core.port.OutboxDeliveryReader;
@@ -132,11 +132,11 @@ public class OutboxJpaAutoConfig {
     @ConditionalOnMissingBean(OutboxChannelPublisher.class)
     public DefaultOutboxChannelPublisher defaultOutboxChannelPublisher(
             com.orion.event.core.domain.EventDispatcher eventDispatcher,
-            ObjectProvider<EventBusImplementation> distributedPublishers) {
-        List<EventBusImplementation> candidates = distributedPublishers.orderedStream().toList();
+            ObjectProvider<EventTransport> distributedPublishers) {
+        List<EventTransport> candidates = distributedPublishers.orderedStream().toList();
         if (candidates.size() > 1) {
             throw new IllegalStateException(
-                    "At most one EventBusImplementation may be active for U2 snapshot dispatch; found "
+                    "At most one EventTransport may be active for U2 snapshot dispatch; found "
                             + candidates.size());
         }
         return new DefaultOutboxChannelPublisher(

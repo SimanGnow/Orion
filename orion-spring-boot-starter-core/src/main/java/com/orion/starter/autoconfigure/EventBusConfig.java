@@ -58,6 +58,7 @@ public class EventBusConfig {
     @Bean
     @Primary
     @ConditionalOnMissingBean(com.orion.event.bus.EventBus.class)
+    @Deprecated(forRemoval = true)
     public EventBus eventBus(
                              ObjectProvider<DurableEventPublisher> durableEventPublisherProvider) {
         return event -> {

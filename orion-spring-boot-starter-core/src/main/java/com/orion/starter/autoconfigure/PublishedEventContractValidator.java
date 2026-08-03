@@ -3,8 +3,8 @@ package com.orion.starter.autoconfigure;
 import com.orion.api.annotation.Published;
 import com.orion.api.event.Delivery;
 import com.orion.api.domain.AggregateRoot;
-import com.orion.event.bus.EventBusImplementation;
 import com.orion.event.core.registry.RegisteredEvent;
+import com.orion.event.transport.EventTransport;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.config.BeanDefinition;
@@ -29,7 +29,7 @@ import java.util.Set;
  *   <li>`@Published(delivery≠LOCAL)` 必带 `@RegisteredEvent`（schemaVersion 锚点，ADR-0003 §2.3 裁决三）。</li>
  *   <li>`@Published(delivery≠LOCAL)` 事件字段类型不得引用聚合/领域内部类型（`AggregateRoot` 子类型 /
  *       JPA `@Entity` / `*.domain..` 包），须为值对象/DTO/JDK 类型（10 §7.4.3 契约稳定性）。</li>
- *   <li>`@Published(DISTRIBUTED)` 必须恰有一个中性 `EventBusImplementation`；legacy integration bus 不计入。</li>
+ *   <li>`@Published(DISTRIBUTED)` 必须恰有一个中性 `EventTransport`；legacy integration bus 不计入。</li>
  *   <li>`@Published(LOCAL_FIRST)` 在 U2 一律拒绝，待 U6 receipt 语义启用后才可开放。</li>
  * </ol>
  *
@@ -73,7 +73,7 @@ public class PublishedEventContractValidator implements SmartInitializingSinglet
 
         List<String> violations = new ArrayList<>();
         List<String> neutralBrokerBeanNames = new ArrayList<>(
-                applicationContext.getBeansOfType(EventBusImplementation.class).keySet());
+                applicationContext.getBeansOfType(EventTransport.class).keySet());
         for (Class<?> eventClass : publishedEvents) {
             validateContract(eventClass, neutralBrokerBeanNames, violations);
         }
@@ -189,7 +189,7 @@ public class PublishedEventContractValidator implements SmartInitializingSinglet
         }
         if (delivery == Delivery.DISTRIBUTED && neutralBrokerBeanNames.size() != 1) {
             violations.add(className + ": @Published(delivery=DISTRIBUTED) requires exactly one "
-                    + "EventBusImplementation, found " + neutralBrokerBeanNames.size()
+                    + "EventTransport, found " + neutralBrokerBeanNames.size()
                     + " (beans=" + neutralBrokerBeanNames + ")");
         }
     }

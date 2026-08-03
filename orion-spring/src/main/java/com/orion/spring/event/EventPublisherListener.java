@@ -1,9 +1,9 @@
 package com.orion.spring.event;
 
 import com.orion.event.bus.EventBus;
-import com.orion.event.bus.TransportTargetMismatchException;
 import com.orion.event.core.delivery.OutboxDelivery;
 import com.orion.event.core.delivery.OutboxDeliveryKey;
+import com.orion.event.transport.TransportTargetMismatchException;
 import com.orion.outbox.core.port.OutboxChannelPublisher;
 import com.orion.outbox.core.port.OutboxDeliveryReader;
 import com.orion.outbox.core.port.WorkerIdGenerator;
@@ -31,6 +31,7 @@ public class EventPublisherListener {
     private final OutboxChannelPublisher outboxChannelPublisher;
 
     /** 保留 U2 之前的构造形状以兼容源码；旧派发路径已在 U2 中禁用。 */
+    @Deprecated(forRemoval = true)
     public EventPublisherListener(
             EventBus eventBus,
             OutboxEventService outboxEventService,
@@ -48,6 +49,7 @@ public class EventPublisherListener {
     }
 
     /** 保留 U2 之前的构造形状以兼容源码；EventBus 有意不再使用。 */
+    @Deprecated(forRemoval = true)
     public EventPublisherListener(
             EventBus eventBus,
             OutboxEventService outboxEventService,

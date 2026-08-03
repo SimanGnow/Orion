@@ -1,7 +1,7 @@
 package com.orion.event.core.delivery;
 
 import com.orion.api.event.DomainEvent;
-import com.orion.event.bus.TransportTargetMismatchException;
+import com.orion.event.transport.TransportTargetMismatchException;
 
 import java.time.Instant;
 import java.util.Objects;

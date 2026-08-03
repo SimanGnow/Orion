@@ -1,10 +1,10 @@
 package com.orion.outbox.core.service;
 
-import com.orion.event.bus.EventBusImplementation;
 import com.orion.event.core.delivery.Channel;
 import com.orion.event.core.delivery.DomainEventDataSnapshot;
 import com.orion.event.core.delivery.OutboxDelivery;
 import com.orion.event.core.domain.EventDispatcher;
+import com.orion.event.transport.EventTransport;
 import com.orion.outbox.core.port.OutboxChannelPublisher;
 
 import java.util.Objects;
@@ -15,14 +15,14 @@ import java.util.Objects;
 public final class DefaultOutboxChannelPublisher implements OutboxChannelPublisher {
 
     private final EventDispatcher eventDispatcher;
-    private final EventBusImplementation distributedPublisher;
+    private final EventTransport distributedPublisher;
 
     /**
      * @param distributedPublisher 唯一活动的中性 broker publisher；仅使用 LOCAL 的应用可为空
      */
     public DefaultOutboxChannelPublisher(
             EventDispatcher eventDispatcher,
-            EventBusImplementation distributedPublisher) {
+            EventTransport distributedPublisher) {
         this.eventDispatcher = Objects.requireNonNull(eventDispatcher, "eventDispatcher must not be null");
         this.distributedPublisher = distributedPublisher;
     }
@@ -45,7 +45,7 @@ public final class DefaultOutboxChannelPublisher implements OutboxChannelPublish
             if (distributedPublisher == null) {
                 throw new IllegalStateException("No distributed broker publisher is configured");
             }
-            distributedPublisher.publish(delivery);
+            distributedPublisher.send(delivery);
             return;
         }
         throw new IllegalArgumentException("Unsupported delivery channel: " + channel);

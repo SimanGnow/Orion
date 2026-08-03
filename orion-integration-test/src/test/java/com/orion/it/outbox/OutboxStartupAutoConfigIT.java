@@ -1,9 +1,9 @@
 package com.orion.it.outbox;
 
 import com.orion.core.outbox.OutboxEventEntity.EventState;
-import com.orion.event.bus.EventBusImplementation;
 import com.orion.event.core.delivery.Channel;
 import com.orion.event.core.delivery.OutboxDelivery;
+import com.orion.event.transport.EventTransport;
 import com.orion.it.fixture.MySqlContainerFixture;
 import com.orion.outbox.core.port.OutboxChannelPublisher;
 import com.orion.outbox.core.port.OutboxDeliveryReader;
@@ -143,16 +143,16 @@ class OutboxStartupAutoConfigIT {
                 .isNotNull();
     }
 
-    static final class RecordingNeutralBroker implements EventBusImplementation {
+    static final class RecordingNeutralBroker implements EventTransport {
         private final List<OutboxDelivery> deliveries = new ArrayList<>();
 
         @Override
-        public void publish(OutboxDelivery delivery) {
+        public void send(OutboxDelivery delivery) {
             deliveries.add(delivery);
         }
 
         @Override
-        public String type() {
+        public String transportTarget() {
             return "kafka";
         }
     }

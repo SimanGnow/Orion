@@ -2,10 +2,10 @@ package com.orion.it.event;
 
 import com.orion.api.event.DomainEvent;
 import com.orion.api.event.data.EventData;
-import com.orion.event.bus.TransportTargetMismatchException;
 import com.orion.event.core.delivery.Channel;
 import com.orion.event.core.delivery.OutboxDelivery;
 import com.orion.event.core.delivery.PublishedEventEnvelope;
+import com.orion.event.transport.TransportTargetMismatchException;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;

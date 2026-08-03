@@ -105,7 +105,7 @@ public final class DefaultDurableEventPublisher implements DurableEventPublisher
             }
             if (key.channel() == Channel.DISTRIBUTED && !distributedDeliveryEnabled) {
                 throw new IllegalStateException(
-                        "DISTRIBUTED delivery requires exactly one EventBusImplementation in U2");
+                        "DISTRIBUTED delivery requires exactly one EventTransport in U2");
             }
             EnumSet<Channel> channels = channelsByEventId.computeIfAbsent(
                     key.eventId(), ignored -> EnumSet.noneOf(Channel.class));

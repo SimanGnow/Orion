@@ -2,10 +2,10 @@ package com.orion.it.outbox;
 
 import com.orion.api.event.DomainEvent;
 import com.orion.api.event.data.EventData;
-import com.orion.event.bus.TransportTargetMismatchException;
 import com.orion.event.core.delivery.Channel;
 import com.orion.event.core.delivery.OutboxDelivery;
 import com.orion.event.core.delivery.OutboxDeliveryKey;
+import com.orion.event.transport.TransportTargetMismatchException;
 import com.orion.outbox.core.compensator.CompensationExecutor;
 import com.orion.outbox.core.port.OutboxChannelPublisher;
 import com.orion.outbox.core.port.OutboxDeliveryReader;

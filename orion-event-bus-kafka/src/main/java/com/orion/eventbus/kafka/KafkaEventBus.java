@@ -1,9 +1,9 @@
 package com.orion.eventbus.kafka;
 
-import com.orion.event.bus.EventBusImplementation;
 import com.orion.event.core.codec.EventJsonCodec;
 import com.orion.event.core.delivery.OutboxDelivery;
 import com.orion.event.core.delivery.PublishedEventEnvelope;
+import com.orion.event.transport.EventTransport;
 import com.orion.eventbus.kafka.config.properties.KafkaEventBusProperties;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.producer.ProducerRecord;
@@ -30,7 +30,7 @@ import java.util.concurrent.ExecutionException;
  * <p>U4 后发布与消费适配器仅依赖 API/event-core 契约，不依赖事件实现基类。
  */
 @Slf4j
-public class KafkaEventBus implements EventBusImplementation {
+public class KafkaEventBus implements EventTransport {
 
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final KafkaEventBusProperties properties;
@@ -44,13 +44,13 @@ public class KafkaEventBus implements EventBusImplementation {
     }
 
     @Override
-    public String type() {
+    public String transportTarget() {
         return "kafka";
     }
 
     @Override
-    public void publish(OutboxDelivery delivery) {
-        PublishedEventEnvelope<?> envelope = PublishedEventEnvelope.from(delivery, type());
+    public void send(OutboxDelivery delivery) {
+        PublishedEventEnvelope<?> envelope = PublishedEventEnvelope.from(delivery, transportTarget());
         String payload = codec.encode(envelope);
         String topic = properties.buildTopic(envelope.topic());
         ProducerRecord<String, String> record =

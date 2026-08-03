@@ -1,7 +1,7 @@
 package com.orion.it.event;
 
-import com.orion.event.bus.EventBusImplementation;
 import com.orion.event.core.delivery.OutboxDelivery;
+import com.orion.event.transport.EventTransport;
 import com.orion.starter.autoconfigure.OrionAutoConfig;
 import com.orion.starter.autoconfigure.PublishedEventContractValidator;
 import org.junit.jupiter.api.DisplayName;
@@ -114,7 +114,7 @@ class PublishedEventContractValidatorIT {
                     assertThat(ctx).hasFailed();
                     assertThat(ctx.getStartupFailure())
                             .hasMessageContaining("exactly one")
-                            .hasMessageContaining("EventBusImplementation");
+                            .hasMessageContaining("EventTransport");
                 });
     }
 
@@ -148,7 +148,7 @@ class PublishedEventContractValidatorIT {
                     assertThat(ctx).hasFailed();
                     assertThat(ctx.getStartupFailure())
                             .hasMessageContaining("exactly one")
-                            .hasMessageContaining("EventBusImplementation");
+                            .hasMessageContaining("EventTransport");
                 });
     }
 
@@ -175,7 +175,7 @@ class PublishedEventContractValidatorIT {
     @Configuration(proxyBeanMethods = false)
     static class OneNeutralBrokerConfig {
         @org.springframework.context.annotation.Bean
-        EventBusImplementation oneNeutralBroker() {
+        EventTransport oneNeutralBroker() {
             return new FakeNeutralBroker("test-broker");
         }
     }
@@ -183,19 +183,19 @@ class PublishedEventContractValidatorIT {
     @Configuration(proxyBeanMethods = false)
     static class TwoNeutralBrokersConfig {
         @org.springframework.context.annotation.Bean
-        EventBusImplementation firstNeutralBroker() {
+        EventTransport firstNeutralBroker() {
             return new FakeNeutralBroker("first-test-broker");
         }
 
         @org.springframework.context.annotation.Bean
-        EventBusImplementation secondNeutralBroker() {
+        EventTransport secondNeutralBroker() {
             return new FakeNeutralBroker("second-test-broker");
         }
     }
 
-    private record FakeNeutralBroker(String type) implements EventBusImplementation {
+    private record FakeNeutralBroker(String transportTarget) implements EventTransport {
         @Override
-        public void publish(OutboxDelivery delivery) {
+        public void send(OutboxDelivery delivery) {
             throw new AssertionError("startup capability fixture must not publish");
         }
     }

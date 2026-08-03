@@ -1,8 +1,8 @@
 package com.orion.outbox.core.compensator;
 
-import com.orion.event.bus.TransportTargetMismatchException;
 import com.orion.event.core.delivery.OutboxDelivery;
 import com.orion.event.core.delivery.OutboxDeliveryKey;
+import com.orion.event.transport.TransportTargetMismatchException;
 import com.orion.outbox.core.port.OutboxChannelPublisher;
 import com.orion.outbox.core.port.OutboxDeliveryReader;
 import com.orion.outbox.core.port.WorkerIdGenerator;

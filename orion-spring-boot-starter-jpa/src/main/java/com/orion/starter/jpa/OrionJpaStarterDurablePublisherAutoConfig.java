@@ -1,9 +1,9 @@
 package com.orion.starter.jpa;
 
 import com.orion.core.event.domain.TransactionCommittedEventPublisher;
-import com.orion.event.bus.EventBusImplementation;
 import com.orion.event.core.delivery.DeliveryPlanner;
 import com.orion.event.core.delivery.DurableEventPublisher;
+import com.orion.event.transport.EventTransport;
 import com.orion.outbox.core.port.OutboxDeliveryWriter;
 import com.orion.spring.event.DefaultDurableEventPublisher;
 import org.springframework.beans.factory.ObjectProvider;
@@ -32,20 +32,20 @@ public class OrionJpaStarterDurablePublisherAutoConfig {
             DeliveryPlanner deliveryPlanner,
             OutboxDeliveryWriter outboxDeliveryWriter,
             TransactionCommittedEventPublisher transactionCommittedEventPublisher,
-            ObjectProvider<EventBusImplementation> distributedPublishers) {
+            ObjectProvider<EventTransport> distributedPublishers) {
         boolean distributedDeliveryEnabled = resolveSingleDistributedPublisher(
                 distributedPublishers, "durable publishing") != null;
         return new DefaultDurableEventPublisher(
                 deliveryPlanner, outboxDeliveryWriter, transactionCommittedEventPublisher, distributedDeliveryEnabled);
     }
 
-    private static EventBusImplementation resolveSingleDistributedPublisher(
-            ObjectProvider<EventBusImplementation> distributedPublishers,
+    private static EventTransport resolveSingleDistributedPublisher(
+            ObjectProvider<EventTransport> distributedPublishers,
             String usage) {
-        List<EventBusImplementation> candidates = distributedPublishers.orderedStream().toList();
+        List<EventTransport> candidates = distributedPublishers.orderedStream().toList();
         if (candidates.size() > 1) {
             throw new IllegalStateException(
-                    "At most one EventBusImplementation may be active for U2 " + usage + "; found "
+                    "At most one EventTransport may be active for U2 " + usage + "; found "
                             + candidates.size());
         }
         return candidates.isEmpty() ? null : candidates.getFirst();

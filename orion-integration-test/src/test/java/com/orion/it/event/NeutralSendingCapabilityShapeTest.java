@@ -3,6 +3,7 @@ package com.orion.it.event;
 import com.orion.api.event.DomainEvent;
 import com.orion.event.core.delivery.DeliveryPlanner;
 import com.orion.event.core.delivery.OutboxDelivery;
+import com.orion.event.transport.EventTransport;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
@@ -25,16 +26,16 @@ class NeutralSendingCapabilityShapeTest {
             "com.orion.event.core.delivery.DefaultDeliveryPlanner";
     private static final String PUBLISHED_ENVELOPE =
             "com.orion.event.core.delivery.PublishedEventEnvelope";
-    private static final String BUS_IMPLEMENTATION =
-            "com.orion.event.bus.EventBusImplementation";
+    private static final String EVENT_TRANSPORT =
+            "com.orion.event.transport.EventTransport";
     private static final String TARGET_MISMATCH =
-            "com.orion.event.bus.TransportTargetMismatchException";
+            "com.orion.event.transport.TransportTargetMismatchException";
 
     @Test
     void exposesApprovedNeutralSendingShapes() throws Exception {
         Class<?> planner = loadRequiredClass(DEFAULT_PLANNER);
         Class<?> envelope = loadRequiredClass(PUBLISHED_ENVELOPE);
-        Class<?> busImplementation = loadRequiredClass(BUS_IMPLEMENTATION);
+        Class<?> eventTransport = loadRequiredClass(EVENT_TRANSPORT);
         Class<?> mismatch = loadRequiredClass(TARGET_MISMATCH);
 
         assertThat(DeliveryPlanner.class).isAssignableFrom(planner);
@@ -69,17 +70,17 @@ class NeutralSendingCapabilityShapeTest {
         assertThat(Modifier.isStatic(factory.getModifiers())).isTrue();
         assertThat(factory.getReturnType()).isEqualTo(envelope);
 
-        assertThat(busImplementation.isInterface()).isTrue();
-        List<Method> abstractMethods = Arrays.stream(busImplementation.getDeclaredMethods())
+        assertThat(eventTransport.isInterface()).isTrue();
+        List<Method> abstractMethods = Arrays.stream(eventTransport.getDeclaredMethods())
                 .filter(method -> Modifier.isAbstract(method.getModifiers()))
                 .toList();
         assertThat(abstractMethods).extracting(Method::getName)
-                .containsExactlyInAnyOrder("type", "publish");
-        Method type = busImplementation.getDeclaredMethod("type");
-        Method publish = busImplementation.getDeclaredMethod("publish", OutboxDelivery.class);
-        assertThat(type.getReturnType()).isEqualTo(String.class);
-        assertThat(publish.getReturnType()).isEqualTo(void.class);
-        assertThat(publish.getGenericParameterTypes()).containsExactly(OutboxDelivery.class);
+                .containsExactlyInAnyOrder("transportTarget", "send");
+        Method transportTarget = eventTransport.getDeclaredMethod("transportTarget");
+        Method send = eventTransport.getDeclaredMethod("send", OutboxDelivery.class);
+        assertThat(transportTarget.getReturnType()).isEqualTo(String.class);
+        assertThat(send.getReturnType()).isEqualTo(void.class);
+        assertThat(send.getGenericParameterTypes()).containsExactly(OutboxDelivery.class);
 
         assertThat(RuntimeException.class).isAssignableFrom(mismatch);
         assertThat(mismatch.getConstructor(String.class)).isNotNull();
@@ -92,12 +93,12 @@ class NeutralSendingCapabilityShapeTest {
                 .importPackages("com.orion.event");
 
         assertThat(productionClasses.stream().map(javaClass -> javaClass.getName()))
-                .contains(DEFAULT_PLANNER, PUBLISHED_ENVELOPE, BUS_IMPLEMENTATION, TARGET_MISMATCH);
+                .contains(DEFAULT_PLANNER, PUBLISHED_ENVELOPE, EVENT_TRANSPORT, TARGET_MISMATCH);
 
         noClasses()
                 .that().haveFullyQualifiedName(DEFAULT_PLANNER)
                 .or().haveFullyQualifiedName(PUBLISHED_ENVELOPE)
-                .or().haveFullyQualifiedName(BUS_IMPLEMENTATION)
+                .or().haveFullyQualifiedName(EVENT_TRANSPORT)
                 .or().haveFullyQualifiedName(TARGET_MISMATCH)
                 .should().dependOnClassesThat().resideInAnyPackage(
                         "org.springframework..",

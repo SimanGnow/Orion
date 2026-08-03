@@ -1,9 +1,9 @@
 package com.orion.starter.jpa;
 
 import com.orion.core.event.domain.TransactionCommittedEventPublisher;
-import com.orion.event.bus.EventBusImplementation;
 import com.orion.event.core.delivery.DefaultDeliveryPlanner;
 import com.orion.event.core.delivery.DeliveryPlanner;
+import com.orion.event.transport.EventTransport;
 import com.orion.event.core.domain.EventHandlerRegistry;
 import com.orion.event.core.receive.ReceivedEventRepository;
 import com.orion.spring.event.DefaultTransactionCommittedEventPublisher;
@@ -59,12 +59,12 @@ public class OrionJpaStarterAutoConfig {
 
     @Bean
     @ConditionalOnMissingBean(DeliveryPlanner.class)
-    public DeliveryPlanner deliveryPlanner(ObjectProvider<EventBusImplementation> distributedPublishers) {
-        EventBusImplementation distributedPublisher = resolveSingleDistributedPublisher(
+    public DeliveryPlanner deliveryPlanner(ObjectProvider<EventTransport> distributedPublishers) {
+        EventTransport distributedPublisher = resolveSingleDistributedPublisher(
                 distributedPublishers, "delivery planning");
-        String transportTarget = distributedPublisher == null ? null : distributedPublisher.type();
+        String transportTarget = distributedPublisher == null ? null : distributedPublisher.transportTarget();
         if (transportTarget != null && transportTarget.isBlank()) {
-            throw new IllegalStateException("EventBusImplementation.type() must not be blank");
+            throw new IllegalStateException("EventTransport.transportTarget() must not be blank");
         }
         return new DefaultDeliveryPlanner(transportTarget);
     }
@@ -76,13 +76,13 @@ public class OrionJpaStarterAutoConfig {
         return new DefaultTransactionCommittedEventPublisher(applicationEventPublisher);
     }
 
-    private static EventBusImplementation resolveSingleDistributedPublisher(
-            ObjectProvider<EventBusImplementation> distributedPublishers,
+    private static EventTransport resolveSingleDistributedPublisher(
+            ObjectProvider<EventTransport> distributedPublishers,
             String usage) {
-        List<EventBusImplementation> candidates = distributedPublishers.orderedStream().toList();
+        List<EventTransport> candidates = distributedPublishers.orderedStream().toList();
         if (candidates.size() > 1) {
             throw new IllegalStateException(
-                    "At most one EventBusImplementation may be active for U2 " + usage + "; found "
+                    "At most one EventTransport may be active for U2 " + usage + "; found "
                             + candidates.size());
         }
         return candidates.isEmpty() ? null : candidates.getFirst();

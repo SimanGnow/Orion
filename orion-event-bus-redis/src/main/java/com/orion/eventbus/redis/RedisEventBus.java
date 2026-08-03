@@ -1,9 +1,9 @@
 package com.orion.eventbus.redis;
 
-import com.orion.event.bus.EventBusImplementation;
 import com.orion.event.core.codec.EventJsonCodec;
 import com.orion.event.core.delivery.OutboxDelivery;
 import com.orion.event.core.delivery.PublishedEventEnvelope;
+import com.orion.event.transport.EventTransport;
 import com.orion.eventbus.redis.config.properties.RedisStreamProperties;
 import lombok.extern.slf4j.Slf4j;
 
@@ -25,7 +25,7 @@ import lombok.extern.slf4j.Slf4j;
  * {@code payload.getTopic()}（API {@code @Subscribe} 或核心事件基类的类名 fallback）。
  */
 @Slf4j
-public class RedisEventBus implements EventBusImplementation {
+public class RedisEventBus implements EventTransport {
 
     private final RedisStreamService redisStreamService;
     private final RedisStreamProperties properties;
@@ -39,13 +39,13 @@ public class RedisEventBus implements EventBusImplementation {
     }
 
     @Override
-    public String type() {
+    public String transportTarget() {
         return "redis";
     }
 
     @Override
-    public void publish(OutboxDelivery delivery) {
-        PublishedEventEnvelope<?> envelope = PublishedEventEnvelope.from(delivery, type());
+    public void send(OutboxDelivery delivery) {
+        PublishedEventEnvelope<?> envelope = PublishedEventEnvelope.from(delivery, transportTarget());
         String eventStr = codec.encode(envelope);
         String key = properties.buildStreamKey(envelope.topic());
         redisStreamService.sendMessage(key, eventStr);

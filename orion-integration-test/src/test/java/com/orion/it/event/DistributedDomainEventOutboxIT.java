@@ -8,14 +8,14 @@ import com.orion.core.event.DomainEvent;
 import com.orion.core.event.DomainEventCollector;
 import com.orion.core.event.domain.TransactionCommittedEventPublisher;
 import com.orion.core.outbox.OutboxEventEntity.EventState;
-import com.orion.event.bus.EventBus;
-import com.orion.event.bus.EventBusImplementation;
 import com.orion.event.core.delivery.Channel;
 import com.orion.event.core.delivery.DomainEventDataSnapshot;
+import com.orion.event.core.delivery.DurableEventPublisher;
 import com.orion.event.core.delivery.OutboxDelivery;
 import com.orion.event.core.delivery.OutboxDeliveryKey;
 import com.orion.event.core.domain.DomainEventHandler;
 import com.orion.event.core.receive.EventTopicProvider;
+import com.orion.event.transport.EventTransport;
 import com.orion.eventbus.redis.RedisStreamPendingRecoveryScheduler;
 import com.orion.eventbus.redis.config.OrionEventBusRedisAutoConfig;
 import com.orion.eventbus.redis.config.RedisStreamConsumerAutoConfig;
@@ -157,10 +157,10 @@ class DistributedDomainEventOutboxIT {
     private DomainEventCollector domainEventCollector;
 
     @Autowired
-    private EventBus eventBus;
+    private DurableEventPublisher durableEventPublisher;
 
     @Autowired
-    private EventBusImplementation distributedPublisher;
+    private EventTransport distributedPublisher;
 
     @Autowired
     private OutboxDeliveryWriter outboxDeliveryWriter;
@@ -244,7 +244,8 @@ class DistributedDomainEventOutboxIT {
     void publishedPureDomainEventTravelsThroughOutboxRedisCanonicalWireSiblingHandlerAndReceipt() {
         U2RedisDistributedEvent event = distributedEvent("accepted");
 
-        transactions.executeWithoutResult(status -> eventBus.publish(event));
+        transactions.executeWithoutResult(status ->
+                durableEventPublisher.publish(event, DomainEventDataSnapshot.from(event)));
 
         Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
             OutboxEvent row = outboxRepository.findByEventIdAndChannel(event.getId(), Channel.DISTRIBUTED);
@@ -278,7 +279,8 @@ class DistributedDomainEventOutboxIT {
         U2RedisDistributedEvent event = distributedEvent("retry-once");
         siblingServiceHandler.failNextAttempt();
 
-        transactions.executeWithoutResult(status -> eventBus.publish(event));
+        transactions.executeWithoutResult(status ->
+                durableEventPublisher.publish(event, DomainEventDataSnapshot.from(event)));
 
         Awaitility.await().atMost(Duration.ofSeconds(10))
                 .untilAsserted(() -> assertThat(siblingServiceHandler.attempts()).isGreaterThanOrEqualTo(1));
@@ -335,7 +337,8 @@ class DistributedDomainEventOutboxIT {
     void dynamicallyPublishedLocalFirstEventFailsBeforeAnyOutboxWrite() {
         U2DynamicLocalFirstEvent event = new U2DynamicLocalFirstEvent();
 
-        transactions.executeWithoutResult(status -> assertThatThrownBy(() -> eventBus.publish(event))
+        transactions.executeWithoutResult(status -> assertThatThrownBy(
+                        () -> durableEventPublisher.publish(event, DomainEventDataSnapshot.from(event)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("LOCAL_FIRST"));
 

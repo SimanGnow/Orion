@@ -53,7 +53,7 @@ public record DomainEventDataSnapshot<T extends DomainEvent>(
         }
     }
 
-    /** 为显式的 {@code EventBus.publish(event)} 入口创建事件封装。 */
+    /** 为显式的 {@link DurableEventPublisher#publish(Object, EventData)} 入口创建事件封装。 */
     public static <T extends DomainEvent> DomainEventDataSnapshot<T> from(T event) {
         if (event == null) {
             throw new IllegalArgumentException("event must not be null");
