@@ -30,10 +30,12 @@ import com.orion.outbox.core.port.OutboxDeliveryWriter;
 import com.orion.outbox.jpa.config.OutboxJpaAutoConfig;
 import com.orion.outbox.jpa.entity.OutboxEvent;
 import com.orion.outbox.jpa.repository.OutboxEventRepository;
+import com.orion.spring.event.EventPublisherListener;
 import com.orion.starter.autoconfigure.OrionAutoConfig;
 import com.orion.starter.jpa.OrionJpaStarterAutoConfig;
 import com.orion.starter.jpa.OrionJpaStarterDomainEventAutoConfig;
 import com.orion.starter.jpa.OrionJpaStarterDurablePublisherAutoConfig;
+import com.orion.starter.jpa.OrionJpaStarterSnapshotDispatchAutoConfig;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,13 +43,16 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
+import org.springframework.boot.autoconfigure.aop.AopAutoConfiguration;
 import org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration;
 import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
 import org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration;
 import org.springframework.boot.autoconfigure.transaction.TransactionAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -86,6 +91,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @TestPropertySource(properties = {
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.show-sql=false",
+        "orion.jpa.domain-repository=com.orion.it.u2e2e.__no_domain_repositories__",
         "orion.event.scan-packages=com.orion.it.u2e2e",
         "orion.redis.stream.stream-key-prefix=u2:e2e:",
         "orion.redis.stream.consumer-group=u2-e2e-redis",
@@ -114,6 +120,7 @@ class DistributedDomainEventOutboxIT {
 
     @SpringBootConfiguration
     @ImportAutoConfiguration({
+            AopAutoConfiguration.class,
             DataSourceAutoConfiguration.class,
             HibernateJpaAutoConfiguration.class,
             TransactionAutoConfiguration.class,
@@ -124,12 +131,14 @@ class DistributedDomainEventOutboxIT {
             OrionJpaStarterAutoConfig.class,
             OrionJpaStarterDurablePublisherAutoConfig.class,
             OrionJpaStarterDomainEventAutoConfig.class,
+            OrionJpaStarterSnapshotDispatchAutoConfig.class,
             OrionEventBusRedisAutoConfig.class,
             RedisStreamConsumerAutoConfig.class
     })
     static class TestApplication {
 
         @Bean
+        @Primary
         EventTopicProvider eventTopicProvider() {
             return () -> Set.of(TOPIC);
         }
@@ -176,6 +185,9 @@ class DistributedDomainEventOutboxIT {
     private PlatformTransactionManager transactionManager;
 
     @Autowired
+    private ApplicationContext applicationContext;
+
+    @Autowired
     private LocalHandler localHandler;
 
     @Autowired
@@ -198,6 +210,8 @@ class DistributedDomainEventOutboxIT {
     void unannotatedAggregateEventKeepsLocalDeliveryEquivalentAfterCommit() {
         TestAggregate aggregate = new TestAggregate("aggregate-local-" + UUID.randomUUID());
         LocalAggregateEvent event = aggregate.raiseLocal();
+
+        assertThat(applicationContext.getBeansOfType(EventPublisherListener.class)).hasSize(1);
 
         transactions.executeWithoutResult(status -> domainEventCollector.collectFrom(aggregate));
 

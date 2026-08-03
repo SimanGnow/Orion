@@ -6,12 +6,7 @@ import com.orion.event.core.delivery.DefaultDeliveryPlanner;
 import com.orion.event.core.delivery.DeliveryPlanner;
 import com.orion.event.core.domain.EventHandlerRegistry;
 import com.orion.event.core.receive.ReceivedEventRepository;
-import com.orion.outbox.core.port.WorkerIdGenerator;
-import com.orion.outbox.core.port.OutboxChannelPublisher;
-import com.orion.outbox.core.port.OutboxDeliveryReader;
-import com.orion.outbox.core.service.OutboxEventService;
 import com.orion.spring.event.DefaultTransactionCommittedEventPublisher;
-import com.orion.spring.event.EventPublisherListener;
 import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
 import com.orion.spring.event.receive.ReceivedEventHandlerInvoker;
 import com.orion.starter.autoconfigure.OrionAutoConfig;
@@ -89,21 +84,6 @@ public class OrionJpaStarterAutoConfig {
     public TransactionCommittedEventPublisher transactionCommittedEventPublisher(
             ApplicationEventPublisher applicationEventPublisher) {
         return new DefaultTransactionCommittedEventPublisher(applicationEventPublisher);
-    }
-
-    @Bean
-    @ConditionalOnMissingBean
-    @ConditionalOnBean({OutboxEventService.class, WorkerIdGenerator.class,
-            OutboxDeliveryReader.class, OutboxChannelPublisher.class})
-    public EventPublisherListener eventPublisherListener(OutboxEventService outboxEventService,
-                                                         WorkerIdGenerator workerIdGenerator,
-                                                         OutboxDeliveryReader outboxDeliveryReader,
-                                                         OutboxChannelPublisher outboxChannelPublisher) {
-        return new EventPublisherListener(
-                outboxEventService,
-                workerIdGenerator,
-                outboxDeliveryReader,
-                outboxChannelPublisher);
     }
 
     private static EventBusImplementation resolveSingleDistributedPublisher(

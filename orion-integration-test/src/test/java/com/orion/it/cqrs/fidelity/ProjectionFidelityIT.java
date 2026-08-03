@@ -14,9 +14,12 @@ import com.orion.core.domain.AggregateRoot;
 import com.orion.core.event.DomainEvent;
 import com.orion.core.event.DomainEventCollector;
 import com.orion.core.event.integration.IntegrationEvent;
+import com.orion.event.bus.DomainEventBus;
+import com.orion.event.bus.EventBusImplementation;
 import com.orion.event.core.receive.ReceivedEventRepository;
 import com.orion.core.outbox.OutboxEventFactory;
 import com.orion.event.core.codec.EventJsonCodec;
+import com.orion.event.core.delivery.OutboxDelivery;
 import com.orion.event.core.delivery.OutboxDeliveryKey;
 import com.orion.event.core.receive.EventTopicProvider;
 import com.orion.event.core.integration.IntegrationEventTypeResolver;
@@ -33,6 +36,8 @@ import com.orion.it.fixture.MySqlContainerFixture;
 import com.orion.outbox.core.port.WorkerIdGenerator;
 import com.orion.outbox.core.port.OutboxChannelPublisher;
 import com.orion.outbox.core.port.OutboxDeliveryReader;
+import com.orion.outbox.core.port.OutboxDeliveryWriter;
+import com.orion.outbox.core.service.DefaultOutboxChannelPublisher;
 import com.orion.outbox.core.service.OutboxEventService;
 import com.orion.outbox.jpa.config.OutboxJpaAutoConfig;
 import com.orion.outbox.jpa.factory.JpaOutboxEventFactory;
@@ -1154,13 +1159,23 @@ class ProjectionFidelityIT {
         }
 
         @Bean
-        OutboxDeliveryReader outboxDeliveryReader() {
-            return mock(OutboxDeliveryReader.class);
+        InMemoryOutboxSnapshots outboxDeliverySnapshots() {
+            return new InMemoryOutboxSnapshots();
+        }
+
+        /**
+         * 保持 S1–S3 的生产 AFTER_COMMIT 快照回放：LOCAL 走真实 in-memory domain bus；
+         * 本 IT 的 DISTRIBUTED fixture 只验证消费链，不允许向 Kafka 发送测试数据。
+         */
+        @Bean
+        OutboxChannelPublisher outboxChannelPublisher(
+                DomainEventBus domainEventBus, EventBusImplementation brokerCapability) {
+            return new DefaultOutboxChannelPublisher(domainEventBus, brokerCapability);
         }
 
         @Bean
-        OutboxChannelPublisher outboxChannelPublisher() {
-            return mock(OutboxChannelPublisher.class);
+        EventBusImplementation brokerCapability() {
+            return new FailLoudBroker("fidelity-test-broker");
         }
 
         @Bean
@@ -1292,6 +1307,41 @@ class ProjectionFidelityIT {
         }
     }
 
+    /**
+     * Outbox JPA 被本 IT 有意旁路时，仍保留 durable publish 的 append/reload 语义，
+     * 使 S1–S3 走与生产一致的 committed snapshot 链。
+     */
+    private static final class InMemoryOutboxSnapshots
+            implements OutboxDeliveryWriter, OutboxDeliveryReader {
+        private final Map<OutboxDeliveryKey, OutboxDelivery> deliveries = new ConcurrentHashMap<>();
+
+        @Override
+        public void appendAll(List<OutboxDelivery> snapshots) {
+            for (OutboxDelivery delivery : snapshots) {
+                OutboxDeliveryKey key = OutboxDeliveryKey.from(delivery);
+                if (deliveries.putIfAbsent(key, delivery) != null) {
+                    throw new IllegalStateException("duplicate in-memory outbox delivery: " + key);
+                }
+            }
+        }
+
+        @Override
+        public OutboxDelivery require(OutboxDeliveryKey key) {
+            OutboxDelivery delivery = deliveries.get(key);
+            if (delivery == null) {
+                throw new IllegalStateException("missing in-memory outbox delivery: " + key);
+            }
+            return delivery;
+        }
+    }
+
+    private record FailLoudBroker(String type) implements EventBusImplementation {
+        @Override
+        public void publish(OutboxDelivery delivery) {
+            throw new AssertionError("ProjectionFidelityIT must not publish fixture records to a broker");
+        }
+    }
+
     // ── S7 Resume 双 ctx App（同文件 private 辅助，不拆测试类） ──
 
     @Subscribe(RESUME_TOPIC)
@@ -1396,6 +1446,11 @@ class ProjectionFidelityIT {
         @Bean
         com.orion.event.bus.EventBus eventBus() {
             return mock(com.orion.event.bus.EventBus.class);
+        }
+
+        @Bean
+        EventBusImplementation brokerCapability() {
+            return new FailLoudBroker("fidelity-resume-test-broker");
         }
     }
 }

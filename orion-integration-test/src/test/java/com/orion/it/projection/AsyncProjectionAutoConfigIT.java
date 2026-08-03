@@ -5,6 +5,8 @@ import com.orion.api.event.Delivery;
 import com.orion.api.event.DomainEvent;
 import com.orion.core.outbox.OutboxEventFactory;
 import com.orion.event.bus.EventBus;
+import com.orion.event.bus.EventBusImplementation;
+import com.orion.event.core.delivery.OutboxDelivery;
 import com.orion.event.core.receive.BrokerPosition;
 import com.orion.event.core.receive.ReceivedEventEnvelope;
 import com.orion.event.core.registry.RegisteredEvent;
@@ -179,6 +181,25 @@ class AsyncProjectionAutoConfigIT {
         @Bean
         EventBus eventBus() {
             return mock(EventBus.class);
+        }
+
+        /**
+         * TestApp 有意排除真实 broker adapter；仍显式提供唯一中性能力，使
+         * @Published(DISTRIBUTED) 夹具接受与生产相同的契约校验。
+         */
+        @Bean
+        EventBusImplementation brokerCapability() {
+            return new EventBusImplementation() {
+                @Override
+                public String type() {
+                    return "async-projection-test-broker";
+                }
+
+                @Override
+                public void publish(OutboxDelivery delivery) {
+                    throw new AssertionError("AsyncProjectionAutoConfigIT must not publish broker records");
+                }
+            };
         }
     }
 

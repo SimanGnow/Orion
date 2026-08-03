@@ -57,7 +57,8 @@ class StarterJpaAutoConfigurationTest {
             .withConfiguration(AutoConfigurations.of(
                     OrionJpaStarterAutoConfig.class,
                     OrionJpaStarterDurablePublisherAutoConfig.class,
-                    OrionJpaStarterDomainEventAutoConfig.class))
+                    OrionJpaStarterDomainEventAutoConfig.class,
+                    OrionJpaStarterSnapshotDispatchAutoConfig.class))
             .withBean(DurableEventPublisher.class, () -> mock(DurableEventPublisher.class))
             .withBean(OutboxEventService.class, () -> mock(OutboxEventService.class))
             .withBean(WorkerIdGenerator.class, () -> mock(WorkerIdGenerator.class))
@@ -74,7 +75,8 @@ class StarterJpaAutoConfigurationTest {
                     OrionAutoConfig.class,
                     OrionJpaStarterAutoConfig.class,
                     OrionJpaStarterDurablePublisherAutoConfig.class,
-                    OrionJpaStarterDomainEventAutoConfig.class))
+                    OrionJpaStarterDomainEventAutoConfig.class,
+                    OrionJpaStarterSnapshotDispatchAutoConfig.class))
             .withBean(RecordingOutboxDeliveryWriter.class, RecordingOutboxDeliveryWriter::new)
             .withBean(OutboxEventService.class, NoopOutboxEventService::new)
             .withBean(WorkerIdGenerator.class, NoopWorkerIdGenerator::new)
@@ -88,7 +90,8 @@ class StarterJpaAutoConfigurationTest {
                     OrionAutoConfig.class,
                     OrionJpaStarterAutoConfig.class,
                     OrionJpaStarterDurablePublisherAutoConfig.class,
-                    OrionJpaStarterDomainEventAutoConfig.class))
+                    OrionJpaStarterDomainEventAutoConfig.class,
+                    OrionJpaStarterSnapshotDispatchAutoConfig.class))
             .withBean(EventBus.class, () -> mock(EventBus.class))
             .withBean(InTransactionProjectionDispatcher.class, InTransactionProjectionDispatcher::new);
 
