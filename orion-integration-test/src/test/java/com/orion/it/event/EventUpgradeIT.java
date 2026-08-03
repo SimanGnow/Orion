@@ -51,7 +51,7 @@ class EventUpgradeIT {
     @SpringBootConfiguration
     @Import(EventTypeRegistryConfig.class)
     static class TestApp {
-        /** The scan package contains a valid DISTRIBUTED fixture; satisfy the U2 startup capability contract. */
+        /** 扫描包中包含有效的 DISTRIBUTED fixture，用于满足 U2 启动能力契约。 */
         @Bean
         EventBusImplementation eventUpgradeNeutralBroker() {
             return new EventBusImplementation() {

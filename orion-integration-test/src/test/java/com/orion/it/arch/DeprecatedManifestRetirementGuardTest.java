@@ -42,7 +42,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * SR-4d guard: the final deprecated-contract retirement remains complete.
+ * SR-4d 守卫：最终的废弃契约退役必须保持完整。
  */
 @DisplayName("SR-4d guard: final deprecated contracts are retired")
 class DeprecatedManifestRetirementGuardTest {
@@ -143,7 +143,7 @@ class DeprecatedManifestRetirementGuardTest {
         Files.writeString(source, """
                 package sample;
 
-                /* @Deprecated in a comment must not count */
+                /* 注释中的 @Deprecated 不应计入 */
                 @java.lang.Deprecated class Qualified {}
                 @Deprecated(
                     forRemoval = true

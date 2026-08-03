@@ -213,7 +213,7 @@ class CompensationStartupRecoveryTest {
                 .as("回放抛异常仍应触发 compensate，不让 lease 兜底链路因启动期问题断掉").isEqualTo(1);
     }
 
-    // ---------- helpers ----------
+    // ---------- 辅助方法 ----------
 
     private static WorkerIdGenerator fixedGenerator(String workerId, String hostname) {
         return new WorkerIdGenerator() {

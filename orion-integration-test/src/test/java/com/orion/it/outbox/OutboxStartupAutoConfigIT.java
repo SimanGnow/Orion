@@ -42,10 +42,10 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Real auto-configuration proof for kill -9 startup recovery.
+ * 使用真实自动配置验证 kill -9 场景下的启动恢复。
  *
- * <p>The recovery invokes the same snapshot-only compensation topology as a scheduled retry:
- * candidate → lease claim → snapshot reader → channel publisher → exact-key state transition.</p>
+ * <p>恢复过程调用与定时重试相同的仅快照补偿拓扑：
+ * 候选行 → 租约认领 → 快照读取器 → 通道 publisher → 精确键状态变更。</p>
  */
 @SpringBootTest(classes = OutboxStartupAutoConfigIT.TestApplication.class)
 @Testcontainers

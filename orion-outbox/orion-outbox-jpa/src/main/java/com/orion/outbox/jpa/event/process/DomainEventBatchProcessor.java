@@ -14,10 +14,10 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Aggregates collected domain events into the neutral durable publishing path.
+ * 将收集到的领域事件聚合到中性的持久化发布路径。
  *
- * <p>This adapter owns neither a transaction nor JPA Outbox entity creation. The caller transaction is validated,
- * planned and appended exclusively by {@link DurableEventPublisher}.</p>
+ * <p>本适配器既不拥有事务，也不创建 JPA Outbox 实体。调用方事务由
+ * {@link DurableEventPublisher} 独占完成校验、规划和追加。</p>
  */
 @Slf4j
 public class DomainEventBatchProcessor implements DomainEventBatchPublisher {
@@ -30,9 +30,9 @@ public class DomainEventBatchProcessor implements DomainEventBatchPublisher {
     }
 
     /**
-     * Converts collected core events to neutral snapshots and delegates their complete batch to the durable entrance.
+     * 将收集到的 core 事件转换为中性快照，并将完整批次委托给持久化入口。
      *
-     * @param envelopes aggregate event envelopes collected inside the caller transaction
+     * @param envelopes 在调用方事务中收集的聚合事件封装
      */
     @Override
     public void persistAndPublish(List<DomainEventEnvelope> envelopes) {

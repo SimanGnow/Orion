@@ -49,7 +49,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** True-MySQL/Spring proof that the key-only listener runs after commit and reloads the persisted snapshot. */
+/** 使用真实 MySQL/Spring 验证仅含键的 listener 在提交后运行并重新加载持久化快照。 */
 @SpringBootTest(classes = OutboxDeliveryAfterCommitListenerIT.TestApplication.class)
 @Testcontainers
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)

@@ -18,12 +18,11 @@ import java.util.regex.Pattern;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * SR-4c guard: the retired query-JPA artifact must not return through source or Maven edges.
+ * SR-4c 守卫：已退役的 query-JPA 构件不得通过源码或 Maven 依赖边回归。
  *
- * <p>The guard intentionally has no compile-time dependency on query-JPA. It verifies the
- * filesystem manifest, active Java/resource/POM FQN routes, Maven ownership, and the explicit
- * projection-JPA starter dependency. Historical retirement guards are excluded from the FQN
- * scan because their string constants deliberately document retired types.</p>
+ * <p>该守卫有意不对 query-JPA 建立编译期依赖。它检查文件系统清单、Java/资源/POM 中的有效 FQN
+ * 路径、Maven 归属，以及 projection-JPA starter 的显式依赖。历史退役守卫因其字符串常量有意
+ * 记录已退役类型，不纳入 FQN 扫描。</p>
  */
 @DisplayName("SR-4c guard: query-JPA module is retired")
 class QueryJpaModuleRetirementGuardTest {

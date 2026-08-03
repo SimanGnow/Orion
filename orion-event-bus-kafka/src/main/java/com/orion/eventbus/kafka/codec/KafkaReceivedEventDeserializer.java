@@ -13,7 +13,7 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import java.time.Instant;
 import java.util.Objects;
 
-/** Decodes canonical neutral Kafka envelopes. Legacy Integration decoding is retired in U5. */
+/** 解码 canonical 中性 Kafka 封装；旧 Integration 解码已在 U5 退役。 */
 public final class KafkaReceivedEventDeserializer {
     private final EventJsonCodec codec;
     private final KafkaEventBusProperties properties;

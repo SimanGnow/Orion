@@ -7,7 +7,7 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.springframework.kafka.listener.AcknowledgingMessageListener;
 import org.springframework.kafka.support.Acknowledgment;
 
-/** Kafka listener for canonical neutral event envelopes. */
+/** 接收 canonical 中性事件封装的 Kafka listener。 */
 public final class KafkaEventListener implements AcknowledgingMessageListener<String, String> {
     private final ReceivedEventConsumer eventConsumer;
     private final KafkaReceivedEventDeserializer deserializer;

@@ -4,7 +4,7 @@ import com.orion.api.event.DomainEvent;
 
 import java.time.Instant;
 
-/** Test-only canonical event used by the startup recovery fixture. */
+/** 启动恢复 fixture 使用的测试专用 canonical 事件。 */
 public final class TestRecoveredDomainEvent implements DomainEvent {
 
     @Override

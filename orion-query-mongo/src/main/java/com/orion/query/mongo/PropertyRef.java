@@ -18,14 +18,14 @@ public interface PropertyRef<T, R> extends Function<T, R>, Serializable {
                 throw new IllegalStateException("Not a SerializedLambda: " + sl);
             }
             String impl = lambda.getImplMethodName();
-            // getter: getXxx / isXxx -> xxx
+            // getter：getXxx / isXxx -> xxx
             if (impl.startsWith("get") && impl.length() > 3) {
                 return decap(impl.substring(3));
             }
             if (impl.startsWith("is") && impl.length() > 2) {
                 return decap(impl.substring(2));
             }
-            // fallback to method name
+            // 回退到方法名。
             return impl;
         } catch (Exception e) {
             throw new IllegalStateException("Failed to extract property name from lambda", e);
@@ -41,4 +41,3 @@ public interface PropertyRef<T, R> extends Function<T, R>, Serializable {
         return Character.toLowerCase(s.charAt(0)) + s.substring(1);
     }
 }
-

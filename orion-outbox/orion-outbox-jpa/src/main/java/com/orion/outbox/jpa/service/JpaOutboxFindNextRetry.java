@@ -56,8 +56,8 @@ public class JpaOutboxFindNextRetry implements OutboxFindNextRetry {
                 cb.lessThan(root.get("claimAt"), leaseExpiredBefore)
         );
         predicates.add(cb.or(initCondition, failedCondition, leaseExpiredCondition));
-        // Keep the terminal semantics explicit even though the candidate disjunction above currently excludes it.
-        // This prevents a future retry-state expansion from accidentally re-enabling automatic dispatch of PARKED rows.
+        // 即使上面的候选条件目前已排除终态，也要显式保留终态语义。
+        // 防止未来扩展重试状态时意外重新启用 PARKED 行的自动派发。
         predicates.add(cb.notEqual(root.get("state"), OutboxEventEntity.EventState.PARKED));
 
         // 下次重试时间条件（仅约束非 PROCESSING 路径，PROCESSING 抢回不看 next_retry_at）

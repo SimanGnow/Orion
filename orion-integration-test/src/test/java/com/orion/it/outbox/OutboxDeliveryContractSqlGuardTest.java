@@ -8,7 +8,7 @@ import java.nio.charset.StandardCharsets;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Keeps the V062 MySQL whitespace contract aligned with the Java String.isBlank() writer guard. */
+/** 保证 V062 MySQL 空白字符契约与 Java 的 String.isBlank() writer 守卫一致。 */
 class OutboxDeliveryContractSqlGuardTest {
 
     @Test

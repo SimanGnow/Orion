@@ -80,7 +80,7 @@ class JpaOutboxEventServiceTest {
         repository.deleteAll();
     }
 
-    // ---------- claim ----------
+    // ---------- 认领（claim） ----------
 
     @Test
     void claimInitRowAdvancesToProcessing() {
@@ -372,7 +372,7 @@ class JpaOutboxEventServiceTest {
         assertThat(finalRow.getWorkerId()).startsWith("worker-");
     }
 
-    // ---------- P0-4: lease-aware claim ----------
+    // ---------- P0-4：租约感知认领（claim） ----------
 
     @Test
     void leaseAwareClaimStealsProcessingWhenLeaseExpired() throws Exception {
@@ -421,7 +421,7 @@ class JpaOutboxEventServiceTest {
                 .isEqualTo(EventState.PROCESSING);
     }
 
-    // ---------- helpers ----------
+    // ---------- 辅助方法 ----------
 
     private static OutboxEvent rowInState(OutboxDeliveryKey key, EventState state) {
         OutboxEvent row = new OutboxEvent();

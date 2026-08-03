@@ -6,7 +6,7 @@ import com.orion.api.event.DomainEvent;
 
 import java.time.Instant;
 
-/** Test-only invalid canonical event used to verify startup contract validation. */
+/** 用于验证启动契约校验的测试专用非法 canonical 事件。 */
 @Published(delivery = Delivery.DISTRIBUTED)
 public final class PublishedDistributedMissingContractEvent implements DomainEvent {
     @Override

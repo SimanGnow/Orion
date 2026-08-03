@@ -23,7 +23,7 @@
             <groupId>com.orion</groupId>
             <artifactId>orion-event-core</artifactId>
         </dependency>
-        <!-- orion-core 依赖已摘除（P1-4 followup）——WorkerIdGenerator 全链迁至 port 包，不再有 com.orion.core.* 引用 -->
+        <!-- orion-core 依赖已摘除（P1-4 跟进）——WorkerIdGenerator 全链迁至 port 包，不再有 com.orion.core.* 引用 -->
         <!-- Lombok -->
         <dependency>
             <groupId>org.projectlombok</groupId>
@@ -38,7 +38,7 @@
     </dependencies>
     <build>
         <plugins>
-            <!-- P1-4 followup: enforcer allow-list — orion-api + orion-event-core + slf4j + lombok -->
+            <!-- P1-4 跟进：enforcer 允许列表 - orion-api + orion-event-core + slf4j + lombok -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-enforcer-plugin</artifactId>

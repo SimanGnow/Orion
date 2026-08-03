@@ -7,7 +7,7 @@ import com.orion.event.core.registry.RegisteredEvent;
 
 import java.time.Instant;
 
-/** Canonical pure-domain contract used by the U2 Kafka transactional outbox proof. */
+/** U2 Kafka 事务性 Outbox 验证使用的 canonical 纯领域契约。 */
 @Published(delivery = Delivery.DISTRIBUTED, topic = "u2.e2e.kafka.distributed")
 @RegisteredEvent(type = "u2.e2e.kafka.distributed", version = 1)
 public class U2KafkaDistributedEvent implements DomainEvent {
@@ -18,7 +18,7 @@ public class U2KafkaDistributedEvent implements DomainEvent {
     private String status;
 
     public U2KafkaDistributedEvent() {
-        // Gson needs a no-argument constructor when the receiving service decodes the canonical wire payload.
+        // 接收服务解码 canonical wire payload 时，Gson 需要无参构造器。
     }
 
     public U2KafkaDistributedEvent(String id, String arId, Instant raisedAt, String status) {

@@ -7,7 +7,7 @@ import java.lang.reflect.Type;
 import java.util.Objects;
 
 /**
- * Resolves the concrete domain-event payload declared by a generic handler contract.
+ * 解析泛型 handler 契约声明的具体领域事件 payload 类型。
  */
 public final class HandlerPayloadTypeResolver {
 

@@ -16,7 +16,7 @@ import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** U2 Java/JPA contract for per-channel Outbox delivery snapshots. */
+/** U2 按通道 Outbox 投递快照的 Java/JPA 契约。 */
 class OutboxSnapshotContractTest {
 
     @Test
@@ -184,7 +184,7 @@ class OutboxSnapshotContractTest {
         }
 
         public void setErrorMessage(String errorMessage) {
-            // No-op legacy fixture.
+            // 无操作的旧 fixture。
         }
     }
 

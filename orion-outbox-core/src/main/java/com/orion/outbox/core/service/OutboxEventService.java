@@ -19,19 +19,19 @@ import java.time.Instant;
  */
 public interface OutboxEventService {
 
-    /** U2 per-channel variant. */
+    /** U2 按通道处理的变体。 */
     boolean claim(OutboxDeliveryKey key, String workerId);
 
-    /** U2 lease-aware per-channel variant. */
+    /** U2 感知租约的按通道处理变体。 */
     boolean claim(OutboxDeliveryKey key, String workerId, Instant leaseExpiredBefore);
 
-    /** U2 per-channel success transition. */
+    /** U2 按通道推进成功状态。 */
     boolean markSucceed(OutboxDeliveryKey key, String workerId);
 
-    /** U2 per-channel retryable failure transition. */
+    /** U2 按通道推进可重试失败状态。 */
     boolean markFailed(OutboxDeliveryKey key, String workerId, String errorMsg);
 
-    /** U2 per-channel terminal non-retryable failure transition. */
+    /** U2 按通道推进不可重试的终态失败状态。 */
     boolean markParked(OutboxDeliveryKey key, String workerId, String reason);
 
     /**

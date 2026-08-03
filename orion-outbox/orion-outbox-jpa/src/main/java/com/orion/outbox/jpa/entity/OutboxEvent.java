@@ -43,7 +43,7 @@ public class OutboxEvent implements OutboxEventEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    /** U2 durable delivery identity; V062 makes null/blank values illegal. */
+    /** U2 持久化投递标识；V062 禁止为空或仅包含空白字符。 */
     @Column(name = "event_id", length = 255, nullable = false)
     private String eventId;
 
@@ -84,7 +84,7 @@ public class OutboxEvent implements OutboxEventEntity {
     @ColumnDefault("0")
     private long sequenceNo = 0L;
 
-    /** Actual delivery channel snapshot; V062 makes it part of the durable identity. */
+    /** 实际投递通道快照；V062 将其纳入持久化标识。 */
     @Enumerated(EnumType.STRING)
     @Column(name = "channel", length = 16, nullable = false)
     private Channel channel;

@@ -17,11 +17,10 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Advances one persisted Outbox delivery through the AFTER_COMMIT state machine.
+ * 通过 AFTER_COMMIT 状态机推进一条持久化 Outbox 投递。
  *
- * <p>U2 production handling accepts only {@link OutboxDeliveryTransactionCommittedEvent}: it claims the exact
- * key, reloads its immutable snapshot, dispatches the recorded channel, then transitions the same key. Legacy
- * overloads remain only for U5 source compatibility and reject direct invocation; they are not Spring listeners.</p>
+ * <p>U2 生产处理只接受 {@link OutboxDeliveryTransactionCommittedEvent}：抢占精确键对应的租约，重新加载不可变快照，
+ * 派发记录的通道，然后推进同一键的状态。旧重载仅为 U5 源码兼容而保留，并拒绝直接调用；它们不是 Spring listener。</p>
  */
 @Slf4j
 public class EventPublisherListener {
@@ -31,7 +30,7 @@ public class EventPublisherListener {
     private final OutboxDeliveryReader outboxDeliveryReader;
     private final OutboxChannelPublisher outboxChannelPublisher;
 
-    /** Retains the pre-U2 construction shape for source compatibility; legacy dispatch is disabled in U2. */
+    /** 保留 U2 之前的构造形状以兼容源码；旧派发路径已在 U2 中禁用。 */
     public EventPublisherListener(
             EventBus eventBus,
             OutboxEventService outboxEventService,
@@ -39,7 +38,7 @@ public class EventPublisherListener {
         this(outboxEventService, workerIdGenerator, null, null);
     }
 
-    /** Creates the U2 snapshot-only listener without enabling any legacy EventBus route. */
+    /** 创建仅使用 U2 快照的 listener，不启用任何旧 EventBus 路由。 */
     public EventPublisherListener(
             OutboxEventService outboxEventService,
             WorkerIdGenerator workerIdGenerator,
@@ -48,7 +47,7 @@ public class EventPublisherListener {
         this(null, outboxEventService, workerIdGenerator, outboxDeliveryReader, outboxChannelPublisher);
     }
 
-    /** Retains the pre-U2 construction shape for source compatibility; the EventBus is deliberately unused. */
+    /** 保留 U2 之前的构造形状以兼容源码；EventBus 有意不再使用。 */
     public EventPublisherListener(
             EventBus eventBus,
             OutboxEventService outboxEventService,

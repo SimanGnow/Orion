@@ -54,8 +54,8 @@ public class JpaOutboxEventMapper implements OutboxEventMapper {
     }
 
     /**
-     * Restores the immutable delivery snapshot from the persisted row. {@code eventKind} is used only by
-     * {@link #mapToEventData(Object)} to decode historic payload envelopes; routing always comes from the row.
+     * 从持久化行恢复不可变的投递快照。{@code eventKind} 仅由
+     * {@link #mapToEventData(Object)} 用于解码历史载荷封装；路由信息始终来自该行。
      */
     @Override
     @SuppressWarnings("unchecked")

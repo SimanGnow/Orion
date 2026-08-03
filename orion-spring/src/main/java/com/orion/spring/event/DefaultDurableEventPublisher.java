@@ -23,7 +23,7 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Plans and appends immutable delivery snapshots inside the caller's existing transaction.
+ * 在调用方已有事务中规划并追加不可变投递快照。
  */
 public final class DefaultDurableEventPublisher implements DurableEventPublisher {
 
@@ -40,8 +40,8 @@ public final class DefaultDurableEventPublisher implements DurableEventPublisher
     }
 
     /**
-     * Production wiring supplies whether exactly one neutral broker is available. The retained three-argument
-     * constructor deliberately fails closed for DISTRIBUTED deliveries so custom wiring cannot bypass the U2 gate.
+     * 生产装配提供是否存在且仅存在一个中性 broker 的信息。保留的三参数构造器对 DISTRIBUTED 投递主动快速失败，
+     * 防止自定义装配绕过 U2 守卫。
      */
     public DefaultDurableEventPublisher(
             DeliveryPlanner deliveryPlanner,

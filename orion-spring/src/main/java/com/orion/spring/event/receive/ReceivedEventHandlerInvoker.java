@@ -21,7 +21,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * Receipt-aware neutral broker consumer.
+ * 感知 receipt 的中性 broker 消费者。
  */
 public class ReceivedEventHandlerInvoker implements ReceivedEventConsumer {
     private final ReceivedEventRepository repository;

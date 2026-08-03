@@ -37,7 +37,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public class KafkaEventBusProperties {
 
     /**
-     * Kafka bootstrap servers。
+     * Kafka bootstrap server 列表。
      * <p>未配置时回退 Spring Boot 标准 {@code spring.kafka.bootstrap-servers} / Kafka 客户端默认。
      */
     private String bootstrapServers;

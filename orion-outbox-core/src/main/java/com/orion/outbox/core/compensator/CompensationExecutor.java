@@ -16,12 +16,11 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * Snapshot-only Outbox compensation template.
+ * 仅基于快照的 Outbox 补偿模板。
  *
- * <p>Candidate discovery remains storage-specific, but every selected row follows the same delivery state machine
- * as the AFTER_COMMIT listener: derive its durable key, lease-claim it, reload the persisted snapshot, dispatch the
- * recorded channel, then transition that exact key. It deliberately has no EventBus, event-kind or runtime-route
- * dependency.</p>
+ * <p>候选数据的查询仍由存储实现负责，但每条选中的记录都遵循与 AFTER_COMMIT listener 相同的投递状态机：
+ * 计算持久化键、抢占租约、重新加载持久化快照、派发记录的通道，然后变更该精确键对应的状态。
+ * 本模板不依赖 EventBus、事件类型或运行时路由。</p>
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -65,11 +64,11 @@ public abstract class CompensationExecutor implements EventCompensator {
     }
 
     /**
-     * Lease-claim and dispatch one batch through persisted delivery snapshots.
+     * 通过持久化投递快照抢占租约并派发一个批次。
      *
-     * @param events             storage-specific candidate rows
-     * @param leaseExpiredBefore lease reclaim threshold shared with candidate discovery
-     * @return count of exact keys that reached SUCCEED
+     * @param events             存储实现提供的候选记录
+     * @param leaseExpiredBefore 与候选查询共享的租约回收阈值
+     * @return 已通过精确键推进到 SUCCEED 的数量
      */
     protected int compensateEvents(List<?> events, Instant leaseExpiredBefore) {
         int successCount = 0;
@@ -144,7 +143,7 @@ public abstract class CompensationExecutor implements EventCompensator {
     protected abstract List<?> findNextRetryBatch(
             Object cursor, int batchSize, int lookBackSeconds, Instant leaseExpiredBefore);
 
-    /** Derives the exact persisted delivery identity from one selected storage row. */
+    /** 从一条选中的存储记录计算精确的持久化投递标识。 */
     protected abstract OutboxDeliveryKey extractDeliveryKey(Object event);
 
     /** 从批次中提取游标。 */

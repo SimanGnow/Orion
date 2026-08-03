@@ -6,7 +6,7 @@ import com.orion.event.bus.EventBus;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-/** Test double for the unified durable event publishing entrance. */
+/** 统一持久化事件发布入口的测试替身。 */
 public final class FakeEventBus implements EventBus {
 
     private final List<DomainEvent> published = new CopyOnWriteArrayList<>();

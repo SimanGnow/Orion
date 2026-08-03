@@ -23,7 +23,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Resource-level contract for the irreversible U2 Outbox delivery migration. */
+/** 不可逆 U2 Outbox 投递迁移的资源级契约。 */
 @Testcontainers
 class OutboxDeliveryContractMigrationIT {
 

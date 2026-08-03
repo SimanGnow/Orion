@@ -67,7 +67,7 @@ public class DefaultDomainEventCollector implements DomainEventCollector {
                     }
                     log.debug("Planning and publishing {} event envelopes before commit",
                             finalBucket.envelopes.size());
-                    // Durable snapshot append must precede the in-transaction projection so either failure rolls back all.
+                    // 持久化快照追加必须先于事务内投影，确保任一环节失败时全部回滚。
                     batchProcessor.persistAndPublish(finalBucket.envelopes);
                     inTransactionDispatcher.dispatch(finalBucket.envelopes);
                 }

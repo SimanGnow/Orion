@@ -18,7 +18,7 @@
     </properties>
 
     <dependencies>
-        <!-- Only JDK + jakarta.validation allowed by P1-1 enforcer + ArchUnit rules -->
+        <!-- P1-1 enforcer 和 ArchUnit 规则仅允许 JDK + jakarta.validation -->
         <dependency>
             <groupId>jakarta.validation</groupId>
             <artifactId>jakarta.validation-api</artifactId>

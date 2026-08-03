@@ -114,7 +114,7 @@
                 <artifactId>logback-classic</artifactId>
                 <version>${logback.version}</version>
             </dependency>
-            <!-- ========== Spring Framework ========== -->
+            <!-- ========== Spring 框架 ========== -->
             <dependency>
                 <groupId>org.springframework</groupId>
                 <artifactId>spring-context</artifactId>
@@ -165,7 +165,7 @@
                 <version>${spring-boot.version}</version>
             </dependency>
 
-            <!-- ========== Spring Data ========== -->
+            <!-- ========== Spring Data 数据访问 ========== -->
             <dependency>
                 <groupId>org.springframework.data</groupId>
                 <artifactId>spring-data-commons</artifactId>
@@ -258,7 +258,7 @@
                 <version>${jedis.version}</version>
             </dependency>
 
-            <!-- ========== Utilities ========== -->
+            <!-- ========== 工具库 ========== -->
             <dependency>
                 <groupId>org.projectlombok</groupId>
                 <artifactId>lombok</artifactId>
@@ -299,7 +299,7 @@
                 <version>1.4.0</version>
             </dependency>
 
-            <!-- ========== Database ========== -->
+            <!-- ========== 数据库 ========== -->
             <dependency>
                 <groupId>com.h2database</groupId>
                 <artifactId>h2</artifactId>
@@ -322,7 +322,7 @@
                 <version>${flyway.version}</version>
             </dependency>
 
-            <!-- ========== Orion Modules ========== -->
+            <!-- ========== Orion 模块 ========== -->
             <dependency>
                 <groupId>com.orion</groupId>
                 <artifactId>orion-api</artifactId>

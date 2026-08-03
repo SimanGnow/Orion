@@ -219,7 +219,7 @@ class OutboxLeaseRecoveryIT {
         assertThat(foreign.getWorkerId()).isEqualTo(foreignCrashedWorker);
     }
 
-    // ---------- helpers ----------
+    // ---------- 辅助方法 ----------
 
     private static WorkerIdGenerator fixedGenerator(String workerId, String hostname) {
         return new WorkerIdGenerator() {

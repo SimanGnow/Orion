@@ -28,7 +28,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/** Unit contract for the compensation half of U2's snapshot-only delivery state machine. */
+/** U2 仅快照投递状态机中补偿部分的单元契约。 */
 class CompensationExecutorSnapshotTest {
 
     private static final String WORKER_ID = "compensator-test-worker";

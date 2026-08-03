@@ -6,17 +6,17 @@ import com.orion.api.event.data.EventData;
 import java.util.List;
 
 /**
- * Transaction-bound entrance for creating durable Outbox delivery snapshots.
+ * 在事务边界内创建持久化 Outbox 投递快照的入口。
  */
 public interface DurableEventPublisher {
 
-    /** Publishes one event into the caller's active transaction. */
+    /** 在调用方的活动事务中发布一个事件。 */
     default void publish(Object source, EventData<? extends DomainEvent> event) {
         publishAll(source, List.of(event));
     }
 
     /**
-     * Plans, validates, and persists the complete event batch in the caller's active transaction.
+     * 在调用方的活动事务中规划、校验并持久化完整事件批次。
      */
     void publishAll(Object source, List<? extends EventData<? extends DomainEvent>> events);
 }

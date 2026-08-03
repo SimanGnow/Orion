@@ -79,11 +79,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * U2 causal proof using the production transaction, snapshot, Redis wire, receipt, and retry topology.
+ * U2 因果链路验证：使用生产事务、快照、Redis 线路、回执和重试拓扑。
  *
- * <p>The one context deliberately imports only the Redis adapter. The integration-test classpath also contains
- * Kafka for cross-adapter guards, so using broad auto-discovery here would correctly trigger the ADR-0005
- * dual-broker guard instead of exercising the selected Redis deployment.</p>
+ * <p>该上下文特意只导入 Redis 适配器。集成测试 classpath 同时包含 Kafka，供跨适配器守卫使用；
+ * 如果这里采用宽范围自动发现，就会正确触发 ADR-0005 双 broker 守卫，而不是测试选定的 Redis 部署。</p>
  */
 @SpringBootTest(classes = DistributedDomainEventOutboxIT.TestApplication.class)
 @Testcontainers
@@ -317,8 +316,8 @@ class DistributedDomainEventOutboxIT {
                 null);
 
         transactions.executeWithoutResult(status -> {
-            // The writer accepts persisted sibling rows for recovery/migration compatibility; U2's public planner
-            // never creates this LOCAL_FIRST-shaped pair.
+            // writer 接受已持久化的同事件兄弟行，以兼容恢复/迁移；U2 公开规划器
+            // 永远不会创建这种 LOCAL_FIRST 形状的组合。
             outboxDeliveryWriter.appendAll(List.of(localSibling, mismatchedDistributed));
             committedEventPublisher.publishDeliveries(this, List.of(distributedKey));
         });
@@ -357,8 +356,8 @@ class DistributedDomainEventOutboxIT {
     }
 
     /**
-     * Keep the Redis stream and its consumer group alive across test methods. Deleting the key after the listener
-     * container has registered its group would turn the next receive into NOGROUP and test an artificial topology.
+     * 在测试方法之间保持 Redis stream 及其 consumer group 存活。listener 容器注册 group 后删除 key，
+     * 会使下一次接收变成 NOGROUP，从而测试一个人为构造的拓扑。
      */
     private List<StreamEntry> streamEntriesFor(String eventId, String topic) {
         return streamEntries(topic).stream()
@@ -402,7 +401,7 @@ class DistributedDomainEventOutboxIT {
         }
     }
 
-    /** Deliberately unannotated: default U2 planning must create only the LOCAL snapshot. */
+    /** 特意不添加注解：U2 默认规划只能创建 LOCAL 快照。 */
     private static final class LocalAggregateEvent extends DomainEvent {
     }
 

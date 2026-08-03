@@ -7,7 +7,7 @@ import com.orion.event.core.registry.RegisteredEvent;
 
 import java.time.Instant;
 
-/** Canonical pure-domain contract used by the U2 Redis transactional outbox proof. */
+/** U2 Redis 事务性 Outbox 验证使用的规范纯领域契约。 */
 @Published(delivery = Delivery.DISTRIBUTED, topic = "u2.e2e.distributed")
 @RegisteredEvent(type = "u2.e2e.distributed", version = 1)
 public class U2RedisDistributedEvent implements DomainEvent {
@@ -18,7 +18,7 @@ public class U2RedisDistributedEvent implements DomainEvent {
     private String status;
 
     public U2RedisDistributedEvent() {
-        // Gson needs a no-argument constructor when the receiving service decodes the canonical wire payload.
+        // 接收服务解码规范线路载荷时，Gson 需要无参构造器。
     }
 
     public U2RedisDistributedEvent(String id, String arId, Instant raisedAt, String status) {

@@ -7,10 +7,9 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Transaction-bound signal for durable Outbox deliveries.
+ * 持久化 Outbox 投递的事务绑定信号。
  *
- * <p>The event deliberately carries keys only. AFTER_COMMIT handling must reload the persisted snapshot so the
- * happy path and compensation share one durable source of truth.</p>
+ * <p>事件有意只携带键。AFTER_COMMIT 处理必须重新加载持久化快照，使正常路径和补偿路径共享唯一持久化事实来源。</p>
  */
 public final class OutboxDeliveryTransactionCommittedEvent extends ApplicationEvent {
 

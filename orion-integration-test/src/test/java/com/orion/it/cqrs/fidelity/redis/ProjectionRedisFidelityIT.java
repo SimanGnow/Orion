@@ -139,7 +139,7 @@ class ProjectionRedisFidelityIT {
     @Autowired TransactionTemplate tx;
     @Autowired EntityManager entityManager;
 
-    // ---------- S6 ----------
+    // ---------- S6：无 Kafka 装配 ----------
 
     @Test
     @Order(0)
@@ -152,7 +152,7 @@ class ProjectionRedisFidelityIT {
                 .isFalse();
     }
 
-    // ---------- S1 / S2 ----------
+    // ---------- S1 / S2：主链路与幂等 ----------
 
     @Test
     @Order(1)
@@ -206,7 +206,7 @@ class ProjectionRedisFidelityIT {
                         .as("重复消息也应被 ACK（fast-path 跳过后确认），无 PEL 残留").isZero());
     }
 
-    // ---------- S3 ----------
+    // ---------- S3：失败恢复 ----------
 
     @Test
     @Order(3)
@@ -246,7 +246,7 @@ class ProjectionRedisFidelityIT {
                 });
     }
 
-    // ---------- S4 / S5 ----------
+    // ---------- S4 / S5：停机续传与顺序 ----------
 
     @Test
     @Order(4)
@@ -529,7 +529,7 @@ class ProjectionRedisFidelityIT {
                 .getResultStream().findFirst().orElse(null));
     }
 
-    // ---------- fixtures ----------
+    // ---------- 测试固定数据 ----------
 
     @Published(delivery = Delivery.DISTRIBUTED, topic = MAIN_TOPIC)
     @RegisteredEvent(type = MAIN_EVENT_TYPE, version = 1)
@@ -625,7 +625,7 @@ class ProjectionRedisFidelityIT {
         }
     }
 
-    // ---------- TestApp ----------
+    // ---------- TestApp 测试装配 ----------
 
     @SpringBootConfiguration
     @EnableAutoConfiguration(exclude = {

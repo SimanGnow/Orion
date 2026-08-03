@@ -11,7 +11,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * Shared registration surface for business payload handlers.
+ * 业务 payload handler 的统一注册面。
  */
 public final class EventHandlerRegistry {
     private static final int LOWEST_PRECEDENCE = Integer.MAX_VALUE;

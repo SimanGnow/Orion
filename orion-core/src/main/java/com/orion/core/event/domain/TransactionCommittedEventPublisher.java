@@ -30,10 +30,10 @@ import java.util.List;
 public interface TransactionCommittedEventPublisher {
 
     /**
-     * Publishes a key-only durable delivery signal for AFTER_COMMIT dispatch.
+     * 发布仅包含键的持久化投递信号，供 AFTER_COMMIT 阶段派发。
      *
-     * <p>The default remains fail-loud until Task 7 supplies the Spring event adapter. Keeping it default preserves
-     * existing custom implementations while forbidding a fallback to legacy event-kind routing.</p>
+     * <p>在任务 7 提供 Spring 事件适配器前，默认实现保持快速失败。保留默认方法可以兼容已有自定义实现，
+     * 同时禁止回退到旧的事件类型路由。</p>
      */
     default void publishDeliveries(Object source, List<OutboxDeliveryKey> keys) {
         throw new UnsupportedOperationException("Key-only durable delivery publishing is not configured");

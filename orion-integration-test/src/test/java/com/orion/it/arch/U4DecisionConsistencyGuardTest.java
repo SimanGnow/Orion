@@ -14,7 +14,7 @@ import java.util.regex.Pattern;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * U4 guard: owner decisions for neutral receipts and LOCAL_FIRST projection safety stay aligned.
+ * U4 守卫：中性回执与 LOCAL_FIRST 投影安全的责任方决策保持一致。
  */
 @DisplayName("U4 guard: neutral receipt and projection decisions are consistent")
 class U4DecisionConsistencyGuardTest {

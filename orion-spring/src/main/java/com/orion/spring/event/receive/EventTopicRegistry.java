@@ -15,7 +15,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/** Discovers canonical broker topics declared by {@link Published} events. */
+/** 扫描 {@link Published} 事件声明的 canonical broker topic。 */
 public final class EventTopicRegistry implements EventTopicProvider {
     private final List<String> scanPackages;
     private final Set<String> manualTopics;
@@ -43,7 +43,7 @@ public final class EventTopicRegistry implements EventTopicProvider {
                         topics.add(published.topic());
                     }
                 } catch (ClassNotFoundException ignored) {
-                    // Invalid scan candidates are ignored; contract validation reports missing declarations.
+                    // 忽略无效的扫描候选；契约校验会报告缺失的声明。
                 }
             }
         }

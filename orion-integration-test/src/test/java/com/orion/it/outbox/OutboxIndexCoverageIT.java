@@ -257,7 +257,7 @@ class OutboxIndexCoverageIT {
         assertThat(eventRecordRepository.findAll()).hasSize(5);
     }
 
-    // ---------- helpers ----------
+    // ---------- 辅助方法 ----------
 
     private Set<String> collectIndexNames(String table) {
         List<Map<String, Object>> rows = jdbc().queryForList("SHOW INDEX FROM " + table);

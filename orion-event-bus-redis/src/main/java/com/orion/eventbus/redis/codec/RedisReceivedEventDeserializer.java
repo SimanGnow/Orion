@@ -12,7 +12,7 @@ import com.orion.eventbus.redis.config.properties.RedisStreamProperties;
 import java.time.Instant;
 import java.util.Objects;
 
-/** Decodes canonical neutral Redis envelopes. Legacy Integration decoding is retired in U5. */
+/** 解码 canonical 中性 Redis 封装；旧 Integration 解码已在 U5 退役。 */
 public final class RedisReceivedEventDeserializer {
     private final EventJsonCodec codec;
     private final RedisStreamProperties properties;

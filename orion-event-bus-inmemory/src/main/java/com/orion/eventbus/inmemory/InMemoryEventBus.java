@@ -58,7 +58,7 @@ public class InMemoryEventBus implements EventDispatcher {
         });
     }
 
-    /** Compatibility name for the local dispatcher; it is no longer a dual-bus contract. */
+    /** 本地 dispatcher 的兼容名称；它不再代表双总线契约。 */
     public void publish(EventProcessingMode mode, DomainEventData<?> events) {
         dispatch(mode, events);
     }

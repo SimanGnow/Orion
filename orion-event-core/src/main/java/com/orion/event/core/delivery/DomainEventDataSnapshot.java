@@ -7,10 +7,10 @@ import com.orion.api.event.data.EventData;
 import java.time.Instant;
 
 /**
- * Immutable {@link DomainEventData} reconstructed from a durable delivery snapshot.
+ * 从持久化投递快照重建的不可变 {@link DomainEventData}。
  *
- * <p>When created from an {@link OutboxDelivery}, {@code arId} intentionally reuses the persisted partition key:
- * dispatch must not read mutable payload metadata to reconstruct routing context.</p>
+ * <p>从 {@link OutboxDelivery} 创建时，{@code arId} 有意复用已持久化的分区键：派发过程不能读取可变的
+ * payload 元数据来重建路由上下文。</p>
  */
 public record DomainEventDataSnapshot<T extends DomainEvent>(
         String eventId,
@@ -53,7 +53,7 @@ public record DomainEventDataSnapshot<T extends DomainEvent>(
         }
     }
 
-    /** Creates an envelope for the explicit {@code EventBus.publish(event)} entrance. */
+    /** 为显式的 {@code EventBus.publish(event)} 入口创建事件封装。 */
     public static <T extends DomainEvent> DomainEventDataSnapshot<T> from(T event) {
         if (event == null) {
             throw new IllegalArgumentException("event must not be null");
@@ -61,7 +61,7 @@ public record DomainEventDataSnapshot<T extends DomainEvent>(
         return new DomainEventDataSnapshot<>(event.getId(), event, event.getArId(), event.getRaisedAt());
     }
 
-    /** Creates local-dispatch data from the immutable values stored in a delivery row. */
+    /** 根据投递行中保存的不可变值创建本地派发数据。 */
     public static DomainEventDataSnapshot<? extends DomainEvent> from(OutboxDelivery delivery) {
         if (delivery == null) {
             throw new IllegalArgumentException("delivery must not be null");

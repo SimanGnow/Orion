@@ -19,12 +19,10 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * U1/U3 contract for the pure-Java delivery planning boundary, activated by U2 through its two explicit entry
- * points only.
+ * U1/U3 纯 Java 投递规划边界契约，仅由 U2 的两个显式入口激活。
  *
- * <p>The public shape is tested reflectively so the initial missing-contract RED is an assertion failure,
- * not a compilation failure. The architecture rule separately limits U2 planner consumption to the durable
- * publisher and its starter wiring; capability implementations consume only immutable snapshots.</p>
+ * <p>通过反射测试公开结构，使初始契约缺失表现为断言失败，而不是编译失败。架构规则另行限制 U2
+ * 规划器只能由持久化 publisher 及其 starter 接线使用；能力实现只能消费不可变快照。</p>
  */
 class DeliveryPlannerSkeletonContractTest {
 

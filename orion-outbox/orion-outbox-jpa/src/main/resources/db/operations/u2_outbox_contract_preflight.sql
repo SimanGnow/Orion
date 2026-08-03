@@ -1,9 +1,9 @@
--- U2 Outbox delivery-contract preflight.
+-- U2 Outbox 投递契约前置检查。
 --
--- Run only after every 2.2/U1 writer and legacy compensation worker is stopped.
--- Save every result set as part of the deployment audit. A non-zero final count blocks V062.
+-- 仅在所有 2.2/U1 writer 和旧补偿 worker 停止后运行。
+-- 将每个结果集作为部署审计的一部分保存。最终计数非零时阻止 V062。
 
--- The second backfill closes the rolling-upgrade window opened by V061.
+-- 第二次回填关闭 V061 打开的滚动升级窗口。
 UPDATE outbox_event
 SET channel = CASE
     WHEN event_kind = 'INTEGRATION' THEN 'DISTRIBUTED'
@@ -11,7 +11,7 @@ SET channel = CASE
 END
 WHERE channel IS NULL;
 
--- Must be zero before V062. Blank values are invalid as well as NULL values.
+-- V062 前必须为零。空白值与 NULL 值同样无效。
 SELECT id, event_id, channel, state
 FROM outbox_event
 WHERE event_id IS NULL OR NOT REGEXP_LIKE(event_id, '[^[:space:]]')
@@ -30,7 +30,7 @@ SELECT COUNT(*) AS invalid_channel_count
 FROM outbox_event
 WHERE channel IS NULL OR NOT REGEXP_LIKE(channel, '[^[:space:]]');
 
--- Every non-terminal DISTRIBUTED snapshot must be publishable without runtime re-resolution.
+-- 每个非终态 DISTRIBUTED 快照都必须能够无需运行时重新解析即可发布。
 SELECT id, event_id, channel, state, transport_target, topic
 FROM outbox_event
 WHERE channel = 'DISTRIBUTED'
@@ -50,5 +50,5 @@ WHERE channel = 'DISTRIBUTED'
       OR topic IS NULL OR NOT REGEXP_LIKE(topic, '[^[:space:]]')
   );
 
--- Do not mutate topic or transport_target generically here. Drain the rows to a terminal state,
--- or perform a separately audited one-time backfill using the deployment-time broker and resolver.
+-- 不要在此处泛化修改 topic 或 transport_target。将这些行清理到终态，
+-- 或使用部署时的 broker 和 resolver 执行经过单独审计的一次性回填。

@@ -1,8 +1,8 @@
--- U2: irreversible Outbox delivery contract.
+-- U2：不可逆的 Outbox 投递契约。
 --
--- V061 was expand-only. V062 runs after old writers stop and the operational preflight succeeds.
--- It backfills the final mixed-window NULL channels, rejects invalid immutable identity/snapshot data,
--- then replaces the legacy event_id key with per-channel identity. Roll forward only.
+-- V061 仅扩展字段。V062 在旧 writer 停止且运维前置检查成功后执行。
+-- 它回填混合窗口中最后的 NULL 通道，拒绝无效的不可变标识/快照数据，
+-- 然后用按通道的标识替换旧 event_id 键。只允许向前迁移。
 
 UPDATE outbox_event
 SET channel = CASE
@@ -11,9 +11,9 @@ SET channel = CASE
 END
 WHERE channel IS NULL;
 
--- This temporary constraint is deliberately installed before dropping idx_event_id. MySQL validates it
--- against existing rows, so bad identity data or non-terminal DISTRIBUTED snapshots abort the migration
--- before the unique-key replacement. Terminal historical DISTRIBUTED rows may lack publish snapshots.
+-- 该临时约束特意在删除 idx_event_id 前安装。MySQL 会针对现有行校验它，
+-- 因此无效标识数据或非终态 DISTRIBUTED 快照会在唯一键替换前中止迁移。
+-- 处于终态的历史 DISTRIBUTED 行可以缺少发布快照。
 ALTER TABLE outbox_event
     ADD CONSTRAINT ck_outbox_event_u2_preflight CHECK (
         event_id IS NOT NULL
@@ -41,7 +41,7 @@ ALTER TABLE outbox_event
         REGEXP_LIKE(event_id, '[^[:space:]]')
     );
 
--- The permanent contract is a non-blank event identity, two NOT NULL columns, and the composite unique key.
--- Keep no permanent conditional topic/target CHECK so terminal historical rows and LOCAL rows remain valid.
+-- 最终契约由非空白事件标识、两个 NOT NULL 列和复合唯一键组成。
+-- 不保留永久的条件 topic/target CHECK，以使终态历史行和 LOCAL 行保持有效。
 ALTER TABLE outbox_event
     DROP CHECK ck_outbox_event_u2_preflight;

@@ -17,7 +17,7 @@ final class OrderResolver {
                 return (int) orderedClass.getMethod("getOrder").invoke(candidate);
             }
         } catch (ReflectiveOperationException ignored) {
-            // Spring Ordered is optional at this boundary.
+            // Spring Ordered 在此边界上是可选依赖。
         }
         return getOrder(candidate.getClass(), defaultOrder);
     }
@@ -44,7 +44,7 @@ final class OrderResolver {
                 return (int) valueMethod.invoke(priority);
             }
         } catch (ReflectiveOperationException ignored) {
-            // jakarta.annotation not available
+            // jakarta.annotation 不可用。
         }
         return defaultOrder;
     }

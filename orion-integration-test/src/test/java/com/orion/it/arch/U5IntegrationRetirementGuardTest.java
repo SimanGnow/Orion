@@ -16,7 +16,7 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * U5 guard: the legacy Integration model and the dual-bus surface must be physically retired.
+ * U5 守卫：旧 Integration 模型和双总线表面必须完成物理退役。
  */
 @DisplayName("U5 guard: Integration family and dual bus are retired")
 class U5IntegrationRetirementGuardTest {

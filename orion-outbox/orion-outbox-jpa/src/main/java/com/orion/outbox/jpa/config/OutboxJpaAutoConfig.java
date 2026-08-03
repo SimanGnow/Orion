@@ -106,7 +106,7 @@ public class OutboxJpaAutoConfig {
         return new JpaOutboxEventMapper(eventTypeRegistry.getIfAvailable());
     }
 
-    /** Registers the caller-transaction-bound writer used by the U2 durable publisher. */
+    /** 注册 U2 持久化 publisher 使用的调用方事务绑定 writer。 */
     @Bean
     @ConditionalOnMissingBean(OutboxDeliveryWriter.class)
     public JpaOutboxDeliveryWriter jpaOutboxDeliveryWriter(OutboxEventRepository repository) {
@@ -114,7 +114,7 @@ public class OutboxJpaAutoConfig {
         return new JpaOutboxDeliveryWriter(repository);
     }
 
-    /** Registers the snapshot authority used by both AFTER_COMMIT and compensation paths. */
+    /** 注册 AFTER_COMMIT 和补偿路径共同使用的快照权威读取器。 */
     @Bean
     @ConditionalOnMissingBean(OutboxDeliveryReader.class)
     public JpaOutboxDeliveryReader jpaOutboxDeliveryReader(
@@ -125,8 +125,8 @@ public class OutboxJpaAutoConfig {
     }
 
     /**
-     * Registers the one snapshot dispatcher. A missing neutral broker remains valid for LOCAL-only applications;
-     * more than one is invalid because the persisted target has no dynamic routing fallback.
+     * 注册唯一的快照 dispatcher。仅使用 LOCAL 的应用可以没有中性 broker；
+     * 多于一个则非法，因为持久化目标不允许动态路由回退。
      */
     @Bean
     @ConditionalOnMissingBean(OutboxChannelPublisher.class)

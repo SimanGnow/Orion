@@ -10,7 +10,7 @@ import com.orion.outbox.jpa.repository.OutboxEventRepository;
 import java.util.Objects;
 
 /**
- * JPA-backed snapshot reader. It reloads one immutable delivery row by its durable composite key.
+ * 基于 JPA 的快照读取器。根据持久化复合键重新加载一条不可变投递记录。
  */
 public final class JpaOutboxDeliveryReader implements OutboxDeliveryReader {
 

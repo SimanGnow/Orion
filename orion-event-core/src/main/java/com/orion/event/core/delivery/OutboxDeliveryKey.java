@@ -3,10 +3,10 @@ package com.orion.event.core.delivery;
 import java.util.Objects;
 
 /**
- * Immutable identity of one persisted Outbox delivery row.
+ * 一条持久化 Outbox 投递行的不可变标识。
  *
- * <p>The key intentionally includes {@link Channel}: U2 permits a LOCAL and a DISTRIBUTED delivery for the same
- * event, and every single-row state transition must address exactly one of them.</p>
+ * <p>键中有意包含 {@link Channel}：U2 允许同一事件同时存在 LOCAL 和 DISTRIBUTED 投递，
+ * 每次单行状态变更都必须精确指向其中一条。</p>
  */
 public record OutboxDeliveryKey(String eventId, Channel channel) {
 

@@ -10,7 +10,7 @@ import com.orion.outbox.core.port.OutboxChannelPublisher;
 import java.util.Objects;
 
 /**
- * Dispatches one immutable Outbox snapshot without recalculating its route.
+ * 派发一条不可变 Outbox 快照，不重新计算其路由。
  */
 public final class DefaultOutboxChannelPublisher implements OutboxChannelPublisher {
 
@@ -18,7 +18,7 @@ public final class DefaultOutboxChannelPublisher implements OutboxChannelPublish
     private final EventBusImplementation distributedPublisher;
 
     /**
-     * @param distributedPublisher the single active neutral broker publisher; nullable for LOCAL-only applications
+     * @param distributedPublisher 唯一活动的中性 broker publisher；仅使用 LOCAL 的应用可为空
      */
     public DefaultOutboxChannelPublisher(
             EventDispatcher eventDispatcher,

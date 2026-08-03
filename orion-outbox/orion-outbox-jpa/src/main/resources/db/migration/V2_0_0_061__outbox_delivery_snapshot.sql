@@ -1,7 +1,7 @@
--- U1: Outbox delivery snapshot expand.
+-- U1：扩展 Outbox 投递快照。
 --
--- Additive only: all columns remain nullable for rolling compatibility with 2.2 writers.
--- The existing UNIQUE idx_event_id(event_id) and eventId-keyed state machine are intentionally unchanged.
+-- 仅追加字段：所有列保持可空，以兼容滚动升级期间的 2.2 writer。
+-- 现有 UNIQUE idx_event_id(event_id) 和以 eventId 为键的状态机有意保持不变。
 
 ALTER TABLE outbox_event
     ADD COLUMN channel            VARCHAR(16)  NULL,
@@ -9,7 +9,7 @@ ALTER TABLE outbox_event
     ADD COLUMN topic              VARCHAR(255) NULL,
     ADD COLUMN origin_consumer_id VARCHAR(255) NULL;
 
--- Rows present during migration retain the legacy one-event/one-row topology.
+-- 迁移期间已存在的行保留旧的一事件一行拓扑。
 UPDATE outbox_event
 SET channel = CASE
     WHEN event_kind = 'INTEGRATION' THEN 'DISTRIBUTED'
@@ -17,7 +17,7 @@ SET channel = CASE
 END
 WHERE channel IS NULL;
 
--- Rollback (valid before U2 contract/fan-out activation):
+-- 回滚（在 U2 契约/扇出激活前有效）：
 -- ALTER TABLE outbox_event
 --   DROP COLUMN channel,
 --   DROP COLUMN transport_target,

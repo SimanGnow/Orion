@@ -2,7 +2,7 @@ package com.orion.outbox.core.port;
 
 import com.orion.event.core.delivery.OutboxDelivery;
 
-/** Dispatches one persisted delivery through the channel recorded in its snapshot. */
+/** 通过快照中记录的通道派发一条持久化投递。 */
 @FunctionalInterface
 public interface OutboxChannelPublisher {
 
