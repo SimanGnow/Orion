@@ -3,6 +3,7 @@
 > 状态：**✅ 已交付；EventBus 兼容面转交 U6 关闭**
 > 日期：2026-08-03  
 > 分支：`refactor/2x-u5-integration-bus-retirement`  
+> 主 commit：`3bc42ab refactor(event): U5 退役 EventBus 发布端口`
 > 实施计划：[`../../../../document/project-refactor-plan/09-execution-plan-2.x-unified-bus.md`](../../../../document/project-refactor-plan/09-execution-plan-2.x-unified-bus.md)
 
 ## 1. 交付结果
