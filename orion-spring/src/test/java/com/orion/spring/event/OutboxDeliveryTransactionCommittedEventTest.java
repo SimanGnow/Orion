@@ -11,8 +11,6 @@ import com.orion.outbox.core.port.OutboxChannelPublisher;
 import com.orion.outbox.core.port.OutboxDeliveryReader;
 import com.orion.outbox.core.port.WorkerIdGenerator;
 import com.orion.outbox.core.service.OutboxEventService;
-import com.orion.spring.event.domain.DomainEventTransactionCommittedEvent;
-import com.orion.spring.event.integration.IntegrationEventTransactionCommittedEvent;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -62,9 +60,6 @@ class OutboxDeliveryTransactionCommittedEventTest {
         verify(applicationEvents).publishEvent(
                 org.mockito.ArgumentMatchers.argThat(event -> event instanceof OutboxDeliveryTransactionCommittedEvent
                         && ((OutboxDeliveryTransactionCommittedEvent) event).getKeys().equals(List.of(key))));
-        verify(applicationEvents, never()).publishEvent(org.mockito.ArgumentMatchers.isA(com.orion.spring.event.domain.DomainEventTransactionCommittedEvent.class));
-        verify(applicationEvents, never()).publishEvent(org.mockito.ArgumentMatchers.isA(
-                com.orion.spring.event.integration.IntegrationEventTransactionCommittedEvent.class));
     }
 
     @Test
@@ -163,27 +158,6 @@ class OutboxDeliveryTransactionCommittedEventTest {
         verify(service).markParked(key, WORKER_ID, "snapshot=kafka, adapter=redis");
         verify(service, never()).markFailed(
                 org.mockito.ArgumentMatchers.<OutboxDeliveryKey>any(), anyString(), anyString());
-    }
-
-    @Test
-    void legacyCommittedEventShapesAreRetainedOnlyForU5CompilationCompatibility() throws NoSuchMethodException {
-        ApplicationEventPublisher applicationEvents = mock(ApplicationEventPublisher.class);
-        TransactionCommittedEventPublisher publisher = new DefaultTransactionCommittedEventPublisher(applicationEvents);
-
-        assertThatThrownBy(() -> publisher.publishDomainEvents(this, List.of()))
-                .isInstanceOf(UnsupportedOperationException.class)
-                .hasMessageContaining("Legacy committed-event publishing is disabled in U2");
-        assertThatThrownBy(() -> publisher.publishIntegrationEvents(this, List.of()))
-                .isInstanceOf(UnsupportedOperationException.class)
-                .hasMessageContaining("Legacy committed-event publishing is disabled in U2");
-        verifyNoInteractions(applicationEvents);
-
-        assertThat(EventPublisherListener.class
-                .getMethod("handle", DomainEventTransactionCommittedEvent.class)
-                .isAnnotationPresent(TransactionalEventListener.class)).isFalse();
-        assertThat(EventPublisherListener.class
-                .getMethod("handle", IntegrationEventTransactionCommittedEvent.class)
-                .isAnnotationPresent(TransactionalEventListener.class)).isFalse();
     }
 
     private static EventPublisherListener listener(

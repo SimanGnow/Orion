@@ -1,6 +1,5 @@
 package com.orion.eventbus.redis;
 
-import com.orion.event.core.integration.IntegrationEventTypeResolver;
 import com.orion.event.core.receive.EventTopicProvider;
 import com.orion.event.core.receive.ReceivedEventConsumer;
 import com.orion.event.core.receive.ReceivedEventEnvelope;
@@ -42,9 +41,6 @@ public class RedisStreamPendingRecoveryScheduler {
     private final ReceivedEventConsumer eventConsumer;
     private final RedisStreamProperties properties;
     private final DeadLetterPublisher deadLetterPublisher;
-    /** Temporary legacy topic-to-type resolver; canonical decode never calls it. */
-    private final IntegrationEventTypeResolver typeResolver;
-    /** Strict canonical decoder plus temporary legacy normalization seam. */
     private final RedisReceivedEventDeserializer deserializer;
 
     /**
@@ -175,7 +171,7 @@ public class RedisStreamPendingRecoveryScheduler {
 
             try {
                 ReceivedEventEnvelope<?> data = deserializer.deserialize(
-                        payload, streamKey, rec.getId().toString(), typeResolver);
+                        payload, streamKey, rec.getId().toString());
                 eventConsumer.consume(data);
                 redisTemplate.opsForStream().acknowledge(streamKey, consumerGroup, rec.getId());
                 log.info("Recovery 重投成功 stream={} recordId={}", streamKey, rec.getId());

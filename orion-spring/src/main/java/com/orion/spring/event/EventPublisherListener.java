@@ -8,8 +8,6 @@ import com.orion.outbox.core.port.OutboxChannelPublisher;
 import com.orion.outbox.core.port.OutboxDeliveryReader;
 import com.orion.outbox.core.port.WorkerIdGenerator;
 import com.orion.outbox.core.service.OutboxEventService;
-import com.orion.spring.event.domain.DomainEventTransactionCommittedEvent;
-import com.orion.spring.event.integration.IntegrationEventTransactionCommittedEvent;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -91,14 +89,6 @@ public class EventPublisherListener {
         }
     }
 
-    public void handle(IntegrationEventTransactionCommittedEvent event) {
-        throw legacyCommittedEventDispatchDisabled();
-    }
-
-    public void handle(DomainEventTransactionCommittedEvent event) {
-        throw legacyCommittedEventDispatchDisabled();
-    }
-
     private OutboxDeliveryReader requireSnapshotReader() {
         if (outboxDeliveryReader == null) {
             throw new IllegalStateException("OutboxDeliveryReader is required for snapshot delivery dispatch");
@@ -111,11 +101,6 @@ public class EventPublisherListener {
             throw new IllegalStateException("OutboxChannelPublisher is required for snapshot delivery dispatch");
         }
         return outboxChannelPublisher;
-    }
-
-    private static UnsupportedOperationException legacyCommittedEventDispatchDisabled() {
-        return new UnsupportedOperationException(
-                "Legacy committed-event dispatch is disabled in U2; dispatch persisted delivery snapshots instead");
     }
 
     private void markFailed(OutboxDeliveryKey key, String workerId, Exception exception) {

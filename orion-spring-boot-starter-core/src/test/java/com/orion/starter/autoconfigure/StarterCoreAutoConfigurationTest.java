@@ -14,7 +14,6 @@ import com.orion.api.filter.FilterType;
 import com.orion.core.application.RequestHandler;
 import com.orion.core.application.mediator.IMediator;
 import com.orion.core.application.mediator.impl.PipelineBehaviorRegistry;
-import com.orion.event.bus.DomainEventBus;
 import com.orion.event.bus.EventBus;
 import com.orion.event.core.domain.EventHandlerRegistry;
 import com.orion.event.core.domain.EventHandlerInvoker;
@@ -81,9 +80,6 @@ class StarterCoreAutoConfigurationTest {
                     .anyMatch(candidate -> candidate == (Object) filter)).isTrue();
             assertThat(registry.getFilters(ExchangeType.EVENT).stream()
                     .noneMatch(candidate -> candidate == (Object) filter)).isTrue();
-
-            context.getBean(DomainEventBus.class)
-                    .publish(EventProcessingMode.SYNC, domainEventData(new StarterDomainEvent("command-only")));
 
             assertThat(filter.invoked()).isZero();
         });

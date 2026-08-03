@@ -1,6 +1,5 @@
 package com.orion.outbox.jpa.config;
 
-import com.orion.event.bus.DomainEventBus;
 import com.orion.event.bus.EventBusImplementation;
 import com.orion.lock.DistributedLock;
 import com.orion.outbox.core.port.DefaultWorkerIdGenerator;
@@ -132,7 +131,7 @@ public class OutboxJpaAutoConfig {
     @Bean
     @ConditionalOnMissingBean(OutboxChannelPublisher.class)
     public DefaultOutboxChannelPublisher defaultOutboxChannelPublisher(
-            DomainEventBus domainEventBus,
+            com.orion.event.core.domain.EventDispatcher eventDispatcher,
             ObjectProvider<EventBusImplementation> distributedPublishers) {
         List<EventBusImplementation> candidates = distributedPublishers.orderedStream().toList();
         if (candidates.size() > 1) {
@@ -141,7 +140,7 @@ public class OutboxJpaAutoConfig {
                             + candidates.size());
         }
         return new DefaultOutboxChannelPublisher(
-                domainEventBus,
+                eventDispatcher,
                 candidates.isEmpty() ? null : candidates.getFirst());
     }
 

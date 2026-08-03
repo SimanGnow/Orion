@@ -1,7 +1,5 @@
 package com.orion.spring.event;
 
-import com.orion.core.event.data.GenericDomainEventData;
-import com.orion.core.event.data.GenericIntegrationEventData;
 import com.orion.core.event.domain.TransactionCommittedEventPublisher;
 import com.orion.event.core.delivery.OutboxDeliveryKey;
 import lombok.RequiredArgsConstructor;
@@ -29,22 +27,8 @@ public class DefaultTransactionCommittedEventPublisher implements TransactionCom
     private final ApplicationEventPublisher applicationEventPublisher;
 
     @Override
-    public void publishDomainEvents(Object source, List<GenericDomainEventData<?>> events) {
-        throw legacyCommittedEventPublishingDisabled();
-    }
-
-    @Override
-    public void publishIntegrationEvents(Object source, List<GenericIntegrationEventData<?>> events) {
-        throw legacyCommittedEventPublishingDisabled();
-    }
-
-    @Override
     public void publishDeliveries(Object source, List<OutboxDeliveryKey> keys) {
         applicationEventPublisher.publishEvent(new OutboxDeliveryTransactionCommittedEvent(source, keys));
     }
 
-    private static UnsupportedOperationException legacyCommittedEventPublishingDisabled() {
-        return new UnsupportedOperationException(
-                "Legacy committed-event publishing is disabled in U2; publish durable delivery keys instead");
-    }
 }

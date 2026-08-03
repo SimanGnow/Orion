@@ -1,6 +1,5 @@
 package com.orion.eventbus.redis;
 
-import com.orion.event.core.integration.IntegrationEventTypeResolver;
 import com.orion.event.core.receive.ReceivedEventConsumer;
 import com.orion.event.core.receive.ReceivedEventEnvelope;
 import com.orion.eventbus.redis.codec.RedisReceivedEventDeserializer;
@@ -33,9 +32,6 @@ public class RedisStreamListener implements StreamListener<String, ObjectRecord<
     private final ReceivedEventConsumer eventConsumer;
     private final StringRedisTemplate redisTemplate;
     private final RedisStreamProperties properties;
-    /** Temporary legacy topic-to-type resolver; canonical decode never calls it. */
-    private final IntegrationEventTypeResolver typeResolver;
-    /** Strict canonical decoder plus temporary legacy normalization seam. */
     private final RedisReceivedEventDeserializer deserializer;
 
     @Override
@@ -47,7 +43,7 @@ public class RedisStreamListener implements StreamListener<String, ObjectRecord<
 
         ReceivedEventEnvelope<?> eventData;
         try {
-            eventData = deserializer.deserialize(value, streamKey, recordId.toString(), typeResolver);
+            eventData = deserializer.deserialize(value, streamKey, recordId.toString());
         } catch (Throwable t) {
             // 数据解析过程出现异常：不 ACK，保留 PEL，让 recovery 按 deliveryCount 兜底转 DLQ。
             // 这覆盖 eventId/topic 字段类型错误、TypeResolver 异常等无法 typed dispatch 的坏数据。

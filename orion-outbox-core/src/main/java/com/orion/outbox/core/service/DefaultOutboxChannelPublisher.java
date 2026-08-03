@@ -1,11 +1,10 @@
 package com.orion.outbox.core.service;
 
-import com.orion.api.event.EventProcessingMode;
-import com.orion.event.bus.DomainEventBus;
 import com.orion.event.bus.EventBusImplementation;
 import com.orion.event.core.delivery.Channel;
 import com.orion.event.core.delivery.DomainEventDataSnapshot;
 import com.orion.event.core.delivery.OutboxDelivery;
+import com.orion.event.core.domain.EventDispatcher;
 import com.orion.outbox.core.port.OutboxChannelPublisher;
 
 import java.util.Objects;
@@ -15,16 +14,16 @@ import java.util.Objects;
  */
 public final class DefaultOutboxChannelPublisher implements OutboxChannelPublisher {
 
-    private final DomainEventBus domainEventBus;
+    private final EventDispatcher eventDispatcher;
     private final EventBusImplementation distributedPublisher;
 
     /**
      * @param distributedPublisher the single active neutral broker publisher; nullable for LOCAL-only applications
      */
     public DefaultOutboxChannelPublisher(
-            DomainEventBus domainEventBus,
+            EventDispatcher eventDispatcher,
             EventBusImplementation distributedPublisher) {
-        this.domainEventBus = Objects.requireNonNull(domainEventBus, "domainEventBus must not be null");
+        this.eventDispatcher = Objects.requireNonNull(eventDispatcher, "eventDispatcher must not be null");
         this.distributedPublisher = distributedPublisher;
     }
 
@@ -38,7 +37,8 @@ public final class DefaultOutboxChannelPublisher implements OutboxChannelPublish
             throw new IllegalArgumentException("delivery.channel must not be null");
         }
         if (channel == Channel.LOCAL) {
-            domainEventBus.publish(EventProcessingMode.SYNC, DomainEventDataSnapshot.from(delivery));
+            eventDispatcher.dispatch(com.orion.api.event.EventProcessingMode.SYNC,
+                    DomainEventDataSnapshot.from(delivery));
             return;
         }
         if (channel == Channel.DISTRIBUTED) {

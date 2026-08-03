@@ -2,7 +2,6 @@ package com.orion.outbox.jpa.entity;
 
 import com.orion.api.event.data.DomainEventData;
 import com.orion.api.event.data.EventData;
-import com.orion.api.event.data.IntegrationEventData;
 import com.orion.outbox.jpa.kit.GsonKit;
 import com.orion.core.outbox.OutboxEventEntity;
 import com.orion.event.core.delivery.Channel;
@@ -155,11 +154,7 @@ public class OutboxEvent implements OutboxEventEntity {
         this.maxRetries = 3;
         applyRegisteredEventMetadata(payload);
 
-        if (eventData instanceof IntegrationEventData) {
-            this.eventKind = OutboxEventEntity.EventType.INTEGRATION;
-            // 集成事件无聚合归并键，stream_id 回退 event_id
-            this.streamId = this.eventId;
-        } else if (eventData instanceof DomainEventData<?> domainData) {
+        if (eventData instanceof DomainEventData<?> domainData) {
             this.eventKind = OutboxEventEntity.EventType.DOMAIN;
             // P2-6：优先用聚合 ID 作 stream 归并键，无则回退 event_id
             // （aggregateType 不在写入端 EventData 可达元数据内，见验收设计偏差；2.1+ 启用 stream 时再补类型前缀）

@@ -1,10 +1,8 @@
 package com.orion.outbox.jpa.service;
 
 import com.orion.api.event.DomainEvent;
-import com.orion.api.event.IntegrationEvent;
 import com.orion.api.event.data.DomainEventData;
 import com.orion.api.event.data.EventData;
-import com.orion.api.event.data.IntegrationEventData;
 import com.orion.outbox.jpa.kit.GsonKit;
 import com.orion.core.outbox.OutboxEventEntity;
 import com.orion.event.core.delivery.OutboxDelivery;
@@ -47,11 +45,7 @@ public class JpaOutboxEventMapper implements OutboxEventMapper {
         }
 
         try {
-            if (outboxEvent.getEventKind() == OutboxEventEntity.EventType.DOMAIN) {
-                return mapToDomainEventData(outboxEvent);
-            } else {
-                return mapToIntegrationEventData(outboxEvent);
-            }
+            return mapToDomainEventData(outboxEvent);
         } catch (Exception e) {
             log.error("事件数据转换失败 eventId: {} eventKind: {}",
                      outboxEvent.getEventId(), outboxEvent.getEventKind(), e);
@@ -133,38 +127,4 @@ public class JpaOutboxEventMapper implements OutboxEventMapper {
         };
     }
 
-    /**
-     * 转换为集成事件数据
-     */
-    private IntegrationEventData<?> mapToIntegrationEventData(OutboxEvent event) throws ClassNotFoundException {
-        IntegrationEvent payload = (IntegrationEvent) deserializePayload(event);
-
-        return new IntegrationEventData<IntegrationEvent>() {
-            @Override
-            public String getEventId() {
-                return event.getEventId();
-            }
-
-            @Override
-            public IntegrationEvent getPayload() {
-                return payload;
-            }
-
-            @Override
-            public Instant getTimestamp() {
-                return event.getRaisedAt() != null ? event.getRaisedAt() : event.getTimestamp();
-            }
-
-            @Override
-            public String getTopic() {
-                return payload.getTopic();
-            }
-
-            @Override
-            @SuppressWarnings("unchecked")
-            public Class<IntegrationEvent> getType() {
-                return (Class<IntegrationEvent>) (Class<?>) payload.getClass();
-            }
-        };
-    }
 }

@@ -2,7 +2,6 @@ package com.orion.outbox.jpa.entity;
 
 import com.orion.api.event.data.DomainEventData;
 import com.orion.core.event.DomainEvent;
-import com.orion.core.event.data.GenericIntegrationEventData;
 import com.orion.event.core.delivery.Channel;
 import jakarta.persistence.Column;
 import jakarta.persistence.EnumType;
@@ -61,10 +60,6 @@ class OutboxSnapshotContractTest {
         assertThat(invoke(domainRow, "getChannel")).isEqualTo(Channel.LOCAL);
         assertReservedSnapshotIsNull(domainRow);
 
-        SampleIntegrationEvent integrationEvent = new SampleIntegrationEvent();
-        OutboxEvent distributedRow = new OutboxEvent(GenericIntegrationEventData.fromEvent(integrationEvent));
-        assertThat(invoke(distributedRow, "getChannel")).isEqualTo(Channel.DISTRIBUTED);
-        assertReservedSnapshotIsNull(distributedRow);
     }
 
     @Test
@@ -165,9 +160,6 @@ class OutboxSnapshotContractTest {
     }
 
     private static final class SampleDomainEvent extends DomainEvent {
-    }
-
-    private static final class SampleIntegrationEvent extends com.orion.core.event.integration.IntegrationEvent {
     }
 
     private abstract static class LegacyEntitySupport {

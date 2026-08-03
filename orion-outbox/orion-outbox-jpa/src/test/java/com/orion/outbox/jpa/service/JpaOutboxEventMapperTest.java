@@ -2,7 +2,6 @@ package com.orion.outbox.jpa.service;
 
 import com.orion.core.event.DomainEvent;
 import com.orion.api.event.data.DomainEventData;
-import com.orion.api.event.data.IntegrationEventData;
 import com.orion.core.outbox.OutboxEventEntity;
 import com.orion.event.core.delivery.Channel;
 import com.orion.event.core.delivery.OutboxDelivery;
@@ -224,34 +223,6 @@ class JpaOutboxEventMapperTest {
         assertThat(delivery.originConsumerId()).isEqualTo("stored-origin-consumer");
     }
 
-    @Test
-    void neutralDeliveryKeepsHistoricalIntegrationPayloadButUsesPersistedChannel() {
-        Instant persistedRaisedAt = Instant.parse("2026-08-02T08:05:00Z");
-        LegacyIntegrationEvent payload = new LegacyIntegrationEvent();
-        OutboxEvent row = new OutboxEvent();
-        row.setEventId(payload.getId());
-        row.setEventClass(LegacyIntegrationEvent.class.getName());
-        row.setEventData(GsonKit.toJson(payload));
-        row.setEventKind(OutboxEventEntity.EventType.INTEGRATION);
-        row.setRaisedAt(persistedRaisedAt);
-        row.setChannel(Channel.LOCAL);
-        row.setTransportTarget(null);
-        row.setTopic(null);
-        row.setStreamId("legacy-partition-key");
-        row.setEventTypeName(null);
-        row.setSchemaVersion(1);
-
-        OutboxDelivery delivery = mapToDelivery(new JpaOutboxEventMapper(), row);
-
-        assertThat(delivery.eventData()).isInstanceOf(IntegrationEventData.class);
-        assertThat(delivery.eventData().getPayload()).isInstanceOf(LegacyIntegrationEvent.class);
-        assertThat(delivery.eventData().getTimestamp()).isEqualTo(persistedRaisedAt);
-        assertThat(delivery.channel()).isEqualTo(Channel.LOCAL);
-        assertThat(delivery.transportTarget()).isNull();
-        assertThat(delivery.topic()).isNull();
-        assertThat(delivery.partitionKey()).isEqualTo("legacy-partition-key");
-    }
-
     private static OutboxDelivery mapToDelivery(JpaOutboxEventMapper mapper, OutboxEvent row) {
         try {
             Method method = JpaOutboxEventMapper.class.getMethod("mapToDelivery", Object.class);
@@ -268,9 +239,4 @@ class JpaOutboxEventMapperTest {
         }
     }
 
-    static class LegacyIntegrationEvent extends com.orion.core.event.integration.IntegrationEvent {
-        LegacyIntegrationEvent() {
-            super();
-        }
-    }
 }

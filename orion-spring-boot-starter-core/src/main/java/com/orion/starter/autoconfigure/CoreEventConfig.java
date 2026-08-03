@@ -1,15 +1,12 @@
 package com.orion.starter.autoconfigure;
 
-import com.orion.core.event.integration.IntegrationHandler;
 import com.orion.event.core.domain.DomainEventHandler;
 import com.orion.event.core.domain.EventHandlerRegistry;
 import com.orion.event.core.domain.EventHandlerInvoker;
-import com.orion.event.core.integration.TopicResolver;
 import com.orion.event.core.metadata.MetadataResolver;
 import com.orion.spring.event.domain.DomainProjectionRegistrar;
 import com.orion.spring.event.projection.InTransactionProjectionDispatcher;
-import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
-import com.orion.spring.event.integration.TopicRegistry;
+import com.orion.spring.event.receive.EventTopicRegistry;
 import com.orion.starter.properties.TopicRegistryProperties;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -48,25 +45,9 @@ public class CoreEventConfig {
 
     @Bean
     @ConditionalOnMissingBean
-    public TopicRegistry topicRegistry(TopicRegistryProperties properties,
+    public EventTopicRegistry topicRegistry(TopicRegistryProperties properties,
                                        ApplicationContext applicationContext) {
-        return new TopicRegistry(properties.getScanPackages(), properties.getTopics(), applicationContext);
-    }
-
-    /**
-     * P3-1b review followup：把 {@link TopicRegistry#resolveTopic} 暴露为 {@link TopicResolver} bean。
-     *
-     * <p>{@link TopicRegistry} 本身<b>不</b> {@code implements TopicResolver}，避免 starter-core 场景下
-     * 业务方自定义 {@code TopicResolver} bean 时与本 bean 形成多候选（{@code ObjectProvider.getIfAvailable()}
-     * 抛 {@code NoUniqueBeanDefinitionException}）。改用本 adapter：业务自定义 resolver 存在时
-     * {@code @ConditionalOnMissingBean(TopicResolver.class)} 让 adapter 退让，只有业务 resolver 参与
-     * publish 路径；无自定义时 adapter 委托 {@link TopicRegistry#resolveTopic}（{@code @Published.topic}（P3-2a 最高）→
-     * api @Subscribe → null，类名兜底交 {@code RedisEventBus} 回退 {@code getTopic()}）。
-     */
-    @Bean
-    @ConditionalOnMissingBean(TopicResolver.class)
-    public TopicResolver topicResolver(TopicRegistry topicRegistry) {
-        return topicRegistry::resolveTopic;
+        return new EventTopicRegistry(properties.getScanPackages(), properties.getTopics(), applicationContext);
     }
 
     /**
@@ -100,44 +81,27 @@ public class CoreEventConfig {
         return registrar;
     }
 
-    /**
-     * 注册 domain handler 总是执行；集成 handler 仅当上下文存在 {@link IntegrationEventHandlerInvoker}
-     * （由 starter-jpa 在有 {@code ReceivedEventRepository} 时提供）时才注册——core-only 场景跳过。
-     */
     @Bean
     @ConditionalOnMissingBean
     public EventHandlerRegistrar eventHandlerRegistrar(
             List<DomainEventHandler<?>> eventHandlers,
-            EventHandlerInvoker eventHandlerInvoker,
-            List<IntegrationHandler<?>> integrationHandlers,
-            ObjectProvider<IntegrationEventHandlerInvoker> integrationEventHandlerInvoker) {
-        return new EventHandlerRegistrar(eventHandlers, eventHandlerInvoker, integrationHandlers,
-                integrationEventHandlerInvoker.getIfAvailable());
+            EventHandlerInvoker eventHandlerInvoker) {
+        return new EventHandlerRegistrar(eventHandlers, eventHandlerInvoker);
     }
 
     @Slf4j
     public static class EventHandlerRegistrar implements SmartInitializingSingleton {
         private final List<DomainEventHandler<?>> eventHandlers;
         private final EventHandlerInvoker eventHandlerInvoker;
-        private final List<IntegrationHandler<?>> integrationHandlers;
-        private final IntegrationEventHandlerInvoker integrationEventHandlerInvoker;
-
         public EventHandlerRegistrar(List<DomainEventHandler<?>> eventHandlers,
-                                     EventHandlerInvoker eventHandlerInvoker,
-                                     List<IntegrationHandler<?>> integrationHandlers,
-                                     IntegrationEventHandlerInvoker integrationEventHandlerInvoker) {
+                                     EventHandlerInvoker eventHandlerInvoker) {
             this.eventHandlers = eventHandlers;
             this.eventHandlerInvoker = eventHandlerInvoker;
-            this.integrationHandlers = integrationHandlers;
-            this.integrationEventHandlerInvoker = integrationEventHandlerInvoker;
         }
 
         @Override
         public void afterSingletonsInstantiated() {
             eventHandlers.forEach(eventHandlerInvoker::registerHandler);
-            if (integrationEventHandlerInvoker != null) {
-                integrationHandlers.forEach(integrationEventHandlerInvoker::registerHandler);
-            }
         }
     }
 }

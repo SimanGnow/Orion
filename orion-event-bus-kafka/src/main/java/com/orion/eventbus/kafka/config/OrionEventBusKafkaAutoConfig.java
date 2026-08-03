@@ -1,18 +1,16 @@
 package com.orion.eventbus.kafka.config;
 
-import com.orion.event.bus.IntegrationEventBus;
 import com.orion.event.core.codec.EventJsonCodec;
-import com.orion.event.core.integration.TopicResolver;
 import com.orion.event.core.registry.EventTypeRegistry;
 import com.orion.event.core.registry.EventUpgraderFactory;
 import com.orion.eventbus.kafka.KafkaEventBus;
 import com.orion.eventbus.kafka.codec.GsonEventJsonCodec;
 import com.orion.eventbus.kafka.config.properties.KafkaEventBusProperties;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfigureBefore;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.util.ClassUtils;
@@ -88,11 +86,10 @@ public class OrionEventBusKafkaAutoConfig {
      * 兜底（双 starter 守卫保证 redis 不在场，唯一竞争者为 NoOp，无竞态）。
      */
     @Bean
-    @ConditionalOnMissingBean(IntegrationEventBus.class)
+    @ConditionalOnMissingBean(KafkaEventBus.class)
     public KafkaEventBus kafkaEventBus(KafkaTemplate<String, String> kafkaTemplate,
                                        KafkaEventBusProperties properties,
-                                       EventJsonCodec codec,
-                                       ObjectProvider<TopicResolver> topicResolverProvider) {
-        return new KafkaEventBus(kafkaTemplate, properties, codec, topicResolverProvider);
+                                       EventJsonCodec codec) {
+        return new KafkaEventBus(kafkaTemplate, properties, codec);
     }
 }

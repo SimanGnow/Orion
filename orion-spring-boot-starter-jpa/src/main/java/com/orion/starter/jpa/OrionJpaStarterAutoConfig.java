@@ -7,7 +7,6 @@ import com.orion.event.core.delivery.DeliveryPlanner;
 import com.orion.event.core.domain.EventHandlerRegistry;
 import com.orion.event.core.receive.ReceivedEventRepository;
 import com.orion.spring.event.DefaultTransactionCommittedEventPublisher;
-import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
 import com.orion.spring.event.receive.ReceivedEventHandlerInvoker;
 import com.orion.starter.autoconfigure.OrionAutoConfig;
 import org.springframework.beans.factory.annotation.Value;
@@ -56,15 +55,6 @@ public class OrionJpaStarterAutoConfig {
             EventHandlerRegistry eventHandlerRegistry,
             @Value("${orion.event.consumer-id:${orion.kafka.consumer-group:${spring.kafka.consumer.group-id:${orion.redis.stream.consumer-group:${spring.application.name:__default__}}}}}") String consumerId) {
         return new ReceivedEventHandlerInvoker(receivedEventRepository, eventHandlerRegistry, consumerId);
-    }
-
-    @Bean
-    @ConditionalOnMissingBean
-    @ConditionalOnBean(ReceivedEventRepository.class)
-    public IntegrationEventHandlerInvoker integrationEventHandlerInvoker(
-            ReceivedEventHandlerInvoker receivedEventHandlerInvoker,
-            EventHandlerRegistry eventHandlerRegistry) {
-        return new IntegrationEventHandlerInvoker(receivedEventHandlerInvoker, eventHandlerRegistry);
     }
 
     @Bean

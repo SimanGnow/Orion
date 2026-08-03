@@ -107,6 +107,7 @@
 | 2.3-U3 中性发送能力（planner + 事务 writer + Redis/Kafka snapshot publisher，路由关闭） | ✅ 已验收（2026-07-31；真 MySQL/Redis/Kafka 与双轴审查通过；选定 reactor **599 / 0 / 0 / 0**） | [2x-u3-neutral-sending-capability.md](./2x-u3-neutral-sending-capability.md) | `487ea03` + `cb53535` + `af46802` + `fac2652` + `92b31a0` + `95c7f0b` + 本记录 |
 | 2.3-U4 中性消费与 receipt SPI（统一 handler 注册面 + Redis/Kafka typed receive + 中性异步投影） | ✅ 已验收（2026-08-01；真 MySQL/Redis/Kafka/Mongo、双轴审查与全 Reactor **678 / 0 / 0 / 0**） | [2x-u4-neutral-consumption-receipts.md](./09-execution-plan-2.x-unified-bus/2x-u4-neutral-consumption-receipts.md) | `9858db3`…`238fdbb` + 本记录 |
 | 2.3-U2 DISTRIBUTED 扇出激活（per-channel snapshot、事务发布、AFTER_COMMIT/补偿快照派发） | ✅ 已验收（2026-08-03；真 MySQL/Redis/Kafka Testcontainers、Projection 回归与全量 Reactor **751 / 0 / 0 / 0**；生产 V062 另行执行） | [2x-u2-distributed-fanout-activation.md](./09-execution-plan-2.x-unified-bus/2x-u2-distributed-fanout-activation.md) | `a3d1797`…`81d6c9a` + follow-up `2d8d896`、`112bc79` |
+| 2.3-U5 Integration 事件族与双总线退役（破坏性：Integration API、legacy decoder、双总线与 committed-event 删除） | ✅ 已交付（2026-08-03；U5 guard 3 / 0 / 0 / 0；clean 全 Reactor test-compile 通过） | [2x-u5-integration-bus-retirement.md](./09-execution-plan-2.x-unified-bus/2x-u5-integration-bus-retirement.md) | 当前工作树 |
 
 ## 跨任务通用遗留
 

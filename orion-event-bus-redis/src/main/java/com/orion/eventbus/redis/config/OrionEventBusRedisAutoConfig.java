@@ -80,11 +80,10 @@ public class OrionEventBusRedisAutoConfig {
      * {@code new DefaultTopicResolver()}（仅 api {@code @Subscribe}）作为对象级兜底。
      */
     @Bean
-    @ConditionalOnMissingBean(com.orion.event.bus.IntegrationEventBus.class)
+    @ConditionalOnMissingBean(RedisEventBus.class)
     public RedisEventBus redisEventBus(RedisStreamService redisStreamService,
                                        RedisStreamProperties properties,
-                                       EventJsonCodec codec,
-                                       ObjectProvider<com.orion.event.core.integration.TopicResolver> topicResolverProvider) {
-        return new RedisEventBus(redisStreamService, properties, codec, topicResolverProvider);
+                                       EventJsonCodec codec) {
+        return new RedisEventBus(redisStreamService, properties, codec);
     }
 }

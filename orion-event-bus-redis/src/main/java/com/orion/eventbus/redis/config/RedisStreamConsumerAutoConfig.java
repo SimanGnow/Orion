@@ -1,14 +1,12 @@
 package com.orion.eventbus.redis.config;
 
 import com.orion.event.core.codec.EventJsonCodec;
-import com.orion.event.core.integration.IntegrationEventTypeResolver;
 import com.orion.event.core.receive.EventTopicProvider;
 import com.orion.event.core.receive.ReceivedEventConsumer;
 import com.orion.eventbus.redis.DeadLetterPublisher;
 import com.orion.eventbus.redis.RedisStreamListener;
 import com.orion.eventbus.redis.RedisStreamPendingRecoveryScheduler;
 import com.orion.eventbus.redis.RedisStreamService;
-import com.orion.eventbus.redis.codec.IntegrationEventDeserializer;
 import com.orion.eventbus.redis.codec.RedisReceivedEventDeserializer;
 import com.orion.eventbus.redis.config.properties.RedisStreamProperties;
 import lombok.RequiredArgsConstructor;
@@ -64,17 +62,9 @@ public class RedisStreamConsumerAutoConfig {
      */
     @Bean
     @ConditionalOnMissingBean
-    public IntegrationEventDeserializer integrationEventDeserializer(EventJsonCodec codec) {
-        return new IntegrationEventDeserializer(codec);
-    }
-
-    @Bean
-    @ConditionalOnMissingBean
     public RedisReceivedEventDeserializer redisReceivedEventDeserializer(
-            EventJsonCodec codec,
-            RedisStreamProperties properties,
-            IntegrationEventDeserializer legacyDeserializer) {
-        return new RedisReceivedEventDeserializer(codec, properties, legacyDeserializer);
+            EventJsonCodec codec, RedisStreamProperties properties) {
+        return new RedisReceivedEventDeserializer(codec, properties);
     }
 
     /**
@@ -85,10 +75,9 @@ public class RedisStreamConsumerAutoConfig {
     public RedisStreamListener redisStreamListener(ReceivedEventConsumer eventConsumer,
                                                    StringRedisTemplate redisTemplate,
                                                    RedisStreamProperties properties,
-                                                   ObjectProvider<IntegrationEventTypeResolver> typeResolverProvider,
                                                    RedisReceivedEventDeserializer deserializer) {
         return new RedisStreamListener(eventConsumer, redisTemplate, properties,
-                typeResolverProvider.getIfAvailable(), deserializer);
+                deserializer);
     }
 
     /**
@@ -120,11 +109,10 @@ public class RedisStreamConsumerAutoConfig {
             ReceivedEventConsumer eventConsumer,
             RedisStreamProperties properties,
             DeadLetterPublisher deadLetterPublisher,
-            ObjectProvider<IntegrationEventTypeResolver> typeResolverProvider,
             RedisReceivedEventDeserializer deserializer) {
         return new RedisStreamPendingRecoveryScheduler(
                 redisTemplate, topicProvider, eventConsumer, properties, deadLetterPublisher,
-                typeResolverProvider.getIfAvailable(), deserializer);
+                deserializer);
     }
 
     @Bean(destroyMethod = "stop")
