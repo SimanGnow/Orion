@@ -1,18 +1,19 @@
 # 2.3-U2 · DISTRIBUTED 扇出激活验收记录
 
-> 状态：**⚠️ 部分验收（代码与非容器门禁通过；真实 MySQL/Redis/Kafka Testcontainers 待 Docker）**
+> 状态：**✅ 已验收（真实 MySQL/Redis/Kafka Testcontainers 与全量 reactor 均通过）**
 >
-> 日期：2026-08-01
+> 日期：2026-08-03
 >
 > 分支：`refactor/2x-u2-distributed-fanout-activation`
 >
 > 设计基线：`1451d47`
 >
 > 实现提交：`a3d1797`、`1a307fd`、`96e4593`、`d457f61`、`86d0045`、`506de01`、`89480bc`、`b54058a`、`c58a307`、`81d6c9a`
-> Review follow-up：`2d8d896`
+> Review follow-up：`2d8d896`、`112bc79`
+> Listener 装配修复：`112bc79`（snapshot dispatch auto-config 后置于 Outbox 能力注册之后）
 
-> 本记录不是 V062 的部署批准，也不表示 U2 已验收或 U5 可以启动。当前唯一阻塞是本机 Docker
-> daemon 不可用；恢复后须完成本文件第 4 节的真实容器矩阵和完整 reactor 零错误验证。
+> 本记录确认 U2 的代码、真实中间件验收和全量 reactor 门禁已完成；它不是生产目标库的 V062
+> 部署批准。目标库仍须按迁移指南完成 preflight、drain-or-backfill 后，单独执行 `V2_0_0_062`。
 
 ---
 
@@ -34,10 +35,10 @@
 | 领域 | RED 事实 | 当前 GREEN 证据 |
 | --- | --- | --- |
 | transaction / capability | 仅有 actual transaction flag 时 planner 会执行；三参 publisher 可默认放行 DISTRIBUTED | `DurableEventPublisherTest` 证明 synchronization 与 capability 都在 writer 前 fail-closed |
-| V062 identity | `TRIM` 无法识别 tab/newline-only 值 | `OutboxDeliveryContractSqlGuardTest` 要求 `REGEXP_LIKE(..., '[^[:space:]]')`；真 MySQL case 已编译，待执行 |
+| V062 identity | `TRIM` 无法识别 tab/newline-only 值 | `OutboxDeliveryContractSqlGuardTest` 要求 `REGEXP_LIKE(..., '[^[:space:]]')`；`OutboxDeliveryContractMigrationIT` 真 MySQL 矩阵通过 |
 | legacy route | typed committed events 仍可作为 active AFTER_COMMIT 路由 | `OutboxDeliveryTransactionCommittedEventTest`；传播扫描确认仅 1 个 active key-only listener |
 | starter assembly | 无 writer 的消费翼会尝试创建 default durable publisher | `StarterJpaAutoConfigurationTest`、`JpaAutoConfigurationImportsTest` 与 `KafkaConsumerStarterAssemblyTest` 通过 |
-| scan / Redis isolation | `EventUpgradeIT` 有 3 个 validator violations；Redis 测试破坏 group | `EventUpgradeIT` 通过；测试只过滤当前 event 的 record |
+| scan / Redis isolation | `EventUpgradeIT` 有 3 个 validator violations；Redis 测试破坏 group | `EventUpgradeIT` 通过；测试只过滤当前 event 的 record；真实 Redis group/PEL 矩阵通过 |
 
 已通过的可复现非容器门禁：
 
@@ -73,13 +74,9 @@ identity、V063 absence、单一 active listener、legacy fail-closed、U6 reser
 - 逐项 finding、RED/GREEN、传播面、owner 决策与开放证据门禁见
   [review closure ledger](2x-u2-distributed-fanout-activation-review-closure.md)。
 
-## 4. 未关闭的真实基础设施门禁
+## 4. 真实基础设施与全量验收
 
-2026-08-01 的 Docker socket 探针无法连接。全量 `mvn test` 已重新运行至 integration-test：
-**345 tests / 0 failures / 55 errors**；55 个 error 都来自 Testcontainers 无法发现 Docker，不能当作
-绿色 reactor，也不能用 mock/static proof 替代。
-
-Docker 恢复后，必须在同一提交上依次执行：
+Docker 已恢复，以下真实容器矩阵在同一 U2 分支通过：
 
 ```bash
 # V061 → preflight → V062：包括 NULL、空白、tab/newline 与 dirty snapshot 拒绝，及 clean migration
@@ -98,12 +95,26 @@ mvn -pl orion-spring-boot-starter-kafka -am -Dskip.testcontainers=false \
 mvn test
 ```
 
-然后复跑 `git diff --check`、依赖/树守卫、Integration/Deprecated/V063/U6 扫描，并把每组容器结果、
-Surefire 总数、运行环境与 V062 audit 输出追加到本记录。只有这些结果全部当前且为绿，才能：
+结果：
+
+| 测试套件 | 类型 | 数量 | 结果 |
+| --- | --- | ---: | --- |
+| `ProjectionFidelityIT` | MySQL/Mongo Testcontainers | 10 | ✅ 10 / 0 / 0 |
+| `AsyncProjectionAutoConfigIT` | Spring/Testcontainers | 2 | ✅ 2 / 0 / 0 |
+| `OutboxDeliveryContractMigrationIT` | MySQL Testcontainers | 5 | ✅ 5 / 0 / 0 |
+| `DistributedDomainEventOutboxIT` | MySQL/Redis Testcontainers | 6 | ✅ 6 / 0 / 0 |
+| `KafkaEventBusFidelityIT` | MySQL/Kafka Testcontainers | 8 | ✅ 8 / 0 / 0 |
+| 全量 `mvn test` | 全 Reactor | 751 | ✅ 751 / 0 failures / 0 errors / 0 skipped（185 reports） |
+
+容器日志中的 duplicate JSON、Flyway/MySQL 版本提示和故障注入堆栈均为既有非阻塞 warning；不影响
+断言结果。`git diff --check`、U4 consistency guard 和 review closure consistency sweep（14 PASS / 0 FAIL）
+均通过。
+
+因此：
 
 1. 将状态提升为“✅ 已验收”；
-2. 批准生产 V062 的既定 preflight/drain-or-backfill 后 roll-forward；
-3. 把 U5 标为下一项工作。
+2. 将 U5 标为下一项工作；
+3. 生产环境仍须先完成迁移指南规定的 preflight/drain-or-backfill，再单独批准并执行 V062 roll-forward。
 
 ## 5. U5 handoff inventory
 

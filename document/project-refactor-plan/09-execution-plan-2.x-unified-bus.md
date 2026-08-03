@@ -4,7 +4,7 @@
 > 权威裁决：[ADR-0008](./adr/0008-unified-event-model-and-bus.md)
 > 设计基线：[`../../docs/superpowers/specs/2026-07-30-unified-event-bus-merge-kickoff-design.md`](../../docs/superpowers/specs/2026-07-30-unified-event-bus-merge-kickoff-design.md)
 > 迁移指南：[`migration/2.3-unified-event-bus-upgrade.md`](./migration/2.3-unified-event-bus-upgrade.md)
-> 状态：**U0、U1、U3、U4 已验收；U2 已完成代码与非容器验证，待真实容器验收；尚无可启动的下一任务**
+> 状态：**U0、U1、U3、U4、U2 已验收；U5 为下一项工作**
 > 版本策略：2.2 为 SR 退役终点；本计划在 **2.3 破坏性窗口**执行，终态零 Deprecated、零 Integration 兼容面。
 
 ---
@@ -175,10 +175,10 @@ U1；可与 U3 局部并行，U2 同时等待 U3/U4。
 
 ## U2 · 激活 DISTRIBUTED 扇出（2～3 天，不可逆点）
 
-> 实施状态（2026-08-01）：实现切片与 review follow-up 已提交，非容器门禁已通过；**U2 尚未验收，
-> V062 不得部署开闸，U5 不得启动**。本机 Docker daemon 不可用，真实 MySQL/Redis/Kafka
-> Testcontainers 矩阵和完整 reactor 零错误验证待恢复后执行。详见
-> [U2 部分验收记录](acceptance/09-execution-plan-2.x-unified-bus/2x-u2-distributed-fanout-activation.md)。
+> 实施状态（2026-08-03）：实现、review follow-up、真实 MySQL/Redis/Kafka Testcontainers 矩阵和完整
+> reactor 零错误门禁均已通过，**U2 已验收，U5 为下一项工作**。`112bc79` 收口了 snapshot listener
+> 的 starter 装配时序。生产目标库仍须先完成迁移指南中的 preflight/drain-or-backfill，再单独执行
+> `V2_0_0_062`；详见 [U2 验收记录](acceptance/09-execution-plan-2.x-unified-bus/2x-u2-distributed-fanout-activation.md)。
 
 ### 范围
 
