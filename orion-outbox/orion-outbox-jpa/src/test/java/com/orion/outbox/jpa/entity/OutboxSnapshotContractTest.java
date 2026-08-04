@@ -20,23 +20,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 class OutboxSnapshotContractTest {
 
     @Test
-    void bothPublishedOutboxContractsProvideCompatibleSnapshotDefaults() throws Exception {
+    void canonicalOutboxContractProvidesCompatibleSnapshotDefaults() throws Exception {
         LegacyCoreEntity coreDomain = new LegacyCoreEntity(
                 com.orion.core.outbox.OutboxEventEntity.EventType.DOMAIN);
         LegacyCoreEntity coreIntegration = new LegacyCoreEntity(
                 com.orion.core.outbox.OutboxEventEntity.EventType.INTEGRATION);
         assertCompatibleDefaults(com.orion.core.outbox.OutboxEventEntity.class, coreDomain, Channel.LOCAL);
         assertCompatibleDefaults(com.orion.core.outbox.OutboxEventEntity.class, coreIntegration, Channel.DISTRIBUTED);
-
-        LegacyPortEntity portDomain = new LegacyPortEntity(
-                com.orion.outbox.core.port.OutboxEventEntity.EventType.DOMAIN);
-        LegacyPortEntity portIntegration = new LegacyPortEntity(
-                com.orion.outbox.core.port.OutboxEventEntity.EventType.INTEGRATION);
-        assertCompatibleDefaults(com.orion.outbox.core.port.OutboxEventEntity.class, portDomain, Channel.LOCAL);
-        assertCompatibleDefaults(
-                com.orion.outbox.core.port.OutboxEventEntity.class,
-                portIntegration,
-                Channel.DISTRIBUTED);
     }
 
     @Test
@@ -213,28 +203,4 @@ class OutboxSnapshotContractTest {
         }
     }
 
-    private static final class LegacyPortEntity extends LegacyEntitySupport
-            implements com.orion.outbox.core.port.OutboxEventEntity {
-        private final EventType eventKind;
-        private EventState state = EventState.INIT;
-
-        private LegacyPortEntity(EventType eventKind) {
-            this.eventKind = eventKind;
-        }
-
-        @Override
-        public EventType getEventKind() {
-            return eventKind;
-        }
-
-        @Override
-        public EventState getState() {
-            return state;
-        }
-
-        @Override
-        public void setState(EventState state) {
-            this.state = state;
-        }
-    }
 }

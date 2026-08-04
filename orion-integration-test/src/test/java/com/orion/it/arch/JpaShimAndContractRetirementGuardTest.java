@@ -36,7 +36,10 @@ class JpaShimAndContractRetirementGuardTest {
             "com.orion.jpa.extension.ReadDb",
             "com.orion.jpa.extension.QueryDslHelper",
             "com.orion.query.jpa.ReadDb",
-            "com.orion.query.jpa.QueryDslHelper"
+            "com.orion.query.jpa.QueryDslHelper",
+            "com.orion.outbox.core.port.OutboxEventEntity",
+            "com.orion.outbox.core.port.OutboxEventFactory",
+            "com.orion.outbox.core.port.OutboxRepository"
     );
 
     private static final Set<String> RETIRED_FILES = Set.of(
@@ -47,12 +50,14 @@ class JpaShimAndContractRetirementGuardTest {
             "orion-query-jpa/src/test/java/com/orion/query/jpa/ReadDbJpaTest.java",
             "orion-query-jpa/src/test/java/com/orion/query/jpa/Sample.java",
             "orion-query-jpa/src/test/resources/META-INF/persistence.xml",
-            "orion-outbox/orion-outbox-jpa/src/test/java/com/orion/outbox/jpa/entity/OutboxEventEntityCompatTest.java"
+            "orion-outbox/orion-outbox-jpa/src/test/java/com/orion/outbox/jpa/entity/OutboxEventEntityCompatTest.java",
+            "orion-outbox-core/src/main/java/com/orion/outbox/core/port/OutboxEventEntity.java",
+            "orion-outbox-core/src/main/java/com/orion/outbox/core/port/OutboxEventFactory.java",
+            "orion-outbox-core/src/main/java/com/orion/outbox/core/port/OutboxRepository.java"
     );
 
     private static final Set<String> EVENT_TYPE_CALL_SITES = Set.of(
             "orion-core/src/main/java/com/orion/core/outbox/OutboxEventEntity.java",
-            "orion-outbox-core/src/main/java/com/orion/outbox/core/port/OutboxEventEntity.java",
             "orion-outbox/orion-outbox-jpa/src/main/java/com/orion/outbox/jpa/entity/OutboxEvent.java",
             "orion-test-support-jpa/src/test/java/com/orion/test/jpa/outbox/OutboxRowFixturesTest.java"
     );
@@ -111,10 +116,9 @@ class JpaShimAndContractRetirementGuardTest {
     }
 
     @Test
-    @DisplayName("both outbox contracts expose only abstract getEventKind")
-    void outboxContractsExposeOnlyAbstractGetEventKind() throws Exception {
+    @DisplayName("the canonical outbox contract exposes only abstract getEventKind")
+    void canonicalOutboxContractExposesOnlyAbstractGetEventKind() throws Exception {
         assertNoDeclaredMethod(com.orion.core.outbox.OutboxEventEntity.class, "getEventType");
-        assertNoDeclaredMethod(com.orion.outbox.core.port.OutboxEventEntity.class, "getEventType");
 
         var coreEventKind = com.orion.core.outbox.OutboxEventEntity.class.getDeclaredMethod("getEventKind");
         assertThat(coreEventKind.isDefault()).isFalse();
@@ -122,15 +126,22 @@ class JpaShimAndContractRetirementGuardTest {
         assertThat(coreEventKind.getReturnType())
                 .isEqualTo(com.orion.core.outbox.OutboxEventEntity.EventType.class);
 
-        var portEventKind = com.orion.outbox.core.port.OutboxEventEntity.class.getDeclaredMethod("getEventKind");
-        assertThat(portEventKind.isDefault()).isFalse();
-        assertThat(Modifier.isAbstract(portEventKind.getModifiers())).isTrue();
-        assertThat(portEventKind.getReturnType())
-                .isEqualTo(com.orion.outbox.core.port.OutboxEventEntity.EventType.class);
-
         assertNoDeclaredMethod(OutboxEvent.class, "getEventType");
         assertThat(OutboxEvent.class.getMethod("getEventKind").getReturnType())
                 .isEqualTo(com.orion.core.outbox.OutboxEventEntity.EventType.class);
+    }
+
+    @Test
+    @DisplayName("retired port outbox contracts are absent from the runtime classpath")
+    void retiredPortOutboxContractsAreAbsent() {
+        for (String typeName : Set.of(
+                "com.orion.outbox.core.port.OutboxEventEntity",
+                "com.orion.outbox.core.port.OutboxEventFactory",
+                "com.orion.outbox.core.port.OutboxRepository")) {
+            assertThatThrownBy(() -> Class.forName(typeName))
+                    .as("retired type must not load: %s", typeName)
+                    .isInstanceOf(ClassNotFoundException.class);
+        }
     }
 
     @Test
