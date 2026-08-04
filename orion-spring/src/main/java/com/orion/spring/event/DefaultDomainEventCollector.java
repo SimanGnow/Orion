@@ -4,7 +4,7 @@ import com.orion.core.domain.AggregateRoot;
 import com.orion.core.event.DomainEvent;
 import com.orion.core.event.DomainEventCollector;
 import com.orion.core.event.domain.DomainEventBatchPublisher;
-import com.orion.core.event.domain.DomainEventEnvelope;
+import com.orion.core.event.domain.DomainEventBatch;
 import com.orion.spring.event.projection.InTransactionProjectionDispatcher;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -41,7 +41,7 @@ public class DefaultDomainEventCollector implements DomainEventCollector {
      * 事件桶，用于在事务内收集事件
      */
     private static final class Bucket {
-        private final List<DomainEventEnvelope> envelopes = new ArrayList<>();
+        private final List<DomainEventBatch> envelopes = new ArrayList<>();
     }
 
     public DefaultDomainEventCollector(DomainEventBatchPublisher batchProcessor,
@@ -104,7 +104,7 @@ public class DefaultDomainEventCollector implements DomainEventCollector {
                             + "no independent Outbox transaction is created");
         }
 
-        DomainEventEnvelope envelope = new DomainEventEnvelope(
+        DomainEventBatch envelope = new DomainEventBatch(
                 aggregate.getClass(),
                 aggregate.getId(),
                 new ArrayList<>(events)

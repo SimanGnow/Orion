@@ -3,7 +3,6 @@ package com.orion.spring.event.projection;
 import com.orion.api.annotation.Published;
 import com.orion.api.event.Delivery;
 import com.orion.api.event.DomainEvent;
-import com.orion.api.event.Event;
 import com.orion.event.core.domain.EventHandlerRegistry;
 import com.orion.event.core.receive.ReceivedEventRepository;
 import com.orion.projection.Projection;
@@ -127,7 +126,7 @@ class AsyncProjectionRegistrarNeutralTest {
 
     @SuppressWarnings({"rawtypes", "unchecked"})
     static final class RawProjection implements Projection {
-        @Override public void on(Event event) { }
+        @Override public void on(DomainEvent event) { }
     }
 
     static final class NoOpRepository implements ReceivedEventRepository {

@@ -1,7 +1,6 @@
 package com.orion.spring.event.domain;
 
 import com.orion.api.event.DomainEvent;
-import com.orion.api.event.Event;
 import com.orion.core.event.annotation.ProjectionProcess;
 import com.orion.event.core.domain.DomainEventHandler;
 import com.orion.event.core.domain.EventHandlerInvoker;
@@ -52,7 +51,7 @@ public class DomainProjectionRegistrar implements LocalProjectionRegistrar, Smar
     }
 
     @Override
-    public <E extends Event> void register(Class<E> eventType, Projection<E> projection, ProjectionDispatchPhase phase) {
+    public <E extends DomainEvent> void register(Class<E> eventType, Projection<E> projection, ProjectionDispatchPhase phase) {
         String key = bindingKey(eventType, projection.projectionName());
         // 原子 gate 1：putIfAbsent--首注册返回 null（追加）；同 key 同 phase 返回 existing=phase（幂等不追加）；
         // 同 key 异 phase 返回 existing≠phase（fail-fast）。并发相反 phase 不会同时通过（原子）。
@@ -109,14 +108,14 @@ public class DomainProjectionRegistrar implements LocalProjectionRegistrar, Smar
     }
 
     /**
-     * 构造 {@link Projection} 适配器（on(Event) -> 反射调用原 on(DomainEvent) 方法），经
+     * 构造 {@link Projection} 适配器（on(DomainEvent) -> 反射调用原 on(DomainEvent) 方法），经
      * {@link #register(Class, Projection)} 默认 {@link ProjectionDispatchPhase#AFTER_COMMIT} 注册。
      */
     @SuppressWarnings({"rawtypes", "unchecked"})
     private void registerProjectionAdapter(Class<?> userClass, Object bean, Method invokable, Class<?> paramType) {
         Projection adapter = new Projection() {
             @Override
-            public void on(Event event) {
+            public void on(DomainEvent event) {
                 try {
                     invokable.invoke(bean, event);
                 } catch (ReflectiveOperationException ex) {

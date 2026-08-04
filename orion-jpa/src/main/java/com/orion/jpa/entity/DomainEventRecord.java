@@ -1,6 +1,6 @@
 package com.orion.jpa.entity;
 
-import com.orion.api.event.data.DomainEventData;
+import com.orion.api.event.data.EventData;
 import com.orion.event.core.registry.RegisteredEvent;
 import com.orion.outbox.jpa.kit.GsonKit;
 import jakarta.persistence.*;
@@ -62,7 +62,7 @@ public class DomainEventRecord {
     @Version
     private Long version;
 
-    public DomainEventRecord(DomainEventData<?> eventData) {
+    public DomainEventRecord(EventData<?> eventData) {
         var payload = eventData.getPayload();
         this.eventData = GsonKit.toJson(payload);
         this.eventClass = payload.getClass().getName();

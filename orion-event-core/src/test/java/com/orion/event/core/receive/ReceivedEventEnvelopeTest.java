@@ -36,6 +36,7 @@ class ReceivedEventEnvelopeTest {
         assertThat(envelope.schemaVersion()).isEqualTo(2);
         assertThat(envelope.topic()).isEqualTo("orders");
         assertThat(envelope.partitionKey()).isEqualTo("order-1");
+        assertThat(envelope.getArId()).isEqualTo("order-1");
         assertThat(envelope.originConsumerId()).isEqualTo("consumer-origin");
         assertThat(envelope.brokerPosition()).isEqualTo(brokerPosition);
     }

@@ -14,7 +14,7 @@ public interface OutboxEventMapper {
      * 将 Outbox 事件转换为事件数据对象
      *
      * @param event Outbox 事件对象（具体类型由实现类定义）
-     * @return 事件数据对象（DomainEventData 或 IntegrationEventData）
+     * @return 领域事件数据对象
      */
     Object mapToEventData(Object event);
 

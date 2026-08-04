@@ -209,8 +209,8 @@ class InMemoryEventBusTest {
         return (events, processorChain) -> executorService.submit(() -> processorChain.accept(events));
     }
 
-    private static com.orion.api.event.data.DomainEventData<SampleEvent> eventData(String id, SampleEvent payload) {
-        return new com.orion.api.event.data.DomainEventData<>() {
+    private static com.orion.api.event.data.EventData<SampleEvent> eventData(String id, SampleEvent payload) {
+        return new com.orion.api.event.data.EventData<>() {
             @Override
             public String getArId() {
                 return id;

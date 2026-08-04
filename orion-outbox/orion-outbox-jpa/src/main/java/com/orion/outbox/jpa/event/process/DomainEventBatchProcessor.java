@@ -3,7 +3,7 @@ package com.orion.outbox.jpa.event.process;
 import com.orion.api.event.data.EventData;
 import com.orion.core.event.DomainEvent;
 import com.orion.core.event.domain.DomainEventBatchPublisher;
-import com.orion.core.event.domain.DomainEventEnvelope;
+import com.orion.core.event.domain.DomainEventBatch;
 import com.orion.event.core.delivery.DomainEventDataSnapshot;
 import com.orion.event.core.delivery.DurableEventPublisher;
 import lombok.extern.slf4j.Slf4j;
@@ -35,13 +35,13 @@ public class DomainEventBatchProcessor implements DomainEventBatchPublisher {
      * @param envelopes 在调用方事务中收集的聚合事件封装
      */
     @Override
-    public void persistAndPublish(List<DomainEventEnvelope> envelopes) {
+    public void persistAndPublish(List<DomainEventBatch> envelopes) {
         if (CollectionUtils.isEmpty(envelopes)) {
             return;
         }
 
         List<EventData<? extends com.orion.api.event.DomainEvent>> events = new ArrayList<>();
-        for (DomainEventEnvelope envelope : envelopes) {
+        for (DomainEventBatch envelope : envelopes) {
             for (DomainEvent event : envelope.events()) {
                 events.add(DomainEventDataSnapshot.from(event));
             }

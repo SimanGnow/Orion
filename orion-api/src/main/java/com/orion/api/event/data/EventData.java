@@ -1,6 +1,6 @@
 package com.orion.api.event.data;
 
-import com.orion.api.event.Event;
+import com.orion.api.event.DomainEvent;
 
 import java.time.Instant;
 
@@ -9,11 +9,14 @@ import java.time.Instant;
  *
  * @param <T> 被包装的事件类型
  */
-public interface EventData<T extends Event> {
+public interface EventData<T extends DomainEvent> {
 
     String getEventId();
 
     T getPayload();
 
     Instant getTimestamp();
+
+    /** 事件所属聚合根 ID，也是发送侧的分区键来源。 */
+    String getArId();
 }

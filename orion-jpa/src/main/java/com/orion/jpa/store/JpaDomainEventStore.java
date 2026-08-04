@@ -1,6 +1,6 @@
 package com.orion.jpa.store;
 
-import com.orion.api.event.data.DomainEventData;
+import com.orion.api.event.data.EventData;
 import com.orion.core.exception.OrionEventSaveException;
 import com.orion.event.core.registry.EventTypeRegistry;
 import com.orion.jpa.GenericDomainEventData;
@@ -31,7 +31,7 @@ public class JpaDomainEventStore extends AbstractEventStore {
 
     @Override
     @Transactional
-    protected void doAppend(List<DomainEventData<?>> events) {
+    protected void doAppend(List<EventData<?>> events) {
         try {
             log.debug("Saving {} events for aggregate {}", events.size(), events.getFirst().getArId());
 
@@ -47,7 +47,7 @@ public class JpaDomainEventStore extends AbstractEventStore {
     }
 
     @Override
-    protected List<DomainEventData<?>> doLoad(String aggregateIdentifier, int limit) {
+    protected List<EventData<?>> doLoad(String aggregateIdentifier, int limit) {
         try {
             log.debug("Loading events for aggregate: {} with limit: {}", aggregateIdentifier, limit);
 
@@ -56,7 +56,7 @@ public class JpaDomainEventStore extends AbstractEventStore {
                     .limit(limit)
                     .toList();
             
-            List<DomainEventData<?>> result = domainEventRecords.stream()
+            List<EventData<?>> result = domainEventRecords.stream()
                     .map(r -> GenericDomainEventData.fromRecord(r, eventTypeRegistry))
                     .collect(Collectors.toList());
 
@@ -69,7 +69,7 @@ public class JpaDomainEventStore extends AbstractEventStore {
     }
 
     @Override
-    protected List<DomainEventData<?>> doLoad(String aggregateIdentifier, Instant headEventTime, Instant tailEventTime) {
+    protected List<EventData<?>> doLoad(String aggregateIdentifier, Instant headEventTime, Instant tailEventTime) {
         try {
             log.debug("Loading events for aggregate: {} between {} and {}",
                     aggregateIdentifier, headEventTime, tailEventTime);
@@ -77,7 +77,7 @@ public class JpaDomainEventStore extends AbstractEventStore {
             List<DomainEventRecord> domainEventRecords = repository.findByAggregateIdAndRaisedAtBetween(
                     aggregateIdentifier, headEventTime, tailEventTime);
 
-            List<DomainEventData<?>> result = domainEventRecords.stream()
+            List<EventData<?>> result = domainEventRecords.stream()
                     .map(r -> GenericDomainEventData.fromRecord(r, eventTypeRegistry))
                     .collect(Collectors.toList());
 

@@ -234,6 +234,11 @@ class OutboxDeliveryAfterCommitListenerIT {
         public Instant getTimestamp() {
             return timestamp;
         }
+
+        @Override
+        public String getArId() {
+            return payload.getArId();
+        }
     }
 
     static final class RecordingChannelPublisher implements OutboxChannelPublisher {

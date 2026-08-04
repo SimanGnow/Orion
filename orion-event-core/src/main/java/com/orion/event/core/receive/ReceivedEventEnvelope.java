@@ -96,6 +96,11 @@ public record ReceivedEventEnvelope<T extends DomainEvent>(
         return timestamp;
     }
 
+    @Override
+    public String getArId() {
+        return partitionKey;
+    }
+
     private static void requireText(String value, String name) {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException(name + " must not be blank");

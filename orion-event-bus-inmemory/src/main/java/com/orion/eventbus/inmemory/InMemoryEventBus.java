@@ -1,7 +1,7 @@
 package com.orion.eventbus.inmemory;
 
 import com.orion.api.event.EventProcessingMode;
-import com.orion.api.event.data.DomainEventData;
+import com.orion.api.event.data.EventData;
 import com.orion.api.filter.Exchange;
 import com.orion.api.filter.ExchangeType;
 import com.orion.api.filter.Filter;
@@ -45,7 +45,7 @@ public class InMemoryEventBus implements EventDispatcher {
     }
 
     @Override
-    public void dispatch(EventProcessingMode mode, DomainEventData<?> events) {
+    public void dispatch(EventProcessingMode mode, EventData<?> events) {
         if (events == null) {
             return;
         }
@@ -53,17 +53,17 @@ public class InMemoryEventBus implements EventDispatcher {
         EventProcessingStrategy strategy = strategies.get(resolved);
         strategy.handle(List.of(events), list -> {
             for (var event : list) {
-                dispatchToFilters(resolved, (DomainEventData<?>) event);
+                dispatchToFilters(resolved, (EventData<?>) event);
             }
         });
     }
 
     /** 本地 dispatcher 的兼容名称；它不再代表双总线契约。 */
-    public void publish(EventProcessingMode mode, DomainEventData<?> events) {
+    public void publish(EventProcessingMode mode, EventData<?> events) {
         dispatch(mode, events);
     }
 
-    private void dispatchToFilters(EventProcessingMode mode, DomainEventData<?> event) {
+    private void dispatchToFilters(EventProcessingMode mode, EventData<?> event) {
         try {
             new EventFilterChain(filters, 0).next(new EventExchange(mode, event));
         } catch (RuntimeException ex) {

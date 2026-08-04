@@ -1,6 +1,6 @@
 package com.orion.outbox.jpa.entity;
 
-import com.orion.api.event.data.DomainEventData;
+import com.orion.api.event.data.EventData;
 import com.orion.core.event.DomainEvent;
 import com.orion.event.core.delivery.Channel;
 import jakarta.persistence.Column;
@@ -135,8 +135,8 @@ class OutboxSnapshotContractTest {
         }
     }
 
-    private static DomainEventData<SampleDomainEvent> wrap(SampleDomainEvent event) {
-        return new DomainEventData<>() {
+    private static EventData<SampleDomainEvent> wrap(SampleDomainEvent event) {
+        return new EventData<>() {
             @Override
             public String getEventId() {
                 return event.getId();

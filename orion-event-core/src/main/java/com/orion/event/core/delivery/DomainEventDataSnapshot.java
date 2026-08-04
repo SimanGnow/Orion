@@ -1,13 +1,12 @@
 package com.orion.event.core.delivery;
 
 import com.orion.api.event.DomainEvent;
-import com.orion.api.event.data.DomainEventData;
 import com.orion.api.event.data.EventData;
 
 import java.time.Instant;
 
 /**
- * 从持久化投递快照重建的不可变 {@link DomainEventData}。
+ * 从持久化投递快照重建的不可变 {@link EventData}。
  *
  * <p>从 {@link OutboxDelivery} 创建时，{@code arId} 有意复用已持久化的分区键：派发过程不能读取可变的
  * payload 元数据来重建路由上下文。</p>
@@ -16,7 +15,7 @@ public record DomainEventDataSnapshot<T extends DomainEvent>(
         String eventId,
         T payload,
         String arId,
-        Instant timestamp) implements DomainEventData<T> {
+        Instant timestamp) implements EventData<T> {
 
     @Override
     public String getEventId() {

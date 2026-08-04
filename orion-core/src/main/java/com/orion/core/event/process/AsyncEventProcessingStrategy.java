@@ -1,6 +1,5 @@
 package com.orion.core.event.process;
 
-import com.orion.api.event.data.DomainEventData;
 import com.orion.api.event.data.EventData;
 import com.orion.event.core.EventProcessingStrategy;
 import lombok.extern.slf4j.Slf4j;
@@ -62,10 +61,7 @@ public class AsyncEventProcessingStrategy implements EventProcessingStrategy, Au
     }
 
     private String resolveShardKey(EventData<?> event) {
-        if (event instanceof DomainEventData<?> domainEvent) {
-            return domainEvent.getArId();
-        }
-        return event.getEventId();
+        return event.getArId();
     }
 
     @Override

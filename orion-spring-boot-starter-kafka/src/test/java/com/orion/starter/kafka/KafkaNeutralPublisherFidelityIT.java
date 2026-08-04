@@ -173,6 +173,11 @@ class KafkaNeutralPublisherFidelityIT {
         }
 
         @Override
+        public String getArId() {
+            return payload.getArId();
+        }
+
+        @Override
         public Instant getTimestamp() {
             return timestamp;
         }

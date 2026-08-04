@@ -2,9 +2,8 @@ package com.orion.spring.event.projection;
 
 import com.orion.api.annotation.Published;
 import com.orion.api.event.Delivery;
-import com.orion.api.event.Event;
 import com.orion.core.event.DomainEvent;
-import com.orion.core.event.domain.DomainEventEnvelope;
+import com.orion.core.event.domain.DomainEventBatch;
 import com.orion.projection.Projection;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -50,7 +49,8 @@ public class InTransactionProjectionDispatcher {
      * @param projection 投影
      * @param <E>        事件类型上界
      */
-    public <E extends Event> void register(Class<E> eventType, Projection<E> projection) {
+    public <E extends com.orion.api.event.DomainEvent> void register(
+            Class<E> eventType, Projection<E> projection) {
         registry.computeIfAbsent(eventType, k -> new CopyOnWriteArrayList<>()).add(projection);
     }
 
@@ -61,12 +61,12 @@ public class InTransactionProjectionDispatcher {
      *
      * @param envelopes 命令事务收集的领域事件包裹
      */
-    public void dispatch(List<DomainEventEnvelope> envelopes) {
+    public void dispatch(List<DomainEventBatch> envelopes) {
         if (envelopes == null || envelopes.isEmpty()) {
             return;
         }
         boolean hasActiveTx = TransactionSynchronizationManager.isActualTransactionActive();
-        for (DomainEventEnvelope envelope : envelopes) {
+        for (DomainEventBatch envelope : envelopes) {
             for (DomainEvent event : envelope.events()) {
                 List<Projection<?>> projections = registry.get(event.getClass());
                 if (projections == null || projections.isEmpty()) {

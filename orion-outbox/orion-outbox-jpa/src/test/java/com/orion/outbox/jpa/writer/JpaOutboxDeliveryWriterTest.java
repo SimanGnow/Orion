@@ -252,6 +252,11 @@ class JpaOutboxDeliveryWriterTest {
         public Instant getTimestamp() {
             return timestamp;
         }
+
+        @Override
+        public String getArId() {
+            return payload.getArId();
+        }
     }
 
     private static final class RecordingRepository {

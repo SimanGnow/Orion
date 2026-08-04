@@ -1,7 +1,6 @@
 package com.orion.outbox.jpa.service;
 
 import com.orion.api.event.DomainEvent;
-import com.orion.api.event.data.DomainEventData;
 import com.orion.api.event.data.EventData;
 import com.orion.outbox.jpa.kit.GsonKit;
 import com.orion.core.outbox.OutboxEventEntity;
@@ -101,10 +100,10 @@ public class JpaOutboxEventMapper implements OutboxEventMapper {
     /**
      * 转换为领域事件数据
      */
-    private DomainEventData<?> mapToDomainEventData(OutboxEvent event) throws ClassNotFoundException {
+    private EventData<?> mapToDomainEventData(OutboxEvent event) throws ClassNotFoundException {
         DomainEvent payload = (DomainEvent) deserializePayload(event);
 
-        return new DomainEventData<>() {
+        return new EventData<>() {
             @Override
             public String getEventId() {
                 return event.getEventId();
@@ -117,7 +116,7 @@ public class JpaOutboxEventMapper implements OutboxEventMapper {
 
             @Override
             public String getArId() {
-                return "";
+                return event.getStreamId();
             }
 
             @Override

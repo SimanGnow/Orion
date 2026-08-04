@@ -3,7 +3,7 @@ package com.orion.outbox.jpa.event.process;
 import com.orion.api.domain.EntityId;
 import com.orion.api.event.data.EventData;
 import com.orion.core.event.DomainEvent;
-import com.orion.core.event.domain.DomainEventEnvelope;
+import com.orion.core.event.domain.DomainEventBatch;
 import com.orion.event.core.delivery.DomainEventDataSnapshot;
 import com.orion.event.core.delivery.DurableEventPublisher;
 import org.junit.jupiter.api.Test;
@@ -26,7 +26,7 @@ class DomainEventBatchProcessorTest {
         TestEvent first = new TestEvent();
         TestEvent second = new TestEvent();
 
-        processor.persistAndPublish(List.of(new DomainEventEnvelope(
+        processor.persistAndPublish(List.of(new DomainEventBatch(
                 TestAggregate.class,
                 new TestId("aggregate-1"),
                 List.of(first, second))));

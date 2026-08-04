@@ -1,6 +1,6 @@
 package com.orion.projection;
 
-import com.orion.api.event.Event;
+import com.orion.api.event.DomainEvent;
 
 /**
  * 中性订阅缝 SPI--「事件类型 -&gt; 投影处理」的通道无关注册入口。
@@ -33,10 +33,9 @@ public interface ProjectionRegistrar {
      * <p>绑定层（C2/C3a）在各通道提供实现，{@code register} 内部路由到对应 invoker（同步 -> EventHandlerInvoker /
      * 异步 -> IntegrationEventConsumer）；本接口不暴露 invoker，保持通道无关。</p>
      *
-     * @param eventType  投影处理的事件类型（{@link com.orion.api.event.DomainEvent} /
- *                    {@link com.orion.api.event.IntegrationEvent} 子类型）
+     * @param eventType  投影处理的领域事件类型
      * @param projection 投影处理单元
      * @param <E>        事件类型上界
      */
-    <E extends Event> void register(Class<E> eventType, Projection<E> projection);
+    <E extends DomainEvent> void register(Class<E> eventType, Projection<E> projection);
 }

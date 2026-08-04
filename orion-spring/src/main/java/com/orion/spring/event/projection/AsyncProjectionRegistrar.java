@@ -30,7 +30,7 @@ import java.util.Map;
  * 幂等跳过 -> 丢事件。启动期 fail-fast 拒绝以下情况：
  * <ul>
  *   <li>泛型解析失败（null / Object）</li>
- *   <li>{@code Projection<Event>} 或 {@code Projection<DomainEvent>}（接口本身）</li>
+ *   <li>{@code Projection<DomainEvent>}（接口本身）</li>
  *   <li>未标注或仅本地 {@code @Published} 的事件</li>
  *   <li>抽象类（无法实例化为 payload）</li>
  * </ul>
@@ -74,7 +74,7 @@ public class AsyncProjectionRegistrar implements SmartInitializingSingleton {
         if (eventType == null || eventType == Object.class) {
             throw new IllegalStateException(
                     "异步投影[" + projection.getClass().getName() + "]事件类型解析失败"
-                            + "（Projection<E extends Event> 泛型 E 未解析为具体类）"
+                            + "（Projection<E extends DomainEvent> 泛型 E 未解析为具体类）"
                             + " -- 启动期 fail-fast");
         }
         if (!DomainEvent.class.isAssignableFrom(eventType)) {

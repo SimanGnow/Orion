@@ -153,5 +153,10 @@ class RedisNeutralPublisherFidelityIT {
         public Instant getTimestamp() {
             return timestamp;
         }
+
+        @Override
+        public String getArId() {
+            return payload.getArId();
+        }
     }
 }

@@ -17,7 +17,7 @@ import java.util.List;
  * @param aggregateId 聚合根ID
  * @param events 领域事件列表
  */
-public record DomainEventEnvelope(
+public record DomainEventBatch(
         Class<?> aggregateType,
         EntityId aggregateId,
         List<DomainEvent> events

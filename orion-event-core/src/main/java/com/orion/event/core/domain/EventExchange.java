@@ -1,7 +1,7 @@
 package com.orion.event.core.domain;
 
 import com.orion.api.event.EventProcessingMode;
-import com.orion.api.event.data.DomainEventData;
+import com.orion.api.event.data.EventData;
 import com.orion.api.filter.Exchange;
 import com.orion.api.filter.ExchangeType;
 
@@ -11,14 +11,14 @@ import java.util.Map;
 /**
  * DomainEvent 进程内分发链的交换上下文。
  */
-public final class EventExchange implements Exchange<DomainEventData<?>> {
+public final class EventExchange implements Exchange<EventData<?>> {
 
     private final EventProcessingMode mode;
-    private final DomainEventData<?> eventData;
+    private final EventData<?> eventData;
     private final Map<String, Object> attributes = new HashMap<>();
     private Object result;
 
-    public EventExchange(EventProcessingMode mode, DomainEventData<?> eventData) {
+    public EventExchange(EventProcessingMode mode, EventData<?> eventData) {
         this.mode = mode;
         this.eventData = eventData;
     }
@@ -33,7 +33,7 @@ public final class EventExchange implements Exchange<DomainEventData<?>> {
     }
 
     @Override
-    public DomainEventData<?> request() {
+    public EventData<?> request() {
         return eventData;
     }
 

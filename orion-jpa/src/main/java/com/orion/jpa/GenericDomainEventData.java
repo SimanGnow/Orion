@@ -1,7 +1,7 @@
 package com.orion.jpa;
 
 import com.orion.core.event.DomainEvent;
-import com.orion.api.event.data.DomainEventData;
+import com.orion.api.event.data.EventData;
 import com.orion.event.core.registry.EventTypeRegistry;
 import com.orion.outbox.jpa.kit.GsonKit;
 import com.orion.jpa.entity.DomainEventRecord;
@@ -12,7 +12,7 @@ import java.time.Instant;
 
 @Getter
 @Slf4j
-public class GenericDomainEventData<T extends DomainEvent> implements DomainEventData<T> {
+public class GenericDomainEventData<T extends DomainEvent> implements EventData<T> {
     private final String arId;
     private final String eventId;
     private final T payload;

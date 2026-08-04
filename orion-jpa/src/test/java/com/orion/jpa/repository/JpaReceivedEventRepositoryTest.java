@@ -60,6 +60,11 @@ class JpaReceivedEventRepositoryTest {
             public Instant getTimestamp() {
                 return event.getRaisedAt();
             }
+
+            @Override
+            public String getArId() {
+                return event.getArId();
+            }
         };
     }
 

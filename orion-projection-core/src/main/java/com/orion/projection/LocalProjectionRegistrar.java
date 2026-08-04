@@ -1,6 +1,6 @@
 package com.orion.projection;
 
-import com.orion.api.event.Event;
+import com.orion.api.event.DomainEvent;
 
 /**
  * 本地（同步）通道投影注册器 SPI--{@link ProjectionRegistrar} 的本地子接口，增 {@link ProjectionDispatchPhase} 参数。
@@ -29,12 +29,12 @@ public interface LocalProjectionRegistrar extends ProjectionRegistrar {
      * {@code EventHandlerInvoker} AFTER_COMMIT 路径；{@link ProjectionDispatchPhase#IN_TRANSACTION} -&gt;
      * {@code InTransactionProjectionDispatcher} 独立注册表（命令事务内派发）。</p>
      *
-     * @param eventType  投影处理的事件类型（{@link com.orion.api.event.DomainEvent} / {@link com.orion.api.event.IntegrationEvent} 子类型）
+     * @param eventType  投影处理的领域事件类型
      * @param projection 投影处理单元
      * @param phase      本地派发时序
      * @param <E>        事件类型上界
      */
-    <E extends Event> void register(Class<E> eventType, Projection<E> projection, ProjectionDispatchPhase phase);
+    <E extends DomainEvent> void register(Class<E> eventType, Projection<E> projection, ProjectionDispatchPhase phase);
 
     /**
      * 默认注册（{@link ProjectionDispatchPhase#AFTER_COMMIT}）--便利方法，等价
@@ -43,7 +43,7 @@ public interface LocalProjectionRegistrar extends ProjectionRegistrar {
      * <p>{@code @ProjectionProcess} 自动扫描经此默认绑定（C2 向后兼容零行为变更）。</p>
      */
     @Override
-    default <E extends Event> void register(Class<E> eventType, Projection<E> projection) {
+    default <E extends DomainEvent> void register(Class<E> eventType, Projection<E> projection) {
         register(eventType, projection, ProjectionDispatchPhase.AFTER_COMMIT);
     }
 }

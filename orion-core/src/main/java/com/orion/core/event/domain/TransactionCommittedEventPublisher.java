@@ -21,11 +21,9 @@ import java.util.List;
  * {@code EventPublisherListener} 的 {@code @TransactionalEventListener} 链路、AFTER_COMMIT 语义、
  * outbox 状态机推进全部不变。
  *
- * <p><b>端口选址理由</b>：payload 类型 {@link GenericDomainEventData} / {@link GenericIntegrationEventData}
- * 位于 {@code com.orion.core.event.data}（orion-core 模块）。{@code orion-event-core} /
- * {@code orion-outbox-core} 的 enforcer 白名单禁止 {@code com.orion.core..}，无法承载引用这些 payload
- * 的端口；orion-core 持有 payload 类型且无 enforcer 限制，{@code DomainEventBatchPublisher} 已在此包，
- * 是唯一可行落点。
+ * <p><b>端口选址理由</b>：端口只暴露领域事件投递键，不暴露持久化数据实现。具体 {@code EventData}
+ * 由 JPA 适配器负责重建，避免 {@code orion-event-core} / {@code orion-outbox-core} 依赖持久化模块；
+ * {@code DomainEventBatchPublisher} 仍位于本包，是事务提交编排的落点。
  */
 public interface TransactionCommittedEventPublisher {
 

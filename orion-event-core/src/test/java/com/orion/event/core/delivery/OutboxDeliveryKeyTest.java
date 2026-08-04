@@ -89,6 +89,11 @@ class OutboxDeliveryKeyTest {
             public Instant getTimestamp() {
                 return Instant.parse("2026-08-01T00:00:00Z");
             }
+
+            @Override
+            public String getArId() {
+                return event.getArId();
+            }
         };
         return new OutboxDelivery(eventData, Channel.DISTRIBUTED, "redis", "orders.events", "order-42",
                 "order.created", 1, null);

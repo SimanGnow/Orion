@@ -175,6 +175,11 @@ class JpaOutboxDeliveryReaderTest {
         public Instant getTimestamp() {
             return Instant.parse("2026-08-02T09:00:00Z");
         }
+
+        @Override
+        public String getArId() {
+            return payload.getArId();
+        }
     }
 
     private static Class<?> loadRequiredClass(String name) {

@@ -1,7 +1,7 @@
 package com.orion.it.event;
 
 import com.orion.api.event.DomainEvent;
-import com.orion.api.event.data.DomainEventData;
+import com.orion.api.event.data.EventData;
 import com.orion.event.core.domain.DomainEventHandler;
 import com.orion.event.core.domain.EventHandlerInvoker;
 import org.junit.jupiter.api.DisplayName;
@@ -45,7 +45,7 @@ class DefaultInvokerDispatchIT {
                 return 0L;
             }
         };
-        DomainEventData<DomainEvent> data = new DomainEventData<>() {
+        EventData<DomainEvent> data = new EventData<>() {
             @Override
             public String getEventId() {
                 return "evt-x";

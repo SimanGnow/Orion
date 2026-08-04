@@ -14,5 +14,5 @@ public interface DomainEventBatchPublisher {
      *
      * @param envelopes 领域事件包裹列表
      */
-    void persistAndPublish(List<DomainEventEnvelope> envelopes);
+    void persistAndPublish(List<DomainEventBatch> envelopes);
 }

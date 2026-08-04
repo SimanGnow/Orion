@@ -1,6 +1,6 @@
 package com.orion.core.event;
 
-import com.orion.api.event.data.DomainEventData;
+import com.orion.api.event.data.EventData;
 import lombok.extern.slf4j.Slf4j;
 
 import java.time.Instant;
@@ -14,7 +14,7 @@ import java.util.List;
 public abstract class AbstractEventStore implements EventStore {
 
     @Override
-    public void append(List<DomainEventData<?>> events) {
+    public void append(List<EventData<?>> events) {
         if (events.isEmpty()) {
             return;
         }
@@ -25,7 +25,7 @@ public abstract class AbstractEventStore implements EventStore {
     }
 
     @Override
-    public List<DomainEventData<?>> load(String aggregateIdentifier, int limit) {
+    public List<EventData<?>> load(String aggregateIdentifier, int limit) {
 
         if (log.isDebugEnabled()) {
             log.debug("Load {} - limit[{}]", aggregateIdentifier, limit);
@@ -40,7 +40,7 @@ public abstract class AbstractEventStore implements EventStore {
     }
 
     @Override
-    public List<DomainEventData<?>> load(
+    public List<EventData<?>> load(
             String aggregateIdentifier,
             Instant headEventTime,
             Instant tailEventTime) {
@@ -57,19 +57,19 @@ public abstract class AbstractEventStore implements EventStore {
      * 具体的事件流追加实现
      * 由子类实现具体的存储逻辑
      */
-    protected abstract void doAppend(List<DomainEventData<?>> events);
+    protected abstract void doAppend(List<EventData<?>> events);
 
     /**
      * 具体的事件流加载实现（按版本范围）
      * 由子类实现具体的查询逻辑
      */
-    protected abstract List<DomainEventData<?>> doLoad(String aggregateIdentifier, int limit);
+    protected abstract List<EventData<?>> doLoad(String aggregateIdentifier, int limit);
 
     /**
      * 具体的事件流加载实现（按时间范围）
      * 由子类实现具体的查询逻辑
      */
-    protected abstract List<DomainEventData<?>> doLoad(
+    protected abstract List<EventData<?>> doLoad(
             String aggregateIdentifier,
             Instant headEventTime,
             Instant tailEventTime);

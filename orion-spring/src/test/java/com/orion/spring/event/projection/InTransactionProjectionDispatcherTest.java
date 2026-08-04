@@ -3,7 +3,7 @@ package com.orion.spring.event.projection;
 import com.orion.api.annotation.Published;
 import com.orion.api.event.Delivery;
 import com.orion.core.event.DomainEvent;
-import com.orion.core.event.domain.DomainEventEnvelope;
+import com.orion.core.event.domain.DomainEventBatch;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
@@ -125,8 +125,8 @@ class InTransactionProjectionDispatcherTest {
     @Published(delivery = Delivery.LOCAL_FIRST, topic = "test-local-first")
     static class LocalFirstTestEvent extends DomainEvent {}
 
-    private static DomainEventEnvelope envelopeOf(DomainEvent event) {
-        return new DomainEventEnvelope(Object.class, null, List.of(event));
+    private static DomainEventBatch envelopeOf(DomainEvent event) {
+        return new DomainEventBatch(Object.class, null, List.of(event));
     }
 
     /** 用 mockStatic 模拟活动事务状态，执行动作。 */

@@ -2,7 +2,7 @@ package com.orion.it.event;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.orion.api.event.data.DomainEventData;
+import com.orion.api.event.data.EventData;
 import com.orion.core.event.DomainEvent;
 import com.orion.core.event.EventStore;
 import com.orion.event.core.registry.DefaultEventTypeRegistry;
@@ -112,7 +112,7 @@ class EventStoreUpgradeOnReadIT {
         UpgradeOnReadIT.OrderV1 v1 = new UpgradeOnReadIT.OrderV1("o-es");
         recordRepository.saveAndFlush(new DomainEventRecord(wrap(v1, "agg-es-1")));
 
-        List<DomainEventData<?>> loaded = eventStore.load("agg-es-1");
+        List<EventData<?>> loaded = eventStore.load("agg-es-1");
 
         assertThat(loaded).hasSize(1);
         assertThat(loaded.get(0).getPayload()).as("经 autoconfig 注入 registry 的 EventStore.load 升级").isInstanceOf(UpgradeOnReadIT.OrderV2.class);
@@ -124,15 +124,15 @@ class EventStoreUpgradeOnReadIT {
         UpgradeOnReadIT.PlainEvent e = new UpgradeOnReadIT.PlainEvent("keep");
         recordRepository.saveAndFlush(new DomainEventRecord(wrap(e, "agg-es-2")));
 
-        List<DomainEventData<?>> loaded = eventStore.load("agg-es-2");
+        List<EventData<?>> loaded = eventStore.load("agg-es-2");
 
         assertThat(loaded).hasSize(1);
         assertThat(loaded.get(0).getPayload()).isInstanceOf(UpgradeOnReadIT.PlainEvent.class);
         assertThat(((UpgradeOnReadIT.PlainEvent) loaded.get(0).getPayload()).name).isEqualTo("keep");
     }
 
-    private static DomainEventData<DomainEvent> wrap(DomainEvent event, String arId) {
-        return new DomainEventData<>() {
+    private static EventData<DomainEvent> wrap(DomainEvent event, String arId) {
+        return new EventData<>() {
             @Override
             public String getEventId() {
                 return event.getId();

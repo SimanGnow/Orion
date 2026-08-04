@@ -1,6 +1,6 @@
 package com.orion.projection;
 
-import com.orion.api.event.Event;
+import com.orion.api.event.DomainEvent;
 
 /**
  * 投影处理单元 SPI--声明「某类事件 -&gt; 读模型变更」的处理单元（通道无关）。
@@ -24,18 +24,18 @@ import com.orion.api.event.Event;
  *       从「按类型/按总线」变为「按 delivery 元数据」而非合一。</li>
  * </ul>
  *
- * @param <E> 处理的事件类型（{@link com.orion.api.event.DomainEvent} / {@link com.orion.api.event.IntegrationEvent} 子类型）
+ * @param <E> 处理的领域事件类型
  * @see ProjectionStore
  * @see ProjectionCheckpoint
  * @see ProjectionRegistrar
  */
-public interface Projection<E extends Event> {
+public interface Projection<E extends DomainEvent> {
 
     /**
      * 处理单个事件，产出读模型变更（经 {@link ProjectionStore} 持久化或使用方自有仓储）。
      *
      * <p>语义对齐既有 {@code @ProjectionProcess#on(DomainEvent)}（C2 重构为 {@code Projection} 适配器，
-     * 向后兼容 {@code on(Event)} 零改动，ADR-0006 §2.4）。</p>
+     * 向后兼容领域事件处理方法，ADR-0006 §2.4）。</p>
      *
      * @param event 事件（通道无关）
      */
