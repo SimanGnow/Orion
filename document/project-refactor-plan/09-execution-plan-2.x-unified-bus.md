@@ -4,7 +4,7 @@
 > 权威裁决：[ADR-0008](./adr/0008-unified-event-model-and-bus.md)
 > 设计基线：[`../../docs/superpowers/specs/2026-07-30-unified-event-bus-merge-kickoff-design.md`](../../docs/superpowers/specs/2026-07-30-unified-event-bus-merge-kickoff-design.md)
 > 迁移指南：[`migration/2.3-unified-event-bus-upgrade.md`](./migration/2.3-unified-event-bus-upgrade.md)
-> 状态：**U0、U1、U3、U4、U2、U5、U6-S1 已验收；U6-S2～S4 与 U7 待执行**
+> 状态：**U0、U1、U3、U4、U2、U5、U6-S1、U6-S1b 已验收；U6-S2～S4 与 U7 待执行**
 > 版本策略：2.2 为 SR 退役终点；本计划在 **2.3 破坏性窗口**执行。U5/U6 收口期间仅保留明确登记的短命 `@Deprecated(forRemoval = true)` 兼容声明，窗口关闭后终态零 Deprecated、零 Integration 兼容面。
 
 ---
@@ -285,6 +285,34 @@ U5 已验收。
 
 - [`2x-u6-domain-event-model-convergence.md`](./acceptance/09-execution-plan-2.x-unified-bus/2x-u6-domain-event-model-convergence.md)
 - ADR-0008 §2.7
+
+## U6-S1b · Outbox 契约收敛（独立切片）
+
+### 范围
+
+删除 `orion-outbox-core` 中重复的 `com.orion.outbox.core.port.OutboxEventEntity` /
+`OutboxEventFactory` 和零实现、零调用的 `OutboxRepository`，统一使用
+`com.orion.core.outbox` canonical 契约。更新退役守卫和 Outbox snapshot fixture，保留状态机、JPA 映射、
+投递路径与 `OutboxFindNextRetry` 全部行为。
+
+本切片不改名或迁移 `OutboxFindNextRetry`，不修改数据库 schema/Flyway，不删除其他 active
+`com.orion.outbox.core.port` 端口，不触碰 LOCAL_FIRST 或 EventBus 兼容面。
+
+### 验收
+
+- 三个 port 侧源文件、runtime FQN 和活动源码引用均不存在；canonical entity/factory 仍是唯一契约。
+- `OutboxSnapshotContractTest`、Outbox/JPA 回归、退役守卫和现有 lock/application/outbox 守卫通过。
+- `OutboxFindNextRetry` 源文件、JPA 实现、自动配置 bean 与补偿器调用方未被修改或迁移。
+- 项目 JDK 21 下全 Reactor `mvn -q clean install` 通过；本切片不改变数据库 schema/Flyway。
+
+### 依赖
+
+U6-S1、U5 已验收。
+
+### 参考
+
+- [`2x-u6-outbox-contract-convergence.md`](./acceptance/09-execution-plan-2.x-unified-bus/2x-u6-outbox-contract-convergence.md)
+- [`2026-08-05-u6-outbox-contract-convergence-design.md`](../../docs/superpowers/specs/2026-08-05-u6-outbox-contract-convergence-design.md)
 
 ## U6 · LOCAL_FIRST 安全开闸（2～3 天）
 
