@@ -4,7 +4,7 @@
 > 权威裁决：[ADR-0008](./adr/0008-unified-event-model-and-bus.md)
 > 设计基线：[`../../docs/superpowers/specs/2026-07-30-unified-event-bus-merge-kickoff-design.md`](../../docs/superpowers/specs/2026-07-30-unified-event-bus-merge-kickoff-design.md)
 > 迁移指南：[`migration/2.3-unified-event-bus-upgrade.md`](./migration/2.3-unified-event-bus-upgrade.md)
-> 状态：**U0、U1、U3、U4、U2、U5 已验收；U5/U6 兼容窗口收口批次进行中；U6 为下一项工作**
+> 状态：**U0、U1、U3、U4、U2、U5、U6-S1 已验收；U6-S2～S4 与 U7 待执行**
 > 版本策略：2.2 为 SR 退役终点；本计划在 **2.3 破坏性窗口**执行。U5/U6 收口期间仅保留明确登记的短命 `@Deprecated(forRemoval = true)` 兼容声明，窗口关闭后终态零 Deprecated、零 Integration 兼容面。
 
 ---
@@ -255,6 +255,36 @@ U2。
 - ADR-0007 的 SR 式直接退役方法
 
 ---
+
+## U6-S1 · DomainEvent 模型收敛（独立切片）
+
+### 范围
+
+取消运行时事件模型中泛化的 `Event` / `DomainEventData` 历史层：`DomainEvent` 成为唯一
+事件契约，`EventData<T extends DomainEvent>` 承载 payload、事件元数据和 `arId`。Projection
+SPI 的泛型上界、JPA/Outbox/receipt/投影适配器与测试夹具同步迁移；聚合批次类型改名为
+`DomainEventBatch`，避免与后续单事件 `DomainEventEnvelope` 混淆。
+
+`EventData` 在本切片仍是过渡名称；不启用 `LOCAL_FIRST`，不启用 `origin_consumer_id`，不实现
+共享 receipt，也不删除 U5 仍登记的 EventBus 兼容声明。
+
+### 验收
+
+- `Event` 与 `DomainEventData` API 类型不可加载；`DomainEvent` 直接声明 `getId()` / `getRaisedAt()`。
+- `EventData` 的类型上界为 `DomainEvent`，并抽象声明 `getArId()`；快照保留冻结 arId，接收信封
+  以冻结 `partitionKey` 作为 arId。
+- Projection SPI 只接受 `DomainEvent`；JPA 仅保留带 `fromRecord` 解码能力的
+  `GenericDomainEventData` 实现。
+- 全 Reactor 与 U5 退役守卫通过，未修改数据库 schema/Flyway，`LOCAL_FIRST` 仍由既有 gate 拒绝。
+
+### 依赖
+
+U5 已验收。
+
+### 参考
+
+- [`2x-u6-domain-event-model-convergence.md`](./acceptance/09-execution-plan-2.x-unified-bus/2x-u6-domain-event-model-convergence.md)
+- ADR-0008 §2.7
 
 ## U6 · LOCAL_FIRST 安全开闸（2～3 天）
 

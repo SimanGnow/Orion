@@ -108,6 +108,7 @@
 | 2.3-U4 中性消费与 receipt SPI（统一 handler 注册面 + Redis/Kafka typed receive + 中性异步投影） | ✅ 已验收（2026-08-01；真 MySQL/Redis/Kafka/Mongo、双轴审查与全 Reactor **678 / 0 / 0 / 0**） | [2x-u4-neutral-consumption-receipts.md](./09-execution-plan-2.x-unified-bus/2x-u4-neutral-consumption-receipts.md) | `9858db3`…`238fdbb` + 本记录 |
 | 2.3-U2 DISTRIBUTED 扇出激活（per-channel snapshot、事务发布、AFTER_COMMIT/补偿快照派发） | ✅ 已验收（2026-08-03；真 MySQL/Redis/Kafka Testcontainers、Projection 回归与全量 Reactor **751 / 0 / 0 / 0**；生产 V062 另行执行） | [2x-u2-distributed-fanout-activation.md](./09-execution-plan-2.x-unified-bus/2x-u2-distributed-fanout-activation.md) | `a3d1797`…`81d6c9a` + follow-up `2d8d896`、`112bc79` |
 | 2.3-U5 Integration 事件族、双总线退役与兼容窗口收口（破坏性：Integration API、legacy decoder、双总线与 committed-event 删除；生产发布统一 DurableEventPublisher） | ✅ 已交付（2026-08-03；EventBus 四处兼容声明转交 U6 删除） | [2x-u5-integration-bus-retirement.md](./09-execution-plan-2.x-unified-bus/2x-u5-integration-bus-retirement.md) | `3bc42ab` |
+| 2.3-U6-S1 DomainEvent / EventData 事件模型收敛（删除 Event、DomainEventData；Projection/JPA/Outbox/receipt 统一 DomainEvent） | ✅ 已验收（2026-08-04；全 Reactor 490 / 0 / 0 / 0） | [2x-u6-domain-event-model-convergence.md](./09-execution-plan-2.x-unified-bus/2x-u6-domain-event-model-convergence.md) | `2b03c0d` |
 
 ## 跨任务通用遗留
 
