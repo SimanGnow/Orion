@@ -19,11 +19,6 @@ public interface OutboxRepository<T extends OutboxEventEntity> {
     List<T> saveAll(Iterable<T> events);
 
     /**
-     * 根据事件ID查找
-     */
-    T findByEventId(String eventId);
-
-    /**
      * 查找指定状态且需要重试的事件
      */
     List<T> findByStateAndNextRetryAtBefore(OutboxEventEntity.EventState state, Instant time);

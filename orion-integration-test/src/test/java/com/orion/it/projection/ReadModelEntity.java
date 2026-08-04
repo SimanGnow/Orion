@@ -16,7 +16,7 @@ public class ReadModelEntity {
     private String eventId;
 
     public ReadModelEntity() {
-        // JPA no-arg
+        // JPA 无参构造器。
     }
 
     public ReadModelEntity(String eventId) {

@@ -127,7 +127,7 @@ public class AsyncProjectionRegistrar implements SmartInitializingSingleton {
                 }
             }
         }
-        // fallback: ResolvableType
+        // 回退：ResolvableType。
         return ResolvableType.forClass(Projection.class, projection.getClass())
                 .resolveGeneric(0);
     }

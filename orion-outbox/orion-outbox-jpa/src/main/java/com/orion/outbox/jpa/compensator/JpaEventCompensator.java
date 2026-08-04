@@ -1,9 +1,10 @@
 package com.orion.outbox.jpa.compensator;
 
-import com.orion.event.bus.EventBus;
+import com.orion.event.core.delivery.OutboxDeliveryKey;
+import com.orion.outbox.core.port.OutboxChannelPublisher;
+import com.orion.outbox.core.port.OutboxDeliveryReader;
 import com.orion.outbox.core.port.WorkerIdGenerator;
 import com.orion.outbox.core.compensator.CompensationExecutor;
-import com.orion.outbox.core.service.OutboxEventMapper;
 import com.orion.outbox.core.service.OutboxEventService;
 import com.orion.outbox.core.service.OutboxFindNextRetry;
 import com.orion.outbox.jpa.entity.OutboxEvent;
@@ -19,13 +20,13 @@ import java.util.List;
  */
 public class JpaEventCompensator extends CompensationExecutor {
 
-    public JpaEventCompensator(EventBus eventBus,
-                               OutboxFindNextRetry findNextRetry,
+    public JpaEventCompensator(OutboxFindNextRetry findNextRetry,
                                OutboxEventService eventService,
-                               OutboxEventMapper eventMapper,
+                               OutboxDeliveryReader deliveryReader,
+                               OutboxChannelPublisher channelPublisher,
                                WorkerIdGenerator workerIdGenerator,
                                long leaseMs) {
-        super(eventBus, findNextRetry, eventService, eventMapper, workerIdGenerator, leaseMs);
+        super(findNextRetry, eventService, deliveryReader, channelPublisher, workerIdGenerator, leaseMs);
     }
 
     @Override
@@ -34,11 +35,11 @@ public class JpaEventCompensator extends CompensationExecutor {
     }
 
     @Override
-    protected String extractEventId(Object event) {
+    protected OutboxDeliveryKey extractDeliveryKey(Object event) {
         if (!(event instanceof OutboxEvent outboxEvent)) {
             throw new IllegalArgumentException("事件类型必须是 OutboxEvent: " + event.getClass());
         }
-        return outboxEvent.getEventId();
+        return new OutboxDeliveryKey(outboxEvent.getEventId(), outboxEvent.getChannel());
     }
 
     @Override

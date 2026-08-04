@@ -27,7 +27,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** True-MySQL contract for the U1 expand-only Outbox delivery snapshot migration. */
+/** 使用真实 MySQL 验证 U1 仅扩展 Outbox 投递快照迁移的契约。 */
 @SpringBootTest(classes = OutboxDeliverySnapshotMigrationIT.TestApplication.class)
 @Testcontainers
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
@@ -77,7 +77,7 @@ class OutboxDeliverySnapshotMigrationIT {
                     .isEqualTo("FAILED");
             assertThat(scalar(connection, "SELECT COUNT(*) FROM outbox_event")).isEqualTo("2");
 
-            // A rolling-upgrade 2.2 writer omits all new columns; expand must keep that write legal.
+            // 滚动升级中的 2.2 writer 不写入任何新列；expand 阶段必须保证该写入仍然合法。
             exec(connection, """
                     INSERT INTO outbox_event
                         (event_id, event_class, event_data, event_kind, event_type, state)

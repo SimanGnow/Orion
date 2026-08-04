@@ -1,16 +1,21 @@
 package com.orion.outbox.jpa.config;
 
-import com.orion.event.bus.EventBus;
 import com.orion.lock.DistributedLock;
+import com.orion.event.transport.EventTransport;
 import com.orion.outbox.core.port.DefaultWorkerIdGenerator;
+import com.orion.outbox.core.port.OutboxChannelPublisher;
+import com.orion.outbox.core.port.OutboxDeliveryReader;
+import com.orion.outbox.core.port.OutboxDeliveryWriter;
 import com.orion.outbox.core.port.WorkerIdGenerator;
 import com.orion.outbox.core.compensator.EventCompensator;
+import com.orion.outbox.core.service.DefaultOutboxChannelPublisher;
 import com.orion.outbox.core.service.OutboxEventMapper;
 import com.orion.outbox.core.service.OutboxEventService;
 import com.orion.outbox.core.service.OutboxFindNextRetry;
 import com.orion.outbox.jpa.admin.OutboxAdmin;
 import com.orion.outbox.jpa.compensator.JpaEventCompensator;
 import com.orion.outbox.jpa.factory.JpaOutboxEventFactory;
+import com.orion.outbox.jpa.reader.JpaOutboxDeliveryReader;
 import com.orion.outbox.jpa.recovery.CompensationStartupRecovery;
 import com.orion.outbox.jpa.repository.OutboxEventRepository;
 import com.orion.outbox.jpa.repository.WorkerRegistryRepository;
@@ -19,6 +24,7 @@ import com.orion.outbox.jpa.scheduler.OutboxSchedulerProperties;
 import com.orion.outbox.jpa.service.JpaOutboxEventMapper;
 import com.orion.outbox.jpa.service.JpaOutboxEventService;
 import com.orion.outbox.jpa.service.JpaOutboxFindNextRetry;
+import com.orion.outbox.jpa.writer.JpaOutboxDeliveryWriter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -31,6 +37,8 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.scheduling.annotation.EnableScheduling;
+
+import java.util.List;
 
 /**
  * Outbox 自动配置类
@@ -45,13 +53,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * </ul>
  */
 @Slf4j
-// P1-8：jpaEventCompensator 的 @ConditionalOnBean(EventBus) 必须在 EventBus 注册之后求值。EventBus 由
-// starter-core 的 OrionAutoConfig 提供，而 autoconfig 按 FQN 排序时 com.orion.outbox.. < com.orion.starter..
-// 会让本类先跑 → 条件漏判 → jpaEventCompensator 退让 → compensationStartupRecovery 因缺 EventCompensator 启动失败。
-// 用 afterName 显式排在其后，避免对 starter-core 的反向编译依赖；starter-core 缺席时该约束自动忽略
-// （既有 outbox IT 在 TestApplication 自带 EventBus，不受影响）。
-@AutoConfiguration(afterName = "com.orion.starter.autoconfigure.OrionAutoConfig")
-@ConditionalOnClass({EventBus.class, JpaEventCompensator.class})
+@AutoConfiguration
+@ConditionalOnClass(JpaEventCompensator.class)
 @ConditionalOnProperty(prefix = "orion.outbox", name = "enabled", havingValue = "true", matchIfMissing = true)
 @EnableConfigurationProperties(OutboxSchedulerProperties.class)
 @EntityScan(basePackages = "com.orion.outbox.jpa.entity")
@@ -103,21 +106,58 @@ public class OutboxJpaAutoConfig {
         return new JpaOutboxEventMapper(eventTypeRegistry.getIfAvailable());
     }
 
+    /** 注册 U2 持久化 publisher 使用的调用方事务绑定 writer。 */
+    @Bean
+    @ConditionalOnMissingBean(OutboxDeliveryWriter.class)
+    public JpaOutboxDeliveryWriter jpaOutboxDeliveryWriter(OutboxEventRepository repository) {
+        log.info("配置 JpaOutboxDeliveryWriter");
+        return new JpaOutboxDeliveryWriter(repository);
+    }
+
+    /** 注册 AFTER_COMMIT 和补偿路径共同使用的快照权威读取器。 */
+    @Bean
+    @ConditionalOnMissingBean(OutboxDeliveryReader.class)
+    public JpaOutboxDeliveryReader jpaOutboxDeliveryReader(
+            OutboxEventRepository repository,
+            OutboxEventMapper eventMapper) {
+        log.info("配置 JpaOutboxDeliveryReader");
+        return new JpaOutboxDeliveryReader(repository, eventMapper);
+    }
+
+    /**
+     * 注册唯一的快照 dispatcher。仅使用 LOCAL 的应用可以没有中性 broker；
+     * 多于一个则非法，因为持久化目标不允许动态路由回退。
+     */
+    @Bean
+    @ConditionalOnMissingBean(OutboxChannelPublisher.class)
+    public DefaultOutboxChannelPublisher defaultOutboxChannelPublisher(
+            com.orion.event.core.domain.EventDispatcher eventDispatcher,
+            ObjectProvider<EventTransport> distributedPublishers) {
+        List<EventTransport> candidates = distributedPublishers.orderedStream().toList();
+        if (candidates.size() > 1) {
+            throw new IllegalStateException(
+                    "At most one EventTransport may be active for U2 snapshot dispatch; found "
+                            + candidates.size());
+        }
+        return new DefaultOutboxChannelPublisher(
+                eventDispatcher,
+                candidates.isEmpty() ? null : candidates.getFirst());
+    }
+
     /**
      * 配置 JPA 事件补偿器
      */
     @Bean
     @ConditionalOnMissingBean(EventCompensator.class)
-    @ConditionalOnBean(com.orion.event.bus.EventBus.class)
     public JpaEventCompensator jpaEventCompensator(
-            com.orion.event.bus.EventBus eventBus,
             OutboxFindNextRetry findNextRetry,
             OutboxEventService eventService,
-            OutboxEventMapper eventMapper,
+            OutboxDeliveryReader deliveryReader,
+            OutboxChannelPublisher channelPublisher,
             WorkerIdGenerator workerIdGenerator,
             OutboxSchedulerProperties properties) {
         log.info("配置 JpaEventCompensator (leaseMs={})", properties.getLeaseMs());
-        return new JpaEventCompensator(eventBus, findNextRetry, eventService, eventMapper,
+        return new JpaEventCompensator(findNextRetry, eventService, deliveryReader, channelPublisher,
                 workerIdGenerator, properties.getLeaseMs());
     }
 

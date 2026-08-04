@@ -21,7 +21,7 @@ final class OrderResolver {
             var method = orderUtilsClass.getMethod("getOrder", Class.class, int.class);
             return (int) method.invoke(null, clazz, defaultOrder);
         } catch (ReflectiveOperationException e) {
-            // Spring not on classpath — check for jakarta.annotation.Priority as fallback
+            // classpath 中没有 Spring，检查 jakarta.annotation.Priority 作为回退。
             return getJakartaPriority(clazz, defaultOrder);
         }
     }
@@ -37,7 +37,7 @@ final class OrderResolver {
                 return (int) valueMethod.invoke(priority);
             }
         } catch (ReflectiveOperationException ignored) {
-            // jakarta.annotation not available either
+            // jakarta.annotation 也不可用。
         }
         return defaultOrder;
     }

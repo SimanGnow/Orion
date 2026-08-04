@@ -48,14 +48,14 @@
             <scope>provided</scope>
         </dependency>
 
-        <!-- Test -->
+        <!-- 测试 -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
 
-        <!-- H2 Database for testing -->
+            <!-- 用于测试的 H2 数据库 -->
         <dependency>
             <groupId>com.h2database</groupId>
             <artifactId>h2</artifactId>
@@ -65,7 +65,7 @@
 
     <build>
         <plugins>
-            <!-- Maven Compiler Plugin with Lombok Support -->
+            <!-- 支持 Lombok 的 Maven Compiler Plugin -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>

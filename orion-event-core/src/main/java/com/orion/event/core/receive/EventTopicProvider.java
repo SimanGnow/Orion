@@ -3,7 +3,7 @@ package com.orion.event.core.receive;
 import java.util.Set;
 
 /**
- * Provides logical topics that receive adapters subscribe to.
+ * 提供接收适配器需要订阅的逻辑 topic。
  */
 public interface EventTopicProvider {
 

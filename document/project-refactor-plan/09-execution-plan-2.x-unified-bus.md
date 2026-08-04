@@ -4,8 +4,8 @@
 > 权威裁决：[ADR-0008](./adr/0008-unified-event-model-and-bus.md)
 > 设计基线：[`../../docs/superpowers/specs/2026-07-30-unified-event-bus-merge-kickoff-design.md`](../../docs/superpowers/specs/2026-07-30-unified-event-bus-merge-kickoff-design.md)
 > 迁移指南：[`migration/2.3-unified-event-bus-upgrade.md`](./migration/2.3-unified-event-bus-upgrade.md)
-> 状态：**U0、U1、U3、U4 已验收；下一任务 U2**
-> 版本策略：2.2 为 SR 退役终点；本计划在 **2.3 破坏性窗口**执行，终态零 Deprecated、零 Integration 兼容面。
+> 状态：**U0、U1、U3、U4、U2、U5 已验收；U5/U6 兼容窗口收口批次进行中；U6 为下一项工作**
+> 版本策略：2.2 为 SR 退役终点；本计划在 **2.3 破坏性窗口**执行。U5/U6 收口期间仅保留明确登记的短命 `@Deprecated(forRemoval = true)` 兼容声明，窗口关闭后终态零 Deprecated、零 Integration 兼容面。
 
 ---
 
@@ -14,10 +14,10 @@
 - 固定顺序：`U0 → U1 → U3 → U4 → U2 → U5 → U6 → U7`。
 - U3/U4 可局部并行；U2 必须等待二者验收，不能先激活再补能力。
 - U2 只激活 DISTRIBUTED；LOCAL_FIRST 在 U6 前必须 pre-write fail-fast。
-- `EventBus.publish(E)` 只允许在活动事务内经 `DeliveryPlanner` 写快照；不得即时 fallback 或
-  `REQUIRES_NEW`。
+- `DurableEventPublisher.publish/publishAll` 是唯一活跃发布端口，只允许在活动事务内经 `DeliveryPlanner` 写快照；不得即时 fallback 或
+  `REQUIRES_NEW`。旧 `EventBus.publish(E)` 仅作为 U5/U6 兼容窗口 facade。
 - 补偿只读不可变快照；不得重新解析注解、TopicResolver 或当前 broker。
-- U5 删除全部 Integration 类型/命名/旧总线，不留 shim 或 `@Deprecated`。
+- U5 删除全部 Integration 类型/命名/旧总线，不留 Integration shim；EventBus 发布 facade、starter bean 与两个 listener 旧构造器仅在兼容窗口内保留，并统一标记 `@Deprecated(forRemoval = true)`，由 U6 关闭窗口时删除。
 - 每个任务控制在 1～3 个工程日，独立可编译、可验收，并新增对应 acceptance 记录。
 
 ---
@@ -175,6 +175,11 @@ U1；可与 U3 局部并行，U2 同时等待 U3/U4。
 
 ## U2 · 激活 DISTRIBUTED 扇出（2～3 天，不可逆点）
 
+> 实施状态（2026-08-03）：实现、review follow-up、真实 MySQL/Redis/Kafka Testcontainers 矩阵和完整
+> reactor 零错误门禁均已通过，**U2、U5 均已验收，U6 为下一项工作**。`112bc79` 收口了 snapshot listener
+> 的 starter 装配时序。生产目标库仍须先完成迁移指南中的 preflight/drain-or-backfill，再单独执行
+> `V2_0_0_062`；详见 [U2 验收记录](acceptance/09-execution-plan-2.x-unified-bus/2x-u2-distributed-fanout-activation.md)。
+
 ### 范围
 
 先执行旧实例清场和存量行 preflight，再落
@@ -208,14 +213,21 @@ U3、U4 均验收；部署前必须停止 2.2 旧实例并完成 drain-or-backfi
 
 ---
 
-## U5 · Integration 家族与双总线退役（2～3 天）
+## U5 · Integration 家族与双总线退役、兼容窗口收口（2～3 天）
 
 ### 范围
 
 删除 api/core `IntegrationEvent`、`IntegrationEventData` 全族、Integration 专属
 handler/consumer/invoker/type/topic/position 契约、双总线 `domain()/integration()`、旧 committed events 与
 所有 legacy codec/fallback。业务与测试 fixture 统一迁 `DomainEvent + @Published`。移除只服务旧路径的
-Maven 边和自动配置，不提供 shim。
+Maven 边和自动配置，不提供 Integration shim。
+
+本批次同时完成 U5/U6 兼容窗口收口：生产发布统一使用 `DurableEventPublisher`；`EventBus` 只保留
+短期源码兼容面，并在接口、`EventBusConfig.eventBus()` bean、`EventPublisherListener` 两个旧构造器上
+标记 `@Deprecated(forRemoval = true)`。中性发送 SPI 从
+`com.orion.event.bus.EventBusImplementation` 迁移为
+`com.orion.event.transport.EventTransport`，目标异常同包迁移；测试 fake 改为
+`FakeDurableEventPublisher`，按 `EventData` 批次记录。
 
 ### 影响文件
 
@@ -228,9 +240,10 @@ Maven 边和自动配置，不提供 shim。
 ### 验收
 
 - 生产与测试源码、构建产物中 Integration 删除 manifest 全部不存在。
-- `EventBus` 只有单一 publish/dispatch 入口；旧 Spring 双 committed-event 路径不存在。
+- 生产发布只有 `DurableEventPublisher` 入口；`EventBus` 不再被活跃生产/测试代码注入或调用，仅保留四处短期兼容声明。
+- `EventTransport` 只暴露 `transportTarget()` 与 `send(OutboxDelivery)`；旧 `EventBusImplementation` 和旧异常 FQN 不存在。
 - 所有对外 fixture 使用 `@Published`，LOCAL fixture 不需要 broker。
-- 全 Reactor 编译与聚焦 fidelity/receipt/transaction 测试通过；生产源码仍零 `@Deprecated`。
+- 全 Reactor 编译与聚焦 fidelity/receipt/transaction 测试通过；U5/U6 窗口关闭后再验收生产源码零 `@Deprecated`。
 
 ### 依赖
 
@@ -270,6 +283,10 @@ U2。
 ### 依赖
 
 U5；receipt 仓储、统一注册面与双通道快照全部在场。
+
+U5/U6 兼容窗口关闭时，删除 `EventBus` 接口、`EventBusConfig.eventBus()` bean 和
+`EventPublisherListener` 两个旧构造器，并移除本批次新增的四处 `@Deprecated(forRemoval = true)` 标记；
+该删除是 U6 的终态门禁，不得将兼容标记长期保留。
 
 ### 参考
 

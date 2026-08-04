@@ -2,7 +2,6 @@ package com.orion.outbox.jpa.entity;
 
 import com.orion.api.event.data.DomainEventData;
 import com.orion.api.event.data.EventData;
-import com.orion.api.event.data.IntegrationEventData;
 import com.orion.outbox.jpa.kit.GsonKit;
 import com.orion.core.outbox.OutboxEventEntity;
 import com.orion.event.core.delivery.Channel;
@@ -24,7 +23,7 @@ import java.time.Instant;
  */
 @Entity
 @Table(name = "outbox_event", indexes = {
-    @Index(name = "idx_event_id", columnList = "event_id", unique = true),
+    @Index(name = "uk_outbox_event_channel", columnList = "event_id, channel", unique = true),
     // P0-3: worker_id 抢占查询（recoverStaleProcessing 等）
     @Index(name = "idx_outbox_worker_state", columnList = "worker_id, state"),
     // P0-5: 补偿调度 INIT/FAILED 主路径
@@ -44,7 +43,8 @@ public class OutboxEvent implements OutboxEventEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    /** 事件ID */
+    /** U2 持久化投递标识；V062 禁止为空或仅包含空白字符。 */
+    @Column(name = "event_id", length = 255, nullable = false)
     private String eventId;
 
     /** 事件完整类名 */
@@ -84,11 +84,9 @@ public class OutboxEvent implements OutboxEventEntity {
     @ColumnDefault("0")
     private long sequenceNo = 0L;
 
-    /**
-     * 实际投递通道快照。U1 仅固化既有单通道拓扑；混版旧 writer 可留下 null。
-     */
+    /** 实际投递通道快照；V062 将其纳入持久化标识。 */
     @Enumerated(EnumType.STRING)
-    @Column(name = "channel", length = 16)
+    @Column(name = "channel", length = 16, nullable = false)
     private Channel channel;
 
     /** 分布式传输适配器快照；U1 可空且不写入。 */
@@ -156,11 +154,7 @@ public class OutboxEvent implements OutboxEventEntity {
         this.maxRetries = 3;
         applyRegisteredEventMetadata(payload);
 
-        if (eventData instanceof IntegrationEventData) {
-            this.eventKind = OutboxEventEntity.EventType.INTEGRATION;
-            // 集成事件无聚合归并键，stream_id 回退 event_id
-            this.streamId = this.eventId;
-        } else if (eventData instanceof DomainEventData<?> domainData) {
+        if (eventData instanceof DomainEventData<?> domainData) {
             this.eventKind = OutboxEventEntity.EventType.DOMAIN;
             // P2-6：优先用聚合 ID 作 stream 归并键，无则回退 event_id
             // （aggregateType 不在写入端 EventData 可达元数据内，见验收设计偏差；2.1+ 启用 stream 时再补类型前缀）

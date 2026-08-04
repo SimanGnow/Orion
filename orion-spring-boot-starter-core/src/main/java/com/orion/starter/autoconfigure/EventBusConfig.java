@@ -5,16 +5,14 @@ import com.orion.api.filter.Exchange;
 import com.orion.api.filter.Filter;
 import com.orion.core.event.process.AsyncEventProcessingStrategy;
 import com.orion.core.event.process.DirectEventProcessingStrategy;
-import com.orion.event.bus.DomainEventBus;
 import com.orion.event.bus.EventBus;
-import com.orion.event.bus.IntegrationEventBus;
 import com.orion.event.core.EventProcessingStrategy;
+import com.orion.event.core.delivery.DurableEventPublisher;
 import com.orion.event.core.domain.EventHandlerInvoker;
 import com.orion.eventbus.inmemory.InMemoryEventBus;
-import com.orion.eventbus.inmemory.NoOpIntegrationEventBus;
-import com.orion.eventbus.inmemory.SimpleEventBusManager;
 import com.orion.starter.properties.AsyncEventBusProperties;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -33,8 +31,8 @@ public class EventBusConfig {
 
     @Bean
     @Primary
-    @ConditionalOnMissingBean(com.orion.event.bus.DomainEventBus.class)
-    public DomainEventBus domainEventBus(EventHandlerInvoker eventHandlerInvoker,
+    @ConditionalOnMissingBean(com.orion.event.core.domain.EventDispatcher.class)
+    public com.orion.event.core.domain.EventDispatcher eventDispatcher(EventHandlerInvoker eventHandlerInvoker,
                                          AsyncEventProcessingStrategy asyncStrategy,
                                          List<Filter<? extends Exchange<?>>> filters) {
         EnumMap<EventProcessingMode, EventProcessingStrategy> strategies =
@@ -58,16 +56,17 @@ public class EventBusConfig {
     }
 
     @Bean
-    @ConditionalOnMissingBean(com.orion.event.bus.IntegrationEventBus.class)
-    public IntegrationEventBus noOpIntegrationEventBus() {
-        log.info("Creating NoOp distributed event bus as fallback");
-        return new NoOpIntegrationEventBus();
-    }
-
-    @Bean
     @Primary
     @ConditionalOnMissingBean(com.orion.event.bus.EventBus.class)
-    public EventBus eventBus(DomainEventBus domainBus, IntegrationEventBus integrationBus) {
-        return new SimpleEventBusManager(domainBus, integrationBus);
+    @Deprecated(forRemoval = true)
+    public EventBus eventBus(
+                             ObjectProvider<DurableEventPublisher> durableEventPublisherProvider) {
+        return event -> {
+            DurableEventPublisher publisher = durableEventPublisherProvider.getIfAvailable();
+            if (publisher == null) {
+                throw new IllegalStateException("durable event publishing is not configured");
+            }
+            publisher.publish(event, com.orion.event.core.delivery.DomainEventDataSnapshot.from(event));
+        };
     }
 }

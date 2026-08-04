@@ -1,2 +1,5 @@
 com.orion.starter.jpa.OrionJpaStarterAutoConfig
+com.orion.starter.jpa.OrionJpaStarterDurablePublisherAutoConfig
+com.orion.starter.jpa.OrionJpaStarterDomainEventAutoConfig
+com.orion.starter.jpa.OrionJpaStarterSnapshotDispatchAutoConfig
 com.orion.starter.jpa.OrionProjectionAutoConfig

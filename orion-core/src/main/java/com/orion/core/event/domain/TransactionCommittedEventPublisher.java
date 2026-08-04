@@ -1,7 +1,6 @@
 package com.orion.core.event.domain;
 
-import com.orion.core.event.data.GenericDomainEventData;
-import com.orion.core.event.data.GenericIntegrationEventData;
+import com.orion.event.core.delivery.OutboxDeliveryKey;
 
 import java.util.List;
 
@@ -31,22 +30,12 @@ import java.util.List;
 public interface TransactionCommittedEventPublisher {
 
     /**
-     * 在活动事务内发布领域事件数据（触发 {@code @TransactionalEventListener} AFTER_COMMIT）。
+     * 发布仅包含键的持久化投递信号，供 AFTER_COMMIT 阶段派发。
      *
-     * @param source  Spring {@code ApplicationEvent} 的 {@code source}——由调用方传入，
-     *                保证 {@code ApplicationEvent#getSource()} 与解环前等价（原由
-     *                {@code DomainEventBatchProcessor} 内构造，{@code source=this}）。
-     *                GA-0b review followup [P1]：避免 {@code source} 静默变为适配器实例，
-     *                外部自定义 listener 读取 {@code source} 时行为不变。
-     * @param events  已转换的领域事件数据列表
+     * <p>在任务 7 提供 Spring 事件适配器前，默认实现保持快速失败。保留默认方法可以兼容已有自定义实现，
+     * 同时禁止回退到旧的事件类型路由。</p>
      */
-    void publishDomainEvents(Object source, List<GenericDomainEventData<?>> events);
-
-    /**
-     * 在活动事务内发布集成事件数据（触发 {@code @TransactionalEventListener} AFTER_COMMIT）。
-     *
-     * @param source  Spring {@code ApplicationEvent} 的 {@code source}（语义同 {@link #publishDomainEvents}）
-     * @param events  已转换的集成事件数据列表
-     */
-    void publishIntegrationEvents(Object source, List<GenericIntegrationEventData<?>> events);
+    default void publishDeliveries(Object source, List<OutboxDeliveryKey> keys) {
+        throw new UnsupportedOperationException("Key-only durable delivery publishing is not configured");
+    }
 }

@@ -1,11 +1,9 @@
 package com.orion.eventbus.kafka.config;
 
 import com.orion.event.core.codec.EventJsonCodec;
-import com.orion.event.core.integration.IntegrationEventTypeResolver;
 import com.orion.event.core.receive.EventTopicProvider;
 import com.orion.event.core.receive.ReceivedEventConsumer;
-import com.orion.eventbus.kafka.KafkaIntegrationEventListener;
-import com.orion.eventbus.kafka.codec.KafkaIntegrationEventDeserializer;
+import com.orion.eventbus.kafka.KafkaEventListener;
 import com.orion.eventbus.kafka.codec.KafkaReceivedEventDeserializer;
 import com.orion.eventbus.kafka.config.properties.KafkaEventBusProperties;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
@@ -88,30 +86,19 @@ public class KafkaConsumerAutoConfig {
 
     @Bean
     @ConditionalOnMissingBean
-    public KafkaIntegrationEventDeserializer kafkaIntegrationEventDeserializer(
-            EventJsonCodec codec,
-            KafkaEventBusProperties properties) {
-        return new KafkaIntegrationEventDeserializer(codec, properties.getTopicPrefix());
-    }
-
-    @Bean
-    @ConditionalOnMissingBean
     public KafkaReceivedEventDeserializer kafkaReceivedEventDeserializer(
             EventJsonCodec codec,
-            KafkaEventBusProperties properties,
-            KafkaIntegrationEventDeserializer legacyDeserializer) {
-        return new KafkaReceivedEventDeserializer(codec, properties, legacyDeserializer);
+            KafkaEventBusProperties properties) {
+        return new KafkaReceivedEventDeserializer(codec, properties);
     }
 
     @Bean
     @ConditionalOnMissingBean
-    public KafkaIntegrationEventListener kafkaIntegrationEventListener(
+    public KafkaEventListener kafkaEventListener(
             ReceivedEventConsumer eventConsumer,
-            ObjectProvider<IntegrationEventTypeResolver> typeResolver,
             KafkaReceivedEventDeserializer deserializer) {
-        return new KafkaIntegrationEventListener(
+        return new KafkaEventListener(
                 eventConsumer,
-                typeResolver.getIfAvailable(),
                 deserializer);
     }
 
@@ -120,7 +107,7 @@ public class KafkaConsumerAutoConfig {
     public KafkaConsumerEndpointRegistrar kafkaConsumerEndpointRegistrar(
             @Qualifier("orionKafkaConsumerFactory") ConsumerFactory<String, String> consumerFactory,
             EventTopicProvider topicProvider,
-            KafkaIntegrationEventListener listener,
+            KafkaEventListener listener,
             KafkaEventBusProperties properties,
             ObjectProvider<CommonErrorHandler> errorHandlerProvider) {
         // K4：error handler 由 dlt-enabled（默认 true）门控装配；dlt-enabled=false 时 getIfAvailable()=null

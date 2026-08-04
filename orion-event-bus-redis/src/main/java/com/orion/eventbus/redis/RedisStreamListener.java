@@ -1,6 +1,5 @@
 package com.orion.eventbus.redis;
 
-import com.orion.event.core.integration.IntegrationEventTypeResolver;
 import com.orion.event.core.receive.ReceivedEventConsumer;
 import com.orion.event.core.receive.ReceivedEventEnvelope;
 import com.orion.eventbus.redis.codec.RedisReceivedEventDeserializer;
@@ -13,7 +12,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.stream.StreamListener;
 
 /**
- * Redis Stream neutral event listener.
+ * Redis Stream 中性事件 listener。
  * <p>
  * P0-7 起：使用<b>手动 ACK</b> 模式（配套 {@code container.receive(...)} 而非 receiveAutoAck）。
  * <ul>
@@ -22,9 +21,8 @@ import org.springframework.data.redis.stream.StreamListener;
  *       周期 {@code XCLAIM} 接管重投；投递次数超限则转 DLQ。</li>
  * </ul>
  * <p>
- * Canonical envelopes are decoded directly into the neutral {@code DomainEvent} boundary. The
- * optional {@link IntegrationEventTypeResolver} exists only for the temporary marker-absent
- * legacy branch; an undecodable record remains in PEL for recovery/DLQ handling.
+ * canonical 封装直接解码到中性的 {@code DomainEvent} 边界。可选的 {@link IntegrationEventTypeResolver} 仅用于
+ * 临时的缺少标记字段的旧分支；无法解码的记录会保留在 PEL 中，交由恢复或 DLQ 处理。
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -33,9 +31,6 @@ public class RedisStreamListener implements StreamListener<String, ObjectRecord<
     private final ReceivedEventConsumer eventConsumer;
     private final StringRedisTemplate redisTemplate;
     private final RedisStreamProperties properties;
-    /** Temporary legacy topic-to-type resolver; canonical decode never calls it. */
-    private final IntegrationEventTypeResolver typeResolver;
-    /** Strict canonical decoder plus temporary legacy normalization seam. */
     private final RedisReceivedEventDeserializer deserializer;
 
     @Override
@@ -47,7 +42,7 @@ public class RedisStreamListener implements StreamListener<String, ObjectRecord<
 
         ReceivedEventEnvelope<?> eventData;
         try {
-            eventData = deserializer.deserialize(value, streamKey, recordId.toString(), typeResolver);
+            eventData = deserializer.deserialize(value, streamKey, recordId.toString());
         } catch (Throwable t) {
             // 数据解析过程出现异常：不 ACK，保留 PEL，让 recovery 按 deliveryCount 兜底转 DLQ。
             // 这覆盖 eventId/topic 字段类型错误、TypeResolver 异常等无法 typed dispatch 的坏数据。

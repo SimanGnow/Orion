@@ -128,7 +128,7 @@ class OutboxIndexMigrationIT {
         }
     }
 
-    // ---------- helpers ----------
+    // ---------- 辅助方法 ----------
 
     private static void applyOutboxBaselineSchema(Connection conn) throws Exception {
         try (Statement s = conn.createStatement()) {

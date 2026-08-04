@@ -7,6 +7,8 @@ import com.orion.event.core.registry.EventTypeRegistry;
 import com.orion.event.core.registry.EventUpgrader;
 import com.orion.event.core.registry.EventUpgraderFactory;
 import com.orion.event.core.registry.RegisteredEvent;
+import com.orion.event.core.delivery.OutboxDelivery;
+import com.orion.event.transport.EventTransport;
 import com.orion.eventbus.redis.codec.GsonEventJsonCodec;
 import com.orion.starter.autoconfigure.EventTypeRegistryConfig;
 import org.junit.jupiter.api.Test;
@@ -49,6 +51,22 @@ class EventUpgradeIT {
     @SpringBootConfiguration
     @Import(EventTypeRegistryConfig.class)
     static class TestApp {
+        /** 扫描包中包含有效的 DISTRIBUTED fixture，用于满足 U2 启动能力契约。 */
+        @Bean
+        EventTransport eventUpgradeNeutralBroker() {
+            return new EventTransport() {
+                @Override
+                public String transportTarget() {
+                    return "event-upgrade-test";
+                }
+
+                @Override
+                public void send(OutboxDelivery delivery) {
+                    throw new AssertionError("schema-upgrade test must not publish");
+                }
+            };
+        }
+
         /** 真实 EventUpgrader bean：v1 JSON 补 currency（升 1→2）。 */
         @Bean
         EventUpgrader orderCreatedV1ToV2() {

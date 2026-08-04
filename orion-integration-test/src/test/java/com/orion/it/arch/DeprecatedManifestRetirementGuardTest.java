@@ -42,7 +42,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * SR-4d guard: the final deprecated-contract retirement remains complete.
+ * SR-4d 守卫：最终的废弃契约退役必须保持完整。
  */
 @DisplayName("SR-4d guard: final deprecated contracts are retired")
 class DeprecatedManifestRetirementGuardTest {
@@ -51,7 +51,22 @@ class DeprecatedManifestRetirementGuardTest {
             Comparator.comparing(DeprecatedDeclaration::path)
                     .thenComparing(DeprecatedDeclaration::declaration);
 
-    private static final List<DeprecatedDeclaration> EXPECTED = List.of();
+    /**
+     * U5/U6 兼容窗口只允许保留这些声明；窗口关闭时应将此清单恢复为空并删除对应 API。
+     */
+    private static final List<DeprecatedDeclaration> EXPECTED = List.of(
+            new DeprecatedDeclaration(
+                    "orion-event-core/src/main/java/com/orion/event/bus/EventBus.java",
+                    "EventBus"),
+            new DeprecatedDeclaration(
+                    "orion-spring-boot-starter-core/src/main/java/com/orion/starter/autoconfigure/EventBusConfig.java",
+                    "EventBusConfig#eventBus(ObjectProvider<DurableEventPublisher>)"),
+            new DeprecatedDeclaration(
+                    "orion-spring/src/main/java/com/orion/spring/event/EventPublisherListener.java",
+                    "EventPublisherListener#<init>(EventBus,OutboxEventService,WorkerIdGenerator)"),
+            new DeprecatedDeclaration(
+                    "orion-spring/src/main/java/com/orion/spring/event/EventPublisherListener.java",
+                    "EventPublisherListener#<init>(EventBus,OutboxEventService,WorkerIdGenerator,OutboxDeliveryReader,OutboxChannelPublisher)"));
 
     private static final List<String> RETIRED_SOURCE_FILES = List.of(
             "orion-core/src/main/java/com/orion/core/event/data/EventData.java",
@@ -74,7 +89,7 @@ class DeprecatedManifestRetirementGuardTest {
             "orion-integration-test/src/test/java/com/orion/it/arch/DeprecatedManifestRetirementGuardTest.java";
 
     @Test
-    @DisplayName("production source contains no deprecated annotations")
+    @DisplayName("production source contains only the U5/U6 compatibility deprecations")
     void productionSourceContainsNoDeprecatedAnnotations() throws Exception {
         Path root = findRepoRoot();
 
@@ -143,7 +158,7 @@ class DeprecatedManifestRetirementGuardTest {
         Files.writeString(source, """
                 package sample;
 
-                /* @Deprecated in a comment must not count */
+                /* 注释中的 @Deprecated 不应计入 */
                 @java.lang.Deprecated class Qualified {}
                 @Deprecated(
                     forRemoval = true

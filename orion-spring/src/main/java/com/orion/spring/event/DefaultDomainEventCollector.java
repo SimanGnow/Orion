@@ -22,12 +22,11 @@ import java.util.List;
  *
  * <p>工作流程：</p>
  * <ul>
- *   <li>有事务：注册 TransactionSynchronization，在 beforeCommit 阶段持久化到 Outbox 并在事务内发布事件，
- *       确保 @TransactionalEventListener 能够在 AFTER_COMMIT 阶段触发</li>
- *   <li>无事务：立即在新事务中持久化并发布（会记录警告日志，建议使用 @Transactional）</li>
+ *   <li>有事务：注册 TransactionSynchronization，在 beforeCommit 阶段先计划/写入 durable Outbox，再派发同事务投影</li>
+ *   <li>无事务：立即失败，不创建独立事务</li>
  * </ul>
  *
- * <p>注意：事件发布必须在事务内完成，以便 Spring 的 @TransactionalEventListener 能够正确注册和触发。</p>
+ * <p>注意：事件发布必须加入调用方事务，避免业务写入与 Outbox 被拆成两个事务。</p>
  *
  * @see DomainEventCollector
  */
@@ -66,12 +65,10 @@ public class DefaultDomainEventCollector implements DomainEventCollector {
                     if (finalBucket.envelopes.isEmpty()) {
                         return;
                     }
-                    log.debug("Persisting and publishing {} event envelopes before commit",
+                    log.debug("Planning and publishing {} event envelopes before commit",
                             finalBucket.envelopes.size());
-                    // 在事务提交前处理事件，确保 @TransactionalEventListener 能够触发
+                    // 持久化快照追加必须先于事务内投影，确保任一环节失败时全部回滚。
                     batchProcessor.persistAndPublish(finalBucket.envelopes);
-                    // C2: 同事务投影派发（IN_TRANSACTION，命令事务内、persistAndPublish 之后；
-                    // 异常原样抛 -> 命令事务回滚：写模型 + 读模型 + Outbox 一并回滚）
                     inTransactionDispatcher.dispatch(finalBucket.envelopes);
                 }
 
@@ -100,39 +97,21 @@ public class DefaultDomainEventCollector implements DomainEventCollector {
             return;
         }
 
+        if (!TransactionSynchronizationManager.isActualTransactionActive()
+                || !TransactionSynchronizationManager.isSynchronizationActive()) {
+            throw new IllegalStateException(
+                    "Domain event collection requires an active caller transaction with synchronization; "
+                            + "no independent Outbox transaction is created");
+        }
+
         DomainEventEnvelope envelope = new DomainEventEnvelope(
                 aggregate.getClass(),
                 aggregate.getId(),
                 new ArrayList<>(events)
         );
         aggregate.clearEvents();
-
-        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
-            log.debug("No active transaction, handling {} events immediately", events.size());
-            handleWithoutTransaction(envelope);
-            return;
-        }
-
         log.trace("Collecting {} events from {} into transaction bucket",
                 events.size(), aggregate.getClass().getSimpleName());
         bucket().envelopes.add(envelope);
-    }
-
-    /**
-     * 无事务场景：立即持久化并发布
-     *
-     * <p>警告：此场景下 Outbox 与业务操作不在同一事务中，可能导致不一致。
-     * 建议在调用仓储操作时始终使用 @Transactional 注解。</p>
-     */
-    private void handleWithoutTransaction(DomainEventEnvelope envelope) {
-        log.warn("Processing events without active transaction for aggregate: {}. " +
-                        "This may lead to inconsistency between business data and Outbox. " +
-                        "Consider using @Transactional annotation.",
-                envelope.aggregateType().getSimpleName());
-
-        // C2: 先做同事务投影 gate 2 检查（无活动事务 + 有 IN_TRANSACTION 投影 -> fail-fast，不退化另开事务）
-        inTransactionDispatcher.dispatch(List.of(envelope));
-        // 在新事务中持久化并发布事件
-        batchProcessor.persistAndPublish(List.of(envelope));
     }
 }

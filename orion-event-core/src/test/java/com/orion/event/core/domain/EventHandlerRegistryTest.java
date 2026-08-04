@@ -1,7 +1,6 @@
 package com.orion.event.core.domain;
 
 import com.orion.api.event.DomainEvent;
-import com.orion.api.event.IntegrationEvent;
 import com.orion.event.core.receive.BrokerPosition;
 import com.orion.event.core.receive.ReceivedEventEnvelope;
 import org.junit.jupiter.api.Test;
@@ -28,19 +27,16 @@ class EventHandlerRegistryTest {
     }
 
     @Test
-    void resolvesAndDispatchesPureDomainAndLegacyIntegrationPayloads() {
+    void resolvesAndDispatchesDomainPayloads() {
         EventHandlerRegistry registry = new EventHandlerRegistry();
         AtomicInteger domainInvocations = new AtomicInteger();
         AtomicInteger integrationInvocations = new AtomicInteger();
 
         registry.registerHandler(new SampleEventHandler(domainInvocations));
-        registry.registerHandler(new LegacyEventHandler(integrationInvocations));
 
         registry.dispatch(new SampleEvent("evt-domain"));
-        registry.dispatch(new LegacyEvent("evt-integration"));
 
         assertThat(domainInvocations).hasValue(1);
-        assertThat(integrationInvocations).hasValue(1);
     }
 
     @Test
@@ -79,19 +75,6 @@ class EventHandlerRegistryTest {
         }
     }
 
-    private static final class LegacyEventHandler implements DomainEventHandler<LegacyEvent> {
-        private final AtomicInteger invocations;
-
-        private LegacyEventHandler(AtomicInteger invocations) {
-            this.invocations = invocations;
-        }
-
-        @Override
-        public void handle(LegacyEvent domainEvent) {
-            invocations.incrementAndGet();
-        }
-    }
-
     private record SampleEvent(String id) implements DomainEvent {
         @Override
         public String getId() {
@@ -104,20 +87,4 @@ class EventHandlerRegistryTest {
         }
     }
 
-    private record LegacyEvent(String id) implements IntegrationEvent {
-        @Override
-        public String getTopic() {
-            return "legacy.events";
-        }
-
-        @Override
-        public String getId() {
-            return id;
-        }
-
-        @Override
-        public Instant getRaisedAt() {
-            return Instant.parse("2026-08-01T00:00:00Z");
-        }
-    }
 }

@@ -1,11 +1,11 @@
 package com.orion.outbox.jpa.service;
 
-import com.orion.core.event.DomainEvent;
-import com.orion.core.event.integration.IntegrationEvent;
+import com.orion.api.event.DomainEvent;
 import com.orion.api.event.data.DomainEventData;
-import com.orion.api.event.data.IntegrationEventData;
+import com.orion.api.event.data.EventData;
 import com.orion.outbox.jpa.kit.GsonKit;
 import com.orion.core.outbox.OutboxEventEntity;
+import com.orion.event.core.delivery.OutboxDelivery;
 import com.orion.event.core.registry.EventTypeRegistry;
 import com.orion.outbox.core.service.OutboxEventMapper;
 import com.orion.outbox.jpa.entity.OutboxEvent;
@@ -45,16 +45,41 @@ public class JpaOutboxEventMapper implements OutboxEventMapper {
         }
 
         try {
-            if (outboxEvent.getEventKind() == OutboxEventEntity.EventType.DOMAIN) {
-                return mapToDomainEventData(outboxEvent);
-            } else {
-                return mapToIntegrationEventData(outboxEvent);
-            }
+            return mapToDomainEventData(outboxEvent);
         } catch (Exception e) {
             log.error("事件数据转换失败 eventId: {} eventKind: {}",
                      outboxEvent.getEventId(), outboxEvent.getEventKind(), e);
             throw new RuntimeException("事件数据转换失败", e);
         }
+    }
+
+    /**
+     * 从持久化行恢复不可变的投递快照。{@code eventKind} 仅由
+     * {@link #mapToEventData(Object)} 用于解码历史载荷封装；路由信息始终来自该行。
+     */
+    @Override
+    @SuppressWarnings("unchecked")
+    public OutboxDelivery mapToDelivery(Object event) {
+        if (!(event instanceof OutboxEvent outboxEvent)) {
+            throw new IllegalArgumentException("事件类型必须是 OutboxEvent: " + event.getClass());
+        }
+
+        Object mappedEventData = mapToEventData(outboxEvent);
+        if (!(mappedEventData instanceof EventData<?> eventData)
+                || !(eventData.getPayload() instanceof com.orion.api.event.DomainEvent)) {
+            throw new IllegalStateException("Outbox row did not decode to DomainEvent data: " + outboxEvent.getEventId());
+        }
+        EventData<? extends com.orion.api.event.DomainEvent> neutralEventData =
+                (EventData<? extends com.orion.api.event.DomainEvent>) eventData;
+        return new OutboxDelivery(
+                neutralEventData,
+                outboxEvent.getChannel(),
+                outboxEvent.getTransportTarget(),
+                outboxEvent.getTopic(),
+                outboxEvent.getStreamId(),
+                outboxEvent.getEventTypeName(),
+                outboxEvent.getSchemaVersion(),
+                outboxEvent.getOriginConsumerId());
     }
 
     /**
@@ -102,38 +127,4 @@ public class JpaOutboxEventMapper implements OutboxEventMapper {
         };
     }
 
-    /**
-     * 转换为集成事件数据
-     */
-    private IntegrationEventData<?> mapToIntegrationEventData(OutboxEvent event) throws ClassNotFoundException {
-        IntegrationEvent payload = (IntegrationEvent) deserializePayload(event);
-
-        return new IntegrationEventData<com.orion.api.event.IntegrationEvent>() {
-            @Override
-            public String getEventId() {
-                return event.getEventId();
-            }
-
-            @Override
-            public com.orion.api.event.IntegrationEvent getPayload() {
-                return payload;
-            }
-
-            @Override
-            public Instant getTimestamp() {
-                return event.getRaisedAt() != null ? event.getRaisedAt() : event.getTimestamp();
-            }
-
-            @Override
-            public String getTopic() {
-                return payload.getTopic();
-            }
-
-            @Override
-            @SuppressWarnings("unchecked")
-            public Class<com.orion.api.event.IntegrationEvent> getType() {
-                return (Class<com.orion.api.event.IntegrationEvent>) (Class<?>) payload.getClass();
-            }
-        };
-    }
 }

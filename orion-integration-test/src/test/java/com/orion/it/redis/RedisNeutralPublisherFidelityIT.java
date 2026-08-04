@@ -4,9 +4,9 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.orion.api.event.DomainEvent;
 import com.orion.api.event.data.EventData;
-import com.orion.event.bus.EventBusImplementation;
 import com.orion.event.core.delivery.Channel;
 import com.orion.event.core.delivery.OutboxDelivery;
+import com.orion.event.transport.EventTransport;
 import com.orion.eventbus.redis.config.OrionEventBusRedisAutoConfig;
 import com.orion.eventbus.redis.config.properties.RedisStreamProperties;
 import com.orion.it.fixture.RedisContainerFixture;
@@ -60,7 +60,7 @@ class RedisNeutralPublisherFidelityIT {
     }
 
     @Autowired
-    private EventBusImplementation eventBus;
+    private EventTransport eventTransport;
 
     @Autowired
     private RedisStreamProperties properties;
@@ -87,7 +87,7 @@ class RedisNeutralPublisherFidelityIT {
                 5,
                 "redis-origin");
 
-        eventBus.publish(delivery);
+        eventTransport.send(delivery);
 
         String streamKey = properties.buildStreamKey(TOPIC);
         try (Jedis jedis = RedisContainerFixture.newClient(REDIS)) {

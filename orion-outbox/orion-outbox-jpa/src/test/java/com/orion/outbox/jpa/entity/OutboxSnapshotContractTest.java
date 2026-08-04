@@ -2,11 +2,12 @@ package com.orion.outbox.jpa.entity;
 
 import com.orion.api.event.data.DomainEventData;
 import com.orion.core.event.DomainEvent;
-import com.orion.core.event.data.GenericIntegrationEventData;
 import com.orion.event.core.delivery.Channel;
 import jakarta.persistence.Column;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.Index;
+import jakarta.persistence.Table;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
@@ -15,7 +16,7 @@ import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** U1 compatible Java/JPA contract for nullable Outbox delivery snapshots. */
+/** U2 按通道 Outbox 投递快照的 Java/JPA 契约。 */
 class OutboxSnapshotContractTest {
 
     @Test
@@ -39,15 +40,17 @@ class OutboxSnapshotContractTest {
     }
 
     @Test
-    void entityMapsExactlyFourNullableSnapshotColumns() {
-        assertColumn("channel", "channel", 16);
+    void entityMapsV062IdentityAndLeavesOnlyOptionalSnapshotsNullable() {
+        assertColumn("eventId", "event_id", 255, false);
+        assertColumn("channel", "channel", 16, false);
         Field channel = requiredField("channel");
         assertThat(channel.getType()).isEqualTo(Channel.class);
         assertThat(channel.getAnnotation(Enumerated.class).value()).isEqualTo(EnumType.STRING);
 
-        assertColumn("transportTarget", "transport_target", 16);
-        assertColumn("topic", "topic", 255);
-        assertColumn("originConsumerId", "origin_consumer_id", 255);
+        assertColumn("transportTarget", "transport_target", 16, true);
+        assertColumn("topic", "topic", 255, true);
+        assertColumn("originConsumerId", "origin_consumer_id", 255, true);
+        assertPerChannelUniqueIndex();
     }
 
     @Test
@@ -57,14 +60,10 @@ class OutboxSnapshotContractTest {
         assertThat(invoke(domainRow, "getChannel")).isEqualTo(Channel.LOCAL);
         assertReservedSnapshotIsNull(domainRow);
 
-        SampleIntegrationEvent integrationEvent = new SampleIntegrationEvent();
-        OutboxEvent distributedRow = new OutboxEvent(GenericIntegrationEventData.fromEvent(integrationEvent));
-        assertThat(invoke(distributedRow, "getChannel")).isEqualTo(Channel.DISTRIBUTED);
-        assertReservedSnapshotIsNull(distributedRow);
     }
 
     @Test
-    void nullPersistedChannelFallsBackToLegacyEventKind() throws Exception {
+    void legacySourceCompatibilityFallbackDoesNotRelaxV062PersistenceMapping() throws Exception {
         OutboxEvent row = new OutboxEvent();
         row.setEventKind(com.orion.core.outbox.OutboxEventEntity.EventType.INTEGRATION);
 
@@ -83,13 +82,29 @@ class OutboxSnapshotContractTest {
         }
     }
 
-    private static void assertColumn(String fieldName, String columnName, int length) {
+    private static void assertColumn(String fieldName, String columnName, int length, boolean nullable) {
         Field field = requiredField(fieldName);
         Column column = field.getAnnotation(Column.class);
         assertThat(column).as(fieldName + " must be a JPA column").isNotNull();
         assertThat(column.name()).isEqualTo(columnName);
         assertThat(column.length()).isEqualTo(length);
-        assertThat(column.nullable()).isTrue();
+        assertThat(column.nullable()).isEqualTo(nullable);
+    }
+
+    private static void assertPerChannelUniqueIndex() {
+        Table table = OutboxEvent.class.getAnnotation(Table.class);
+        assertThat(table).isNotNull();
+        assertThat(table.indexes())
+                .extracting(Index::name)
+                .contains("uk_outbox_event_channel")
+                .doesNotContain("idx_event_id");
+        assertThat(table.indexes())
+                .filteredOn(index -> index.name().equals("uk_outbox_event_channel"))
+                .singleElement()
+                .satisfies(index -> {
+                    assertThat(index.columnList()).isEqualTo("event_id, channel");
+                    assertThat(index.unique()).isTrue();
+                });
     }
 
     private static void assertReservedSnapshotIsNull(OutboxEvent row) throws Exception {
@@ -147,9 +162,6 @@ class OutboxSnapshotContractTest {
     private static final class SampleDomainEvent extends DomainEvent {
     }
 
-    private static final class SampleIntegrationEvent extends com.orion.core.event.integration.IntegrationEvent {
-    }
-
     private abstract static class LegacyEntitySupport {
         public String getEventId() {
             return "legacy-event";
@@ -172,7 +184,7 @@ class OutboxSnapshotContractTest {
         }
 
         public void setErrorMessage(String errorMessage) {
-            // No-op legacy fixture.
+            // 无操作的旧 fixture。
         }
     }
 

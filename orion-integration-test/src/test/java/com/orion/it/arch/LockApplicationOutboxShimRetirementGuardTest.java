@@ -18,11 +18,10 @@ import java.util.regex.Pattern;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * SR-3b guard: approved lock/application/outbox compatibility shims must not return.
+ * SR-3b 守卫：已批准退役的 lock/application/outbox 兼容 shim 不得回归。
  *
- * <p>The guard covers the source manifest, exact FQN and reflection/configuration
- * references, and same-package simple-name inheritance edges. Java comments are
- * stripped before the active-reference scan; documentation is recorded separately.</p>
+ * <p>守卫覆盖源文件清单、精确 FQN、反射/配置引用，以及同包简单名称的继承边。扫描有效引用前会
+ * 先剥离 Java 注释；文档引用单独记录。</p>
  */
 @DisplayName("SR-3b guard: lock/application/outbox shims are retired")
 class LockApplicationOutboxShimRetirementGuardTest {

@@ -54,7 +54,7 @@
     </dependencies>
     <build>
         <plugins>
-            <!-- 2.1-C2: enforcer allow-list - projection-core + direct JPA starter + lombok
+            <!-- 2.1-C2：enforcer 允许列表 - projection-core + 直接 JPA starter + lombok
                  （orion-core 不引入，ADR-0006 §2.11） -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

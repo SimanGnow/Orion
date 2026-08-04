@@ -1,23 +1,16 @@
 package com.orion.starter.jpa;
 
-import com.orion.core.event.DomainEventCollector;
-import com.orion.core.event.domain.DomainEventBatchPublisher;
 import com.orion.core.event.domain.TransactionCommittedEventPublisher;
-import com.orion.core.outbox.OutboxEventFactory;
-import com.orion.event.bus.EventBus;
+import com.orion.event.core.delivery.DefaultDeliveryPlanner;
+import com.orion.event.core.delivery.DeliveryPlanner;
+import com.orion.event.transport.EventTransport;
 import com.orion.event.core.domain.EventHandlerRegistry;
 import com.orion.event.core.receive.ReceivedEventRepository;
-import com.orion.outbox.core.port.WorkerIdGenerator;
-import com.orion.outbox.core.service.OutboxEventService;
-import com.orion.outbox.jpa.event.process.DomainEventBatchProcessor;
-import com.orion.outbox.jpa.repository.OutboxEventRepository;
-import com.orion.spring.event.DefaultDomainEventCollector;
 import com.orion.spring.event.DefaultTransactionCommittedEventPublisher;
-import com.orion.spring.event.EventPublisherListener;
-import com.orion.spring.event.integration.IntegrationEventHandlerInvoker;
 import com.orion.spring.event.receive.ReceivedEventHandlerInvoker;
 import com.orion.starter.autoconfigure.OrionAutoConfig;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -25,11 +18,14 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 
+import java.util.List;
+
 /**
  * P1-7: starter-jpa 的持久化事件链装配——从原 starter 的 {@code DomainEventAutoConfig} /
  * {@code EventHandlerConfig} 摘出所有<b>JPA/Outbox 绑定</b>的 bean。依赖的实现 bean 来自：
- * {@code ReceivedEventRepository}←orion-jpa；{@code OutboxEventService}/{@code OutboxEventRepository}/
- * {@code OutboxEventFactory}/{@code WorkerIdGenerator}←orion-outbox-jpa。
+ * {@code ReceivedEventRepository}←orion-jpa；{@code OutboxEventService}/{@code WorkerIdGenerator}←orion-outbox-jpa；
+ * {@code DurableEventPublisher} 是 U2 唯一事务内 Outbox 计划入口；其默认实现与依赖它的
+ * batch/collector 位于后置的独立 auto-configuration，确保只有快照写入能力在场时才装配。
  * <p>{@code integrationEventHandlerInvoker} 加 {@code @ConditionalOnBean(ReceivedEventRepository)}：
  * 无 JPA 持久化时不装配（与 starter-core 的 ObjectProvider 协作）。</p>
  */
@@ -62,21 +58,15 @@ public class OrionJpaStarterAutoConfig {
     }
 
     @Bean
-    @ConditionalOnMissingBean
-    @ConditionalOnBean(ReceivedEventRepository.class)
-    public IntegrationEventHandlerInvoker integrationEventHandlerInvoker(
-            ReceivedEventHandlerInvoker receivedEventHandlerInvoker,
-            EventHandlerRegistry eventHandlerRegistry) {
-        return new IntegrationEventHandlerInvoker(receivedEventHandlerInvoker, eventHandlerRegistry);
-    }
-
-    @Bean
-    @ConditionalOnMissingBean
-    public DomainEventBatchProcessor domainEventBatchProcessor(
-            OutboxEventRepository outboxRepository,
-            OutboxEventFactory outboxEventFactory,
-            TransactionCommittedEventPublisher transactionCommittedEventPublisher) {
-        return new DomainEventBatchProcessor(outboxRepository, outboxEventFactory, transactionCommittedEventPublisher);
+    @ConditionalOnMissingBean(DeliveryPlanner.class)
+    public DeliveryPlanner deliveryPlanner(ObjectProvider<EventTransport> distributedPublishers) {
+        EventTransport distributedPublisher = resolveSingleDistributedPublisher(
+                distributedPublishers, "delivery planning");
+        String transportTarget = distributedPublisher == null ? null : distributedPublisher.transportTarget();
+        if (transportTarget != null && transportTarget.isBlank()) {
+            throw new IllegalStateException("EventTransport.transportTarget() must not be blank");
+        }
+        return new DefaultDeliveryPlanner(transportTarget);
     }
 
     @Bean
@@ -86,19 +76,15 @@ public class OrionJpaStarterAutoConfig {
         return new DefaultTransactionCommittedEventPublisher(applicationEventPublisher);
     }
 
-    @Bean
-    @ConditionalOnMissingBean
-    public DomainEventCollector domainEventCollector(DomainEventBatchPublisher batchPublisher,
-                                                     com.orion.spring.event.projection.InTransactionProjectionDispatcher inTransactionDispatcher) {
-        // C2: DefaultDomainEventCollector 注入同事务投影派发器（beforeCommit 内 persistAndPublish 之后 dispatch）
-        return new DefaultDomainEventCollector(batchPublisher, inTransactionDispatcher);
-    }
-
-    @Bean
-    @ConditionalOnMissingBean
-    public EventPublisherListener eventPublisherListener(EventBus eventBus,
-                                                         OutboxEventService outboxEventService,
-                                                         WorkerIdGenerator workerIdGenerator) {
-        return new EventPublisherListener(eventBus, outboxEventService, workerIdGenerator);
+    private static EventTransport resolveSingleDistributedPublisher(
+            ObjectProvider<EventTransport> distributedPublishers,
+            String usage) {
+        List<EventTransport> candidates = distributedPublishers.orderedStream().toList();
+        if (candidates.size() > 1) {
+            throw new IllegalStateException(
+                    "At most one EventTransport may be active for U2 " + usage + "; found "
+                            + candidates.size());
+        }
+        return candidates.isEmpty() ? null : candidates.getFirst();
     }
 }

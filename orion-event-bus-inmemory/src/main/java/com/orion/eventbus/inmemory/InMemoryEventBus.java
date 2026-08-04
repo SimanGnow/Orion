@@ -7,11 +7,11 @@ import com.orion.api.filter.ExchangeType;
 import com.orion.api.filter.Filter;
 import com.orion.api.filter.FilterChain;
 import com.orion.api.filter.FilterType;
-import com.orion.event.bus.DomainEventBus;
 import com.orion.event.core.EventProcessingStrategy;
 import com.orion.event.core.domain.EventDispatcherFilter;
 import com.orion.event.core.domain.EventExchange;
 import com.orion.event.core.domain.EventHandlerInvoker;
+import com.orion.event.core.domain.EventDispatcher;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.EnumMap;
@@ -20,7 +20,7 @@ import java.util.Objects;
 import java.util.stream.Stream;
 
 @Slf4j
-public class InMemoryEventBus implements DomainEventBus {
+public class InMemoryEventBus implements EventDispatcher {
     private final EnumMap<EventProcessingMode, EventProcessingStrategy> strategies;
     private final List<Filter<EventExchange>> filters;
 
@@ -45,7 +45,7 @@ public class InMemoryEventBus implements DomainEventBus {
     }
 
     @Override
-    public void publish(EventProcessingMode mode, DomainEventData<?> events) {
+    public void dispatch(EventProcessingMode mode, DomainEventData<?> events) {
         if (events == null) {
             return;
         }
@@ -53,12 +53,17 @@ public class InMemoryEventBus implements DomainEventBus {
         EventProcessingStrategy strategy = strategies.get(resolved);
         strategy.handle(List.of(events), list -> {
             for (var event : list) {
-                dispatch(resolved, (DomainEventData<?>) event);
+                dispatchToFilters(resolved, (DomainEventData<?>) event);
             }
         });
     }
 
-    private void dispatch(EventProcessingMode mode, DomainEventData<?> event) {
+    /** 本地 dispatcher 的兼容名称；它不再代表双总线契约。 */
+    public void publish(EventProcessingMode mode, DomainEventData<?> events) {
+        dispatch(mode, events);
+    }
+
+    private void dispatchToFilters(EventProcessingMode mode, DomainEventData<?> event) {
         try {
             new EventFilterChain(filters, 0).next(new EventExchange(mode, event));
         } catch (RuntimeException ex) {

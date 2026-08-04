@@ -1,13 +1,14 @@
 package com.orion.event.bus;
 
+import com.orion.api.event.DomainEvent;
+
 /**
- * 事件总线顶层端口——分流领域事件与集成事件两条通道。
+ * 统一的持久化事件发布端口。
  *
  * <p>P1-4：从 {@code orion-core} 抽出到 {@code orion-event-core}，仅依赖 {@code orion-api}。</p>
  */
+@Deprecated(forRemoval = true)
 public interface EventBus {
 
-    DomainEventBus domain();
-
-    IntegrationEventBus integration();
+    void publish(DomainEvent event);
 }

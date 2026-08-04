@@ -1,6 +1,8 @@
 package com.orion.it.outbox;
 
 import com.orion.core.outbox.OutboxEventEntity.EventState;
+import com.orion.event.core.delivery.Channel;
+import com.orion.event.core.delivery.OutboxDeliveryKey;
 import com.orion.it.fixture.MySqlContainerFixture;
 import com.orion.outbox.core.service.OutboxEventService;
 import com.orion.outbox.jpa.admin.OutboxAdmin;
@@ -94,13 +96,14 @@ class OutboxStateMachineIT {
 
     @Test
     void initRowThroughClaimToSucceedOnRealMysql() {
-        repository.saveAndFlush(OutboxRowFixtures.initRow("evt-mysql-happy"));
+        OutboxDeliveryKey key = localKey("evt-mysql-happy");
+        repository.saveAndFlush(OutboxRowFixtures.initRow(key));
 
-        boolean claimed = service.claim("evt-mysql-happy", "worker-A");
-        OutboxEvent afterClaim = repository.findByEventId("evt-mysql-happy");
+        boolean claimed = service.claim(key, "worker-A");
+        OutboxEvent afterClaim = repository.findByEventIdAndChannel(key.eventId(), key.channel());
 
-        boolean succeeded = service.markSucceed("evt-mysql-happy", "worker-A");
-        OutboxEvent afterSucceed = repository.findByEventId("evt-mysql-happy");
+        boolean succeeded = service.markSucceed(key, "worker-A");
+        OutboxEvent afterSucceed = repository.findByEventIdAndChannel(key.eventId(), key.channel());
 
         assertThat(claimed).as("claim 应返回 true").isTrue();
         assertThat(afterClaim.getState()).isEqualTo(EventState.PROCESSING);
@@ -116,48 +119,56 @@ class OutboxStateMachineIT {
 
     @Test
     void outboxAssertionsDslPassesAgainstMysql() {
-        repository.saveAndFlush(OutboxRowFixtures.initRow("evt-dsl"));
+        OutboxDeliveryKey key = localKey("evt-dsl");
+        repository.saveAndFlush(OutboxRowFixtures.initRow(key));
 
-        service.claim("evt-dsl", "worker-A");
-        service.markSucceed("evt-dsl", "worker-A");
+        service.claim(key, "worker-A");
+        service.markSucceed(key, "worker-A");
 
         OutboxAssertions.against(repository)
-                .assertEventually("evt-dsl")
+                .assertEventually(key)
                 .reachesState(EventState.SUCCEED, OutboxAssertions.within(Duration.ofSeconds(2)));
     }
 
     @Test
     void outboxAdminRecoverRestoresStuckProcessingRowsAndClearsClaimFields() {
+        OutboxDeliveryKey stuckKey = localKey("evt-stuck");
+        OutboxDeliveryKey otherKey = localKey("evt-other");
         // 模拟 worker A 抢占后崩溃，行卡在 PROCESSING
-        repository.saveAndFlush(OutboxRowFixtures.initRow("evt-stuck"));
-        repository.saveAndFlush(OutboxRowFixtures.initRow("evt-other"));
-        service.claim("evt-stuck", "worker-crashed");
-        service.claim("evt-other", "worker-alive");
+        repository.saveAndFlush(OutboxRowFixtures.initRow(stuckKey));
+        repository.saveAndFlush(OutboxRowFixtures.initRow(otherKey));
+        service.claim(stuckKey, "worker-crashed");
+        service.claim(otherKey, "worker-alive");
 
         int recovered = outboxAdmin.recover("worker-crashed");
 
         assertThat(recovered).isEqualTo(1);
-        OutboxEvent stuck = repository.findByEventId("evt-stuck");
+        OutboxEvent stuck = repository.findByEventIdAndChannel(stuckKey.eventId(), stuckKey.channel());
         assertThat(stuck.getState()).isEqualTo(EventState.FAILED);
         assertThat(stuck.getWorkerId()).as("recover 后 worker_id 应清空").isNull();
         assertThat(stuck.getClaimAt()).as("recover 后 claim_at 应清空").isNull();
         assertThat(stuck.getErrorMessage()).contains("stale processing recovered");
 
         // 不应误伤其他 worker 的活跃行
-        OutboxEvent other = repository.findByEventId("evt-other");
+        OutboxEvent other = repository.findByEventIdAndChannel(otherKey.eventId(), otherKey.channel());
         assertThat(other.getState()).isEqualTo(EventState.PROCESSING);
         assertThat(other.getWorkerId()).isEqualTo("worker-alive");
     }
 
     @Test
     void claimByDifferentWorkerOnAlreadyClaimedRowReturnsFalse() {
-        repository.saveAndFlush(OutboxRowFixtures.initRow("evt-contested"));
-        assertThat(service.claim("evt-contested", "worker-A")).isTrue();
+        OutboxDeliveryKey key = localKey("evt-contested");
+        repository.saveAndFlush(OutboxRowFixtures.initRow(key));
+        assertThat(service.claim(key, "worker-A")).isTrue();
 
-        boolean second = service.claim("evt-contested", "worker-B");
+        boolean second = service.claim(key, "worker-B");
 
         assertThat(second).isFalse();
-        OutboxEvent row = repository.findByEventId("evt-contested");
+        OutboxEvent row = repository.findByEventIdAndChannel(key.eventId(), key.channel());
         assertThat(row.getWorkerId()).isEqualTo("worker-A");
+    }
+
+    private static OutboxDeliveryKey localKey(String eventId) {
+        return new OutboxDeliveryKey(eventId, Channel.LOCAL);
     }
 }

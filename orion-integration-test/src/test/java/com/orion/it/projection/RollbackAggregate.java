@@ -13,7 +13,7 @@ public class RollbackAggregate extends AggregateRoot<TestAggregateId> {
     private String name;
 
     public RollbackAggregate() {
-        // JPA no-arg
+        // JPA 无参构造器。
     }
 
     public RollbackAggregate(TestAggregateId id, String name) {

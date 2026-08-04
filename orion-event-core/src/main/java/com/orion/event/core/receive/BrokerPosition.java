@@ -1,7 +1,7 @@
 package com.orion.event.core.receive;
 
 /**
- * Broker position attached by a receive adapter.
+ * 接收适配器附加的 broker 位点。
  */
 public record BrokerPosition(String shard, String position, Kind kind) {
 

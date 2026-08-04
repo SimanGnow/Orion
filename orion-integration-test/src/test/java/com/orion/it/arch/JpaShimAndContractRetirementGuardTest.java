@@ -23,12 +23,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * SR-4a guard: the approved JPA shim and deprecated-contract retirement must remain complete.
+ * SR-4a 守卫：已批准的 JPA shim 和废弃契约退役必须保持完整。
  *
- * <p>The guard covers the source manifest, active Java/resource/POM FQN references,
- * the received-event constructor shape, both public outbox contracts, and the Maven
- * edges that existed only for retired APIs. Java comments are stripped before active
- * Java-reference checks; historical documentation is checked separately.</p>
+ * <p>守卫覆盖源文件清单、Java/资源/POM 中的有效 FQN 引用、已接收事件的构造器形状、两个公开
+ * Outbox 契约，以及仅为已退役 API 存在的 Maven 依赖边。检查有效 Java 引用前会先剥离 Java
+ * 注释；历史文档单独检查。</p>
  */
 @DisplayName("SR-4a guard: JPA shims and deprecated contracts are retired")
 class JpaShimAndContractRetirementGuardTest {

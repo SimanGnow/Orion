@@ -14,8 +14,6 @@ import com.orion.api.filter.FilterType;
 import com.orion.core.application.RequestHandler;
 import com.orion.core.application.mediator.IMediator;
 import com.orion.core.application.mediator.impl.PipelineBehaviorRegistry;
-import com.orion.event.bus.DomainEventBus;
-import com.orion.event.bus.EventBus;
 import com.orion.event.core.domain.EventHandlerRegistry;
 import com.orion.event.core.domain.EventHandlerInvoker;
 import org.junit.jupiter.api.DisplayName;
@@ -46,7 +44,7 @@ class StarterCoreAutoConfigurationTest {
         runner.run(context -> {
             assertThat(context).hasNotFailed();
             assertThat(context).hasSingleBean(IMediator.class);
-            assertThat(context).hasSingleBean(EventBus.class);
+            assertThat(context).hasBean("eventBus");
             assertThat(context).hasSingleBean(EventHandlerRegistry.class);
             assertThat(context).hasSingleBean(EventHandlerInvoker.class);
             // 核心不带持久化：以下 JPA/Outbox bean 不应存在
@@ -81,9 +79,6 @@ class StarterCoreAutoConfigurationTest {
                     .anyMatch(candidate -> candidate == (Object) filter)).isTrue();
             assertThat(registry.getFilters(ExchangeType.EVENT).stream()
                     .noneMatch(candidate -> candidate == (Object) filter)).isTrue();
-
-            context.getBean(DomainEventBus.class)
-                    .publish(EventProcessingMode.SYNC, domainEventData(new StarterDomainEvent("command-only")));
 
             assertThat(filter.invoked()).isZero();
         });

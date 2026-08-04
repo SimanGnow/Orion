@@ -1,5 +1,7 @@
 package com.orion.it.event;
 
+import com.orion.event.core.delivery.OutboxDelivery;
+import com.orion.event.transport.EventTransport;
 import com.orion.starter.autoconfigure.OrionAutoConfig;
 import com.orion.starter.autoconfigure.PublishedEventContractValidator;
 import org.junit.jupiter.api.DisplayName;
@@ -97,6 +99,59 @@ class PublishedEventContractValidatorIT {
                 });
     }
 
+    @Test
+    @DisplayName("U2：只扫描 LOCAL 事件且无中性 broker 时正常启动")
+    void localOnlyEventsStartWithoutNeutralBroker() {
+        runner.withPropertyValues("orion.event.scan-packages=com.orion.it.u2capability.local")
+                .run(ctx -> assertThat(ctx).hasNotFailed());
+    }
+
+    @Test
+    @DisplayName("U2：DISTRIBUTED 事件没有中性 broker 时启动失败（NoOpIntegrationEventBus 不算能力）")
+    void distributedEventsFailWithoutNeutralBroker() {
+        runner.withPropertyValues("orion.event.scan-packages=com.orion.it.u2capability.distributed")
+                .run(ctx -> {
+                    assertThat(ctx).hasFailed();
+                    assertThat(ctx.getStartupFailure())
+                            .hasMessageContaining("exactly one")
+                            .hasMessageContaining("EventTransport");
+                });
+    }
+
+    @Test
+    @DisplayName("U2：DISTRIBUTED 事件有且仅有一个中性 broker 时正常启动")
+    void distributedEventsStartWithExactlyOneNeutralBroker() {
+        runner.withUserConfiguration(OneNeutralBrokerConfig.class)
+                .withPropertyValues("orion.event.scan-packages=com.orion.it.u2capability.distributed")
+                .run(ctx -> assertThat(ctx).hasNotFailed());
+    }
+
+    @Test
+    @DisplayName("U2：LOCAL_FIRST 即使有中性 broker 也必须启动失败")
+    void localFirstEventsAlwaysFailDuringU2() {
+        runner.withUserConfiguration(OneNeutralBrokerConfig.class)
+                .withPropertyValues("orion.event.scan-packages=com.orion.it.u2capability.localfirst")
+                .run(ctx -> {
+                    assertThat(ctx).hasFailed();
+                    assertThat(ctx.getStartupFailure())
+                            .hasMessageContaining("LOCAL_FIRST")
+                            .hasMessageContaining("U2");
+                });
+    }
+
+    @Test
+    @DisplayName("U2：DISTRIBUTED 事件存在两个中性 broker 时启动失败")
+    void distributedEventsFailWithMultipleNeutralBrokers() {
+        runner.withUserConfiguration(TwoNeutralBrokersConfig.class)
+                .withPropertyValues("orion.event.scan-packages=com.orion.it.u2capability.distributed")
+                .run(ctx -> {
+                    assertThat(ctx).hasFailed();
+                    assertThat(ctx.getStartupFailure())
+                            .hasMessageContaining("exactly one")
+                            .hasMessageContaining("EventTransport");
+                });
+    }
+
     // ── TestApp fixture ──────────────────────────────────────────
 
     /**
@@ -115,5 +170,33 @@ class PublishedEventContractValidatorIT {
     @Configuration
     @AutoConfigurationPackage(basePackages = "com.orion.it.violation")
     static class ViolationTestApp {
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class OneNeutralBrokerConfig {
+        @org.springframework.context.annotation.Bean
+        EventTransport oneNeutralBroker() {
+            return new FakeNeutralBroker("test-broker");
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class TwoNeutralBrokersConfig {
+        @org.springframework.context.annotation.Bean
+        EventTransport firstNeutralBroker() {
+            return new FakeNeutralBroker("first-test-broker");
+        }
+
+        @org.springframework.context.annotation.Bean
+        EventTransport secondNeutralBroker() {
+            return new FakeNeutralBroker("second-test-broker");
+        }
+    }
+
+    private record FakeNeutralBroker(String transportTarget) implements EventTransport {
+        @Override
+        public void send(OutboxDelivery delivery) {
+            throw new AssertionError("startup capability fixture must not publish");
+        }
     }
 }

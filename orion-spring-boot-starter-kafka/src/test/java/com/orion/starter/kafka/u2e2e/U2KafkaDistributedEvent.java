@@ -1,0 +1,49 @@
+package com.orion.starter.kafka.u2e2e;
+
+import com.orion.api.annotation.Published;
+import com.orion.api.event.Delivery;
+import com.orion.api.event.DomainEvent;
+import com.orion.event.core.registry.RegisteredEvent;
+
+import java.time.Instant;
+
+/** U2 Kafka 事务性 Outbox 验证使用的 canonical 纯领域契约。 */
+@Published(delivery = Delivery.DISTRIBUTED, topic = "u2.e2e.kafka.distributed")
+@RegisteredEvent(type = "u2.e2e.kafka.distributed", version = 1)
+public class U2KafkaDistributedEvent implements DomainEvent {
+
+    private String id;
+    private String arId;
+    private Instant raisedAt;
+    private String status;
+
+    public U2KafkaDistributedEvent() {
+        // 接收服务解码 canonical wire payload 时，Gson 需要无参构造器。
+    }
+
+    public U2KafkaDistributedEvent(String id, String arId, Instant raisedAt, String status) {
+        this.id = id;
+        this.arId = arId;
+        this.raisedAt = raisedAt;
+        this.status = status;
+    }
+
+    @Override
+    public String getId() {
+        return id;
+    }
+
+    @Override
+    public String getArId() {
+        return arId;
+    }
+
+    @Override
+    public Instant getRaisedAt() {
+        return raisedAt;
+    }
+
+    public String getStatus() {
+        return status;
+    }
+}

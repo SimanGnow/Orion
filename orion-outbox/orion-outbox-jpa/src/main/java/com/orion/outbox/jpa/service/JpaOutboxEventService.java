@@ -1,5 +1,6 @@
 package com.orion.outbox.jpa.service;
 
+import com.orion.event.core.delivery.OutboxDeliveryKey;
 import com.orion.outbox.core.service.OutboxEventService;
 import com.orion.outbox.jpa.repository.OutboxEventRepository;
 import lombok.RequiredArgsConstructor;
@@ -36,28 +37,35 @@ public class JpaOutboxEventService implements OutboxEventService {
 
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
-    public boolean claim(String eventId, String workerId) {
-        return outboxEventRepository.claim(eventId, workerId, Instant.now()) == 1;
+    public boolean claim(OutboxDeliveryKey key, String workerId) {
+        return outboxEventRepository.claim(key.eventId(), key.channel(), workerId, Instant.now()) == 1;
     }
 
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
-    public boolean claim(String eventId, String workerId, Instant leaseExpiredBefore) {
-        return outboxEventRepository.claimOrStealStale(eventId, workerId, Instant.now(), leaseExpiredBefore) == 1;
+    public boolean claim(OutboxDeliveryKey key, String workerId, Instant leaseExpiredBefore) {
+        return outboxEventRepository.claimOrStealStale(
+                key.eventId(), key.channel(), workerId, Instant.now(), leaseExpiredBefore) == 1;
     }
 
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
-    public boolean markSucceed(String eventId, String workerId) {
-        return outboxEventRepository.markSucceed(eventId, workerId, Instant.now()) == 1;
+    public boolean markSucceed(OutboxDeliveryKey key, String workerId) {
+        return outboxEventRepository.markSucceed(key.eventId(), key.channel(), workerId, Instant.now()) == 1;
     }
 
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
-    public boolean markFailed(String eventId, String workerId, String errorMsg) {
+    public boolean markFailed(OutboxDeliveryKey key, String workerId, String errorMsg) {
         return outboxEventRepository.markFailed(
-                eventId, workerId, truncate(errorMsg, ERROR_MESSAGE_MAX_LENGTH), Instant.now()
-        ) == 1;
+                key.eventId(), key.channel(), workerId, truncate(errorMsg, ERROR_MESSAGE_MAX_LENGTH), Instant.now()) == 1;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
+    public boolean markParked(OutboxDeliveryKey key, String workerId, String reason) {
+        return outboxEventRepository.markParked(
+                key.eventId(), key.channel(), workerId, truncate(reason, ERROR_MESSAGE_MAX_LENGTH), Instant.now()) == 1;
     }
 
     @Override

@@ -111,7 +111,7 @@ public class JpaProjectionCheckpointStore implements ProjectionCheckpointStore {
                 long oldSeq = Long.parseLong(oldParts[1]);
                 return Long.compare(newSeq, oldSeq);
             } catch (NumberFormatException e) {
-                // fall through to string compare
+            // 继续使用字符串比较。
             }
         }
         return newId.compareTo(oldId);

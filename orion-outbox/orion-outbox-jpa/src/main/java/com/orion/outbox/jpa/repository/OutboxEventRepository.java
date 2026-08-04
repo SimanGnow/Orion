@@ -1,6 +1,7 @@
 package com.orion.outbox.jpa.repository;
 
 import com.orion.core.outbox.OutboxEventEntity;
+import com.orion.event.core.delivery.Channel;
 import com.orion.outbox.jpa.entity.OutboxEvent;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -21,7 +22,7 @@ import java.util.List;
  */
 public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> {
 
-    OutboxEvent findByEventId(String eventId);
+    OutboxEvent findByEventIdAndChannel(String eventId, Channel channel);
 
     List<OutboxEvent> findByStateAndNextRetryAtBefore(OutboxEventEntity.EventState state, Instant time);
 
@@ -42,10 +43,12 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> 
                 e.claimAt   = :now,
                 e.updatedAt = :now
             WHERE e.eventId = :eventId
+              AND e.channel = :channel
               AND (e.state = com.orion.core.outbox.OutboxEventEntity.EventState.INIT
                 OR e.state = com.orion.core.outbox.OutboxEventEntity.EventState.FAILED)
             """)
     int claim(@Param("eventId") String eventId,
+              @Param("channel") Channel channel,
               @Param("workerId") String workerId,
               @Param("now") Instant now);
 
@@ -65,6 +68,7 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> 
                 e.claimAt   = :now,
                 e.updatedAt = :now
             WHERE e.eventId = :eventId
+              AND e.channel = :channel
               AND (
                    e.state = com.orion.core.outbox.OutboxEventEntity.EventState.INIT
                 OR e.state = com.orion.core.outbox.OutboxEventEntity.EventState.FAILED
@@ -73,6 +77,7 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> 
               )
             """)
     int claimOrStealStale(@Param("eventId") String eventId,
+                          @Param("channel") Channel channel,
                           @Param("workerId") String workerId,
                           @Param("now") Instant now,
                           @Param("leaseExpiredBefore") Instant leaseExpiredBefore);
@@ -90,10 +95,12 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> 
                 e.processedAt = :now,
                 e.updatedAt   = :now
             WHERE e.eventId = :eventId
+              AND e.channel = :channel
               AND e.state   = com.orion.core.outbox.OutboxEventEntity.EventState.PROCESSING
               AND e.workerId = :workerId
             """)
     int markSucceed(@Param("eventId") String eventId,
+                    @Param("channel") Channel channel,
                     @Param("workerId") String workerId,
                     @Param("now") Instant now);
 
@@ -110,12 +117,31 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> 
                 e.errorMessage = :errorMsg,
                 e.updatedAt    = :now
             WHERE e.eventId = :eventId
+              AND e.channel = :channel
               AND e.state   = com.orion.core.outbox.OutboxEventEntity.EventState.PROCESSING
               AND e.workerId = :workerId
             """)
     int markFailed(@Param("eventId") String eventId,
+                   @Param("channel") Channel channel,
                    @Param("workerId") String workerId,
                    @Param("errorMsg") String errorMsg,
+                   @Param("now") Instant now);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            UPDATE OutboxEvent e
+            SET e.state        = com.orion.core.outbox.OutboxEventEntity.EventState.PARKED,
+                e.errorMessage = :reason,
+                e.updatedAt    = :now
+            WHERE e.eventId = :eventId
+              AND e.channel = :channel
+              AND e.state   = com.orion.core.outbox.OutboxEventEntity.EventState.PROCESSING
+              AND e.workerId = :workerId
+            """)
+    int markParked(@Param("eventId") String eventId,
+                   @Param("channel") Channel channel,
+                   @Param("workerId") String workerId,
+                   @Param("reason") String reason,
                    @Param("now") Instant now);
 
     /**

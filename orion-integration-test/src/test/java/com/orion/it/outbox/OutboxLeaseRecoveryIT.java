@@ -1,6 +1,8 @@
 package com.orion.it.outbox;
 
 import com.orion.core.outbox.OutboxEventEntity.EventState;
+import com.orion.event.core.delivery.Channel;
+import com.orion.event.core.delivery.OutboxDeliveryKey;
 import com.orion.outbox.core.port.WorkerIdGenerator;
 import com.orion.it.fixture.MySqlContainerFixture;
 import com.orion.outbox.core.compensator.EventCompensator;
@@ -135,7 +137,7 @@ class OutboxLeaseRecoveryIT {
         recovery.onApplicationReady();
 
         // 3. 上一实例 PROCESSING 已回放
-        OutboxEvent recovered = outboxRepository.findByEventId("evt-kill9");
+        OutboxEvent recovered = outboxRepository.findByEventIdAndChannel("evt-kill9", Channel.DISTRIBUTED);
         assertThat(recovered.getState()).isEqualTo(EventState.FAILED);
         assertThat(recovered.getWorkerId()).isNull();
         assertThat(recovered.getClaimAt()).isNull();
@@ -159,14 +161,15 @@ class OutboxLeaseRecoveryIT {
      */
     @Test
     void workerBClaimsAfterLeaseExpired() {
-        outboxRepository.saveAndFlush(buildRow("evt-expired", "worker-A",
+        OutboxDeliveryKey key = distributedKey("evt-expired");
+        outboxRepository.saveAndFlush(buildRow(key.eventId(), "worker-A",
                 EventState.PROCESSING, Instant.now().minus(Duration.ofSeconds(31))));
 
         Instant leaseExpiredBefore = Instant.now().minus(Duration.ofSeconds(30));
-        boolean stolen = service.claim("evt-expired", "worker-B", leaseExpiredBefore);
+        boolean stolen = service.claim(key, "worker-B", leaseExpiredBefore);
 
         assertThat(stolen).as("lease 已过期 31s，worker-B 应抢占成功").isTrue();
-        OutboxEvent row = outboxRepository.findByEventId("evt-expired");
+        OutboxEvent row = outboxRepository.findByEventIdAndChannel(key.eventId(), key.channel());
         assertThat(row.getWorkerId()).isEqualTo("worker-B");
         assertThat(row.getState()).isEqualTo(EventState.PROCESSING);
     }
@@ -176,14 +179,15 @@ class OutboxLeaseRecoveryIT {
      */
     @Test
     void workerBClaimWithinLeaseFails() {
-        outboxRepository.saveAndFlush(buildRow("evt-active", "worker-A",
+        OutboxDeliveryKey key = distributedKey("evt-active");
+        outboxRepository.saveAndFlush(buildRow(key.eventId(), "worker-A",
                 EventState.PROCESSING, Instant.now().minus(Duration.ofSeconds(25))));
 
         Instant leaseExpiredBefore = Instant.now().minus(Duration.ofSeconds(30));
-        boolean stolen = service.claim("evt-active", "worker-B", leaseExpiredBefore);
+        boolean stolen = service.claim(key, "worker-B", leaseExpiredBefore);
 
         assertThat(stolen).as("lease 未过期，worker-B 不应抢占").isFalse();
-        OutboxEvent row = outboxRepository.findByEventId("evt-active");
+        OutboxEvent row = outboxRepository.findByEventIdAndChannel(key.eventId(), key.channel());
         assertThat(row.getWorkerId()).isEqualTo("worker-A");
     }
 
@@ -210,12 +214,12 @@ class OutboxLeaseRecoveryIT {
                 transactionManager);
         recovery.onApplicationReady();
 
-        OutboxEvent foreign = outboxRepository.findByEventId("evt-foreign");
+        OutboxEvent foreign = outboxRepository.findByEventIdAndChannel("evt-foreign", Channel.DISTRIBUTED);
         assertThat(foreign.getState()).as("跨 hostname 的 PROCESSING 不应被触碰").isEqualTo(EventState.PROCESSING);
         assertThat(foreign.getWorkerId()).isEqualTo(foreignCrashedWorker);
     }
 
-    // ---------- helpers ----------
+    // ---------- 辅助方法 ----------
 
     private static WorkerIdGenerator fixedGenerator(String workerId, String hostname) {
         return new WorkerIdGenerator() {
@@ -237,11 +241,16 @@ class OutboxLeaseRecoveryIT {
         row.setEventClass("com.orion.test.FakeEvent");
         row.setEventData("{}");
         row.setEventKind(com.orion.core.outbox.OutboxEventEntity.EventType.INTEGRATION);
+        row.setChannel(Channel.DISTRIBUTED);
         row.setState(state);
         row.setWorkerId(workerId);
         row.setClaimAt(claimAt);
         row.setRetryCount(0);
         row.setMaxRetries(3);
         return row;
+    }
+
+    private static OutboxDeliveryKey distributedKey(String eventId) {
+        return new OutboxDeliveryKey(eventId, Channel.DISTRIBUTED);
     }
 }

@@ -1,6 +1,8 @@
 package com.orion.it.outbox;
 
 import com.orion.core.outbox.OutboxEventEntity.EventState;
+import com.orion.event.core.delivery.Channel;
+import com.orion.event.core.delivery.OutboxDeliveryKey;
 import com.orion.it.fixture.MySqlContainerFixture;
 import com.orion.outbox.jpa.entity.OutboxEvent;
 import com.orion.outbox.jpa.repository.OutboxEventRepository;
@@ -99,13 +101,14 @@ class OutboxConcurrencyIT {
      * 验收 #1：N 个线程同时 claim 同一 INIT 行 → 仅 1 个成功。
      * <p>
      * 使用 {@link CountDownLatch} 栅栏确保所有线程同时发起 claim，
-     * 依赖 MySQL 行锁（{@code UPDATE ... WHERE eventId = ? AND state IN (INIT, FAILED)}）
+     * 依赖 MySQL 行锁（{@code UPDATE ... WHERE eventId = ? AND channel = ? AND state IN (INIT, FAILED)}）
      * 保证仅一个线程得到 affectedRows=1。
      */
     @Test
     void concurrentClaimOnSameEventExactlyOneWinner() throws Exception {
         String eventId = "evt-race-" + UUID.randomUUID();
-        repository.saveAndFlush(OutboxRowFixtures.initRow(eventId));
+        OutboxDeliveryKey key = localKey(eventId);
+        repository.saveAndFlush(OutboxRowFixtures.initRow(key));
 
         CountDownLatch startLatch = new CountDownLatch(1);
         CountDownLatch doneLatch = new CountDownLatch(CONCURRENCY);
@@ -119,7 +122,7 @@ class OutboxConcurrencyIT {
                 futures.add(executor.submit(() -> {
                     try {
                         startLatch.await();
-                        boolean claimed = service.claim(eventId, workerId);
+                        boolean claimed = service.claim(key, workerId);
                         results.add(claimed);
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
@@ -144,9 +147,42 @@ class OutboxConcurrencyIT {
             assertThat(winners).as("仅 1 个线程应 claim 成功").isEqualTo(1);
 
             // 验证最终状态
-            OutboxEvent row = repository.findByEventId(eventId);
+            OutboxEvent row = repository.findByEventIdAndChannel(key.eventId(), key.channel());
             assertThat(row.getState()).isEqualTo(EventState.PROCESSING);
             assertThat(row.getWorkerId()).as("worker_id 应对应获胜线程").isNotNull();
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void concurrentClaimOnSiblingChannelsSucceedsForBothDeliveries() throws Exception {
+        String eventId = "evt-sibling-" + UUID.randomUUID();
+        OutboxDeliveryKey localKey = new OutboxDeliveryKey(eventId, Channel.LOCAL);
+        OutboxDeliveryKey distributedKey = new OutboxDeliveryKey(eventId, Channel.DISTRIBUTED);
+        repository.saveAndFlush(OutboxRowFixtures.initRow(localKey));
+        repository.saveAndFlush(OutboxRowFixtures.initRow(distributedKey));
+
+        CountDownLatch startLatch = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<Boolean> localClaim = executor.submit(() -> {
+                startLatch.await();
+                return service.claim(localKey, "worker-local");
+            });
+            Future<Boolean> distributedClaim = executor.submit(() -> {
+                startLatch.await();
+                return service.claim(distributedKey, "worker-distributed");
+            });
+
+            startLatch.countDown();
+
+            assertThat(localClaim.get(10, TimeUnit.SECONDS)).isTrue();
+            assertThat(distributedClaim.get(10, TimeUnit.SECONDS)).isTrue();
+            assertThat(repository.findByEventIdAndChannel(eventId, Channel.LOCAL).getWorkerId())
+                    .isEqualTo("worker-local");
+            assertThat(repository.findByEventIdAndChannel(eventId, Channel.DISTRIBUTED).getWorkerId())
+                    .isEqualTo("worker-distributed");
         } finally {
             executor.shutdownNow();
         }
@@ -164,7 +200,7 @@ class OutboxConcurrencyIT {
         for (int i = 0; i < count; i++) {
             String eventId = "evt-distinct-" + i + "-" + UUID.randomUUID();
             eventIds.add(eventId);
-            repository.saveAndFlush(OutboxRowFixtures.initRow(eventId));
+            repository.saveAndFlush(OutboxRowFixtures.initRow(localKey(eventId)));
         }
 
         CountDownLatch startLatch = new CountDownLatch(1);
@@ -180,7 +216,7 @@ class OutboxConcurrencyIT {
                 futures.add(executor.submit(() -> {
                     try {
                         startLatch.await();
-                        boolean claimed = service.claim(eventId, workerId);
+                        boolean claimed = service.claim(localKey(eventId), workerId);
                         if (claimed) {
                             successCount.incrementAndGet();
                         }
@@ -204,7 +240,7 @@ class OutboxConcurrencyIT {
 
             // 验证每行状态
             for (int i = 0; i < count; i++) {
-                OutboxEvent row = repository.findByEventId(eventIds.get(i));
+                OutboxEvent row = repository.findByEventIdAndChannel(eventIds.get(i), Channel.LOCAL);
                 assertThat(row.getState()).isEqualTo(EventState.PROCESSING);
                 assertThat(row.getWorkerId()).isEqualTo("worker-" + i);
             }
@@ -222,17 +258,18 @@ class OutboxConcurrencyIT {
     @Test
     void nonOwningWorkerCannotMutateClaimedRow() {
         String eventId = "evt-ownership-" + UUID.randomUUID();
-        repository.saveAndFlush(OutboxRowFixtures.initRow(eventId));
+        OutboxDeliveryKey key = localKey(eventId);
+        repository.saveAndFlush(OutboxRowFixtures.initRow(key));
 
-        assertThat(service.claim(eventId, "worker-A")).isTrue();
+        assertThat(service.claim(key, "worker-A")).isTrue();
 
-        assertThat(service.markSucceed(eventId, "worker-B"))
+        assertThat(service.markSucceed(key, "worker-B"))
                 .as("非持有线程不应能 markSucceed").isFalse();
-        assertThat(service.markFailed(eventId, "worker-B", "not my row"))
+        assertThat(service.markFailed(key, "worker-B", "not my row"))
                 .as("非持有线程不应能 markFailed").isFalse();
 
         // 状态应仍为 PROCESSING，worker_id 不变
-        OutboxEvent row = repository.findByEventId(eventId);
+        OutboxEvent row = repository.findByEventIdAndChannel(key.eventId(), key.channel());
         assertThat(row.getState()).isEqualTo(EventState.PROCESSING);
         assertThat(row.getWorkerId()).isEqualTo("worker-A");
     }
@@ -255,7 +292,7 @@ class OutboxConcurrencyIT {
         for (int i = 0; i < totalEvents; i++) {
             String eventId = "evt-batch-" + i + "-" + UUID.randomUUID();
             eventIds.add(eventId);
-            repository.saveAndFlush(OutboxRowFixtures.initRow(eventId));
+            repository.saveAndFlush(OutboxRowFixtures.initRow(localKey(eventId)));
         }
 
         CountDownLatch doneLatch = new CountDownLatch(workers);
@@ -274,8 +311,9 @@ class OutboxConcurrencyIT {
                     try {
                         int succeeded = 0;
                         for (String eventId : shuffledIds) {
-                            if (service.claim(eventId, workerId)) {
-                                if (service.markSucceed(eventId, workerId)) {
+                            OutboxDeliveryKey key = localKey(eventId);
+                            if (service.claim(key, workerId)) {
+                                if (service.markSucceed(key, workerId)) {
                                     succeeded++;
                                 }
                             }
@@ -298,7 +336,7 @@ class OutboxConcurrencyIT {
             assertThat(totalSucceeded.get()).as("成功处理数应等于总事件数").isEqualTo(totalEvents);
 
             long succeedCount = eventIds.stream()
-                    .map(repository::findByEventId)
+                    .map(eventId -> repository.findByEventIdAndChannel(eventId, Channel.LOCAL))
                     .filter(r -> r.getState() == EventState.SUCCEED)
                     .count();
             assertThat(succeedCount).as("SUCCEED 状态数应与总事件数一致").isEqualTo(totalEvents);
@@ -316,7 +354,8 @@ class OutboxConcurrencyIT {
     void concurrentClaimPreservesNewMetadataColumns() throws Exception {
         String eventId = "evt-meta-race-" + UUID.randomUUID();
         String streamId = "agg-" + eventId;
-        OutboxEvent seed = OutboxRowFixtures.initRow(eventId);
+        OutboxDeliveryKey key = localKey(eventId);
+        OutboxEvent seed = OutboxRowFixtures.initRow(key);
         seed.setEventTypeName("order.created");
         seed.setSchemaVersion(2);
         seed.setStreamId(streamId);
@@ -336,7 +375,7 @@ class OutboxConcurrencyIT {
                 futures.add(executor.submit(() -> {
                     try {
                         startLatch.await();
-                        if (service.claim(eventId, workerId)) {
+                        if (service.claim(key, workerId)) {
                             winners.incrementAndGet();
                             winnerWorker.set(workerId);
                         }
@@ -357,7 +396,7 @@ class OutboxConcurrencyIT {
             assertThat(winners.get()).as("新元数据列存在时仍仅 1 线程 claim 成功").isEqualTo(1);
 
             // claim 后新元数据列原样保留（claim 的条件 UPDATE 不触碰这些列）
-            OutboxEvent claimed = repository.findByEventId(eventId);
+            OutboxEvent claimed = repository.findByEventIdAndChannel(key.eventId(), key.channel());
             assertThat(claimed.getState()).isEqualTo(EventState.PROCESSING);
             assertThat(claimed.getWorkerId()).isEqualTo(winnerWorker.get());
             assertThat(claimed.getEventTypeName()).as("event_type 不被 claim 破坏").isEqualTo("order.created");
@@ -366,8 +405,8 @@ class OutboxConcurrencyIT {
             assertThat(claimed.getSequenceNo()).as("sequence_no 不被 claim 破坏").isEqualTo(0L);
 
             // markSucceed 推进状态后元数据仍保留
-            assertThat(service.markSucceed(eventId, winnerWorker.get())).isTrue();
-            OutboxEvent succeeded = repository.findByEventId(eventId);
+            assertThat(service.markSucceed(key, winnerWorker.get())).isTrue();
+            OutboxEvent succeeded = repository.findByEventIdAndChannel(key.eventId(), key.channel());
             assertThat(succeeded.getState()).isEqualTo(EventState.SUCCEED);
             assertThat(succeeded.getEventTypeName()).isEqualTo("order.created");
             assertThat(succeeded.getSchemaVersion()).isEqualTo(2);
@@ -376,5 +415,9 @@ class OutboxConcurrencyIT {
         } finally {
             executor.shutdownNow();
         }
+    }
+
+    private static OutboxDeliveryKey localKey(String eventId) {
+        return new OutboxDeliveryKey(eventId, Channel.LOCAL);
     }
 }

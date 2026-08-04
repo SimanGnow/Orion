@@ -8,7 +8,7 @@ import com.orion.event.core.receive.ReceivedEventHandler;
 import java.util.Objects;
 
 /**
- * Neutral broker-envelope binding for an asynchronous projection.
+ * 异步投影使用的中性 broker 封装绑定。
  *
  * @param <E> published domain-event contract
  */

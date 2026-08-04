@@ -81,5 +81,12 @@
             <artifactId>assertj-core</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- Collector 测试会实例化 core AggregateRoot；其 JPA 映射注解有意不作为本 Spring 适配器模块的
+             生产依赖。 -->
+        <dependency>
+            <groupId>jakarta.persistence</groupId>
+            <artifactId>jakarta.persistence-api</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 </project>

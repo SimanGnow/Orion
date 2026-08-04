@@ -144,30 +144,33 @@ class JpaOutboxDeliveryWriterTest {
     }
 
     @Test
-    void localFirstDuplicateEventIdFailsBeforeRepositoryIo() {
+    void siblingChannelsForTheSameEventReachRepository() {
         TransactionSynchronizationManager.setActualTransactionActive(true);
         LocalFirstTestEvent event = new LocalFirstTestEvent("event-local-first", "aggregate-1", RAISED_AT);
         List<OutboxDelivery> deliveries = new DefaultDeliveryPlanner("kafka")
                 .plan(new TestEventData(event.getId(), event, event.getRaisedAt()));
 
-        assertThatIllegalArgumentException()
-                .isThrownBy(() -> writer.appendAll(deliveries))
-                .withMessageContaining("duplicate eventId")
-                .withMessageContaining("event-local-first");
+        writer.appendAll(deliveries);
 
-        assertThat(repository.invocations).isZero();
+        assertThat(repository.invocations).isOne();
+        assertThat(repository.saved)
+                .extracting(saved -> ((OutboxEvent) saved).getEventId())
+                .containsExactly("event-local-first", "event-local-first");
+        assertThat(repository.saved)
+                .extracting(saved -> ((OutboxEvent) saved).getChannel())
+                .containsExactly(Channel.LOCAL, Channel.DISTRIBUTED);
     }
 
     @Test
-    void nonAdjacentDuplicateEventIdAlsoFailsBeforeRepositoryIo() {
+    void duplicateDeliveryKeyFailsBeforeRepositoryIo() {
         TransactionSynchronizationManager.setActualTransactionActive(true);
 
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> writer.appendAll(List.of(
                         delivery("event-1", Channel.LOCAL),
                         delivery("event-2", Channel.LOCAL),
-                        delivery("event-1", Channel.DISTRIBUTED))))
-                .withMessageContaining("duplicate eventId")
+                        delivery("event-1", Channel.LOCAL))))
+                .withMessageContaining("duplicate delivery key")
                 .withMessageContaining("event-1");
 
         assertThat(repository.invocations).isZero();

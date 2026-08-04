@@ -4,6 +4,7 @@ import com.orion.api.annotation.Published;
 import com.orion.api.event.Delivery;
 import com.orion.api.domain.AggregateRoot;
 import com.orion.event.core.registry.RegisteredEvent;
+import com.orion.event.transport.EventTransport;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.config.BeanDefinition;
@@ -22,12 +23,14 @@ import java.util.Set;
 /**
  * P3-2b 启动期 `@Published` 事件契约校验器。
  *
- * <p>扫描 `@Published` 事件类，校验三条契约规则（10 §7.4.3 + ADR-0003 §2.1/§2.3）：
+ * <p>扫描 `@Published` 事件类，校验下列契约规则（10 §7.4.3、ADR-0003 §2.1/§2.3 与 ADR-0008 U2 裁决）：
  * <ol>
  *   <li>`@Published(delivery≠LOCAL)` 必有非空 `topic`（不回退 @Subscribe/类名，10 §7.4.2 红线）。</li>
  *   <li>`@Published(delivery≠LOCAL)` 必带 `@RegisteredEvent`（schemaVersion 锚点，ADR-0003 §2.3 裁决三）。</li>
  *   <li>`@Published(delivery≠LOCAL)` 事件字段类型不得引用聚合/领域内部类型（`AggregateRoot` 子类型 /
  *       JPA `@Entity` / `*.domain..` 包），须为值对象/DTO/JDK 类型（10 §7.4.3 契约稳定性）。</li>
+ *   <li>`@Published(DISTRIBUTED)` 必须恰有一个中性 `EventTransport`；legacy integration bus 不计入。</li>
+ *   <li>`@Published(LOCAL_FIRST)` 在 U2 一律拒绝，待 U6 receipt 语义启用后才可开放。</li>
  * </ol>
  *
  * <p>违例 fail-fast（启动期抛 {@link IllegalStateException}）。扫描范围：`scan-packages` 非空时用之，
@@ -69,15 +72,17 @@ public class PublishedEventContractValidator implements SmartInitializingSinglet
         }
 
         List<String> violations = new ArrayList<>();
+        List<String> neutralBrokerBeanNames = new ArrayList<>(
+                applicationContext.getBeansOfType(EventTransport.class).keySet());
         for (Class<?> eventClass : publishedEvents) {
-            validateContract(eventClass, violations);
+            validateContract(eventClass, neutralBrokerBeanNames, violations);
         }
 
         if (!violations.isEmpty()) {
             throw new IllegalStateException(
                     "@Published 事件契约校验失败（" + violations.size() + " 项违例）:\n"
                             + String.join("\n", violations)
-                            + "\n——10 §7.4.3 + ADR-0003 §2.1/§2.3 红线，修复后重启");
+                            + "\n——10 §7.4.3、ADR-0003 §2.1/§2.3 与 ADR-0008 U2 裁决，修复后重启");
         }
 
         log.info("PublishedEventContractValidator: 校验通过 {} 个 @Published 事件（扫描包 {}）", publishedEvents.size(), packages);
@@ -133,7 +138,10 @@ public class PublishedEventContractValidator implements SmartInitializingSinglet
         return result;
     }
 
-    private void validateContract(Class<?> eventClass, List<String> violations) {
+    private void validateContract(
+            Class<?> eventClass,
+            List<String> neutralBrokerBeanNames,
+            List<String> violations) {
         Published published = eventClass.getAnnotation(Published.class);
         if (published == null) {
             return;
@@ -144,6 +152,8 @@ public class PublishedEventContractValidator implements SmartInitializingSinglet
         }
 
         String className = eventClass.getName();
+
+        validateU2DeliveryGate(className, published.delivery(), neutralBrokerBeanNames, violations);
 
         // 规则②：必带 @RegisteredEvent
         if (!eventClass.isAnnotationPresent(RegisteredEvent.class)) {
@@ -164,6 +174,23 @@ public class PublishedEventContractValidator implements SmartInitializingSinglet
                 violations.add(className + "." + field.getName() + ": 字段类型 "
                         + fieldType.getName() + " 引用聚合/领域内部类型（10 §7.4.3 契约稳定性）");
             }
+        }
+    }
+
+    private static void validateU2DeliveryGate(
+            String className,
+            Delivery delivery,
+            List<String> neutralBrokerBeanNames,
+            List<String> violations) {
+        if (delivery == Delivery.LOCAL_FIRST) {
+            violations.add(className + ": @Published(delivery=LOCAL_FIRST) is disabled during U2 "
+                    + "before shared receipt safety is activated");
+            return;
+        }
+        if (delivery == Delivery.DISTRIBUTED && neutralBrokerBeanNames.size() != 1) {
+            violations.add(className + ": @Published(delivery=DISTRIBUTED) requires exactly one "
+                    + "EventTransport, found " + neutralBrokerBeanNames.size()
+                    + " (beans=" + neutralBrokerBeanNames + ")");
         }
     }
 

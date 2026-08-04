@@ -53,7 +53,7 @@ public class MongoQueryBuilder {
         return this;
     }
 
-    // --- helpers ---
+    // --- 辅助方法 ---
     private boolean hasText(String v) { return v != null && !v.isBlank(); }
 
     /**
@@ -69,7 +69,7 @@ public class MongoQueryBuilder {
 
     private void add(Criteria c) { if (c != null) ands.add(c); }
 
-    // --- basic ops (null-safe) ---
+    // --- 基础操作（支持 null）---
     public MongoQueryBuilder eq(String field, Object value) {
         if (hasValue(value)) add(where(field).is(value));
         return this;
@@ -265,7 +265,7 @@ public class MongoQueryBuilder {
     }
 
     /**
-     * Build a Spring Data Mongo Query with criteria, projection and sort applied.
+     * 构建一个应用了条件、投影和排序的 Spring Data Mongo 查询。
      */
     public Query build() {
         Query query;

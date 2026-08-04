@@ -2,6 +2,7 @@ package com.orion.test.jpa.outbox;
 
 import com.orion.core.outbox.OutboxEventEntity;
 import com.orion.event.core.delivery.Channel;
+import com.orion.event.core.delivery.OutboxDeliveryKey;
 import com.orion.outbox.jpa.entity.OutboxEvent;
 
 /**
@@ -15,31 +16,33 @@ public final class OutboxRowFixtures {
     private OutboxRowFixtures() {
     }
 
-    public static OutboxEvent initRow(String eventId) {
-        return rowInState(eventId, OutboxEventEntity.EventState.INIT);
+    public static OutboxEvent initRow(OutboxDeliveryKey key) {
+        return rowInState(key, OutboxEventEntity.EventState.INIT);
     }
 
-    public static OutboxEvent processingRow(String eventId) {
-        return rowInState(eventId, OutboxEventEntity.EventState.PROCESSING);
+    public static OutboxEvent processingRow(OutboxDeliveryKey key) {
+        return rowInState(key, OutboxEventEntity.EventState.PROCESSING);
     }
 
-    public static OutboxEvent succeedRow(String eventId) {
-        return rowInState(eventId, OutboxEventEntity.EventState.SUCCEED);
+    public static OutboxEvent succeedRow(OutboxDeliveryKey key) {
+        return rowInState(key, OutboxEventEntity.EventState.SUCCEED);
     }
 
-    public static OutboxEvent failedRow(String eventId, String errorMessage) {
-        OutboxEvent row = rowInState(eventId, OutboxEventEntity.EventState.FAILED);
+    public static OutboxEvent failedRow(OutboxDeliveryKey key, String errorMessage) {
+        OutboxEvent row = rowInState(key, OutboxEventEntity.EventState.FAILED);
         row.setErrorMessage(errorMessage);
         return row;
     }
 
-    public static OutboxEvent rowInState(String eventId, OutboxEventEntity.EventState state) {
+    public static OutboxEvent rowInState(OutboxDeliveryKey key, OutboxEventEntity.EventState state) {
         OutboxEvent row = new OutboxEvent();
-        row.setEventId(eventId);
+        row.setEventId(key.eventId());
         row.setEventClass(DEFAULT_EVENT_CLASS);
         row.setEventData(DEFAULT_EVENT_DATA);
-        row.setEventKind(OutboxEventEntity.EventType.INTEGRATION);
-        row.setChannel(Channel.DISTRIBUTED);
+        row.setEventKind(key.channel() == Channel.DISTRIBUTED
+                ? OutboxEventEntity.EventType.INTEGRATION
+                : OutboxEventEntity.EventType.DOMAIN);
+        row.setChannel(key.channel());
         row.setState(state);
         row.setRetryCount(0);
         row.setMaxRetries(3);

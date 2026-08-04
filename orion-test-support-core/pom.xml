@@ -11,7 +11,7 @@
 
     <artifactId>orion-test-support-core</artifactId>
     <packaging>jar</packaging>
-    <description>Orion test support (core): EventBus/Mediator/Awaitility DSL，不依赖 JPA/Redis/Spring Data</description>
+    <description>Orion test support (core): DurableEventPublisher/Mediator/Awaitility DSL，不依赖 JPA/Redis/Spring Data</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -23,7 +23,7 @@
             <groupId>com.orion</groupId>
             <artifactId>orion-core</artifactId>
         </dependency>
-        <!-- SR-3a：FakeEventBus 直接实现 event-core 总线端口，禁止依赖 core 的传递依赖。 -->
+        <!-- DurableEventPublisher fake 直接实现 event-core 发布端口，禁止依赖 core 的传递依赖。 -->
         <dependency>
             <groupId>com.orion</groupId>
             <artifactId>orion-event-core</artifactId>

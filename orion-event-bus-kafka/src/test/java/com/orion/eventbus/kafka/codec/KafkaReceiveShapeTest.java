@@ -1,7 +1,7 @@
 package com.orion.eventbus.kafka.codec;
 
 import com.orion.event.core.receive.ReceivedEventConsumer;
-import com.orion.eventbus.kafka.KafkaIntegrationEventListener;
+import com.orion.eventbus.kafka.KafkaEventListener;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
@@ -18,7 +18,7 @@ class KafkaReceiveShapeTest {
 
     @Test
     void listenerDependsOnNeutralConsumerPort() {
-        assertThat(Arrays.stream(KafkaIntegrationEventListener.class.getDeclaredConstructors())
+        assertThat(Arrays.stream(KafkaEventListener.class.getDeclaredConstructors())
                 .flatMap(constructor -> Arrays.stream(constructor.getParameterTypes()))
                 .anyMatch(ReceivedEventConsumer.class::equals))
                 .isTrue();

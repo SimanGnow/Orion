@@ -55,7 +55,7 @@
             <scope>provided</scope>
         </dependency>
 
-        <!-- Utilities -->
+        <!-- 工具库 -->
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
@@ -80,7 +80,7 @@
             <artifactId>slf4j-api</artifactId>
         </dependency>
 
-        <!-- Test -->
+        <!-- 测试 -->
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>

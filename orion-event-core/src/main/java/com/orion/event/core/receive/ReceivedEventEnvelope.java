@@ -7,7 +7,7 @@ import java.time.Instant;
 import java.util.Objects;
 
 /**
- * Neutral broker receive envelope.
+ * 中性 broker 接收封装。
  */
 public record ReceivedEventEnvelope<T extends DomainEvent>(
         String eventId,
