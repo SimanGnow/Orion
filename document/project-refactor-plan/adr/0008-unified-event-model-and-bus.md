@@ -123,9 +123,9 @@ owner 已确认不存在外部 `ReceivedEventRepository` 实现者，故 2.3 直
 FQN 是 `com.orion.event.core.receive.ReceivedEventRepository`：
 
 - `ReceivedEventRepository.save(...)` 改为中性契约
-  `save(EventData<? extends DomainEvent>, String consumerId)`；
+  `save(DomainEventEnvelope<? extends DomainEvent>, String consumerId)`；
 - broker 的 topic、event type、schema version、position 等元数据进入中性
-  `ReceivedEventEnvelope<T extends DomainEvent> extends EventData<T>`，不再依赖
+  `ReceivedEventEnvelope<T extends DomainEvent> extends DomainEventEnvelope<T>`，不再依赖
   `IntegrationEventData`；因此同一 envelope 可直接进入 repository，不需要 payload 适配包装；
 - 删除 Integration 专属 data/handler/consumer/invoker/positioned-data 契约，不保留 shim；
 - `received_event` 表、`(consumer_id, event_id)` 唯一约束、exists/save 的事务与并发仲裁语义保持不变。
@@ -201,7 +201,7 @@ acceptance 记录。
 ### 4.2 代价与风险
 
 - `IntegrationEvent`、`IntegrationEventData`、旧 consumer/handler 和
-  `ReceivedEventRepository.save(IntegrationEventData, consumerId)` 均源码/二进制不兼容。
+  `ReceivedEventRepository.save(DomainEventEnvelope, consumerId)` 均源码/二进制不兼容。
 - `EventBus.publish` 从调用方视角要求活动事务；原本想在事务外直发的调用代码必须建立事务边界。
 - `@Published` 事件类成为 wire contract，字段演进必须遵循 schema 兼容纪律。
 - 唯一键切换后无法安全回滚到只按 `event_id` 唯一的旧写入模型。
@@ -234,7 +234,7 @@ acceptance 记录。
 | h | publish 必须在事务内写 per-channel Outbox；提交后 at-least-once |
 | i | `@Published(≠LOCAL)` 事件类即 wire contract；禁止依赖兄弟 application API/Command |
 | j | LOCAL_FIRST 无跨通道顺序屏障；严格顺序另立模式/ADR |
-| k | 彻底删除 Integration 消费契约；repository 改中性 EventData 边界 |
+| k | 彻底删除 Integration 消费契约；repository 改中性 DomainEventEnvelope 边界 |
 
 ---
 

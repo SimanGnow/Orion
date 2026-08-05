@@ -113,14 +113,14 @@
 
   ```java
   public interface DeliveryPlanner {                 // 深模块：resolve + route + 生成不可变快照
-      List<OutboxDelivery> plan(EventData<? extends DomainEvent> event);
+      List<OutboxDelivery> plan(DomainEventEnvelope<? extends DomainEvent> event);
   }
   public interface ChannelPublisher {                // listener / compensation 按快照 channel 查表调用
       Channel channel();                             // LOCAL / DISTRIBUTED
       void publish(OutboxDelivery delivery);
   }
   public interface EventBus {                        // 门面：活动事务内 plan → persist → 提交事件
-      void publish(EventData<? extends DomainEvent> event);
+      void publish(DomainEventEnvelope<? extends DomainEvent> event);
   }
   ```
 
@@ -167,10 +167,10 @@ public interface EventBusImplementation {
 
 **类型边界硬约束（r5 owner 裁决）**：不放宽或包装旧 `IntegrationEventData`，而是在 2.3 彻底删除
 Integration 数据/消费契约。U4 新建中性
-`ReceivedEventEnvelope<T extends DomainEvent> extends EventData<T>` 承载
+`ReceivedEventEnvelope<T extends DomainEvent> extends DomainEventEnvelope<T>` 承载
 topic/eventType/schemaVersion/broker position，并可直接进入 receipt repository；仓储权威 FQN 为
 `com.orion.event.core.receive.ReceivedEventRepository`，其 `save(...)` 改为
-`save(EventData<? extends DomainEvent>, String consumerId)`。owner 已确认无外部 repository 实现，故不提供
+`save(DomainEventEnvelope<? extends DomainEvent>, String consumerId)`。owner 已确认无外部 repository 实现，故不提供
 旧签名 bridge。`received_event` 表、`(consumer_id,event_id)` 唯一约束和事务/并发仲裁语义保持不变。
 
 ### 5.5 LocalFirst + 双层去重（阶段四）
@@ -279,7 +279,7 @@ ALTER TABLE outbox_event
 | **U0** | 立 ADR-0008（触发信号复裁 + per-channel 快照语义评审 = 门禁② + §9 a~k 裁决落档）+ 回写 ADR-0001～0007 与 02/03/05/08/10 + 新建执行计划 + reconcile/切 broker/存量行 drain-or-backfill 运维口径入迁移指南 | 非编码 |
 | **U1** | per-channel 存储 **expand**：`V2_0_0_061`（channel/transport_target/topic/origin_consumer_id nullable + channel 回填，origin 列为 write-only 预留；partitionKey 复用 `stream_id`）+ 实体/端口快照字段 + `DeliveryPlanner`/`OutboxDelivery` 骨架（纯 Java，未接线）+ 迁移/混版兼容 IT；旧 `event_id` 唯一键和状态机调用语义暂时不动（拓扑不动，行为等价，可回滚） | additive |
 | **U3** | 通用**发送**能力（additive、路由关闭）：默认 planner + 事务 writer + `EventBusImplementation.publish(OutboxDelivery)` SPI + Redis/Kafka 通用 wire envelope（承载纯 DomainEvent payload）；不接聚合/显式 publish/listener/补偿，旧 `IntegrationEventBus` 路径并行不动 | additive |
-| **U4** | 通用**消费**能力（路由关闭）：新增中性 `ReceivedEventEnvelope<T extends DomainEvent>` + typed dispatch api 化 + `ReceivedEventRepository.save(EventData<? extends DomainEvent>, consumerId)` SPI 破坏 + 纯 DomainEvent wire 消息可反序列化派发；旧 Integration 路由仅在分支内短暂委托中性能力，U5 删除 | 半破坏 |
+| **U4** | 通用**消费**能力（路由关闭）：新增中性 `ReceivedEventEnvelope<T extends DomainEvent>` + typed dispatch api 化 + `ReceivedEventRepository.save(DomainEventEnvelope<? extends DomainEvent>, consumerId)` SPI 破坏 + 纯 DomainEvent wire 消息可反序列化派发；旧 Integration 路由仅在分支内短暂委托中性能力，U5 删除 | 半破坏 |
 | **U2** | **激活 LOCAL / DISTRIBUTED 扇出（不可逆点）**：**preflight = 旧实例清场 + 混跑 NULL channel 二次回填/零值断言 + 存量非终态 DISTRIBUTED 行 drain-or-backfill（§5.6 第二项断言计数为 0）** + `V2_0_0_062` contract 收紧（NOT NULL + `uk` 置换）+ 批处理器/直发经 `DeliveryPlanner` 产快照行 + 提交事件/端口合一 + listener/补偿按快照派发（默认 LOCAL 行为等价；**仅开通 `@Published(DISTRIBUTED)`，`@Published(LOCAL_FIRST)` 由启动校验 gate fail-fast 至 U6**；此后 roll-forward only） | 核心 |
 | **U5** | Integration 家族与双总线整批退役：除旧 bus/组合器外，一并删除 api/core `IntegrationEvent`、`IntegrationEventData` 全族、Integration handler/consumer/invoker/type/topic/position/committed-event 与 legacy fallback；所有 fixture 迁 `DomainEvent + @Published`；retirement guard + 终态 manifest | **破坏** |
 | **U6** | **正式开通 LOCAL_FIRST（解除 U2 gate）**：双腿共享 receipts check-and-record（精确 `consumerId`，`origin_consumer_id` 列启用）+ 消费注册面统一 + 无幂等仓储 fail-fast + origin header 仅观测/诊断（ACK-skip 必须以已确认 receipt 为据） | 增强 |
@@ -301,7 +301,7 @@ ALTER TABLE outbox_event
 | **h** | `EventBus.publish(E)` 必须在活动事务内由 planner 写 per-channel Outbox；提交后 at-least-once；无事务 fail-fast，不即时 fallback，不 `REQUIRES_NEW`。 |
 | **i** | `@Published(≠LOCAL)` 事件类自身就是 wire contract；用 schema version + upgrader 演进；兄弟服务只共享薄事件契约或镜像 DTO，禁止依赖 application API/Command。 |
 | **j** | LOCAL_FIRST 是双投递且无跨通道顺序屏障；严格本地成功后远端需另立 `LOCAL_THEN_DISTRIBUTED` 模式/ADR。 |
-| **k** | 彻底删除 Integration 数据/消费契约；repository 改中性 `EventData<? extends DomainEvent>` 边界，中性 envelope 承载 broker 元数据；receipt DB/唯一键/事务语义不变。 |
+| **k** | 彻底删除 Integration 数据/消费契约；repository 改中性 `DomainEventEnvelope<? extends DomainEvent>` 边界，中性 envelope 承载 broker 元数据；receipt DB/唯一键/事务语义不变。 |
 
 以上裁决已由 [ADR-0008](../../../document/project-refactor-plan/adr/0008-unified-event-model-and-bus.md)
 Accepted 承载。r1～r4 中与本表冲突的“推荐/待定”文字只作为评审过程历史，不再具有执行权威。

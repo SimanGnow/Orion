@@ -6,6 +6,8 @@
 
 **Architecture:** Add the pure API contract `com.orion.api.event.data.DomainEventEnvelope`, migrate every production/test signature and implementation to it, then physically delete `EventData`. Keep `ReceivedEventEnvelope`, `PublishedEventEnvelope`, `DomainEventDataSnapshot`, and `GenericDomainEventData` class names and behavior unchanged; only their contract references move. This slice is a source/API convergence only and does not activate `LOCAL_FIRST` or shared receipts.
 
+**命名语义（U6-S2 评审补强）：** 本切片是**命名收敛**而非结构收敛。`DomainEventEnvelope` 定义为「事件 payload + 路由上下文（`arId`）的运行时数据容器」；传输元数据（`eventType`/`schemaVersion`/`topic`/`partitionKey`/`originConsumerId`）仍由 `ReceivedEventEnvelope` 与 `PublishedEventEnvelope` 这两个更具体的 transport envelope 承载。改名后 `DomainEventEnvelope` 本身不新增任何 wire 字段，调用方不得期待在其上读取 `.eventType()`/`.topic()`。
+
 **Tech Stack:** Java 21, Maven multi-module reactor, JUnit 5, AssertJ, Spring Boot, JPA, MySQL/Redis/Kafka Testcontainers.
 
 **Design:** [`../specs/2026-08-06-u6-domain-event-envelope-convergence-design.md`](../specs/2026-08-06-u6-domain-event-envelope-convergence-design.md)
@@ -19,7 +21,9 @@
 - Base: `cdf6663 docs(2.3-U6): 固化 DomainEventEnvelope 收敛设计` on `refactor/2x-u6-domain-event-model-convergence`.
 - Create `orion-api/src/main/java/com/orion/api/event/data/DomainEventEnvelope.java` with the four existing `EventData` methods and `T extends DomainEvent`.
 - Delete `orion-api/src/main/java/com/orion/api/event/data/EventData.java` only after all consumers and tests are migrated.
-- Keep `DomainEventDataSnapshot`, `GenericDomainEventData`, `ReceivedEventEnvelope`, and `PublishedEventEnvelope` names and runtime behavior unchanged.
+- Keep `DomainEventDataSnapshot`, `GenericDomainEventData`, `ReceivedEventEnvelope`, and `PublishedEventEnvelope` names and runtime behavior unchanged; only their `implements` contract switches to `DomainEventEnvelope`.
+- `DomainEventDataSnapshot` 与 `GenericDomainEventData` **类名本次保留不改**，仅切换 `implements` 契约；其重命名（建议 `DomainEventDataSnapshot → DomainEventSnapshot`、`GenericDomainEventData → GsonDomainEventEnvelope`）登记为独立的后续小切片 U6-S2b，避免本次范围过大。
+- `PublishedEventEnvelope` 是有意**不** implements `DomainEventEnvelope` 的独立 wire record（wire 消息不含 `arId`，无法满足抽象 `getArId()`）；其与 `ReceivedEventEnvelope` 重叠字段（`eventType`/`schemaVersion`/`topic`/`partitionKey`/`originConsumerId`）的基类抽取登记为后续切片，本切片不宣称完成结构收敛。
 - Do not modify database schema/Flyway, Outbox state transitions, `OutboxFindNextRetry`, broker wire fields, EventBus/U5 retirement behavior, `LOCAL_FIRST` gate, `origin_consumer_id`, receipt transactions, or broker-only handler startup rules.
 - Preserve `getArId()` as an abstract wrapper method. Snapshot wrappers continue using frozen `arId`/partition key values; no default delegation to payload.
 - Every module checkpoint must compile. The old `EventData` file remains temporarily so unmigrated consumers do not create a red commit.
@@ -68,6 +72,7 @@ Expected RED: assertion failure because `DomainEventEnvelope` is not loadable. I
 - Test: `orion-integration-test/src/test/java/com/orion/it/arch/DomainEventModelConvergenceGuardTest.java`
 
 - [ ] Copy only the four public methods from `EventData` into `DomainEventEnvelope<T extends DomainEvent>`.
+- [ ] Keep `DomainEventEnvelope` an **interface** (not a record): `ReceivedEventEnvelope`, `DomainEventDataSnapshot`, and `GenericDomainEventData` implement it polymorphically.
 - [ ] Keep `getArId()` abstract and document that it is the wrapper's aggregate/partition identity.
 - [ ] Do not delete or modify `EventData.java` yet; this checkpoint keeps unmigrated consumers buildable.
 - [ ] Run the guard again and confirm the new-contract assertions pass while the old-contract retirement assertion remains the only expected failure.
@@ -203,12 +208,12 @@ env JAVA_HOME=/Users/simanone/.sdkman/candidates/java/21.0.9-amzn \
 - [ ] Run exact scans:
 
 ```bash
-rg -n 'com\.orion\.api\.event\.data\.EventData|\bEventData\b' \
+rg -n 'com[.]orion[.]api[.]event[.]data[.]EventData' \
   --glob '*.java' --glob '!**/target/**' \
   --glob '!orion-integration-test/src/test/java/com/orion/it/arch/DomainEventModelConvergenceGuardTest.java'
 ```
 
-Expected: no output. Also confirm `rg -n 'DomainEventEnvelope'` covers every former public EventData boundary and `git diff --check` passes.
+Expected: no output for the exact retired API FQN. Separately verify that the old API source path is absent; historical retired-FQN manifests in architecture guards are intentional. Also confirm `rg -n 'DomainEventEnvelope'` covers every former public EventData boundary and `git diff --check` passes.
 
 ### Task 9: Authoritative reactor verification
 

@@ -110,6 +110,7 @@
 | 2.3-U5 Integration 事件族、双总线退役与兼容窗口收口（破坏性：Integration API、legacy decoder、双总线与 committed-event 删除；生产发布统一 DurableEventPublisher） | ✅ 已交付（2026-08-03；EventBus 四处兼容声明转交 U6 删除） | [2x-u5-integration-bus-retirement.md](./09-execution-plan-2.x-unified-bus/2x-u5-integration-bus-retirement.md) | `3bc42ab` |
 | 2.3-U6-S1 DomainEvent / EventData 事件模型收敛（删除 Event、DomainEventData；Projection/JPA/Outbox/receipt 统一 DomainEvent） | ✅ 已验收（2026-08-04；全 Reactor 490 / 0 / 0 / 0） | [2x-u6-domain-event-model-convergence.md](./09-execution-plan-2.x-unified-bus/2x-u6-domain-event-model-convergence.md) | `2b03c0d` |
 | 2.3-U6-S1b Outbox 契约收敛（删除 port 侧 OutboxEventEntity、OutboxEventFactory、OutboxRepository，保留 OutboxFindNextRetry） | ✅ 已验收（2026-08-05；全 Reactor 238 / 0 / 0 / 0；聚焦 15 / 0 / 0 / 0） | [2x-u6-outbox-contract-convergence.md](./09-execution-plan-2.x-unified-bus/2x-u6-outbox-contract-convergence.md) | `b021f52` |
+| 2.3-U6-S2 DomainEventEnvelope 契约收敛（EventData API 删除，发送/消费/JPA/Outbox/Projection 全链迁移） | ✅ 已验收（2026-08-06；全 Reactor 492 / 0 / 0 / 0；U5/U6 守卫 27 / 0 / 0 / 0） | [2x-u6-domain-event-envelope-convergence.md](./09-execution-plan-2.x-unified-bus/2x-u6-domain-event-envelope-convergence.md) | `3df46a2` |
 
 ## 跨任务通用遗留
 

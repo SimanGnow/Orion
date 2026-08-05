@@ -136,16 +136,16 @@ U1。
 
 ### 范围
 
-建立 `ReceivedEventEnvelope<T extends DomainEvent> extends EventData<T>` 和统一 handler 注册面；将
+建立 `ReceivedEventEnvelope<T extends DomainEvent> extends DomainEventEnvelope<T>` 和统一 handler 注册面；将
 `com.orion.event.core.receive.ReceivedEventRepository#save(...)` 改为
-`save(EventData<? extends DomainEvent>, String consumerId)`；Redis/Kafka 反序列化、typed dispatch、
+`save(DomainEventEnvelope<? extends DomainEvent>, String consumerId)`；Redis/Kafka 反序列化、typed dispatch、
 position、receipt 全部摘除 Integration 类型约束。为避免 U2 前断链，旧 Integration 路由可在分支中短暂
 委托中性能力，但不新增 shim/Deprecated，U5 必须整族删除。
 
 ### 影响文件
 
-- `orion-api`：`EventData` / `DomainEvent` 非聚合语义
-- `orion-event-core`：继承 `EventData<T>` 的中性 envelope、handler/consumer/position 契约
+- `orion-api`：`DomainEventEnvelope` / `DomainEvent` 非聚合语义
+- `orion-event-core`：继承 `DomainEventEnvelope<T>` 的中性 envelope、handler/consumer/position 契约
 - `orion-core` / `orion-spring`：统一 invoker 与注册面
 - `orion-event-bus-redis` / `orion-event-bus-kafka`：中性 codec/listener
 - `orion-jpa`：`ReceivedEventRepository` 与 `JpaReceivedEventRepository`
@@ -313,6 +313,40 @@ U6-S1、U5 已验收。
 
 - [`2x-u6-outbox-contract-convergence.md`](./acceptance/09-execution-plan-2.x-unified-bus/2x-u6-outbox-contract-convergence.md)
 - [`2026-08-05-u6-outbox-contract-convergence-design.md`](../../docs/superpowers/specs/2026-08-05-u6-outbox-contract-convergence-design.md)
+
+## U6-S2 · DomainEventEnvelope 契约收敛（独立切片）
+
+### 范围
+
+将 U6-S1 留下的过渡 `EventData<T extends DomainEvent>` 正式收敛为
+`DomainEventEnvelope<T extends DomainEvent>`，删除 `orion-api` 中旧契约并把全 Reactor 的
+发送、消费、事件溯源、Outbox、receipt、Projection 与测试夹具统一迁移到新名称。保留
+`DomainEventDataSnapshot`、`GenericDomainEventData`、`ReceivedEventEnvelope` 的公开类名和运行时语义；
+`PublishedEventEnvelope` 继续作为不含 `arId` 的独立 wire record，不强行实现该运行时 envelope。
+
+本切片不修改数据库 schema/Flyway、Outbox 状态机、`OutboxFindNextRetry`、broker wire 字段、
+`LOCAL_FIRST`/receipt 激活或 U5 EventBus 兼容窗口行为。
+
+### 验收
+
+- `DomainEventEnvelope<T extends DomainEvent>` 是唯一活动的 `orion-api` 事件数据契约，声明
+  `getEventId()`、`getPayload()`、`getTimestamp()`、抽象 `getArId()`。
+- `EventData.java` 源文件和 `com.orion.api.event.data.EventData` 运行时类型均不存在；活动 Java
+  源码不再引用旧 API FQN，历史退役清单中的旧 FQN 字符串保留为守卫素材。
+- 全 Reactor 的生产代码、测试、JPA/Outbox/Spring/EventBus 适配器完成类型迁移；快照 `arId` 与接收
+  `partitionKey` 冻结语义不变，既有 wrapper 类名不变。
+- U5/U6 架构守卫、聚焦回归和项目 JDK 21 下全量 `mvn -q clean install` 通过；不引入 schema、
+  retry finder、LOCAL_FIRST 或 receipt 行为变化。
+
+### 依赖
+
+U6-S1、U6-S1b、U5 已验收。
+
+### 参考
+
+- [`2x-u6-domain-event-envelope-convergence.md`](./acceptance/09-execution-plan-2.x-unified-bus/2x-u6-domain-event-envelope-convergence.md)
+- [`2026-08-06-u6-domain-event-envelope-convergence-design.md`](../../docs/superpowers/specs/2026-08-06-u6-domain-event-envelope-convergence-design.md)
+- [`2026-08-06-u6-domain-event-envelope-convergence.md`](../../docs/superpowers/plans/2026-08-06-u6-domain-event-envelope-convergence.md)
 
 ## U6 · LOCAL_FIRST 安全开闸（2～3 天）
 
