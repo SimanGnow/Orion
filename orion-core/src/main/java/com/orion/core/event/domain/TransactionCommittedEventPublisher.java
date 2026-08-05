@@ -21,7 +21,7 @@ import java.util.List;
  * {@code EventPublisherListener} 的 {@code @TransactionalEventListener} 链路、AFTER_COMMIT 语义、
  * outbox 状态机推进全部不变。
  *
- * <p><b>端口选址理由</b>：端口只暴露领域事件投递键，不暴露持久化数据实现。具体 {@code EventData}
+ * <p><b>端口选址理由</b>：端口只暴露领域事件投递键，不暴露持久化数据实现。具体 {@code DomainEventEnvelope}
  * 由 JPA 适配器负责重建，避免 {@code orion-event-core} / {@code orion-outbox-core} 依赖持久化模块；
  * {@code DomainEventBatchPublisher} 仍位于本包，是事务提交编排的落点。
  */

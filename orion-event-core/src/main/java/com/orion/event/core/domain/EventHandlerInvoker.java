@@ -1,7 +1,7 @@
 package com.orion.event.core.domain;
 
 import com.orion.api.event.DomainEvent;
-import com.orion.api.event.data.EventData;
+import com.orion.api.event.data.DomainEventEnvelope;
 
 import java.util.Objects;
 
@@ -36,7 +36,7 @@ public class EventHandlerInvoker {
         registry.registerHandler(eventType.asSubclass(DomainEvent.class), handler);
     }
 
-    public void handle(EventData<? extends DomainEvent> eventData) {
+    public void handle(DomainEventEnvelope<? extends DomainEvent> eventData) {
         registry.dispatch(Objects.requireNonNull(eventData, "eventData must not be null").getPayload());
     }
 }

@@ -1,6 +1,6 @@
 package com.orion.core.event.process;
 
-import com.orion.api.event.data.EventData;
+import com.orion.api.event.data.DomainEventEnvelope;
 import com.orion.event.core.EventProcessingStrategy;
 import lombok.extern.slf4j.Slf4j;
 
@@ -42,25 +42,25 @@ public class AsyncEventProcessingStrategy implements EventProcessingStrategy, Au
     }
 
     @Override
-    public void handle(List<? extends EventData<?>> events, Consumer<List<? extends EventData<?>>> processorChain) {
+    public void handle(List<? extends DomainEventEnvelope<?>> events, Consumer<List<? extends DomainEventEnvelope<?>>> processorChain) {
         if (events == null || events.isEmpty()) {
             return;
         }
         startIfNeeded();
-        Map<String, List<EventData<?>>> grouped = new LinkedHashMap<>();
-        for (EventData<?> event : events) {
+        Map<String, List<DomainEventEnvelope<?>>> grouped = new LinkedHashMap<>();
+        for (DomainEventEnvelope<?> event : events) {
             String shardKey = resolveShardKey(event);
             grouped.computeIfAbsent(shardKey, k -> new ArrayList<>()).add(event);
         }
 
         grouped.forEach((shardKey, eventList) -> {
             int shardIndex = shardScheduler.shardOf(shardKey);
-            List<EventData<?>> immutable = List.copyOf(eventList);
+            List<DomainEventEnvelope<?>> immutable = List.copyOf(eventList);
             shardWorkers.get(shardIndex).submit(() -> processorChain.accept(immutable));
         });
     }
 
-    private String resolveShardKey(EventData<?> event) {
+    private String resolveShardKey(DomainEventEnvelope<?> event) {
         return event.getArId();
     }
 

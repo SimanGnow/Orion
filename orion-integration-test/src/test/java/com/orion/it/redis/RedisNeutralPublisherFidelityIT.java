@@ -3,7 +3,7 @@ package com.orion.it.redis;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.orion.api.event.DomainEvent;
-import com.orion.api.event.data.EventData;
+import com.orion.api.event.data.DomainEventEnvelope;
 import com.orion.event.core.delivery.Channel;
 import com.orion.event.core.delivery.OutboxDelivery;
 import com.orion.event.transport.EventTransport;
@@ -138,7 +138,7 @@ class RedisNeutralPublisherFidelityIT {
     }
 
     private record TestEventData(String eventId, DomainEvent payload, Instant timestamp)
-            implements EventData<DomainEvent> {
+            implements DomainEventEnvelope<DomainEvent> {
         @Override
         public String getEventId() {
             return eventId;

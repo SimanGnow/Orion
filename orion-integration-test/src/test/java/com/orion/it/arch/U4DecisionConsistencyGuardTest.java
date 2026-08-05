@@ -22,7 +22,7 @@ class U4DecisionConsistencyGuardTest {
     private static final String REPOSITORY_FQN =
             "com.orion.event.core.receive.ReceivedEventRepository";
     private static final String SAVE_SIGNATURE =
-            "save(EventData<? extends DomainEvent>, String consumerId)";
+            "save(DomainEventEnvelope<? extends DomainEvent>, String consumerId)";
     private static final String BROKER_ONLY_RULE =
             "LOCAL_FIRST + broker-only ReceivedEventHandler => U6 startup fail-fast";
 

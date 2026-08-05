@@ -1,7 +1,7 @@
 package com.orion.event.core.delivery;
 
 import com.orion.api.event.DomainEvent;
-import com.orion.api.event.data.EventData;
+import com.orion.api.event.data.DomainEventEnvelope;
 
 import java.util.List;
 
@@ -13,5 +13,5 @@ import java.util.List;
 @FunctionalInterface
 public interface DeliveryPlanner {
 
-    List<OutboxDelivery> plan(EventData<? extends DomainEvent> event);
+    List<OutboxDelivery> plan(DomainEventEnvelope<? extends DomainEvent> event);
 }

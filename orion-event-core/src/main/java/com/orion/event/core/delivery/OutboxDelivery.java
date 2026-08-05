@@ -1,7 +1,7 @@
 package com.orion.event.core.delivery;
 
 import com.orion.api.event.DomainEvent;
-import com.orion.api.event.data.EventData;
+import com.orion.api.event.data.DomainEventEnvelope;
 
 /**
  * 一条待持久化/投递的不可变路由快照。
@@ -19,7 +19,7 @@ import com.orion.api.event.data.EventData;
  * @param originConsumerId  LOCAL_FIRST 诊断来源，其他通道可为空
  */
 public record OutboxDelivery(
-        EventData<? extends DomainEvent> eventData,
+        DomainEventEnvelope<? extends DomainEvent> eventData,
         Channel channel,
         String transportTarget,
         String topic,

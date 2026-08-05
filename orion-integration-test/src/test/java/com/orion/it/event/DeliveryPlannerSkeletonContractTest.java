@@ -1,7 +1,7 @@
 package com.orion.it.event;
 
 import com.orion.api.event.DomainEvent;
-import com.orion.api.event.data.EventData;
+import com.orion.api.event.data.DomainEventEnvelope;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
@@ -64,7 +64,7 @@ class DeliveryPlannerSkeletonContractTest {
                         "originConsumerId");
         assertThat(Arrays.stream(components).map(RecordComponent::getType))
                 .containsExactly(
-                        EventData.class,
+                        DomainEventEnvelope.class,
                         channel,
                         String.class,
                         String.class,
@@ -93,7 +93,7 @@ class DeliveryPlannerSkeletonContractTest {
 
         Method plan = abstractMethods.getFirst();
         assertThat(plan.getName()).isEqualTo("plan");
-        assertThat(plan.getParameterTypes()).containsExactly(EventData.class);
+        assertThat(plan.getParameterTypes()).containsExactly(DomainEventEnvelope.class);
         assertThat(plan.getReturnType()).isEqualTo(List.class);
 
         ParameterizedType returnType = (ParameterizedType) plan.getGenericReturnType();

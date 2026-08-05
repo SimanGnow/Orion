@@ -5,7 +5,7 @@ import com.orion.api.command.Query;
 import com.orion.api.command.Request;
 import com.orion.api.event.DomainEvent;
 import com.orion.api.event.EventProcessingMode;
-import com.orion.api.event.data.EventData;
+import com.orion.api.event.data.DomainEventEnvelope;
 import com.orion.api.filter.Exchange;
 import com.orion.api.filter.ExchangeType;
 import com.orion.api.filter.Filter;
@@ -133,8 +133,8 @@ class StarterCoreAutoConfigurationTest {
         }
     }
 
-    private static EventData<StarterDomainEvent> domainEventData(StarterDomainEvent event) {
-        return new EventData<>() {
+    private static DomainEventEnvelope<StarterDomainEvent> domainEventData(StarterDomainEvent event) {
+        return new DomainEventEnvelope<>() {
             @Override
             public String getArId() {
                 return event.getArId();

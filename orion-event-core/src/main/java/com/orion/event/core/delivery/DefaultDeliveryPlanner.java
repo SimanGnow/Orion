@@ -2,7 +2,7 @@ package com.orion.event.core.delivery;
 
 import com.orion.api.event.DomainEvent;
 import com.orion.api.event.Delivery;
-import com.orion.api.event.data.EventData;
+import com.orion.api.event.data.DomainEventEnvelope;
 import com.orion.event.core.metadata.MetadataResolver;
 import com.orion.event.core.registry.RegisteredEvent;
 
@@ -24,7 +24,7 @@ public final class DefaultDeliveryPlanner implements DeliveryPlanner {
     }
 
     @Override
-    public List<OutboxDelivery> plan(EventData<? extends DomainEvent> event) {
+    public List<OutboxDelivery> plan(DomainEventEnvelope<? extends DomainEvent> event) {
         if (event == null) {
             throw new IllegalArgumentException("eventData must not be null");
         }
@@ -84,7 +84,7 @@ public final class DefaultDeliveryPlanner implements DeliveryPlanner {
     }
 
     private static OutboxDelivery snapshot(
-            EventData<? extends DomainEvent> event,
+            DomainEventEnvelope<? extends DomainEvent> event,
             Channel channel,
             String target,
             String topic,

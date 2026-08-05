@@ -1,7 +1,7 @@
 package com.orion.outbox.jpa.service;
 
 import com.orion.api.event.DomainEvent;
-import com.orion.api.event.data.EventData;
+import com.orion.api.event.data.DomainEventEnvelope;
 import com.orion.outbox.jpa.kit.GsonKit;
 import com.orion.core.outbox.OutboxEventEntity;
 import com.orion.event.core.delivery.OutboxDelivery;
@@ -64,12 +64,12 @@ public class JpaOutboxEventMapper implements OutboxEventMapper {
         }
 
         Object mappedEventData = mapToEventData(outboxEvent);
-        if (!(mappedEventData instanceof EventData<?> eventData)
+        if (!(mappedEventData instanceof DomainEventEnvelope<?> eventData)
                 || !(eventData.getPayload() instanceof com.orion.api.event.DomainEvent)) {
             throw new IllegalStateException("Outbox row did not decode to DomainEvent data: " + outboxEvent.getEventId());
         }
-        EventData<? extends com.orion.api.event.DomainEvent> neutralEventData =
-                (EventData<? extends com.orion.api.event.DomainEvent>) eventData;
+        DomainEventEnvelope<? extends com.orion.api.event.DomainEvent> neutralEventData =
+                (DomainEventEnvelope<? extends com.orion.api.event.DomainEvent>) eventData;
         return new OutboxDelivery(
                 neutralEventData,
                 outboxEvent.getChannel(),
@@ -100,10 +100,10 @@ public class JpaOutboxEventMapper implements OutboxEventMapper {
     /**
      * 转换为领域事件数据
      */
-    private EventData<?> mapToDomainEventData(OutboxEvent event) throws ClassNotFoundException {
+    private DomainEventEnvelope<?> mapToDomainEventData(OutboxEvent event) throws ClassNotFoundException {
         DomainEvent payload = (DomainEvent) deserializePayload(event);
 
-        return new EventData<>() {
+        return new DomainEventEnvelope<>() {
             @Override
             public String getEventId() {
                 return event.getEventId();

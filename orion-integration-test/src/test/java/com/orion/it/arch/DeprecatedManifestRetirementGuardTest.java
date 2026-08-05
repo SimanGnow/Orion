@@ -1,6 +1,6 @@
 package com.orion.it.arch;
 
-import com.orion.api.event.data.EventData;
+import com.orion.api.event.data.DomainEventEnvelope;
 import com.orion.event.core.receive.ReceivedEventRepository;
 import com.orion.test.jpa.outbox.OutboxRowFixtures;
 import com.sun.source.tree.AnnotationTree;
@@ -123,13 +123,13 @@ class DeprecatedManifestRetirementGuardTest {
     @DisplayName("only consumer-aware received-event repository methods remain")
     void onlyConsumerAwareReceivedEventRepositoryMethodsRemain() throws Exception {
         assertThatThrownBy(() -> ReceivedEventRepository.class
-                .getDeclaredMethod("save", EventData.class))
+                .getDeclaredMethod("save", DomainEventEnvelope.class))
                 .isInstanceOf(NoSuchMethodException.class);
         assertThatThrownBy(() -> ReceivedEventRepository.class.getDeclaredMethod("exists", String.class))
                 .isInstanceOf(NoSuchMethodException.class);
 
         assertThat(ReceivedEventRepository.class
-                .getDeclaredMethod("save", EventData.class, String.class))
+                .getDeclaredMethod("save", DomainEventEnvelope.class, String.class))
                 .isNotNull();
         assertThat(ReceivedEventRepository.class
                 .getDeclaredMethod("exists", String.class, String.class))

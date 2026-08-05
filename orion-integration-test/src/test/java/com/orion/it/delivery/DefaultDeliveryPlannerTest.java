@@ -3,7 +3,7 @@ package com.orion.it.delivery;
 import com.orion.api.annotation.Published;
 import com.orion.api.event.Delivery;
 import com.orion.api.event.DomainEvent;
-import com.orion.api.event.data.EventData;
+import com.orion.api.event.data.DomainEventEnvelope;
 import com.orion.event.core.delivery.Channel;
 import com.orion.event.core.delivery.DefaultDeliveryPlanner;
 import com.orion.event.core.delivery.OutboxDelivery;
@@ -278,7 +278,7 @@ class DefaultDeliveryPlannerTest {
     }
 
     private record TestEventData(String eventId, DomainEvent payload, Instant timestamp)
-            implements EventData<DomainEvent> {
+            implements DomainEventEnvelope<DomainEvent> {
 
         @Override
         public String getEventId() {

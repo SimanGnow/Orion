@@ -1,6 +1,6 @@
 package com.orion.it.arch;
 
-import com.orion.api.event.data.EventData;
+import com.orion.api.event.data.DomainEventEnvelope;
 import com.orion.jpa.entity.ReceivedEvent;
 import com.orion.outbox.jpa.entity.OutboxEvent;
 import org.junit.jupiter.api.DisplayName;
@@ -100,9 +100,9 @@ class JpaShimAndContractRetirementGuardTest {
     @Test
     @DisplayName("the old ReceivedEvent constructor is absent and the consumer-aware constructor remains")
     void oldReceivedEventConstructorIsGoneAndConsumerAwareOneRemains() throws Exception {
-        assertThatThrownBy(() -> ReceivedEvent.class.getDeclaredConstructor(EventData.class))
+        assertThatThrownBy(() -> ReceivedEvent.class.getDeclaredConstructor(DomainEventEnvelope.class))
                 .isInstanceOf(NoSuchMethodException.class);
-        assertThat(ReceivedEvent.class.getDeclaredConstructor(EventData.class, String.class))
+        assertThat(ReceivedEvent.class.getDeclaredConstructor(DomainEventEnvelope.class, String.class))
                 .isNotNull();
 
         String repository = stripComments(Files.readString(findRepoRoot().resolve(

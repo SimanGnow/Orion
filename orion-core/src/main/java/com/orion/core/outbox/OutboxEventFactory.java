@@ -1,6 +1,6 @@
 package com.orion.core.outbox;
 
-import com.orion.api.event.data.EventData;
+import com.orion.api.event.data.DomainEventEnvelope;
 
 /**
  * Outbox事件工厂接口
@@ -11,5 +11,5 @@ public interface OutboxEventFactory {
     /**
      * 从事件数据创建Outbox事件实体
      */
-    OutboxEventEntity createOutboxEvent(EventData<?> eventData);
+    OutboxEventEntity createOutboxEvent(DomainEventEnvelope<?> eventData);
 }

@@ -216,7 +216,7 @@ class OrionJpaAutoConfigTest {
                         () -> new ReceivedEventRepository() {
                             @Override
                             public void save(
-                                    com.orion.api.event.data.EventData<? extends com.orion.api.event.DomainEvent> eventData,
+                                    com.orion.api.event.data.DomainEventEnvelope<? extends com.orion.api.event.DomainEvent> eventData,
                                     String consumerId) {
                             }
 
@@ -243,16 +243,16 @@ class OrionJpaAutoConfigTest {
                 .withBean("customEventStore", EventStore.class,
                         () -> new EventStore() {
                             @Override
-                            public void append(java.util.List<com.orion.api.event.data.EventData<?>> events) {
+                            public void append(java.util.List<com.orion.api.event.data.DomainEventEnvelope<?>> events) {
                             }
 
                             @Override
-                            public java.util.List<com.orion.api.event.data.EventData<?>> load(String aggregateIdentifier, int limit) {
+                            public java.util.List<com.orion.api.event.data.DomainEventEnvelope<?>> load(String aggregateIdentifier, int limit) {
                                 return java.util.Collections.emptyList();
                             }
 
                             @Override
-                            public java.util.List<com.orion.api.event.data.EventData<?>> load(
+                            public java.util.List<com.orion.api.event.data.DomainEventEnvelope<?>> load(
                                     String aggregateIdentifier,
                                     java.time.Instant headEventTime,
                                     java.time.Instant tailEventTime) {

@@ -1,7 +1,7 @@
 package com.orion.test.eventbus;
 
 import com.orion.api.event.DomainEvent;
-import com.orion.api.event.data.EventData;
+import com.orion.api.event.data.DomainEventEnvelope;
 import com.orion.event.core.delivery.DurableEventPublisher;
 
 import java.util.ArrayList;
@@ -11,18 +11,18 @@ import java.util.concurrent.CopyOnWriteArrayList;
 /** DurableEventPublisher 的测试替身，按调用批次记录事件数据。 */
 public final class FakeDurableEventPublisher implements DurableEventPublisher {
 
-    private final List<List<EventData<? extends DomainEvent>>> publishedBatches = new CopyOnWriteArrayList<>();
+    private final List<List<DomainEventEnvelope<? extends DomainEvent>>> publishedBatches = new CopyOnWriteArrayList<>();
 
     @Override
-    public void publishAll(Object source, List<? extends EventData<? extends DomainEvent>> events) {
+    public void publishAll(Object source, List<? extends DomainEventEnvelope<? extends DomainEvent>> events) {
         publishedBatches.add(List.copyOf(new ArrayList<>(events)));
     }
 
-    public List<List<EventData<? extends DomainEvent>>> publishedBatches() {
+    public List<List<DomainEventEnvelope<? extends DomainEvent>>> publishedBatches() {
         return List.copyOf(publishedBatches);
     }
 
-    public List<EventData<? extends DomainEvent>> publishedEvents() {
+    public List<DomainEventEnvelope<? extends DomainEvent>> publishedEvents() {
         return publishedBatches.stream()
                 .flatMap(List::stream)
                 .toList();

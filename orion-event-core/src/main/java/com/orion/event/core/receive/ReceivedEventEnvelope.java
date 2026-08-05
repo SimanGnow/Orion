@@ -1,7 +1,7 @@
 package com.orion.event.core.receive;
 
 import com.orion.api.event.DomainEvent;
-import com.orion.api.event.data.EventData;
+import com.orion.api.event.data.DomainEventEnvelope;
 
 import java.time.Instant;
 import java.util.Objects;
@@ -18,7 +18,7 @@ public record ReceivedEventEnvelope<T extends DomainEvent>(
         String partitionKey,
         String originConsumerId,
         T payload,
-        BrokerPosition brokerPosition) implements EventData<T> {
+        BrokerPosition brokerPosition) implements DomainEventEnvelope<T> {
 
     public ReceivedEventEnvelope {
         requireText(eventId, "eventId");

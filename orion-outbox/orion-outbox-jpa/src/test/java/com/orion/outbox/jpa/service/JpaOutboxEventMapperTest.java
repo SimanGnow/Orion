@@ -1,7 +1,7 @@
 package com.orion.outbox.jpa.service;
 
 import com.orion.core.event.DomainEvent;
-import com.orion.api.event.data.EventData;
+import com.orion.api.event.data.DomainEventEnvelope;
 import com.orion.core.outbox.OutboxEventEntity;
 import com.orion.event.core.delivery.Channel;
 import com.orion.event.core.delivery.OutboxDelivery;
@@ -56,8 +56,8 @@ class JpaOutboxEventMapperTest {
         }
     }
 
-    private static <T extends DomainEvent> EventData<T> wrap(T event) {
-        return new EventData<>() {
+    private static <T extends DomainEvent> DomainEventEnvelope<T> wrap(T event) {
+        return new DomainEventEnvelope<>() {
             @Override
             public String getEventId() {
                 return event.getId();
@@ -81,8 +81,8 @@ class JpaOutboxEventMapperTest {
     }
 
     /** 包装并指定聚合 ID（测试 P2-6 stream_id 派生）。 */
-    private static <T extends DomainEvent> EventData<T> wrap(T event, String arId) {
-        return new EventData<>() {
+    private static <T extends DomainEvent> DomainEventEnvelope<T> wrap(T event, String arId) {
+        return new DomainEventEnvelope<>() {
             @Override
             public String getEventId() {
                 return event.getId();
@@ -158,8 +158,8 @@ class JpaOutboxEventMapperTest {
 
         Object data = new JpaOutboxEventMapper(registry).mapToEventData(row);
 
-        assertThat(data).isInstanceOf(EventData.class);
-        Object payload = ((EventData<?>) data).getPayload();
+        assertThat(data).isInstanceOf(DomainEventEnvelope.class);
+        Object payload = ((DomainEventEnvelope<?>) data).getPayload();
         assertThat(payload).isInstanceOf(SampleDomainEvent.class);
         assertThat(((SampleDomainEvent) payload).getName()).isEqualTo("hello");
     }
@@ -172,7 +172,7 @@ class JpaOutboxEventMapperTest {
 
         Object data = new JpaOutboxEventMapper(new DefaultEventTypeRegistry()).mapToEventData(row);
 
-        assertThat(((EventData<?>) data).getPayload()).isInstanceOf(SampleDomainEvent.class);
+        assertThat(((DomainEventEnvelope<?>) data).getPayload()).isInstanceOf(SampleDomainEvent.class);
     }
 
     @Test
@@ -192,7 +192,7 @@ class JpaOutboxEventMapperTest {
 
         Object data = new JpaOutboxEventMapper().mapToEventData(row);
 
-        assertThat(((EventData<?>) data).getPayload()).isInstanceOf(SampleDomainEvent.class);
+        assertThat(((DomainEventEnvelope<?>) data).getPayload()).isInstanceOf(SampleDomainEvent.class);
     }
 
     @Test

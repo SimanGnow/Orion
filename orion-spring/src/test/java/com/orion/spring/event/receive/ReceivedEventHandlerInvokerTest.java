@@ -1,7 +1,7 @@
 package com.orion.spring.event.receive;
 
 import com.orion.api.event.DomainEvent;
-import com.orion.api.event.data.EventData;
+import com.orion.api.event.data.DomainEventEnvelope;
 import com.orion.event.core.domain.DomainEventHandler;
 import com.orion.event.core.domain.EventHandlerRegistry;
 import com.orion.event.core.domain.EventHandlerInvoker;
@@ -165,7 +165,7 @@ class ReceivedEventHandlerInvokerTest {
         }
 
         @Override
-        public void save(EventData<? extends DomainEvent> eventData, String consumerId) {
+        public void save(DomainEventEnvelope<? extends DomainEvent> eventData, String consumerId) {
             trace.add("save");
             savedConsumerId = consumerId;
             if (saveFailure != null) {

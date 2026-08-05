@@ -3,7 +3,7 @@ package com.orion.outbox.jpa.writer;
 import com.orion.api.annotation.Published;
 import com.orion.api.event.Delivery;
 import com.orion.api.event.DomainEvent;
-import com.orion.api.event.data.EventData;
+import com.orion.api.event.data.DomainEventEnvelope;
 import com.orion.core.outbox.OutboxEventEntity;
 import com.orion.event.core.delivery.Channel;
 import com.orion.event.core.delivery.DefaultDeliveryPlanner;
@@ -178,7 +178,7 @@ class JpaOutboxDeliveryWriterTest {
 
     private static OutboxDelivery delivery(String eventId, Channel channel) {
         TestEvent event = new TestEvent(eventId, "aggregate-1", RAISED_AT);
-        EventData<DomainEvent> eventData = new TestEventData(eventId, event, RAISED_AT);
+        DomainEventEnvelope<DomainEvent> eventData = new TestEventData(eventId, event, RAISED_AT);
         return new OutboxDelivery(
                 eventData,
                 channel,
@@ -237,7 +237,7 @@ class JpaOutboxDeliveryWriterTest {
     }
 
     private record TestEventData(String eventId, DomainEvent payload, Instant timestamp)
-            implements EventData<DomainEvent> {
+            implements DomainEventEnvelope<DomainEvent> {
         @Override
         public String getEventId() {
             return eventId;

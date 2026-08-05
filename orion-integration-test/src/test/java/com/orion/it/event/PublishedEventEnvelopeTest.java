@@ -1,7 +1,7 @@
 package com.orion.it.event;
 
 import com.orion.api.event.DomainEvent;
-import com.orion.api.event.data.EventData;
+import com.orion.api.event.data.DomainEventEnvelope;
 import com.orion.event.core.delivery.Channel;
 import com.orion.event.core.delivery.OutboxDelivery;
 import com.orion.event.core.delivery.PublishedEventEnvelope;
@@ -155,7 +155,7 @@ class PublishedEventEnvelopeTest {
     private static OutboxDelivery copy(
             OutboxDelivery source,
             Channel channel,
-            EventData<? extends DomainEvent> eventData,
+            DomainEventEnvelope<? extends DomainEvent> eventData,
             String target,
             String topic,
             String partitionKey,
@@ -195,7 +195,7 @@ class PublishedEventEnvelopeTest {
     }
 
     private record WireEventData(String eventId, WireEvent payload, Instant timestamp)
-            implements EventData<WireEvent> {
+            implements DomainEventEnvelope<WireEvent> {
         @Override
         public String getEventId() {
             return eventId;

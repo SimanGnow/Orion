@@ -1,7 +1,7 @@
 package com.orion.jpa.entity;
 
 import com.orion.api.event.DomainEvent;
-import com.orion.api.event.data.EventData;
+import com.orion.api.event.data.DomainEventEnvelope;
 import com.orion.outbox.jpa.kit.GsonKit;
 import jakarta.persistence.*;
 import lombok.Getter;
@@ -53,7 +53,7 @@ public class ReceivedEvent {
     @Version
     private Long version;
 
-    public ReceivedEvent(EventData<? extends DomainEvent> eventData, String consumerId) {
+    public ReceivedEvent(DomainEventEnvelope<? extends DomainEvent> eventData, String consumerId) {
         this.eventData = GsonKit.toJson(eventData.getPayload());
         this.eventClass = eventData.getPayload().getClass().getName();
         this.eventId = eventData.getPayload().getId();

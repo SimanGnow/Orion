@@ -1,7 +1,7 @@
 package com.orion.outbox.jpa.event.process;
 
 import com.orion.api.domain.EntityId;
-import com.orion.api.event.data.EventData;
+import com.orion.api.event.data.DomainEventEnvelope;
 import com.orion.core.event.DomainEvent;
 import com.orion.core.event.domain.DomainEventBatch;
 import com.orion.event.core.delivery.DomainEventDataSnapshot;
@@ -36,11 +36,11 @@ class DomainEventBatchProcessorTest {
         verify(durablePublisher).publishAll(same(processor), events.capture());
         assertThat(events.getValue()).hasSize(2).allSatisfy(eventData -> {
             assertThat(eventData).isInstanceOf(DomainEventDataSnapshot.class);
-            EventData<?> neutralData = (EventData<?>) eventData;
+            DomainEventEnvelope<?> neutralData = (DomainEventEnvelope<?>) eventData;
             assertThat(neutralData.getEventId()).isEqualTo(neutralData.getPayload().getId());
         });
-        assertThat(((EventData<?>) events.getValue().get(0)).getPayload()).isSameAs(first);
-        assertThat(((EventData<?>) events.getValue().get(1)).getPayload()).isSameAs(second);
+        assertThat(((DomainEventEnvelope<?>) events.getValue().get(0)).getPayload()).isSameAs(first);
+        assertThat(((DomainEventEnvelope<?>) events.getValue().get(1)).getPayload()).isSameAs(second);
         verifyNoMoreInteractions(durablePublisher);
     }
 

@@ -1,7 +1,7 @@
 package com.orion.event.core.receive;
 
 import com.orion.api.event.DomainEvent;
-import com.orion.api.event.data.EventData;
+import com.orion.api.event.data.DomainEventEnvelope;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
@@ -27,7 +27,7 @@ class NeutralReceiveContractShapeTest {
 
             assertThat(position.isRecord()).isTrue();
             assertThat(envelope.isRecord()).isTrue();
-            assertThat(EventData.class.isAssignableFrom(envelope)).isTrue();
+            assertThat(DomainEventEnvelope.class.isAssignableFrom(envelope)).isTrue();
             assertThat(consumer.isInterface()).isTrue();
             assertThat(handler.isInterface()).isTrue();
             assertThat(topicProvider.isInterface()).isTrue();

@@ -131,7 +131,7 @@ class AsyncProjectionRegistrarNeutralTest {
 
     static final class NoOpRepository implements ReceivedEventRepository {
         @Override public void save(
-                com.orion.api.event.data.EventData<? extends DomainEvent> eventData,
+                com.orion.api.event.data.DomainEventEnvelope<? extends DomainEvent> eventData,
                 String consumerId) { }
         @Override public boolean exists(String consumerId, String eventId) { return false; }
     }

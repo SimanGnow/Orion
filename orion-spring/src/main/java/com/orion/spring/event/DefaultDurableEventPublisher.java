@@ -3,7 +3,7 @@ package com.orion.spring.event;
 import com.orion.api.annotation.Published;
 import com.orion.api.event.Delivery;
 import com.orion.api.event.DomainEvent;
-import com.orion.api.event.data.EventData;
+import com.orion.api.event.data.DomainEventEnvelope;
 import com.orion.core.event.domain.TransactionCommittedEventPublisher;
 import com.orion.event.core.delivery.Channel;
 import com.orion.event.core.delivery.DeliveryPlanner;
@@ -56,12 +56,12 @@ public final class DefaultDurableEventPublisher implements DurableEventPublisher
     }
 
     @Override
-    public void publish(Object source, EventData<? extends DomainEvent> event) {
+    public void publish(Object source, DomainEventEnvelope<? extends DomainEvent> event) {
         publishAll(source, List.of(event));
     }
 
     @Override
-    public void publishAll(Object source, List<? extends EventData<? extends DomainEvent>> events) {
+    public void publishAll(Object source, List<? extends DomainEventEnvelope<? extends DomainEvent>> events) {
         if (events == null) {
             throw new IllegalArgumentException("events must not be null");
         }
@@ -78,9 +78,9 @@ public final class DefaultDurableEventPublisher implements DurableEventPublisher
         committedEventPublisher.publishDeliveries(source, keys);
     }
 
-    private List<OutboxDelivery> planAll(List<? extends EventData<? extends DomainEvent>> events) {
+    private List<OutboxDelivery> planAll(List<? extends DomainEventEnvelope<? extends DomainEvent>> events) {
         List<OutboxDelivery> deliveries = new ArrayList<>();
-        for (EventData<? extends DomainEvent> event : events) {
+        for (DomainEventEnvelope<? extends DomainEvent> event : events) {
             List<OutboxDelivery> planned = deliveryPlanner.plan(event);
             if (planned == null || planned.isEmpty()) {
                 throw new IllegalStateException("Delivery planner must produce at least one delivery");
@@ -120,8 +120,8 @@ public final class DefaultDurableEventPublisher implements DurableEventPublisher
     }
 
     private static void rejectDeclaredLocalFirst(
-            List<? extends EventData<? extends DomainEvent>> events) {
-        for (EventData<? extends DomainEvent> event : events) {
+            List<? extends DomainEventEnvelope<? extends DomainEvent>> events) {
+        for (DomainEventEnvelope<? extends DomainEvent> event : events) {
             if (event == null || event.getPayload() == null) {
                 continue;
             }

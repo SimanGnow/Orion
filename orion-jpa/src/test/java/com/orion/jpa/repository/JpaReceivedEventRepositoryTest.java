@@ -1,7 +1,7 @@
 package com.orion.jpa.repository;
 
 import com.orion.api.event.DomainEvent;
-import com.orion.api.event.data.EventData;
+import com.orion.api.event.data.DomainEventEnvelope;
 import com.orion.jpa.entity.ReceivedEvent;
 import org.junit.jupiter.api.Test;
 
@@ -44,8 +44,8 @@ class JpaReceivedEventRepositoryTest {
                 });
     }
 
-    private static EventData<SampleEvent> eventData(SampleEvent event) {
-        return new EventData<>() {
+    private static DomainEventEnvelope<SampleEvent> eventData(SampleEvent event) {
+        return new DomainEventEnvelope<>() {
             @Override
             public String getEventId() {
                 return event.getId();

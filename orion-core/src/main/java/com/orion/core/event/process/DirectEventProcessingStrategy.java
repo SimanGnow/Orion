@@ -1,6 +1,6 @@
 package com.orion.core.event.process;
 
-import com.orion.api.event.data.EventData;
+import com.orion.api.event.data.DomainEventEnvelope;
 import com.orion.event.core.EventProcessingStrategy;
 import jakarta.annotation.Nonnull;
 
@@ -11,8 +11,8 @@ public enum DirectEventProcessingStrategy implements EventProcessingStrategy {
     INSTANCE;
 
     @Override
-    public void handle(@Nonnull List<? extends EventData<?>> events,
-                       @Nonnull Consumer<List<? extends EventData<?>>> processor) {
+    public void handle(@Nonnull List<? extends DomainEventEnvelope<?>> events,
+                       @Nonnull Consumer<List<? extends DomainEventEnvelope<?>>> processor) {
         processor.accept(events);
     }
 }

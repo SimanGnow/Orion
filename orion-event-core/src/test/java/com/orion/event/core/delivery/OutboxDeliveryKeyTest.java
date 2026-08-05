@@ -1,7 +1,7 @@
 package com.orion.event.core.delivery;
 
 import com.orion.api.event.DomainEvent;
-import com.orion.api.event.data.EventData;
+import com.orion.api.event.data.DomainEventEnvelope;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Constructor;
@@ -74,7 +74,7 @@ class OutboxDeliveryKeyTest {
                 return Instant.parse("2026-08-01T00:00:00Z");
             }
         };
-        EventData<DomainEvent> eventData = new EventData<>() {
+        DomainEventEnvelope<DomainEvent> eventData = new DomainEventEnvelope<>() {
             @Override
             public String getEventId() {
                 return eventId;

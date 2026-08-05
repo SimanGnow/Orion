@@ -1,7 +1,7 @@
 package com.orion.it.outbox;
 
 import com.orion.api.event.DomainEvent;
-import com.orion.api.event.data.EventData;
+import com.orion.api.event.data.DomainEventEnvelope;
 import com.orion.core.event.domain.TransactionCommittedEventPublisher;
 import com.orion.core.outbox.OutboxEventEntity.EventState;
 import com.orion.event.core.delivery.Channel;
@@ -219,7 +219,7 @@ class OutboxDeliveryAfterCommitListenerIT {
     }
 
     private record StoredEventData(String eventId, DomainEvent payload, Instant timestamp)
-            implements EventData<DomainEvent> {
+            implements DomainEventEnvelope<DomainEvent> {
         @Override
         public String getEventId() {
             return eventId;

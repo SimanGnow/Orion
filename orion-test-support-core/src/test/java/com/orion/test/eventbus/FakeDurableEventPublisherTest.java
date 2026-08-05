@@ -1,7 +1,7 @@
 package com.orion.test.eventbus;
 
 import com.orion.api.event.DomainEvent;
-import com.orion.api.event.data.EventData;
+import com.orion.api.event.data.DomainEventEnvelope;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -44,7 +44,7 @@ class FakeDurableEventPublisherTest {
     }
 
     private record TestEventData(String eventId, TestEvent payload, Instant timestamp)
-            implements EventData<TestEvent> {
+            implements DomainEventEnvelope<TestEvent> {
 
         @Override
         public String getEventId() {

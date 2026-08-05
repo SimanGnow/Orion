@@ -1,7 +1,7 @@
 package com.orion.it.outbox;
 
 import com.orion.api.event.DomainEvent;
-import com.orion.api.event.data.EventData;
+import com.orion.api.event.data.DomainEventEnvelope;
 import com.orion.event.core.delivery.Channel;
 import com.orion.event.core.delivery.OutboxDelivery;
 import com.orion.event.core.delivery.OutboxDeliveryKey;
@@ -187,7 +187,7 @@ class CompensationExecutorSnapshotTest {
     }
 
     private record TestEventData(String eventId, DomainEvent payload, Instant timestamp)
-            implements EventData<DomainEvent> {
+            implements DomainEventEnvelope<DomainEvent> {
         @Override
         public String getEventId() {
             return eventId;

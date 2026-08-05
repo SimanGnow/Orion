@@ -209,8 +209,8 @@ class InMemoryEventBusTest {
         return (events, processorChain) -> executorService.submit(() -> processorChain.accept(events));
     }
 
-    private static com.orion.api.event.data.EventData<SampleEvent> eventData(String id, SampleEvent payload) {
-        return new com.orion.api.event.data.EventData<>() {
+    private static com.orion.api.event.data.DomainEventEnvelope<SampleEvent> eventData(String id, SampleEvent payload) {
+        return new com.orion.api.event.data.DomainEventEnvelope<>() {
             @Override
             public String getArId() {
                 return id;
@@ -313,8 +313,8 @@ class InMemoryEventBusTest {
         int invocationCount = 0;
 
         @Override
-        public void handle(java.util.List<? extends com.orion.api.event.data.EventData<?>> events,
-                           java.util.function.Consumer<java.util.List<? extends com.orion.api.event.data.EventData<?>>> processorChain) {
+        public void handle(java.util.List<? extends com.orion.api.event.data.DomainEventEnvelope<?>> events,
+                           java.util.function.Consumer<java.util.List<? extends com.orion.api.event.data.DomainEventEnvelope<?>>> processorChain) {
             invocationCount++;
             processorChain.accept(events);
         }

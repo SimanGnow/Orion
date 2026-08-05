@@ -1,7 +1,6 @@
 package com.orion.it.arch;
 
 import com.orion.api.event.DomainEvent;
-import com.orion.api.event.data.EventData;
 import com.orion.projection.LocalProjectionRegistrar;
 import com.orion.projection.Projection;
 import com.orion.projection.ProjectionRegistrar;
@@ -13,10 +12,11 @@ import java.lang.reflect.TypeVariable;
 import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * U6-S1 守卫：运行时事件模型只能以 DomainEvent + EventData 为公共契约。
+ * U6-S2 守卫：运行时事件模型只能以 DomainEvent + DomainEventEnvelope 为公共契约。
  */
 @DisplayName("U6 guard: domain event model has one event contract")
 class DomainEventModelConvergenceGuardTest {
@@ -38,12 +38,28 @@ class DomainEventModelConvergenceGuardTest {
     }
 
     @Test
-    void eventDataIsBoundToDomainEventAndOwnsAggregateIdentity() throws NoSuchMethodException {
-        TypeVariable<?> eventType = EventData.class.getTypeParameters()[0];
+    void domainEventEnvelopeIsBoundToDomainEventAndOwnsAggregateIdentity()
+            throws ClassNotFoundException, NoSuchMethodException {
+        assertThatCode(() -> Class.forName("com.orion.api.event.data.DomainEventEnvelope"))
+                .doesNotThrowAnyException();
+        Class<?> envelope = Class.forName("com.orion.api.event.data.DomainEventEnvelope");
+        TypeVariable<?> eventType = envelope.getTypeParameters()[0];
 
         assertThat(eventType.getBounds()).containsExactly(DomainEvent.class);
-        assertThat(EventData.class.getDeclaredMethod("getArId").getReturnType())
+        assertThat(envelope.getDeclaredMethod("getEventId").getReturnType())
                 .isEqualTo(String.class);
+        assertThat(envelope.getDeclaredMethod("getPayload").getReturnType())
+                .isEqualTo(DomainEvent.class);
+        assertThat(envelope.getDeclaredMethod("getTimestamp").getReturnType())
+                .isEqualTo(Instant.class);
+        assertThat(envelope.getDeclaredMethod("getArId").getReturnType())
+                .isEqualTo(String.class);
+    }
+
+    @Test
+    void eventDataIsRetired() {
+        assertThatThrownBy(() -> Class.forName("com.orion.api.event.data.EventData"))
+                .isInstanceOf(ClassNotFoundException.class);
     }
 
     @Test

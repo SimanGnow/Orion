@@ -1,12 +1,12 @@
 package com.orion.event.core.delivery;
 
 import com.orion.api.event.DomainEvent;
-import com.orion.api.event.data.EventData;
+import com.orion.api.event.data.DomainEventEnvelope;
 
 import java.time.Instant;
 
 /**
- * 从持久化投递快照重建的不可变 {@link EventData}。
+ * 从持久化投递快照重建的不可变 {@link DomainEventEnvelope}。
  *
  * <p>从 {@link OutboxDelivery} 创建时，{@code arId} 有意复用已持久化的分区键：派发过程不能读取可变的
  * payload 元数据来重建路由上下文。</p>
@@ -15,7 +15,7 @@ public record DomainEventDataSnapshot<T extends DomainEvent>(
         String eventId,
         T payload,
         String arId,
-        Instant timestamp) implements EventData<T> {
+        Instant timestamp) implements DomainEventEnvelope<T> {
 
     @Override
     public String getEventId() {
@@ -52,7 +52,7 @@ public record DomainEventDataSnapshot<T extends DomainEvent>(
         }
     }
 
-    /** 为显式的 {@link DurableEventPublisher#publish(Object, EventData)} 入口创建事件封装。 */
+    /** 为显式的 {@link DurableEventPublisher#publish(Object, DomainEventEnvelope)} 入口创建事件封装。 */
     public static <T extends DomainEvent> DomainEventDataSnapshot<T> from(T event) {
         if (event == null) {
             throw new IllegalArgumentException("event must not be null");
@@ -65,7 +65,7 @@ public record DomainEventDataSnapshot<T extends DomainEvent>(
         if (delivery == null) {
             throw new IllegalArgumentException("delivery must not be null");
         }
-        EventData<? extends DomainEvent> eventData = delivery.eventData();
+        DomainEventEnvelope<? extends DomainEvent> eventData = delivery.eventData();
         if (eventData == null) {
             throw new IllegalArgumentException("delivery.eventData must not be null");
         }

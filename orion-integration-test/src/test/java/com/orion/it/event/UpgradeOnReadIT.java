@@ -2,7 +2,7 @@ package com.orion.it.event;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.orion.api.event.data.EventData;
+import com.orion.api.event.data.DomainEventEnvelope;
 import com.orion.core.event.DomainEvent;
 import com.orion.event.core.delivery.Channel;
 import com.orion.event.core.registry.DefaultEventTypeRegistry;
@@ -121,7 +121,7 @@ class UpgradeOnReadIT {
         assertThat(loaded.getSchemaVersion()).isEqualTo(1);
         Object data = new JpaOutboxEventMapper(registry).mapToEventData(loaded);
 
-        DomainEvent payload = (DomainEvent) ((EventData<?>) data).getPayload();
+        DomainEvent payload = (DomainEvent) ((DomainEventEnvelope<?>) data).getPayload();
         assertThat(payload).isInstanceOf(OrderV2.class);
         assertThat(((OrderV2) payload).orderId).isEqualTo("o1");
         assertThat(((OrderV2) payload).currency).as("v1→v2 升级器补入 currency").isEqualTo("CNY");
@@ -135,7 +135,7 @@ class UpgradeOnReadIT {
         DomainEventRecord loaded = eventRecordRepository.findByAggregateId("agg-record-1").get(0);
         assertThat(loaded.getEventType()).isEqualTo(ORDER_TYPE);
         assertThat(loaded.getSchemaVersion()).isEqualTo(1);
-        EventData<?> data = GenericDomainEventData.fromRecord(loaded, registry);
+        DomainEventEnvelope<?> data = GenericDomainEventData.fromRecord(loaded, registry);
 
         assertThat(data.getPayload()).isInstanceOf(OrderV2.class);
         assertThat(((OrderV2) data.getPayload()).orderId).isEqualTo("o2");
@@ -151,12 +151,12 @@ class UpgradeOnReadIT {
         Object data = new JpaOutboxEventMapper(registry)
                 .mapToEventData(outboxRepository.findByEventIdAndChannel(e.getId(), Channel.LOCAL));
 
-        assertThat(((EventData<?>) data).getPayload()).isInstanceOf(PlainEvent.class);
-        assertThat(((PlainEvent) ((EventData<?>) data).getPayload()).name).isEqualTo("keep");
+        assertThat(((DomainEventEnvelope<?>) data).getPayload()).isInstanceOf(PlainEvent.class);
+        assertThat(((PlainEvent) ((DomainEventEnvelope<?>) data).getPayload()).name).isEqualTo("keep");
     }
 
-    private static EventData<DomainEvent> wrap(DomainEvent event, String arId) {
-        return new EventData<>() {
+    private static DomainEventEnvelope<DomainEvent> wrap(DomainEvent event, String arId) {
+        return new DomainEventEnvelope<>() {
             @Override
             public String getEventId() {
                 return event.getId();

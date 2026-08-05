@@ -1,6 +1,6 @@
 package com.orion.outbox.jpa.event.process;
 
-import com.orion.api.event.data.EventData;
+import com.orion.api.event.data.DomainEventEnvelope;
 import com.orion.core.event.DomainEvent;
 import com.orion.core.event.domain.DomainEventBatchPublisher;
 import com.orion.core.event.domain.DomainEventBatch;
@@ -40,7 +40,7 @@ public class DomainEventBatchProcessor implements DomainEventBatchPublisher {
             return;
         }
 
-        List<EventData<? extends com.orion.api.event.DomainEvent>> events = new ArrayList<>();
+        List<DomainEventEnvelope<? extends com.orion.api.event.DomainEvent>> events = new ArrayList<>();
         for (DomainEventBatch envelope : envelopes) {
             for (DomainEvent event : envelope.events()) {
                 events.add(DomainEventDataSnapshot.from(event));
