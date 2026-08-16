@@ -1,0 +1,189 @@
+{
+  "include": [
+    "**/*.java",
+    "docs/superpowers/specs/2026-08-06-u6-domain-event-envelope-convergence-design.md",
+    "docs/superpowers/validation/2026-08-12-u6-s2-spec-p2-review-closure-ledger.md",
+    "document/project-refactor-plan/02-architecture.md",
+    "document/project-refactor-plan/03-abstractions.md",
+    "document/project-refactor-plan/09-execution-plan-2.x-unified-bus.md",
+    "document/project-refactor-plan/acceptance/09-execution-plan-2.x-unified-bus/2x-u6-domain-event-envelope-convergence.md",
+    "document/project-refactor-plan/acceptance/README.md"
+  ],
+  "exclude": [
+    "**/target/**"
+  ],
+  "text_checks": [
+    {
+      "id": "fixture-old-test-event-data-absent",
+      "kind": "forbid",
+      "pattern": "\\bTestEventData\\b",
+      "globs": ["**/*.java"]
+    },
+    {
+      "id": "fixture-old-stored-event-data-absent",
+      "kind": "forbid",
+      "pattern": "\\bStoredEventData\\b",
+      "globs": ["**/*.java"]
+    },
+    {
+      "id": "fixture-old-wire-event-data-absent",
+      "kind": "forbid",
+      "pattern": "\\bWireEventData\\b",
+      "globs": ["**/*.java"]
+    },
+    {
+      "id": "fixture-old-event-data-batches-absent",
+      "kind": "forbid",
+      "pattern": "EventDataBatches",
+      "globs": ["**/*.java"]
+    },
+    {
+      "id": "fixture-test-envelope-present",
+      "kind": "require",
+      "pattern": "\\bTestEventEnvelope\\b",
+      "min_count": 1,
+      "globs": ["**/*.java"]
+    },
+    {
+      "id": "fixture-stored-envelope-present",
+      "kind": "require",
+      "pattern": "\\bStoredEventEnvelope\\b",
+      "min_count": 1,
+      "globs": ["**/*.java"]
+    },
+    {
+      "id": "fixture-wire-envelope-present",
+      "kind": "require",
+      "pattern": "\\bWireEventEnvelope\\b",
+      "min_count": 1,
+      "globs": ["**/*.java"]
+    },
+    {
+      "id": "architecture-old-receive-contract-absent",
+      "kind": "forbid",
+      "pattern": "broker 消费使用继承 `EventData<T>`",
+      "globs": ["document/project-refactor-plan/02-architecture.md"]
+    },
+    {
+      "id": "architecture-envelope-contract-present",
+      "kind": "require",
+      "pattern": "broker 消费使用实现 `DomainEventEnvelope<T>`",
+      "min_count": 1,
+      "globs": ["document/project-refactor-plan/02-architecture.md"]
+    },
+    {
+      "id": "abstraction-old-publish-signature-absent",
+      "kind": "forbid",
+      "pattern": "void publish\\(EventData<\\? extends DomainEvent> event\\);",
+      "globs": ["document/project-refactor-plan/03-abstractions.md"]
+    },
+    {
+      "id": "abstraction-old-plan-signature-absent",
+      "kind": "forbid",
+      "pattern": "plan\\(EventData<\\? extends DomainEvent> event\\)",
+      "globs": ["document/project-refactor-plan/03-abstractions.md"]
+    },
+    {
+      "id": "abstraction-old-save-signature-absent",
+      "kind": "forbid",
+      "pattern": "save\\(EventData<\\? extends DomainEvent> event, String consumerId\\)",
+      "globs": ["document/project-refactor-plan/03-abstractions.md"]
+    },
+    {
+      "id": "abstraction-envelope-signatures-present",
+      "kind": "require",
+      "pattern": "DomainEventEnvelope<\\? extends DomainEvent>",
+      "min_count": 3,
+      "globs": ["document/project-refactor-plan/03-abstractions.md"]
+    },
+    {
+      "id": "gate0-guard-exact-interface-shape-present",
+      "kind": "require",
+      "pattern": "getDeclaredMethods\\(\\)[\\s\\S]*containsExactlyInAnyOrder\\(\"getEventId\", \"getPayload\", \"getTimestamp\", \"getArId\"\\)[\\s\\S]*Modifier\\.isAbstract",
+      "min_count": 1,
+      "globs": ["orion-integration-test/src/test/java/com/orion/it/arch/DomainEventModelConvergenceGuardTest.java"]
+    },
+    {
+      "id": "gate0-guard-canonical-wrappers-present",
+      "kind": "require",
+      "pattern": "ReceivedEventEnvelope\\.class[\\s\\S]*DomainEventDataSnapshot\\.class[\\s\\S]*GenericDomainEventData\\.class[\\s\\S]*getInterfaces\\(\\)",
+      "min_count": 1,
+      "globs": ["orion-integration-test/src/test/java/com/orion/it/arch/DomainEventModelConvergenceGuardTest.java"]
+    },
+    {
+      "id": "gate0-guard-source-and-fqn-scan-present",
+      "kind": "require",
+      "pattern": "RETIRED_EVENT_DATA_SOURCE[\\s\\S]*doesNotExist\\(\\)[\\s\\S]*findActiveEventDataReferences",
+      "min_count": 1,
+      "globs": ["orion-integration-test/src/test/java/com/orion/it/arch/DomainEventModelConvergenceGuardTest.java"]
+    },
+    {
+      "id": "gate0-u6-s2-five-sections-present",
+      "kind": "exact",
+      "pattern": "## U6-S2[\\s\\S]*?### 范围[\\s\\S]*?### 影响文件[\\s\\S]*?### 验收[\\s\\S]*?### 依赖[\\s\\S]*?### 参考[\\s\\S]*?## U6-S3",
+      "count": 1,
+      "globs": ["document/project-refactor-plan/09-execution-plan-2.x-unified-bus.md"]
+    },
+    {
+      "id": "design-implemented-status-present",
+      "kind": "exact",
+      "pattern": "状态：已批准并实施；行为验收通过，历史 TDD 门禁未满足并已登记（2026-08-16）",
+      "count": 1,
+      "globs": ["docs/superpowers/specs/2026-08-06-u6-domain-event-envelope-convergence-design.md"]
+    },
+    {
+      "id": "master-plan-current-status-present",
+      "kind": "exact",
+      "pattern": "U6-S1b 已验收；U6-S2 行为验收通过、历史 TDD 门禁未满足并已登记；U6-S3、U6-S4a～S4b 与 U7 待执行",
+      "count": 1,
+      "globs": ["document/project-refactor-plan/09-execution-plan-2.x-unified-bus.md"]
+    },
+    {
+      "id": "master-plan-stale-status-absent",
+      "kind": "forbid",
+      "pattern": "U6-S2～S4 与 U7 待执行",
+      "globs": ["document/project-refactor-plan/09-execution-plan-2.x-unified-bus.md"]
+    },
+    {
+      "id": "acceptance-followup-present",
+      "kind": "exact",
+      "pattern": "Spec P2 review followup 修复对照（2026-08-12）",
+      "count": 1,
+      "globs": ["document/project-refactor-plan/acceptance/09-execution-plan-2.x-unified-bus/2x-u6-domain-event-envelope-convergence.md"]
+    },
+    {
+      "id": "gate0-acceptance-followup-present",
+      "kind": "exact",
+      "pattern": "Gate 0 review followup（2026-08-16）",
+      "count": 1,
+      "globs": ["document/project-refactor-plan/acceptance/09-execution-plan-2.x-unified-bus/2x-u6-domain-event-envelope-convergence.md"]
+    },
+    {
+      "id": "gate0-invalid-red-corrected",
+      "kind": "require",
+      "pattern": "该行不再被视为有效 RED[\\s\\S]*此前没有获得 TDD 例外批准[\\s\\S]*历史\\s*TDD 门禁未满足",
+      "min_count": 1,
+      "globs": ["document/project-refactor-plan/acceptance/09-execution-plan-2.x-unified-bus/2x-u6-domain-event-envelope-convergence.md"]
+    },
+    {
+      "id": "gate0-unconditional-acceptance-status-absent",
+      "kind": "forbid",
+      "pattern": "^> 状态：\\*\\*✅ 已验收",
+      "globs": ["document/project-refactor-plan/acceptance/09-execution-plan-2.x-unified-bus/2x-u6-domain-event-envelope-convergence.md"]
+    },
+    {
+      "id": "acceptance-index-followup-present",
+      "kind": "exact",
+      "pattern": "2.3-U6-S2 DomainEventEnvelope 契约收敛.*历史 TDD 门禁未满足.*review followup `9adb4fe`",
+      "count": 1,
+      "globs": ["document/project-refactor-plan/acceptance/README.md"]
+    }
+  ],
+  "required_paths": [
+    {
+      "id": "closure-ledger-present",
+      "glob": "docs/superpowers/validation/2026-08-12-u6-s2-spec-p2-review-closure-ledger.md",
+      "min_count": 1
+    }
+  ]
+}

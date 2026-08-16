@@ -69,7 +69,8 @@ ADR-0001 在 2.0 可靠性收敛期选择双总线是正确的阶段性决定；
 
 ### 2.3 单入口与可靠性等级
 
-`EventBus.publish(E)` 是唯一显式发布入口，并与聚合事件收集路径共享 `DeliveryPlanner`：
+`DurableEventPublisher.publish(E)` 是唯一显式生产发布入口，并与聚合事件收集路径共享 `DeliveryPlanner`。
+历史设计中的 `EventBus.publish(E)` 仅作为迁移术语保留，不再是活动 SPI：
 
 - 调用时必须存在活动事务，否则立即失败；
 - planner 在调用方事务内解析 `@Published`，生成所有目标通道的不可变 Outbox 快照并整体写入；
@@ -78,7 +79,7 @@ ADR-0001 在 2.0 可靠性收敛期选择双总线是正确的阶段性决定；
 - 提交后由 AFTER_COMMIT happy path 发布，补偿任务兜底，交付等级为 **at-least-once**；
 - 禁止无事务时降级即时直发，也禁止隐式开启 `REQUIRES_NEW`。
 
-因此聚合收集与显式 `publish` 只有触发方式不同，可靠性等级、快照格式和补偿路径完全相同。
+因此聚合收集与显式 `DurableEventPublisher.publish` 只有触发方式不同，可靠性等级、快照格式和补偿路径完全相同。
 
 ### 2.4 路由与 per-channel Outbox
 
@@ -202,7 +203,7 @@ acceptance 记录。
 
 - `IntegrationEvent`、`IntegrationEventData`、旧 consumer/handler 和
   `ReceivedEventRepository.save(DomainEventEnvelope, consumerId)` 均源码/二进制不兼容。
-- `EventBus.publish` 从调用方视角要求活动事务；原本想在事务外直发的调用代码必须建立事务边界。
+- `DurableEventPublisher.publish` 从调用方视角要求活动事务；原本想在事务外直发的调用代码必须建立事务边界。
 - `@Published` 事件类成为 wire contract，字段演进必须遵循 schema 兼容纪律。
 - 唯一键切换后无法安全回滚到只按 `event_id` 唯一的旧写入模型。
 - LOCAL_FIRST 不提供业务编排顺序；误把它当“本地成功后再远端”会产生错误预期。

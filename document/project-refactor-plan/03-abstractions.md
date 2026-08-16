@@ -221,12 +221,12 @@ public interface EventTypeRegistry {
 type/version/topic 契约，schema 演进继续复用 §5 的 `EventTypeRegistry + EventUpgrader`。
 
 ```java
-public interface EventBus {
-    void publish(EventData<? extends DomainEvent> event);
+public interface DurableEventPublisher {
+    void publish(DomainEventEnvelope<? extends DomainEvent> event);
 }
 
 public interface DeliveryPlanner {
-    List<OutboxDelivery> plan(EventData<? extends DomainEvent> event);
+    List<OutboxDelivery> plan(DomainEventEnvelope<? extends DomainEvent> event);
 }
 
 public interface EventBusImplementation {
@@ -235,14 +235,14 @@ public interface EventBusImplementation {
 }
 
 public interface ReceivedEventRepository {
-    void save(EventData<? extends DomainEvent> event, String consumerId);
+    void save(DomainEventEnvelope<? extends DomainEvent> event, String consumerId);
     boolean exists(String consumerId, String eventId);
 }
 ```
 
-- `publish` 必须在活动事务内；planner 生成的所有通道行随调用方事务提交/回滚。
+- `DurableEventPublisher.publish` 必须在活动事务内；planner 生成的所有通道行随调用方事务提交/回滚。
 - `OutboxDelivery` 固化 channel/target/topic/partition/type/version；提交后发布与补偿都只读快照。
-- broker 元数据由继承 `EventData<T>` 的中性 `ReceivedEventEnvelope<T extends DomainEvent>` 承载。
+- broker 元数据由实现 `DomainEventEnvelope<T>` 的中性 `ReceivedEventEnvelope<T extends DomainEvent>` 承载。
 - api/core `IntegrationEvent`、`IntegrationEventData`、Integration handler/consumer/invoker 和双总线接口
   全部在 U5 直接删除，无 shim。
 - `LOCAL_FIRST` 的两条腿共享 `(consumerId,eventId)` receipt，但不建立跨通道顺序屏障。

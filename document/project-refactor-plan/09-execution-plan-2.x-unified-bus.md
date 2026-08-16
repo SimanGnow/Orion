@@ -4,7 +4,7 @@
 > 权威裁决：[ADR-0008](./adr/0008-unified-event-model-and-bus.md)
 > 设计基线：[`../../docs/superpowers/specs/2026-07-30-unified-event-bus-merge-kickoff-design.md`](../../docs/superpowers/specs/2026-07-30-unified-event-bus-merge-kickoff-design.md)
 > 迁移指南：[`migration/2.3-unified-event-bus-upgrade.md`](./migration/2.3-unified-event-bus-upgrade.md)
-> 状态：**U0、U1、U3、U4、U2、U5、U6-S1、U6-S1b 已验收；U6-S2～S4 与 U7 待执行**
+> 状态：**U0、U1、U3、U4、U2、U5、U6-S1、U6-S1b 已验收；U6-S2 行为验收通过、历史 TDD 门禁未满足并已登记；U6-S3、U6-S4a～S4b 与 U7 待执行**
 > 版本策略：2.2 为 SR 退役终点；本计划在 **2.3 破坏性窗口**执行。U5/U6 收口期间仅保留明确登记的短命 `@Deprecated(forRemoval = true)` 兼容声明，窗口关闭后终态零 Deprecated、零 Integration 兼容面。
 
 ---
@@ -327,6 +327,14 @@ U6-S1、U5 已验收。
 本切片不修改数据库 schema/Flyway、Outbox 状态机、`OutboxFindNextRetry`、broker wire 字段、
 `LOCAL_FIRST`/receipt 激活或 U5 EventBus 兼容窗口行为。
 
+### 影响文件
+
+- `orion-api`：以 `DomainEventEnvelope` 替换并删除旧 `EventData` API
+- `orion-core` / `orion-event-core`：事件存储、派发、planner、快照与 receipt 公共签名
+- `orion-jpa` / `orion-outbox-core` / `orion-outbox-jpa`：持久化 wrapper、mapper、reader/writer 与批处理
+- `orion-spring` / in-memory EventBus / starter 与 Redis、Kafka 相关测试：调用边界和测试 fixture
+- `orion-integration-test`、U6-S2 设计/计划、架构摘要、验收记录与索引
+
 ### 验收
 
 - `DomainEventEnvelope<T extends DomainEvent>` 是唯一活动的 `orion-api` 事件数据契约，声明
@@ -348,42 +356,117 @@ U6-S1、U6-S1b、U5 已验收。
 - [`2026-08-06-u6-domain-event-envelope-convergence-design.md`](../../docs/superpowers/specs/2026-08-06-u6-domain-event-envelope-convergence-design.md)
 - [`2026-08-06-u6-domain-event-envelope-convergence.md`](../../docs/superpowers/plans/2026-08-06-u6-domain-event-envelope-convergence.md)
 
-## U6 · LOCAL_FIRST 安全开闸（2～3 天）
+## U6-S3 · LOCAL/broker 共享 receipt 执行内核（2～3 天）
 
 ### 范围
 
-让 LOCAL 与 DISTRIBUTED 两腿共享精确 consumerId 的 receipt check-and-record；本地派发与 receipt 写入在
-同一事务；两腿使用同一 handler 注册面；缺少 repository 时启动失败。启用 `origin_consumer_id` 快照用于
-诊断，并在安全前置全部满足后解除 LOCAL_FIRST gate。
+抽取 LOCAL 与 broker 共用的 receipt-aware 执行内核，以精确 `(consumerId,eventId)` 执行
+`exists → saveAndFlush → dispatch`。broker 腿保留 payload handler 后执行 broker-only envelope handler；
+LOCAL_FIRST 本地腿把完整 EventExchange/filter 链包进 receipt 事务，普通 LOCAL 行为不变。
+
+每条派发使用独立 `REQUIRES_NEW` receipt/handler 事务：失败时 receipt 与同库业务副作用一起回滚，外层
+Outbox 状态机仍可把该通道标为 FAILED 并继续另一通道。S3 保持启动与动态 publish 两个 LOCAL_FIRST gate
+关闭，不启用 origin 写入，不删除兼容 API。
 
 ### 影响文件
 
-- 统一 handler registrar/invoker
-- starter-JPA receipt-aware 本地派发装配
-- `PublishedEventContractValidator` / capability gate
-- Outbox planner 的 `origin_consumer_id`
-- LocalFirst 顺序反例、失败兜底与异 consumerId IT
+- `orion-event-core`：receipt-aware executor 端口、共享 `EventHandlerRegistry` 边界
+- `orion-spring`：事务执行器、`ReceivedEventHandlerInvoker`
+- `orion-outbox-core` / `orion-outbox-jpa`：LOCAL 快照派发与装配
+- `orion-integration-test`：MySQL receipt 回滚、并发仲裁与 closed-gate IT
 
 ### 验收
 
-- 本地先到：本地处理并记 receipt，同服务 broker 腿跳过。
-- broker 先到：broker 处理并记 receipt，本地腿后到跳过。
-- 本地终态失败且无 receipt：远端仍处理；不同 consumerId 的兄弟服务仍处理。
-- 仅凭 origin header 不得跳过；无 repository/注册面不一致时启动失败。
-- 不存在跨通道父子状态或远端等待本地成功的实现。
+- 公共算法在 handler 前完成唯一键仲裁；已有 receipt 时不进入任何 handler。
+- broker payload/envelope handler 顺序不变；LOCAL_FIRST 本地腿仍经过完整 filter 链。
+- handler 失败回滚 receipt 与同库副作用，LOCAL Outbox 行可独立进入 FAILED；并发败者不执行 handler。
+- 普通 LOCAL、DISTRIBUTED、补偿与 AFTER_COMMIT 既有语义不变。
+- 启动扫描和动态 publish 仍在任何 Outbox 写入前拒绝 LOCAL_FIRST。
 
 ### 依赖
 
-U5；receipt 仓储、统一注册面与双通道快照全部在场。
-
-U5/U6 兼容窗口关闭时，删除 `EventBus` 接口、`EventBusConfig.eventBus()` bean 和
-`EventPublisherListener` 两个旧构造器，并移除本批次新增的四处 `@Deprecated(forRemoval = true)` 标记；
-该删除是 U6 的终态门禁，不得将兼容标记长期保留。
+U6-S2 review Gate 0 已由 `9adb4fe` 固化；U6-S2 行为验收通过且历史 TDD 门禁未满足并已如实登记；
+U4、U5、U6-S1/S1b 已验收。
 
 ### 参考
 
-- ADR-0008 §2.7
-- 立项设计 §5.5 / §9-j
+- [`2026-08-12-u6-local-first-safe-activation-design.md`](../../docs/superpowers/specs/2026-08-12-u6-local-first-safe-activation-design.md)
+- [`2026-08-12-u6-local-first-safe-activation.md`](../../docs/superpowers/plans/2026-08-12-u6-local-first-safe-activation.md)
+- ADR-0008 §2.7 / U4 receipt 设计 §7～§10
+
+## U6-S4a · LOCAL_FIRST 安全能力与正式开闸（2～3 天）
+
+### 范围
+
+由 starter-JPA 根据唯一 broker、receipt repository、receipt executor、有效 consumerId 和共享 handler registry
+组装默认 fail-closed 的 `LocalFirstDeliveryCapability`。启动 validator 与动态 publisher 共用该能力；前置全部
+满足后才允许 planner 生成 LOCAL/DISTRIBUTED 两行，并把同一精确 consumerId 冻结到两行
+`origin_consumer_id`。
+
+`ReceivedEventHandler` 继续是 broker-only 平面；绑定 LOCAL_FIRST 时在注册点确定性失败。origin 只用于诊断
+和识别 receipt-aware 本地快照，任何重复判断仍只查询持久化 receipt。
+
+### 影响文件
+
+- `orion-event-core`：LOCAL_FIRST capability、planner 与快照 identity
+- `orion-spring`：动态 publish gate、broker-only 注册限制
+- starter-core / starter-JPA：启动 gate、能力与 consumerId 装配
+- JPA/Redis/Kafka mapper 与 fidelity 测试
+- `orion-integration-test`：启动矩阵、双通道顺序/失败/异 consumerId 真容器 IT
+
+### 验收
+
+- LOCAL_FIRST 在调用方事务中原子写入 LOCAL+DISTRIBUTED 两行，rollback 两行全撤销。
+- 本地先到、broker 先到均只执行同 consumer payload handler 一次；不同 consumerId 各处理一次。
+- 本地终态失败无 receipt 时远端仍处理；两行状态独立，无跨通道父子/等待屏障。
+- origin 从数据库到 Redis/Kafka wire 保真；仅有相同 origin、没有 receipt 时不得跳过。
+- 缺 broker/repository/executor/有效 consumerId/共享注册面，或存在 LOCAL_FIRST broker-only binding 时启动失败；
+  动态未扫描事件也在 SQL 前失败。
+- LOCAL-only 无 broker 应用与 DISTRIBUTED 异步投影不受影响。
+
+### 依赖
+
+U6-S3 已验收；目标数据库部署 LOCAL_FIRST 前已按迁移指南完成 U2/V062。
+
+### 参考
+
+- [`2026-08-12-u6-local-first-safe-activation-design.md`](../../docs/superpowers/specs/2026-08-12-u6-local-first-safe-activation-design.md)
+- [`2026-08-12-u6-local-first-safe-activation.md`](../../docs/superpowers/plans/2026-08-12-u6-local-first-safe-activation.md)
+- ADR-0008 §2.7 / kickoff 设计 §5.5
+
+## U6-S4b · EventBus 兼容窗口终结（1 天）
+
+### 范围
+
+U5/U6 兼容窗口关闭时，删除 `EventBus` 接口、`EventBusConfig.eventBus()` bean 和
+`EventPublisherListener` 两个旧构造器，并移除本批次新增的四处 `@Deprecated(forRemoval = true)` 标记；
+终态发布端口只保留 `DurableEventPublisher`。本切片不再修改 LOCAL_FIRST 行为，不改 adapter 模块/类名。
+
+### 影响文件
+
+- `orion-event-core`：删除旧 `EventBus` FQN
+- starter-core / `orion-spring`：删除兼容 bean 与构造器
+- `orion-integration-test`：EventBus 退役守卫与零 Deprecated manifest
+- ADR-0008、03-abstractions、2.3 migration guide：将唯一生产发布端口统一表述为 `DurableEventPublisher`
+- 受影响的构造/装配测试与 acceptance 索引
+
+### 验收
+
+- 旧 EventBus 源文件、运行时 FQN、生产 import 和三个兼容载体全部不存在。
+- 生产源码 `@Deprecated` 清单为空；U4/U5/U6 退役守卫通过。
+- `DurableEventPublisher`、`EventDispatcher`、`InMemoryEventBus` 与 Redis/Kafka 适配器行为不变。
+- 全 Reactor 在项目 JDK 21 下通过。
+
+### 依赖
+
+U6-S4a 已验收。
+
+### 参考
+
+- ADR-0008 §2.7 / §2.8
+- ADR-0008 §2.3、03-abstractions §4、2.3 migration guide（终态入口术语回写）
+- [U5 EventBus 兼容窗口设计](../../docs/superpowers/specs/2026-08-03-u5-eventbus-retirement-design.md)
+- [`2026-08-12-u6-local-first-safe-activation-design.md`](../../docs/superpowers/specs/2026-08-12-u6-local-first-safe-activation-design.md)
 
 ---
 

@@ -322,10 +322,10 @@ DomainEventBatchProcessor 现在只创建领域数据包装、持久化 DOMAIN O
 - `orion-event-core` 的 `EventBus` 是单一门面，`DeliveryPlanner` 在活动事务内生成
   LOCAL/DISTRIBUTED per-channel Outbox 快照；
 - Redis/Kafka 实现中性 `EventBusImplementation.publish(OutboxDelivery)`，不再绑定 Integration payload；
-- broker 消费使用继承 `EventData<T>` 的中性 `ReceivedEventEnvelope<T extends DomainEvent>`，
+- broker 消费使用实现 `DomainEventEnvelope<T>` 的中性 `ReceivedEventEnvelope<T extends DomainEvent>`，
   本地与远端命中统一 handler 注册面；
 - `ReceivedEventRepository` 仍是 JPA receipt 端口，但 save 入参改为
-  `EventData<? extends DomainEvent>`；表和 `(consumer_id,event_id)` 唯一语义不变；
+  `DomainEventEnvelope<? extends DomainEvent>`；表和 `(consumer_id,event_id)` 唯一语义不变；
 - `orion-spring` 的双 committed-event/listener 合为单路径；无 broker、无事务和 LOCAL_FIRST 缺 receipt
   均 fail-fast；
 - Projection SPI、checkpoint、Redis/Kafka 失败闭环与单 broker 互斥不因总线合并改变。
