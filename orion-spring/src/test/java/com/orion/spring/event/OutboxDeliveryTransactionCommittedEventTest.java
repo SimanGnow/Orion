@@ -176,7 +176,7 @@ class OutboxDeliveryTransactionCommittedEventTest {
     private static OutboxDelivery delivery(OutboxDeliveryKey key) {
         TestEvent event = new TestEvent(key.eventId(), "aggregate-" + key.eventId(), RAISED_AT);
         return new OutboxDelivery(
-                new TestEventData(event.getId(), event, RAISED_AT),
+                new TestEventEnvelope(event.getId(), event, RAISED_AT),
                 key.channel(),
                 key.channel() == Channel.DISTRIBUTED ? "kafka" : null,
                 key.channel() == Channel.DISTRIBUTED ? "orders.topic" : null,
@@ -203,7 +203,7 @@ class OutboxDeliveryTransactionCommittedEventTest {
         }
     }
 
-    private record TestEventData(String eventId, DomainEvent payload, Instant timestamp)
+    private record TestEventEnvelope(String eventId, DomainEvent payload, Instant timestamp)
             implements DomainEventEnvelope<DomainEvent> {
         @Override
         public String getEventId() {

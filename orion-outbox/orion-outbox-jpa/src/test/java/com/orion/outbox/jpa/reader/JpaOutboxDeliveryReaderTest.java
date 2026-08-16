@@ -138,7 +138,7 @@ class JpaOutboxDeliveryReaderTest {
     private static OutboxDelivery delivery(String eventId, Channel channel) {
         TestEvent event = new TestEvent(eventId);
         return new OutboxDelivery(
-                new TestEventData(eventId, event),
+                new TestEventEnvelope(eventId, event),
                 channel,
                 channel == Channel.DISTRIBUTED ? "kafka" : null,
                 channel == Channel.DISTRIBUTED ? "stored.topic" : null,
@@ -160,7 +160,7 @@ class JpaOutboxDeliveryReaderTest {
         }
     }
 
-    private record TestEventData(String eventId, DomainEvent payload) implements DomainEventEnvelope<DomainEvent> {
+    private record TestEventEnvelope(String eventId, DomainEvent payload) implements DomainEventEnvelope<DomainEvent> {
         @Override
         public String getEventId() {
             return eventId;

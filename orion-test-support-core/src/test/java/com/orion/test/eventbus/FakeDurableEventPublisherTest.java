@@ -14,12 +14,12 @@ class FakeDurableEventPublisherTest {
     private static final Instant RAISED_AT = Instant.parse("2026-08-03T00:00:00Z");
 
     @Test
-    void recordsSingleAndBatchPublishesAsSeparateEventDataBatches() {
+    void recordsSingleAndBatchPublishesAsSeparateEnvelopeBatches() {
         FakeDurableEventPublisher publisher = new FakeDurableEventPublisher();
         TestEvent first = new TestEvent("event-1", RAISED_AT);
         TestEvent second = new TestEvent("event-2", RAISED_AT);
-        TestEventData firstData = new TestEventData(first.getId(), first, RAISED_AT);
-        TestEventData secondData = new TestEventData(second.getId(), second, RAISED_AT);
+        TestEventEnvelope firstData = new TestEventEnvelope(first.getId(), first, RAISED_AT);
+        TestEventEnvelope secondData = new TestEventEnvelope(second.getId(), second, RAISED_AT);
 
         publisher.publish(this, firstData);
         publisher.publishAll(this, List.of(firstData, secondData));
@@ -43,7 +43,7 @@ class FakeDurableEventPublisherTest {
         }
     }
 
-    private record TestEventData(String eventId, TestEvent payload, Instant timestamp)
+    private record TestEventEnvelope(String eventId, TestEvent payload, Instant timestamp)
             implements DomainEventEnvelope<TestEvent> {
 
         @Override

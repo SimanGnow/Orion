@@ -191,7 +191,7 @@ class OutboxDeliveryAfterCommitListenerIT {
     private static OutboxDelivery delivery(String eventId) {
         StoredEvent payload = new StoredEvent(eventId, "aggregate-" + eventId, RAISED_AT);
         return new OutboxDelivery(
-                new StoredEventData(eventId, payload, RAISED_AT),
+                new StoredEventEnvelope(eventId, payload, RAISED_AT),
                 Channel.DISTRIBUTED,
                 "kafka",
                 "original.topic",
@@ -218,7 +218,7 @@ class OutboxDeliveryAfterCommitListenerIT {
         }
     }
 
-    private record StoredEventData(String eventId, DomainEvent payload, Instant timestamp)
+    private record StoredEventEnvelope(String eventId, DomainEvent payload, Instant timestamp)
             implements DomainEventEnvelope<DomainEvent> {
         @Override
         public String getEventId() {

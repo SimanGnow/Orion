@@ -21,7 +21,7 @@ class PublishedEventEnvelopeTest {
     @Test
     void copiesEveryCanonicalWireFieldFromTheSnapshot() {
         WireEvent payload = new WireEvent("event-wire", "aggregate-wire", "approved-value");
-        WireEventData eventData = new WireEventData(payload.getId(), payload, TIMESTAMP);
+        WireEventEnvelope eventData = new WireEventEnvelope(payload.getId(), payload, TIMESTAMP);
         OutboxDelivery delivery = new OutboxDelivery(
                 eventData,
                 Channel.DISTRIBUTED,
@@ -87,23 +87,23 @@ class PublishedEventEnvelopeTest {
 
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> PublishedEventEnvelope.from(copy(valid, Channel.DISTRIBUTED,
-                        new WireEventData(valid.eventData().getEventId(), null, TIMESTAMP),
+                        new WireEventEnvelope(valid.eventData().getEventId(), null, TIMESTAMP),
                         valid.transportTarget(), valid.topic(), valid.partitionKey(), valid.eventType(),
                         valid.schemaVersion()), "kafka"))
                 .withMessageContaining("payload");
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> PublishedEventEnvelope.from(copy(valid, Channel.DISTRIBUTED,
-                        new WireEventData(" ", payload, TIMESTAMP), valid.transportTarget(), valid.topic(),
+                        new WireEventEnvelope(" ", payload, TIMESTAMP), valid.transportTarget(), valid.topic(),
                         valid.partitionKey(), valid.eventType(), valid.schemaVersion()), "kafka"))
                 .withMessageContaining("eventId");
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> PublishedEventEnvelope.from(copy(valid, Channel.DISTRIBUTED,
-                        new WireEventData("different-id", payload, TIMESTAMP), valid.transportTarget(),
+                        new WireEventEnvelope("different-id", payload, TIMESTAMP), valid.transportTarget(),
                         valid.topic(), valid.partitionKey(), valid.eventType(), valid.schemaVersion()), "kafka"))
                 .withMessageContaining("payload.getId");
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> PublishedEventEnvelope.from(copy(valid, Channel.DISTRIBUTED,
-                        new WireEventData(payload.getId(), payload, null), valid.transportTarget(), valid.topic(),
+                        new WireEventEnvelope(payload.getId(), payload, null), valid.transportTarget(), valid.topic(),
                         valid.partitionKey(), valid.eventType(), valid.schemaVersion()), "kafka"))
                 .withMessageContaining("timestamp");
     }
@@ -142,7 +142,7 @@ class PublishedEventEnvelopeTest {
     private static OutboxDelivery validDelivery(String target) {
         WireEvent payload = new WireEvent("event-wire", "aggregate-wire", "approved-value");
         return new OutboxDelivery(
-                new WireEventData(payload.getId(), payload, TIMESTAMP),
+                new WireEventEnvelope(payload.getId(), payload, TIMESTAMP),
                 Channel.DISTRIBUTED,
                 target,
                 "approved.topic",
@@ -194,7 +194,7 @@ class PublishedEventEnvelopeTest {
         }
     }
 
-    private record WireEventData(String eventId, WireEvent payload, Instant timestamp)
+    private record WireEventEnvelope(String eventId, WireEvent payload, Instant timestamp)
             implements DomainEventEnvelope<WireEvent> {
         @Override
         public String getEventId() {

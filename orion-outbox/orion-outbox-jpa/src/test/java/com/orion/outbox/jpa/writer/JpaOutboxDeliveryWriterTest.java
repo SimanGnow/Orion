@@ -148,7 +148,7 @@ class JpaOutboxDeliveryWriterTest {
         TransactionSynchronizationManager.setActualTransactionActive(true);
         LocalFirstTestEvent event = new LocalFirstTestEvent("event-local-first", "aggregate-1", RAISED_AT);
         List<OutboxDelivery> deliveries = new DefaultDeliveryPlanner("kafka")
-                .plan(new TestEventData(event.getId(), event, event.getRaisedAt()));
+                .plan(new TestEventEnvelope(event.getId(), event, event.getRaisedAt()));
 
         writer.appendAll(deliveries);
 
@@ -178,7 +178,7 @@ class JpaOutboxDeliveryWriterTest {
 
     private static OutboxDelivery delivery(String eventId, Channel channel) {
         TestEvent event = new TestEvent(eventId, "aggregate-1", RAISED_AT);
-        DomainEventEnvelope<DomainEvent> eventData = new TestEventData(eventId, event, RAISED_AT);
+        DomainEventEnvelope<DomainEvent> eventData = new TestEventEnvelope(eventId, event, RAISED_AT);
         return new OutboxDelivery(
                 eventData,
                 channel,
@@ -236,7 +236,7 @@ class JpaOutboxDeliveryWriterTest {
         }
     }
 
-    private record TestEventData(String eventId, DomainEvent payload, Instant timestamp)
+    private record TestEventEnvelope(String eventId, DomainEvent payload, Instant timestamp)
             implements DomainEventEnvelope<DomainEvent> {
         @Override
         public String getEventId() {

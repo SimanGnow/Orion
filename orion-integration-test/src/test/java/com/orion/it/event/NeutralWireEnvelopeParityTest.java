@@ -22,7 +22,7 @@ class NeutralWireEnvelopeParityTest {
         PureDomainEvent payload = new PureDomainEvent(
                 "event-parity", "aggregate-parity", RAISED_AT, "confirmed");
         OutboxDelivery delivery = new OutboxDelivery(
-                new TestEventData(payload.getId(), payload, payload.getRaisedAt()),
+                new TestEventEnvelope(payload.getId(), payload, payload.getRaisedAt()),
                 Channel.DISTRIBUTED,
                 "redis",
                 "orders.parity",
@@ -87,7 +87,7 @@ class NeutralWireEnvelopeParityTest {
         }
     }
 
-    private record TestEventData(String eventId, DomainEvent payload, Instant timestamp)
+    private record TestEventEnvelope(String eventId, DomainEvent payload, Instant timestamp)
             implements DomainEventEnvelope<DomainEvent> {
         @Override
         public String getEventId() {

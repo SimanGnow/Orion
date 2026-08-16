@@ -78,7 +78,7 @@ class RedisNeutralPublisherFidelityIT {
         RedisFidelityEvent payload = new RedisFidelityEvent(
                 "event-redis-fidelity", "aggregate-redis", RAISED_AT, "accepted");
         OutboxDelivery delivery = new OutboxDelivery(
-                new TestEventData(payload.getId(), payload, payload.getRaisedAt()),
+                new TestEventEnvelope(payload.getId(), payload, payload.getRaisedAt()),
                 Channel.DISTRIBUTED,
                 "redis",
                 TOPIC,
@@ -137,7 +137,7 @@ class RedisNeutralPublisherFidelityIT {
         }
     }
 
-    private record TestEventData(String eventId, DomainEvent payload, Instant timestamp)
+    private record TestEventEnvelope(String eventId, DomainEvent payload, Instant timestamp)
             implements DomainEventEnvelope<DomainEvent> {
         @Override
         public String getEventId() {

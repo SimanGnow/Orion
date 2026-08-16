@@ -29,7 +29,7 @@ class DefaultDeliveryPlannerTest {
     @Test
     void distributedProducesOneCompleteDistributedSnapshot() {
         DistributedEvent payload = new DistributedEvent("event-distributed", "aggregate-3");
-        TestEventData eventData = new TestEventData(payload.getId(), payload, payload.getRaisedAt());
+        TestEventEnvelope eventData = new TestEventEnvelope(payload.getId(), payload, payload.getRaisedAt());
 
         List<OutboxDelivery> deliveries = new DefaultDeliveryPlanner("kafka").plan(eventData);
 
@@ -48,7 +48,7 @@ class DefaultDeliveryPlannerTest {
     @Test
     void localFirstProducesOrderedLocalAndDistributedSnapshots() {
         LocalFirstEvent payload = new LocalFirstEvent("event-local-first", "aggregate-4");
-        TestEventData eventData = new TestEventData(payload.getId(), payload, payload.getRaisedAt());
+        TestEventEnvelope eventData = new TestEventEnvelope(payload.getId(), payload, payload.getRaisedAt());
 
         List<OutboxDelivery> deliveries = new DefaultDeliveryPlanner("redis").plan(eventData);
 
@@ -76,7 +76,7 @@ class DefaultDeliveryPlannerTest {
 
     @Test
     void nullPayloadFailsBeforeMetadataResolution() {
-        TestEventData eventData = new TestEventData("event-null-payload", null, RAISED_AT);
+        TestEventEnvelope eventData = new TestEventEnvelope("event-null-payload", null, RAISED_AT);
 
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> new DefaultDeliveryPlanner(null).plan(eventData))
@@ -86,7 +86,7 @@ class DefaultDeliveryPlannerTest {
     @Test
     void nullTimestampFailsBeforePlanning() {
         PlainEvent payload = new PlainEvent("event-null-time", "aggregate-time");
-        TestEventData eventData = new TestEventData(payload.getId(), payload, null);
+        TestEventEnvelope eventData = new TestEventEnvelope(payload.getId(), payload, null);
 
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> new DefaultDeliveryPlanner(null).plan(eventData))
@@ -96,7 +96,7 @@ class DefaultDeliveryPlannerTest {
     @Test
     void blankEventIdFailsBeforePlanning() {
         PlainEvent payload = new PlainEvent(" ", "aggregate-blank-event");
-        TestEventData eventData = new TestEventData(" ", payload, RAISED_AT);
+        TestEventEnvelope eventData = new TestEventEnvelope(" ", payload, RAISED_AT);
 
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> new DefaultDeliveryPlanner(null).plan(eventData))
@@ -106,7 +106,7 @@ class DefaultDeliveryPlannerTest {
     @Test
     void envelopeAndPayloadEventIdsMustMatch() {
         PlainEvent payload = new PlainEvent("payload-id", "aggregate-id");
-        TestEventData eventData = new TestEventData("envelope-id", payload, RAISED_AT);
+        TestEventEnvelope eventData = new TestEventEnvelope("envelope-id", payload, RAISED_AT);
 
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> new DefaultDeliveryPlanner(null).plan(eventData))
@@ -116,7 +116,7 @@ class DefaultDeliveryPlannerTest {
     @Test
     void distributedRequiresNonBlankTransportTarget() {
         DistributedEvent payload = new DistributedEvent("event-no-target", "aggregate-target");
-        TestEventData eventData = new TestEventData(payload.getId(), payload, RAISED_AT);
+        TestEventEnvelope eventData = new TestEventEnvelope(payload.getId(), payload, RAISED_AT);
 
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> new DefaultDeliveryPlanner(null).plan(eventData))
@@ -156,14 +156,14 @@ class DefaultDeliveryPlannerTest {
     }
 
     private static void assertInvalidDistributedContract(BaseEvent payload, String messagePart) {
-        TestEventData eventData = new TestEventData(payload.getId(), payload, RAISED_AT);
+        TestEventEnvelope eventData = new TestEventEnvelope(payload.getId(), payload, RAISED_AT);
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> new DefaultDeliveryPlanner("kafka").plan(eventData))
                 .withMessageContaining(messagePart);
     }
 
     private static void assertLocalPlan(BaseEvent payload) {
-        TestEventData eventData = new TestEventData(payload.getId(), payload, payload.getRaisedAt());
+        TestEventEnvelope eventData = new TestEventEnvelope(payload.getId(), payload, payload.getRaisedAt());
 
         List<OutboxDelivery> deliveries = new DefaultDeliveryPlanner(null).plan(eventData);
 
@@ -277,7 +277,7 @@ class DefaultDeliveryPlannerTest {
         }
     }
 
-    private record TestEventData(String eventId, DomainEvent payload, Instant timestamp)
+    private record TestEventEnvelope(String eventId, DomainEvent payload, Instant timestamp)
             implements DomainEventEnvelope<DomainEvent> {
 
         @Override

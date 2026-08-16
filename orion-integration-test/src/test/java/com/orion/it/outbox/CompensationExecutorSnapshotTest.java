@@ -121,7 +121,7 @@ class CompensationExecutorSnapshotTest {
     private static OutboxDelivery delivery(OutboxDeliveryKey key) {
         TestEvent payload = new TestEvent(key.eventId(), "aggregate-" + key.eventId(), RAISED_AT);
         return new OutboxDelivery(
-                new TestEventData(key.eventId(), payload, RAISED_AT),
+                new TestEventEnvelope(key.eventId(), payload, RAISED_AT),
                 key.channel(),
                 key.channel() == Channel.DISTRIBUTED ? "kafka" : null,
                 key.channel() == Channel.DISTRIBUTED ? "stored.topic" : null,
@@ -186,7 +186,7 @@ class CompensationExecutorSnapshotTest {
         }
     }
 
-    private record TestEventData(String eventId, DomainEvent payload, Instant timestamp)
+    private record TestEventEnvelope(String eventId, DomainEvent payload, Instant timestamp)
             implements DomainEventEnvelope<DomainEvent> {
         @Override
         public String getEventId() {
