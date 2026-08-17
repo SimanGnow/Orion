@@ -21,7 +21,7 @@
 | Transaction implementation | new `orion-spring/.../receive/TransactionalReceiptAwareEventExecutor.java`; `ReceivedEventHandlerInvoker.java` |
 | LOCAL dispatch integration | `orion-outbox-core/.../DefaultOutboxChannelPublisher.java`; `orion-outbox-jpa/.../OutboxJpaAutoConfig.java` |
 | Capability and identity | new `orion-event-core/.../delivery/LocalFirstDeliveryCapability.java`; `OrionJpaStarterAutoConfig.java`; handler-registry topology accessors |
-| Startup/runtime gates | `PublishedEventContractValidator.java`, `EventTypeRegistryConfig.java`, `DefaultDurableEventPublisher.java`, `OrionJpaStarterDurablePublisherAutoConfig.java` |
+| Startup/runtime gates | `PublishedEventContractValidator.java`, `DefaultDurableEventPublisher.java`, `OrionJpaStarterDurablePublisherAutoConfig.java` |
 | Planning/origin | `DefaultDeliveryPlanner.java`, `OutboxDelivery.java` consumers and mapper/fidelity tests |
 | Broker-only guard | `ReceivedEventHandlerInvoker.java`, `AsyncProjectionRegistrar.java` and tests |
 | Compatibility retirement | delete `EventBus.java`; modify `EventBusConfig.java`, `EventPublisherListener.java`, retirement guards |
@@ -153,13 +153,17 @@ mvn -q -pl orion-integration-test -am \
 - Modify: `orion-event-bus-inmemory/src/main/java/com/orion/eventbus/inmemory/InMemoryEventBus.java`
 - Modify: `orion-spring/src/main/java/com/orion/spring/event/receive/ReceivedEventHandlerInvoker.java`
 - Modify: `orion-spring-boot-starter-jpa/src/main/java/com/orion/starter/jpa/OrionJpaStarterAutoConfig.java`
+- Create: `orion-spring-boot-starter-jpa/src/main/java/com/orion/starter/jpa/OrionJpaStarterReceiptInvokerAutoConfig.java`
+- Create: `orion-spring-boot-starter-jpa/src/main/java/com/orion/starter/jpa/OrionJpaStarterLocalFirstCapabilityAutoConfig.java`
+- Modify: `orion-outbox-core/src/main/java/com/orion/outbox/core/service/DefaultOutboxChannelPublisher.java`
+- Modify: `orion-outbox/orion-outbox-jpa/src/main/java/com/orion/outbox/jpa/config/OutboxJpaAutoConfig.java`
 - Create: `orion-integration-test/src/test/java/com/orion/it/event/LocalFirstCapabilityAutoConfigIT.java`
 
-- [ ] Add RED contexts for missing broker, repository, receipt executor, valid identity, and shared registry proof.
-- [ ] Expose read-only registry identity from the default local and broker dispatch topology; do not expose mutable handler maps.
-- [ ] Assemble one immutable capability in starter-JPA. Missing/ambiguous prerequisites produce disabled capability with a precise reason, not eager failure for applications that never declare LOCAL_FIRST.
-- [ ] Treat null/blank/`__default__` as invalid only for LOCAL_FIRST; preserve DISTRIBUTED compatibility.
-- [ ] Re-run the capability matrix and LOCAL-only/DISTRIBUTED startup regression.
+- [x] Add RED contexts for missing broker, repository, receipt executor, valid identity, and shared registry proof.
+- [x] Expose read-only registry identity from the default local and broker dispatch topology; do not expose mutable handler maps.
+- [x] Assemble one immutable capability in starter-JPA. Missing/ambiguous prerequisites produce disabled capability with a precise reason, not eager failure for applications that never declare LOCAL_FIRST.
+- [x] Treat null/blank/`__default__` as invalid only for LOCAL_FIRST; preserve DISTRIBUTED compatibility.
+- [x] Re-run the capability matrix and LOCAL-only/DISTRIBUTED startup regression.
 
 ### Task 7: Reject broker-only LOCAL_FIRST bindings deterministically
 
@@ -169,25 +173,26 @@ mvn -q -pl orion-integration-test -am \
 - Modify: `orion-spring/src/test/java/com/orion/spring/event/projection/AsyncProjectionRegistrarNeutralTest.java`
 - Modify: `orion-spring/src/test/java/com/orion/spring/event/receive/ReceivedEventHandlerInvokerTest.java`
 
-- [ ] Add RED for direct and projection-based broker-only registration against a LOCAL_FIRST payload.
-- [ ] Reject at registration time by inspecting the exact event class `@Published` delivery.
-- [ ] Keep DISTRIBUTED envelope handlers and projections green.
-- [ ] Do not rely on bean callback order for this safety rule.
+- [x] Add RED for direct and projection-based broker-only registration against a LOCAL_FIRST payload.
+- [x] Reject at registration time by inspecting the exact event class `@Published` delivery.
+- [x] Keep DISTRIBUTED envelope handlers and projections green.
+- [x] Do not rely on bean callback order for this safety rule.
 
 ### Task 8: Activate startup and runtime gates from the same capability
 
 **Files:**
 - Modify: `orion-spring-boot-starter-core/src/main/java/com/orion/starter/autoconfigure/PublishedEventContractValidator.java`
-- Modify: `orion-spring-boot-starter-core/src/main/java/com/orion/starter/autoconfigure/EventTypeRegistryConfig.java`
 - Modify: `orion-spring/src/main/java/com/orion/spring/event/DefaultDurableEventPublisher.java`
 - Modify: `orion-spring-boot-starter-jpa/src/main/java/com/orion/starter/jpa/OrionJpaStarterDurablePublisherAutoConfig.java`
-- Modify: validator and publisher tests
+- Modify: `orion-integration-test/src/test/java/com/orion/it/event/PublishedEventContractValidatorIT.java`
+- Create: `orion-integration-test/src/test/java/com/orion/it/event/LocalFirstDisabledCapabilityJpaIT.java`
+- Create: `orion-spring/src/test/java/com/orion/spring/event/DefaultDurableEventPublisherTest.java`
 
-- [ ] Turn existing startup and dynamic LOCAL_FIRST rejection tests into RED expectations for capability-aware activation.
-- [ ] Startup: require enabled capability before accepting a scanned LOCAL_FIRST contract.
-- [ ] Runtime: require the same capability before planning and writing any dynamically supplied LOCAL_FIRST event.
-- [ ] Permit only the exact `{LOCAL,DISTRIBUTED}` pair for a declared LOCAL_FIRST event; keep arbitrary custom-planner dual rows rejected.
-- [ ] Confirm all disabled states fail before SQL.
+- [x] Turn existing startup and dynamic LOCAL_FIRST rejection tests into RED expectations for capability-aware activation.
+- [x] Startup: require enabled capability before accepting a scanned LOCAL_FIRST contract.
+- [x] Runtime: require the same capability before planning and writing any dynamically supplied LOCAL_FIRST event.
+- [x] Permit only the exact `{LOCAL,DISTRIBUTED}` pair for a declared LOCAL_FIRST event; keep arbitrary custom-planner dual rows rejected.
+- [x] Confirm all disabled states fail before SQL.
 
 ### Task 9: Persist origin on both snapshots and prove fidelity
 
@@ -195,26 +200,28 @@ mvn -q -pl orion-integration-test -am \
 - Modify: `orion-event-core/src/main/java/com/orion/event/core/delivery/DefaultDeliveryPlanner.java`
 - Modify: `orion-integration-test/src/test/java/com/orion/it/delivery/DefaultDeliveryPlannerTest.java`
 - Modify: `orion-outbox/orion-outbox-jpa/src/test/java/com/orion/outbox/jpa/writer/JpaOutboxDeliveryWriterTest.java`
-- Modify: `orion-outbox/orion-outbox-jpa/src/test/java/com/orion/outbox/jpa/service/JpaOutboxEventMapperTest.java`
-- Modify: Redis/Kafka fidelity tests
+- Modify: `orion-integration-test/src/test/java/com/orion/it/outbox/OutboxDeliveryWriterTransactionIT.java`
+- Modify: `orion-integration-test/src/test/java/com/orion/it/event/DistributedDomainEventOutboxIT.java`
+- Create: `orion-integration-test/src/test/java/com/orion/it/event/KafkaLocalFirstFidelityIT.java`
 
-- [ ] Add RED proving both LOCAL_FIRST rows carry the same exact consumerId while LOCAL and DISTRIBUTED origins remain null.
-- [ ] Inject capability identity into the planner and freeze it in both snapshots.
-- [ ] Prove JPA write/read and Redis/Kafka wire preserve the value.
-- [ ] Add a negative test: matching origin without receipt must still execute the handler.
+- [x] Add RED proving both LOCAL_FIRST rows carry the same exact consumerId while LOCAL and DISTRIBUTED origins remain null.
+- [x] Inject capability identity into the planner and freeze it in both snapshots.
+- [x] Prove JPA write/read and Redis/Kafka wire preserve the value.
+- [x] Add a negative test: matching origin without receipt must still execute the handler.
 
 ### Task 10: Run the full LOCAL_FIRST behavior matrix
 
 **Files:**
-- Extend: `orion-integration-test/src/test/java/com/orion/it/event/LocalFirstSharedReceiptIT.java`
-- Create Redis and Kafka LOCAL_FIRST fidelity ITs under `orion-integration-test`
+- Extend: `orion-integration-test/src/test/java/com/orion/it/event/DistributedDomainEventOutboxIT.java` for the MySQL/Redis matrix
+- Create: `orion-integration-test/src/test/java/com/orion/it/event/KafkaLocalFirstFidelityIT.java`
+- Reuse: `orion-integration-test/src/test/java/com/orion/it/event/LocalFirstSharedReceiptIT.java` for the U6-S3 receipt boundary
 
-- [ ] Prove atomic two-row write and caller rollback.
-- [ ] Prove local-first and broker-first arrival each execute same-consumer payload handlers once.
-- [ ] Prove local terminal failure leaves no receipt and remote processing succeeds.
-- [ ] Prove a sibling consumerId processes once despite origin from the publishing service.
-- [ ] Prove per-channel states remain independent and no parent/child wait exists.
-- [ ] Use real MySQL plus real Redis/Kafka; do not mock broker or uniqueness semantics.
+- [x] Prove atomic two-row write and caller rollback.
+- [x] Prove local-first and broker-first arrival each execute same-consumer payload handlers once.
+- [x] Prove local terminal failure leaves no receipt and remote processing succeeds.
+- [x] Prove a sibling consumerId processes once despite origin from the publishing service.
+- [x] Prove per-channel states remain independent and no parent/child wait exists.
+- [x] Use real MySQL plus real Redis/Kafka; do not mock broker or uniqueness semantics.
 
 ## Chunk 3: U6-S4b compatibility retirement
 
