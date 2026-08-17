@@ -30,13 +30,18 @@ class AsyncProjectionRegistrarNeutralTest {
     }
 
     @Test
-    void registersDistributedAndRecordsLocalFirstAsBrokerOnlyBindings() {
+    void registersDistributedAndRejectsLocalFirstBrokerOnlyBindings() {
         ReceivedEventHandlerInvoker invoker = invoker();
 
-        register(invoker, List.of(new DistributedProjection(), new LocalFirstProjection()));
+        register(invoker, List.of(new DistributedProjection()));
 
         assertThat(invoker.getEnvelopeHandlerEventTypes())
-                .containsExactlyInAnyOrder(DistributedEvent.class, LocalFirstEvent.class);
+                .containsExactly(DistributedEvent.class);
+        assertThatThrownBy(() -> register(invoker, List.of(new LocalFirstProjection())))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("异步投影")
+                .hasMessageContaining("LOCAL_FIRST")
+                .hasMessageContaining("broker-only");
     }
 
     @Test

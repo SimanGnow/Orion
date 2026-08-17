@@ -8,4 +8,13 @@ import com.orion.api.event.data.DomainEventEnvelope;
 public interface EventDispatcher {
 
     void dispatch(EventProcessingMode mode, DomainEventEnvelope<?> event);
+
+    /**
+     * 返回只用于拓扑一致性比较的不透明 handler 注册面身份。
+     *
+     * <p>默认值表示注册面不可证明；共享 {@link EventHandlerRegistry} 的实现应覆盖此方法并返回该注册表身份。</p>
+     */
+    default Object handlerRegistryIdentity() {
+        return this;
+    }
 }

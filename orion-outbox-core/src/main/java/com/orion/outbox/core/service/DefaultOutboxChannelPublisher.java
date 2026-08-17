@@ -37,6 +37,21 @@ public final class DefaultOutboxChannelPublisher implements OutboxChannelPublish
         this.receiptExecutor = receiptExecutor;
     }
 
+    /** 返回只用于 LOCAL_FIRST 拓扑一致性比较的不透明本地 dispatcher 身份。 */
+    public Object localDispatcherIdentity() {
+        return eventDispatcher;
+    }
+
+    /** 返回只用于 LOCAL_FIRST 拓扑一致性比较的不透明 broker publisher 身份。 */
+    public Object distributedPublisherIdentity() {
+        return distributedPublisher;
+    }
+
+    /** 返回只用于 LOCAL_FIRST 拓扑一致性比较的不透明 receipt executor 身份。 */
+    public Object receiptExecutorIdentity() {
+        return receiptExecutor;
+    }
+
     @Override
     public void publish(OutboxDelivery delivery) {
         if (delivery == null) {

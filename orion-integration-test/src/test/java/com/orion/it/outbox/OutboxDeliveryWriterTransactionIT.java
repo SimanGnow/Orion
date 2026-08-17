@@ -7,6 +7,7 @@ import com.orion.api.event.data.DomainEventEnvelope;
 import com.orion.core.outbox.OutboxEventEntity;
 import com.orion.event.core.delivery.Channel;
 import com.orion.event.core.delivery.DefaultDeliveryPlanner;
+import com.orion.event.core.delivery.LocalFirstDeliveryCapability;
 import com.orion.event.core.delivery.OutboxDelivery;
 import com.orion.event.core.delivery.OutboxDeliveryKey;
 import com.orion.event.core.registry.RegisteredEvent;
@@ -166,14 +167,34 @@ class OutboxDeliveryWriterTransactionIT {
     void localFirstPlanPersistsOneRowPerActualChannel() {
         LocalFirstTestEvent event = new LocalFirstTestEvent(
                 "event-local-first", "aggregate-1", RAISED_AT);
-        List<OutboxDelivery> plan = new DefaultDeliveryPlanner("kafka")
+        List<OutboxDelivery> plan = new DefaultDeliveryPlanner(
+                "kafka", LocalFirstDeliveryCapability.enabled("orders-consumer"))
                 .plan(new TestEventEnvelope(event.getId(), event, event.getRaisedAt()));
 
         transactions.executeWithoutResult(status -> writer.appendAll(plan));
 
         assertThat(repository.findAll()).hasSize(2);
-        assertThat(repository.findByEventIdAndChannel(event.getId(), Channel.LOCAL)).isNotNull();
-        assertThat(repository.findByEventIdAndChannel(event.getId(), Channel.DISTRIBUTED)).isNotNull();
+        assertThat(repository.findByEventIdAndChannel(event.getId(), Channel.LOCAL)
+                .getOriginConsumerId()).isEqualTo("orders-consumer");
+        assertThat(repository.findByEventIdAndChannel(event.getId(), Channel.DISTRIBUTED)
+                .getOriginConsumerId()).isEqualTo("orders-consumer");
+    }
+
+    @Test
+    void callerRollbackRemovesBothLocalFirstRowsForTheSameEvent() {
+        LocalFirstTestEvent event = new LocalFirstTestEvent(
+                "event-local-first-rollback", "aggregate-1", RAISED_AT);
+        List<OutboxDelivery> plan = new DefaultDeliveryPlanner(
+                "kafka", LocalFirstDeliveryCapability.enabled("orders-consumer"))
+                .plan(new TestEventEnvelope(event.getId(), event, event.getRaisedAt()));
+
+        transactions.executeWithoutResult(status -> {
+            writer.appendAll(plan);
+            status.setRollbackOnly();
+        });
+
+        assertThat(repository.findByEventIdAndChannel(event.getId(), Channel.LOCAL)).isNull();
+        assertThat(repository.findByEventIdAndChannel(event.getId(), Channel.DISTRIBUTED)).isNull();
     }
 
     @Test

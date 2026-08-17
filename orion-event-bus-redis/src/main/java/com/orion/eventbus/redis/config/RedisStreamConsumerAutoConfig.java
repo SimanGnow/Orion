@@ -40,14 +40,14 @@ import static org.springframework.data.redis.connection.stream.StreamOffset.crea
  *
  * <p><b>装配时序（2.1-C6c #13，镜像 Kafka K3-followup#2）</b>：类级
  * {@code @ConditionalOnBean(ReceivedEventConsumer)} 只能看到「已处理」的自动配置注册的 bean；
- * 该 bean 由 {@code OrionJpaStarterAutoConfig} 装配。故须 {@code afterName} 声明晚于它
+ * 该 bean 由 {@code OrionJpaStarterReceiptInvokerAutoConfig} 装配。故须 {@code afterName} 声明晚于它
  * （字符串引用，不引入 starter-jpa 模块依赖）——否则字母序 {@code com.orion.eventbus.redis} &lt;
  * {@code com.orion.starter.jpa} 使本类条件先求值，消费组件静默缺席（生产静默不消费）。
  * 回归守卫：{@code StarterRedisBootIT}（starter-redis，全量自动发现）。
  */
 @Slf4j
 @AutoConfiguration(after = OrionEventBusRedisAutoConfig.class,
-        afterName = "com.orion.starter.jpa.OrionJpaStarterAutoConfig")
+        afterName = "com.orion.starter.jpa.OrionJpaStarterReceiptInvokerAutoConfig")
 @ConditionalOnBean(ReceivedEventConsumer.class)
 @EnableScheduling
 @RequiredArgsConstructor

@@ -3,6 +3,7 @@ package com.orion.starter.autoconfigure;
 import com.orion.api.annotation.Published;
 import com.orion.api.event.Delivery;
 import com.orion.api.domain.AggregateRoot;
+import com.orion.event.core.delivery.LocalFirstDeliveryCapability;
 import com.orion.event.core.registry.RegisteredEvent;
 import com.orion.event.transport.EventTransport;
 import lombok.extern.slf4j.Slf4j;
@@ -30,7 +31,7 @@ import java.util.Set;
  *   <li>`@Published(delivery≠LOCAL)` 事件字段类型不得引用聚合/领域内部类型（`AggregateRoot` 子类型 /
  *       JPA `@Entity` / `*.domain..` 包），须为值对象/DTO/JDK 类型（10 §7.4.3 契约稳定性）。</li>
  *   <li>`@Published(DISTRIBUTED)` 必须恰有一个中性 `EventTransport`；legacy integration bus 不计入。</li>
- *   <li>`@Published(LOCAL_FIRST)` 在 U2 一律拒绝，待 U6 receipt 语义启用后才可开放。</li>
+ *   <li>`@Published(LOCAL_FIRST)` 必须由 starter-JPA canonical capability 证明安全拓扑。</li>
  * </ol>
  *
  * <p>违例 fail-fast（启动期抛 {@link IllegalStateException}）。扫描范围：`scan-packages` 非空时用之，
@@ -74,8 +75,9 @@ public class PublishedEventContractValidator implements SmartInitializingSinglet
         List<String> violations = new ArrayList<>();
         List<String> neutralBrokerBeanNames = new ArrayList<>(
                 applicationContext.getBeansOfType(EventTransport.class).keySet());
+        LocalFirstDeliveryCapability localFirstCapability = resolveLocalFirstCapability();
         for (Class<?> eventClass : publishedEvents) {
-            validateContract(eventClass, neutralBrokerBeanNames, violations);
+            validateContract(eventClass, neutralBrokerBeanNames, localFirstCapability, violations);
         }
 
         if (!violations.isEmpty()) {
@@ -141,6 +143,7 @@ public class PublishedEventContractValidator implements SmartInitializingSinglet
     private void validateContract(
             Class<?> eventClass,
             List<String> neutralBrokerBeanNames,
+            LocalFirstDeliveryCapability localFirstCapability,
             List<String> violations) {
         Published published = eventClass.getAnnotation(Published.class);
         if (published == null) {
@@ -153,7 +156,12 @@ public class PublishedEventContractValidator implements SmartInitializingSinglet
 
         String className = eventClass.getName();
 
-        validateU2DeliveryGate(className, published.delivery(), neutralBrokerBeanNames, violations);
+        validateDeliveryGate(
+                className,
+                published.delivery(),
+                neutralBrokerBeanNames,
+                localFirstCapability,
+                violations);
 
         // 规则②：必带 @RegisteredEvent
         if (!eventClass.isAnnotationPresent(RegisteredEvent.class)) {
@@ -177,14 +185,22 @@ public class PublishedEventContractValidator implements SmartInitializingSinglet
         }
     }
 
-    private static void validateU2DeliveryGate(
+    private static void validateDeliveryGate(
             String className,
             Delivery delivery,
             List<String> neutralBrokerBeanNames,
+            LocalFirstDeliveryCapability localFirstCapability,
             List<String> violations) {
         if (delivery == Delivery.LOCAL_FIRST) {
-            violations.add(className + ": @Published(delivery=LOCAL_FIRST) is disabled during U2 "
-                    + "before shared receipt safety is activated");
+            if (neutralBrokerBeanNames.size() != 1) {
+                violations.add(className + ": @Published(delivery=LOCAL_FIRST) requires exactly one "
+                        + "EventTransport, found " + neutralBrokerBeanNames.size()
+                        + " (beans=" + neutralBrokerBeanNames + ")");
+            }
+            if (!localFirstCapability.enabled()) {
+                violations.add(className + ": @Published(delivery=LOCAL_FIRST) requires an enabled "
+                        + "canonical capability: " + localFirstCapability.disabledReason());
+            }
             return;
         }
         if (delivery == Delivery.DISTRIBUTED && neutralBrokerBeanNames.size() != 1) {
@@ -192,6 +208,19 @@ public class PublishedEventContractValidator implements SmartInitializingSinglet
                     + "EventTransport, found " + neutralBrokerBeanNames.size()
                     + " (beans=" + neutralBrokerBeanNames + ")");
         }
+    }
+
+    private LocalFirstDeliveryCapability resolveLocalFirstCapability() {
+        if (!applicationContext.containsBean(LocalFirstDeliveryCapability.CANONICAL_BEAN_NAME)) {
+            return LocalFirstDeliveryCapability.disabled(
+                    "canonical LOCAL_FIRST capability bean is unavailable");
+        }
+        Object candidate = applicationContext.getBean(LocalFirstDeliveryCapability.CANONICAL_BEAN_NAME);
+        if (!(candidate instanceof LocalFirstDeliveryCapability capability)) {
+            return LocalFirstDeliveryCapability.disabled(
+                    "canonical LOCAL_FIRST capability bean has an invalid type");
+        }
+        return capability;
     }
 
     private boolean isDomainInternal(Class<?> type) {

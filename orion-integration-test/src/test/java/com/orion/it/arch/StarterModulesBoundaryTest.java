@@ -1,10 +1,17 @@
 package com.orion.it.arch;
 
+import com.orion.eventbus.kafka.config.KafkaConsumerAutoConfig;
+import com.orion.eventbus.redis.config.RedisStreamConsumerAutoConfig;
+import com.orion.starter.jpa.OrionJpaStarterReceiptInvokerAutoConfig;
+import com.orion.starter.jpa.OrionProjectionAutoConfig;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+
+import java.util.Arrays;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -25,6 +32,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @DisplayName("starter 模块边界守卫 (P1-9 Step 1)")
 class StarterModulesBoundaryTest {
+
+    private static final String RECEIPT_INVOKER_AUTO_CONFIGURATION =
+            "com.orion.starter.jpa.OrionJpaStarterReceiptInvokerAutoConfig";
 
     private static final ClassFileImporter IMPORTER = new ClassFileImporter()
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS);
@@ -72,5 +82,24 @@ class StarterModulesBoundaryTest {
                         + "StarterModulesBoundaryTest 中补 allow-list 规则后再来移除本断言。")
                 .isEmpty();
     }
-}
 
+    @Test
+    @DisplayName("ReceivedEventConsumer 条件消费者排在 receipt invoker 装配之后")
+    void receivedEventConsumerConditionsObserveTheReceiptInvokerAutoConfiguration() {
+        AutoConfiguration projection = OrionProjectionAutoConfig.class
+                .getAnnotation(AutoConfiguration.class);
+        assertThat(Arrays.asList(projection.after()))
+                .contains(OrionJpaStarterReceiptInvokerAutoConfig.class);
+
+        assertThat(afterNames(RedisStreamConsumerAutoConfig.class))
+                .contains(RECEIPT_INVOKER_AUTO_CONFIGURATION);
+        assertThat(afterNames(KafkaConsumerAutoConfig.class))
+                .contains(RECEIPT_INVOKER_AUTO_CONFIGURATION);
+    }
+
+    private static java.util.List<String> afterNames(Class<?> autoConfigurationType) {
+        return Arrays.asList(autoConfigurationType
+                .getAnnotation(AutoConfiguration.class)
+                .afterName());
+    }
+}

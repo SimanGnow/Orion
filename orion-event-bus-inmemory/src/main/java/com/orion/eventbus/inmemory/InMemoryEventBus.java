@@ -23,6 +23,7 @@ import java.util.stream.Stream;
 public class InMemoryEventBus implements EventDispatcher {
     private final EnumMap<EventProcessingMode, EventProcessingStrategy> strategies;
     private final List<Filter<EventExchange>> filters;
+    private final Object handlerRegistryIdentity;
 
     public InMemoryEventBus(EventHandlerInvoker eventHandlerInvoker,
                             EnumMap<EventProcessingMode, EventProcessingStrategy> strategyMap) {
@@ -42,6 +43,7 @@ public class InMemoryEventBus implements EventDispatcher {
         }
         this.strategies = new EnumMap<>(strategyMap);
         this.filters = buildFilters(eventHandlerInvoker, filters);
+        this.handlerRegistryIdentity = eventHandlerInvoker.handlerRegistryIdentity();
     }
 
     @Override
@@ -61,6 +63,12 @@ public class InMemoryEventBus implements EventDispatcher {
     /** 本地 dispatcher 的兼容名称；它不再代表双总线契约。 */
     public void publish(EventProcessingMode mode, DomainEventEnvelope<?> events) {
         dispatch(mode, events);
+    }
+
+    /** 返回只用于拓扑一致性比较的不透明注册面身份。 */
+    @Override
+    public Object handlerRegistryIdentity() {
+        return handlerRegistryIdentity;
     }
 
     private void dispatchToFilters(EventProcessingMode mode, DomainEventEnvelope<?> event) {

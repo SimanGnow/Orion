@@ -141,10 +141,12 @@ public class OutboxJpaAutoConfig {
                     "At most one EventTransport may be active for U2 snapshot dispatch; found "
                             + candidates.size());
         }
+        List<ReceiptAwareEventExecutor> receiptExecutors =
+                receiptExecutor.orderedStream().toList();
         return new DefaultOutboxChannelPublisher(
                 eventDispatcher,
                 candidates.isEmpty() ? null : candidates.getFirst(),
-                receiptExecutor.getIfAvailable());
+                receiptExecutors.size() == 1 ? receiptExecutors.getFirst() : null);
     }
 
     /**

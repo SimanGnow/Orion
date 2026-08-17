@@ -6,19 +6,30 @@ import com.orion.api.event.DomainEvent;
 import com.orion.api.event.data.DomainEventEnvelope;
 import com.orion.event.core.delivery.Channel;
 import com.orion.event.core.delivery.DefaultDeliveryPlanner;
+import com.orion.event.core.delivery.LocalFirstDeliveryCapability;
 import com.orion.event.core.delivery.OutboxDelivery;
 import com.orion.event.core.registry.RegisteredEvent;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 class DefaultDeliveryPlannerTest {
 
     private static final Instant RAISED_AT = Instant.parse("2026-07-31T12:00:00Z");
+
+    @Test
+    void plannerAcceptsTheLocalFirstCapabilityExplicitly() {
+        assertThat(Arrays.stream(DefaultDeliveryPlanner.class.getConstructors())
+                .map(java.lang.reflect.Constructor::getParameterTypes))
+                .anySatisfy(parameters -> assertThat(parameters)
+                        .containsExactly(String.class, LocalFirstDeliveryCapability.class));
+    }
 
     @Test
     void noAnnotationAndExplicitLocalProduceOneLocalSnapshot() {
@@ -50,7 +61,10 @@ class DefaultDeliveryPlannerTest {
         LocalFirstEvent payload = new LocalFirstEvent("event-local-first", "aggregate-4");
         TestEventEnvelope eventData = new TestEventEnvelope(payload.getId(), payload, payload.getRaisedAt());
 
-        List<OutboxDelivery> deliveries = new DefaultDeliveryPlanner("redis").plan(eventData);
+        List<OutboxDelivery> deliveries = new DefaultDeliveryPlanner(
+                "redis",
+                LocalFirstDeliveryCapability.enabled("orders-consumer"))
+                .plan(eventData);
 
         assertThat(deliveries).extracting(OutboxDelivery::channel)
                 .containsExactly(Channel.LOCAL, Channel.DISTRIBUTED);
@@ -63,8 +77,20 @@ class DefaultDeliveryPlannerTest {
             assertThat(delivery.partitionKey()).isEqualTo("aggregate-4");
             assertThat(delivery.eventType()).isEqualTo("orders.local-first.published");
             assertThat(delivery.schemaVersion()).isEqualTo(2);
-            assertThat(delivery.originConsumerId()).isNull();
+            assertThat(delivery.originConsumerId()).isEqualTo("orders-consumer");
         });
+    }
+
+    @Test
+    void localFirstFailsClosedWhenCapabilityIsDisabled() {
+        LocalFirstEvent payload = new LocalFirstEvent("event-disabled", "aggregate-disabled");
+        TestEventEnvelope eventData = new TestEventEnvelope(
+                payload.getId(), payload, payload.getRaisedAt());
+
+        assertThatIllegalStateException()
+                .isThrownBy(() -> new DefaultDeliveryPlanner("redis").plan(eventData))
+                .withMessageContaining("LOCAL_FIRST")
+                .withMessageContaining("not provided");
     }
 
     @Test

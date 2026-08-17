@@ -9,11 +9,13 @@ import com.orion.core.event.DomainEventCollector;
 import com.orion.core.event.domain.TransactionCommittedEventPublisher;
 import com.orion.core.outbox.OutboxEventEntity.EventState;
 import com.orion.event.core.delivery.Channel;
+import com.orion.event.core.delivery.DeliveryPlanner;
 import com.orion.event.core.delivery.DomainEventDataSnapshot;
 import com.orion.event.core.delivery.DurableEventPublisher;
 import com.orion.event.core.delivery.OutboxDelivery;
 import com.orion.event.core.delivery.OutboxDeliveryKey;
 import com.orion.event.core.domain.DomainEventHandler;
+import com.orion.event.core.domain.EventHandlerRegistry;
 import com.orion.event.core.receive.EventTopicProvider;
 import com.orion.event.core.receive.ReceiptAwareEventExecutor;
 import com.orion.event.transport.EventTransport;
@@ -21,10 +23,11 @@ import com.orion.eventbus.redis.RedisStreamPendingRecoveryScheduler;
 import com.orion.eventbus.redis.config.OrionEventBusRedisAutoConfig;
 import com.orion.eventbus.redis.config.RedisStreamConsumerAutoConfig;
 import com.orion.eventbus.redis.config.properties.RedisStreamProperties;
+import com.orion.eventbus.redis.codec.RedisReceivedEventDeserializer;
 import com.orion.it.fixture.MySqlContainerFixture;
 import com.orion.it.fixture.RedisContainerFixture;
-import com.orion.it.u2fixture.U2DynamicLocalFirstEvent;
 import com.orion.it.u2e2e.U2RedisDistributedEvent;
+import com.orion.it.u2e2e.U6LocalFirstEvent;
 import com.orion.jpa.config.OrionJpaAutoConfig;
 import com.orion.jpa.repository.ReceivedEventJpaRepository;
 import com.orion.outbox.core.port.OutboxDeliveryWriter;
@@ -32,10 +35,13 @@ import com.orion.outbox.jpa.config.OutboxJpaAutoConfig;
 import com.orion.outbox.jpa.entity.OutboxEvent;
 import com.orion.outbox.jpa.repository.OutboxEventRepository;
 import com.orion.spring.event.EventPublisherListener;
+import com.orion.spring.event.receive.ReceivedEventHandlerInvoker;
 import com.orion.starter.autoconfigure.OrionAutoConfig;
 import com.orion.starter.jpa.OrionJpaStarterAutoConfig;
+import com.orion.starter.jpa.OrionJpaStarterReceiptInvokerAutoConfig;
 import com.orion.starter.jpa.OrionJpaStarterDomainEventAutoConfig;
 import com.orion.starter.jpa.OrionJpaStarterDurablePublisherAutoConfig;
+import com.orion.starter.jpa.OrionJpaStarterLocalFirstCapabilityAutoConfig;
 import com.orion.starter.jpa.OrionJpaStarterSnapshotDispatchAutoConfig;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
@@ -77,7 +83,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * U2 因果链路验证：使用生产事务、快照、Redis 线路、回执和重试拓扑。
@@ -102,6 +107,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class DistributedDomainEventOutboxIT {
 
     private static final String TOPIC = "u2.e2e.distributed";
+    private static final String LOCAL_FIRST_TOPIC = "u6.e2e.local-first";
     private static final String MISMATCH_TOPIC = "u2.e2e.target-mismatch";
     private static final String CONSUMER_ID = "u2-e2e-redis";
 
@@ -129,6 +135,8 @@ class DistributedDomainEventOutboxIT {
             OrionJpaAutoConfig.class,
             OutboxJpaAutoConfig.class,
             OrionJpaStarterAutoConfig.class,
+            OrionJpaStarterReceiptInvokerAutoConfig.class,
+            OrionJpaStarterLocalFirstCapabilityAutoConfig.class,
             OrionJpaStarterDurablePublisherAutoConfig.class,
             OrionJpaStarterDomainEventAutoConfig.class,
             OrionJpaStarterSnapshotDispatchAutoConfig.class,
@@ -140,7 +148,7 @@ class DistributedDomainEventOutboxIT {
         @Bean
         @Primary
         EventTopicProvider eventTopicProvider() {
-            return () -> Set.of(TOPIC);
+            return () -> Set.of(TOPIC, LOCAL_FIRST_TOPIC);
         }
 
         @Bean
@@ -152,6 +160,11 @@ class DistributedDomainEventOutboxIT {
         SiblingServiceHandler siblingServiceHandler() {
             return new SiblingServiceHandler();
         }
+
+        @Bean
+        LocalFirstHandler localFirstHandler() {
+            return new LocalFirstHandler();
+        }
     }
 
     @Autowired
@@ -159,6 +172,9 @@ class DistributedDomainEventOutboxIT {
 
     @Autowired
     private DurableEventPublisher durableEventPublisher;
+
+    @Autowired
+    private DeliveryPlanner deliveryPlanner;
 
     @Autowired
     private EventTransport distributedPublisher;
@@ -188,10 +204,22 @@ class DistributedDomainEventOutboxIT {
     private ApplicationContext applicationContext;
 
     @Autowired
+    private ReceiptAwareEventExecutor receiptExecutor;
+
+    @Autowired
+    private ReceivedEventHandlerInvoker receivedEventHandlerInvoker;
+
+    @Autowired
+    private RedisReceivedEventDeserializer redisDeserializer;
+
+    @Autowired
     private LocalHandler localHandler;
 
     @Autowired
     private SiblingServiceHandler siblingServiceHandler;
+
+    @Autowired
+    private LocalFirstHandler localFirstHandler;
 
     private TransactionTemplate transactions;
 
@@ -319,8 +347,8 @@ class DistributedDomainEventOutboxIT {
                 null);
 
         transactions.executeWithoutResult(status -> {
-            // writer 接受已持久化的同事件兄弟行，以兼容恢复/迁移；U2 公开规划器
-            // 永远不会创建这种 LOCAL_FIRST 形状的组合。
+            // writer 接受已持久化的同事件兄弟行，以兼容恢复/迁移；这里手工构造
+            // transport target 不匹配的组合，公开 planner 不会生成该错误目标。
             outboxDeliveryWriter.appendAll(List.of(localSibling, mismatchedDistributed));
             committedEventPublisher.publishDeliveries(this, List.of(distributedKey));
         });
@@ -335,25 +363,150 @@ class DistributedDomainEventOutboxIT {
     }
 
     @Test
-    void dynamicallyPublishedLocalFirstEventFailsBeforeAnyOutboxWrite() {
-        U2DynamicLocalFirstEvent event = new U2DynamicLocalFirstEvent();
+    void localFirstWritesBothRowsAndSameConsumerExecutesOnceAcrossLocalAndRedis() {
+        U6LocalFirstEvent event = localFirstEvent("accepted-once");
 
-        assertThat(applicationContext.getBean(ReceiptAwareEventExecutor.class))
-                .as("U6-S3 shared receipt kernel is present without opening the runtime gate")
-                .isNotNull();
-        transactions.executeWithoutResult(status -> assertThatThrownBy(
-                        () -> durableEventPublisher.publish(event, DomainEventDataSnapshot.from(event)))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("LOCAL_FIRST"));
+        transactions.executeWithoutResult(status ->
+                durableEventPublisher.publish(event, DomainEventDataSnapshot.from(event)));
 
-        assertThat(outboxRepository.findByEventIdAndChannel(event.getId(), Channel.LOCAL)).isNull();
-        assertThat(outboxRepository.findByEventIdAndChannel(event.getId(), Channel.DISTRIBUTED)).isNull();
-        assertThat(streamEntriesFor(event.getId(), TOPIC)).isEmpty();
+        Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
+            OutboxEvent local = outboxRepository.findByEventIdAndChannel(event.getId(), Channel.LOCAL);
+            OutboxEvent distributed = outboxRepository.findByEventIdAndChannel(
+                    event.getId(), Channel.DISTRIBUTED);
+            assertThat(local).isNotNull();
+            assertThat(distributed).isNotNull();
+            assertThat(local.getOriginConsumerId()).isEqualTo(CONSUMER_ID);
+            assertThat(distributed.getOriginConsumerId()).isEqualTo(CONSUMER_ID);
+            assertThat(local.getState()).isEqualTo(EventState.SUCCEED);
+            assertThat(distributed.getState()).isEqualTo(EventState.SUCCEED);
+            assertThat(localFirstHandler.invocations()).isEqualTo(1);
+            assertThat(localFirstHandler.lastStatus()).isEqualTo("accepted-once");
+            assertThat(receivedEventRepository.existsByConsumerIdAndEventId(
+                    CONSUMER_ID, event.getId())).isTrue();
+        });
+
+        Awaitility.await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
+                assertThat(streamEntriesFor(event.getId(), LOCAL_FIRST_TOPIC))
+                        .singleElement()
+                        .satisfies(entry -> {
+                            JsonObject envelope = JsonParser.parseString(
+                                    entry.getFields().values().iterator().next()).getAsJsonObject();
+                            assertThat(envelope.get("originConsumerId").getAsString())
+                                    .isEqualTo(CONSUMER_ID);
+                            assertThat(envelope.getAsJsonObject("payload").get("status").getAsString())
+                                    .isEqualTo("accepted-once");
+                        }));
+    }
+
+    @Test
+    void brokerFirstArrivalExecutesOnceThenLocalSiblingCompletesIndependently() {
+        U6LocalFirstEvent event = localFirstEvent("broker-first");
+        List<OutboxDelivery> plan = deliveryPlanner.plan(DomainEventDataSnapshot.from(event));
+        OutboxDeliveryKey localKey = new OutboxDeliveryKey(event.getId(), Channel.LOCAL);
+        OutboxDeliveryKey distributedKey = new OutboxDeliveryKey(
+                event.getId(), Channel.DISTRIBUTED);
+
+        transactions.executeWithoutResult(status -> {
+            outboxDeliveryWriter.appendAll(plan);
+            committedEventPublisher.publishDeliveries(this, List.of(distributedKey));
+        });
+
+        Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
+            assertThat(outboxRepository.findByEventIdAndChannel(
+                    event.getId(), Channel.DISTRIBUTED).getState()).isEqualTo(EventState.SUCCEED);
+            assertThat(outboxRepository.findByEventIdAndChannel(
+                    event.getId(), Channel.LOCAL).getState()).isEqualTo(EventState.INIT);
+            assertThat(receivedEventRepository.existsByConsumerIdAndEventId(
+                    CONSUMER_ID, event.getId())).isTrue();
+            assertThat(localFirstHandler.invocations()).isEqualTo(1);
+        });
+
+        transactions.executeWithoutResult(status ->
+                committedEventPublisher.publishDeliveries(this, List.of(localKey)));
+
+        Awaitility.await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
+            assertThat(outboxRepository.findByEventIdAndChannel(
+                    event.getId(), Channel.LOCAL).getState()).isEqualTo(EventState.SUCCEED);
+            assertThat(localFirstHandler.invocations()).isEqualTo(1);
+        });
+    }
+
+    @Test
+    void localFailureRollsBackReceiptWhileRedisLegSucceedsAndStatesRemainIndependent() {
+        U6LocalFirstEvent event = localFirstEvent("remote-fallback");
+        localFirstHandler.failNextAttempt();
+
+        transactions.executeWithoutResult(status ->
+                durableEventPublisher.publish(event, DomainEventDataSnapshot.from(event)));
+
+        Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
+            OutboxEvent local = outboxRepository.findByEventIdAndChannel(event.getId(), Channel.LOCAL);
+            OutboxEvent distributed = outboxRepository.findByEventIdAndChannel(
+                    event.getId(), Channel.DISTRIBUTED);
+            assertThat(local.getState()).isEqualTo(EventState.FAILED);
+            assertThat(local.getErrorMessage()).contains("test-induced local-first failure");
+            assertThat(distributed.getState()).isEqualTo(EventState.SUCCEED);
+            assertThat(localFirstHandler.attempts()).isEqualTo(2);
+            assertThat(localFirstHandler.successfulInvocations()).isEqualTo(1);
+            assertThat(receivedEventRepository.existsByConsumerIdAndEventId(
+                    CONSUMER_ID, event.getId())).isTrue();
+        });
+    }
+
+    @Test
+    void matchingOriginWithoutReceiptStillExecutesAndSiblingConsumerHasItsOwnReceipt() {
+        U6LocalFirstEvent event = localFirstEvent("identity-boundary");
+
+        transactions.executeWithoutResult(status ->
+                durableEventPublisher.publish(event, DomainEventDataSnapshot.from(event)));
+
+        Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
+            assertThat(outboxRepository.findByEventIdAndChannel(
+                    event.getId(), Channel.DISTRIBUTED).getState()).isEqualTo(EventState.SUCCEED);
+            assertThat(receivedEventRepository.existsByConsumerIdAndEventId(
+                    CONSUMER_ID, event.getId())).isTrue();
+        });
+
+        StreamEntry wireEntry = requireSingleStreamEntry(event.getId(), LOCAL_FIRST_TOPIC);
+        var envelope = redisDeserializer.deserialize(
+                wireEntry.getFields().values().iterator().next(),
+                redisProperties.buildStreamKey(LOCAL_FIRST_TOPIC),
+                wireEntry.getID().toString());
+        assertThat(envelope.originConsumerId()).isEqualTo(CONSUMER_ID);
+
+        receivedEventRepository.deleteAll();
+        localFirstHandler.reset();
+        receivedEventHandlerInvoker.consume(envelope);
+
+        assertThat(localFirstHandler.invocations()).isEqualTo(1);
+        assertThat(receivedEventRepository.existsByConsumerIdAndEventId(
+                CONSUMER_ID, event.getId())).isTrue();
+
+        AtomicInteger siblingInvocations = new AtomicInteger();
+        EventHandlerRegistry siblingRegistry = new EventHandlerRegistry();
+        siblingRegistry.registerHandler(
+                U6LocalFirstEvent.class,
+                ignored -> siblingInvocations.incrementAndGet());
+        ReceivedEventHandlerInvoker siblingInvoker = new ReceivedEventHandlerInvoker(
+                receiptExecutor, siblingRegistry, "u6-sibling-redis");
+
+        siblingInvoker.consume(envelope);
+        siblingInvoker.consume(envelope);
+
+        assertThat(siblingInvocations).hasValue(1);
+        assertThat(receivedEventRepository.existsByConsumerIdAndEventId(
+                "u6-sibling-redis", event.getId())).isTrue();
     }
 
     private U2RedisDistributedEvent distributedEvent(String status) {
         String eventId = "u2-e2e-" + UUID.randomUUID();
         return new U2RedisDistributedEvent(eventId, "aggregate-" + eventId, Instant.now(), status);
+    }
+
+    private U6LocalFirstEvent localFirstEvent(String status) {
+        String eventId = "u6-local-first-" + UUID.randomUUID();
+        return new U6LocalFirstEvent(
+                eventId, "aggregate-" + eventId, Instant.now(), status);
     }
 
     private List<StreamEntry> streamEntries(String topic) {
@@ -370,6 +523,12 @@ class DistributedDomainEventOutboxIT {
         return streamEntries(topic).stream()
                 .filter(entry -> entry.getFields().values().stream().anyMatch(body -> hasEventId(body, eventId)))
                 .toList();
+    }
+
+    private StreamEntry requireSingleStreamEntry(String eventId, String topic) {
+        List<StreamEntry> entries = streamEntriesFor(eventId, topic);
+        assertThat(entries).singleElement();
+        return entries.getFirst();
     }
 
     private static boolean hasEventId(String body, String eventId) {
@@ -393,6 +552,9 @@ class DistributedDomainEventOutboxIT {
         }
         if (siblingServiceHandler != null) {
             siblingServiceHandler.reset();
+        }
+        if (localFirstHandler != null) {
+            localFirstHandler.reset();
         }
     }
 
@@ -471,6 +633,50 @@ class DistributedDomainEventOutboxIT {
         void reset() {
             attempts.set(0);
             successfulSideEffects.set(0);
+            failNextAttempt.set(false);
+            lastStatus.set(null);
+        }
+    }
+
+    static final class LocalFirstHandler implements DomainEventHandler<U6LocalFirstEvent> {
+        private final AtomicInteger attempts = new AtomicInteger();
+        private final AtomicInteger successfulInvocations = new AtomicInteger();
+        private final AtomicBoolean failNextAttempt = new AtomicBoolean();
+        private final AtomicReference<String> lastStatus = new AtomicReference<>();
+
+        @Override
+        public void handle(U6LocalFirstEvent event) {
+            attempts.incrementAndGet();
+            if (failNextAttempt.compareAndSet(true, false)) {
+                throw new IllegalStateException("test-induced local-first failure");
+            }
+            successfulInvocations.incrementAndGet();
+            lastStatus.set(event.getStatus());
+        }
+
+        int invocations() {
+            return successfulInvocations.get();
+        }
+
+        int attempts() {
+            return attempts.get();
+        }
+
+        int successfulInvocations() {
+            return successfulInvocations.get();
+        }
+
+        String lastStatus() {
+            return lastStatus.get();
+        }
+
+        void failNextAttempt() {
+            failNextAttempt.set(true);
+        }
+
+        void reset() {
+            attempts.set(0);
+            successfulInvocations.set(0);
             failNextAttempt.set(false);
             lastStatus.set(null);
         }

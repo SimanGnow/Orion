@@ -39,4 +39,9 @@ public class EventHandlerInvoker {
     public void handle(DomainEventEnvelope<? extends DomainEvent> eventData) {
         registry.dispatch(Objects.requireNonNull(eventData, "eventData must not be null").getPayload());
     }
+
+    /** 返回只用于拓扑一致性比较的不透明注册面身份。 */
+    public Object handlerRegistryIdentity() {
+        return registry;
+    }
 }

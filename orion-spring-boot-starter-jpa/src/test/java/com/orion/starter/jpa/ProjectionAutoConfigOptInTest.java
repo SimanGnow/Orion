@@ -24,6 +24,27 @@ class ProjectionAutoConfigOptInTest {
     private final ApplicationContextRunner base = new ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(OrionProjectionAutoConfig.class));
 
+    private final ApplicationContextRunner productionTopology = new ApplicationContextRunner()
+            .withConfiguration(AutoConfigurations.of(
+                    OrionJpaStarterAutoConfig.class,
+                    OrionJpaStarterReceiptInvokerAutoConfig.class,
+                    OrionProjectionAutoConfig.class))
+            .withBean(EventHandlerRegistry.class, EventHandlerRegistry::new)
+            .withBean(ReceivedEventRepository.class,
+                    () -> mock(ReceivedEventRepository.class))
+            .withBean(ProjectionCheckpointStore.class,
+                    () -> mock(ProjectionCheckpointStore.class));
+
+    @Test
+    @DisplayName("生产排序先装 receipt invoker，再命中 projection registrar 条件")
+    void productionOrderingRegistersInvokerBeforeProjectionRegistrar() {
+        productionTopology.run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context).hasSingleBean(ReceivedEventHandlerInvoker.class);
+            assertThat(context).hasSingleBean(AsyncProjectionRegistrar.class);
+        });
+    }
+
     @Test
     @DisplayName("invoker（IS-A ReceivedEventConsumer）+ store → 装配 AsyncProjectionRegistrar")
     void registersRegistrarWhenInvokerAndStorePresent() {

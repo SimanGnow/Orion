@@ -1,5 +1,7 @@
 package com.orion.spring.event.receive;
 
+import com.orion.api.annotation.Published;
+import com.orion.api.event.Delivery;
 import com.orion.api.event.DomainEvent;
 import com.orion.event.core.domain.DomainEventHandler;
 import com.orion.event.core.domain.EventHandlerRegistry;
@@ -55,6 +57,16 @@ public class ReceivedEventHandlerInvoker implements ReceivedEventConsumer {
         return consumerId;
     }
 
+    /** 返回只用于拓扑一致性比较的不透明注册面身份。 */
+    public Object handlerRegistryIdentity() {
+        return registry;
+    }
+
+    /** 返回只用于拓扑一致性比较的不透明 receipt executor 身份。 */
+    public Object receiptExecutorIdentity() {
+        return receiptExecutor;
+    }
+
     public void registerHandler(DomainEventHandler<?> handler) {
         registry.registerHandler(handler);
     }
@@ -79,6 +91,12 @@ public class ReceivedEventHandlerInvoker implements ReceivedEventConsumer {
     private void registerResolvedHandler(
             Class<? extends DomainEvent> eventType,
             ReceivedEventHandler<?> handler) {
+        Published published = eventType.getAnnotation(Published.class);
+        if (published != null && published.delivery() == Delivery.LOCAL_FIRST) {
+            throw new IllegalStateException(
+                    "LOCAL_FIRST payload cannot register a broker-only ReceivedEventHandler: "
+                            + eventType.getName());
+        }
         envelopeHandlers.computeIfAbsent(eventType, ignored -> new CopyOnWriteArrayList<>())
                 .add(handler);
     }

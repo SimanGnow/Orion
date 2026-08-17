@@ -1,4 +1,6 @@
 com.orion.starter.jpa.OrionJpaStarterAutoConfig
+com.orion.starter.jpa.OrionJpaStarterReceiptInvokerAutoConfig
+com.orion.starter.jpa.OrionJpaStarterLocalFirstCapabilityAutoConfig
 com.orion.starter.jpa.OrionJpaStarterDurablePublisherAutoConfig
 com.orion.starter.jpa.OrionJpaStarterDomainEventAutoConfig
 com.orion.starter.jpa.OrionJpaStarterSnapshotDispatchAutoConfig

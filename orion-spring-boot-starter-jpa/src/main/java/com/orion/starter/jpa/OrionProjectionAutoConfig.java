@@ -22,7 +22,7 @@ import org.springframework.context.annotation.Bean;
  * <p>Orion 流程禁止同一 AutoConfig 内 @ConditionalOnBean 引用本类 bean。
  * 排序硬约束：
  * <ul>
- *   <li>{@code after = OrionJpaStarterAutoConfig}：{@link ReceivedEventHandlerInvoker} 先装配</li>
+ *   <li>{@code after = OrionJpaStarterReceiptInvokerAutoConfig}：{@link ReceivedEventHandlerInvoker} 先装配</li>
  *   <li>{@code afterName = OrionProjectionJpaAutoConfig}：{@link ProjectionCheckpointStore}
  *       先于本类求值——否则 {@code @ConditionalOnBean(ProjectionCheckpointStore)}
  *       在 store 定义之前求值会漏装 registrar（生产静默不投影）</li>
@@ -39,7 +39,7 @@ import org.springframework.context.annotation.Bean;
  * @since 2.1-C3a
  */
 @AutoConfiguration(
-        after = OrionJpaStarterAutoConfig.class,
+        after = OrionJpaStarterReceiptInvokerAutoConfig.class,
         afterName = "com.orion.projection.jpa.config.OrionProjectionJpaAutoConfig"
 )
 @ConditionalOnProperty(prefix = "orion.projection", name = "enabled", havingValue = "true", matchIfMissing = true)

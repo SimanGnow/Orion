@@ -1,5 +1,7 @@
 package com.orion.spring.event.receive;
 
+import com.orion.api.annotation.Published;
+import com.orion.api.event.Delivery;
 import com.orion.api.event.DomainEvent;
 import com.orion.api.event.data.DomainEventEnvelope;
 import com.orion.event.core.domain.DomainEventHandler;
@@ -163,6 +165,29 @@ class ReceivedEventHandlerInvokerTest {
         assertThat(trace).containsExactly("exists", "save", "early", "late");
     }
 
+    @Test
+    void rejectsDirectBrokerOnlyHandlersForLocalFirstPayloads() {
+        ReceivedEventHandlerInvoker inferredTypeInvoker = new ReceivedEventHandlerInvoker(
+                new TrackingRepository(new ArrayList<>()),
+                new EventHandlerRegistry(),
+                "consumer-A");
+        assertThatThrownBy(() -> inferredTypeInvoker.registerHandler(new LocalFirstEnvelopeHandler()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("LOCAL_FIRST")
+                .hasMessageContaining("broker-only");
+
+        ReceivedEventHandlerInvoker explicitTypeInvoker = new ReceivedEventHandlerInvoker(
+                new TrackingRepository(new ArrayList<>()),
+                new EventHandlerRegistry(),
+                "consumer-A");
+        assertThatThrownBy(() -> explicitTypeInvoker.registerHandler(
+                LocalFirstSampleEvent.class,
+                new LocalFirstEnvelopeHandler()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("LOCAL_FIRST")
+                .hasMessageContaining("broker-only");
+    }
+
     private static ReceivedEventEnvelope<SampleEvent> envelope(String eventId) {
         SampleEvent event = new SampleEvent(eventId);
         return ReceivedEventEnvelope.canonical(
@@ -295,6 +320,26 @@ class ReceivedEventHandlerInvokerTest {
         @Override
         public Instant getRaisedAt() {
             return Instant.parse("2026-08-01T00:00:00Z");
+        }
+    }
+
+    @Published(delivery = Delivery.LOCAL_FIRST, topic = "sample.local-first")
+    private record LocalFirstSampleEvent(String id) implements DomainEvent {
+        @Override
+        public String getId() {
+            return id;
+        }
+
+        @Override
+        public Instant getRaisedAt() {
+            return Instant.parse("2026-08-01T00:00:00Z");
+        }
+    }
+
+    private static final class LocalFirstEnvelopeHandler
+            implements ReceivedEventHandler<LocalFirstSampleEvent> {
+        @Override
+        public void handle(ReceivedEventEnvelope<LocalFirstSampleEvent> envelope) {
         }
     }
 }

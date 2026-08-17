@@ -7,6 +7,7 @@ import com.orion.api.event.data.DomainEventEnvelope;
 import com.orion.core.outbox.OutboxEventEntity;
 import com.orion.event.core.delivery.Channel;
 import com.orion.event.core.delivery.DefaultDeliveryPlanner;
+import com.orion.event.core.delivery.LocalFirstDeliveryCapability;
 import com.orion.event.core.delivery.OutboxDelivery;
 import com.orion.event.core.registry.RegisteredEvent;
 import com.orion.outbox.jpa.entity.OutboxEvent;
@@ -147,7 +148,8 @@ class JpaOutboxDeliveryWriterTest {
     void siblingChannelsForTheSameEventReachRepository() {
         TransactionSynchronizationManager.setActualTransactionActive(true);
         LocalFirstTestEvent event = new LocalFirstTestEvent("event-local-first", "aggregate-1", RAISED_AT);
-        List<OutboxDelivery> deliveries = new DefaultDeliveryPlanner("kafka")
+        List<OutboxDelivery> deliveries = new DefaultDeliveryPlanner(
+                "kafka", LocalFirstDeliveryCapability.enabled("orders-consumer"))
                 .plan(new TestEventEnvelope(event.getId(), event, event.getRaisedAt()));
 
         writer.appendAll(deliveries);
@@ -159,6 +161,9 @@ class JpaOutboxDeliveryWriterTest {
         assertThat(repository.saved)
                 .extracting(saved -> ((OutboxEvent) saved).getChannel())
                 .containsExactly(Channel.LOCAL, Channel.DISTRIBUTED);
+        assertThat(repository.saved)
+                .extracting(saved -> ((OutboxEvent) saved).getOriginConsumerId())
+                .containsExactly("orders-consumer", "orders-consumer");
     }
 
     @Test

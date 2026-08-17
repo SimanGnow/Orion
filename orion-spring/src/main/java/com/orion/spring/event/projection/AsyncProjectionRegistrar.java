@@ -25,7 +25,8 @@ import java.util.Map;
  *
  * <p><b>事件类型硬约束</b>（C3a 静默漏投影修复）：resolved event type 必须是<b>具体的</b>
  * {@link DomainEvent} 实现类，并显式声明 {@link Published} 为
- * {@link Delivery#DISTRIBUTED} 或 {@link Delivery#LOCAL_FIRST}。invoker 按 payload.getClass()
+ * {@link Delivery#DISTRIBUTED}。LOCAL_FIRST 的两条腿只能共享 payload handler，不能注册这里的
+ * broker-only handler。invoker 按 payload.getClass()
  * 精确查表，非具体 DomainEvent 类型的注册永远不会被命中 -> invoker 无 handler 静默成功 ->
  * 幂等跳过 -> 丢事件。启动期 fail-fast 拒绝以下情况：
  * <ul>
@@ -105,6 +106,11 @@ public class AsyncProjectionRegistrar implements SmartInitializingSingleton {
             throw new IllegalStateException(
                     "异步投影[" + projection.getClass().getName() + "]事件类型 " + eventType.getName()
                             + " delivery=LOCAL，不能注册 broker-only handler -- 启动期 fail-fast");
+        }
+        if (published.delivery() == Delivery.LOCAL_FIRST) {
+            throw new IllegalStateException(
+                    "异步投影[" + projection.getClass().getName() + "]事件类型 " + eventType.getName()
+                            + " delivery=LOCAL_FIRST，不能注册 broker-only handler -- 启动期 fail-fast");
         }
         if (published.topic().isBlank()) {
             throw new IllegalStateException(
