@@ -15,6 +15,7 @@ import com.orion.event.core.delivery.OutboxDelivery;
 import com.orion.event.core.delivery.OutboxDeliveryKey;
 import com.orion.event.core.domain.DomainEventHandler;
 import com.orion.event.core.receive.EventTopicProvider;
+import com.orion.event.core.receive.ReceiptAwareEventExecutor;
 import com.orion.event.transport.EventTransport;
 import com.orion.eventbus.redis.RedisStreamPendingRecoveryScheduler;
 import com.orion.eventbus.redis.config.OrionEventBusRedisAutoConfig;
@@ -337,6 +338,9 @@ class DistributedDomainEventOutboxIT {
     void dynamicallyPublishedLocalFirstEventFailsBeforeAnyOutboxWrite() {
         U2DynamicLocalFirstEvent event = new U2DynamicLocalFirstEvent();
 
+        assertThat(applicationContext.getBean(ReceiptAwareEventExecutor.class))
+                .as("U6-S3 shared receipt kernel is present without opening the runtime gate")
+                .isNotNull();
         transactions.executeWithoutResult(status -> assertThatThrownBy(
                         () -> durableEventPublisher.publish(event, DomainEventDataSnapshot.from(event)))
                 .isInstanceOf(IllegalArgumentException.class)

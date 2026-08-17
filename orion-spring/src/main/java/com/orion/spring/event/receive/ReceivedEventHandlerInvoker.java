@@ -4,13 +4,13 @@ import com.orion.api.event.DomainEvent;
 import com.orion.event.core.domain.DomainEventHandler;
 import com.orion.event.core.domain.EventHandlerRegistry;
 import com.orion.event.core.handler.HandlerPayloadTypeResolver;
+import com.orion.event.core.receive.ReceiptAwareEventExecutor;
 import com.orion.event.core.receive.ReceivedEventConsumer;
 import com.orion.event.core.receive.ReceivedEventEnvelope;
 import com.orion.event.core.receive.ReceivedEventHandler;
 import com.orion.event.core.receive.ReceivedEventRepository;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.OrderUtils;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Comparator;
 import java.util.List;
@@ -24,17 +24,29 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * 感知 receipt 的中性 broker 消费者。
  */
 public class ReceivedEventHandlerInvoker implements ReceivedEventConsumer {
-    private final ReceivedEventRepository repository;
+    private final ReceiptAwareEventExecutor receiptExecutor;
     private final EventHandlerRegistry registry;
     private final String consumerId;
     private final Map<Class<?>, List<ReceivedEventHandler<?>>> envelopeHandlers =
             new ConcurrentHashMap<>();
 
+    /**
+     * Convenience constructor for isolated, non-transactional tests.
+     * Spring assemblies must inject a proxied {@link ReceiptAwareEventExecutor}.
+     */
     public ReceivedEventHandlerInvoker(
             ReceivedEventRepository repository,
             EventHandlerRegistry registry,
             String consumerId) {
-        this.repository = Objects.requireNonNull(repository, "repository must not be null");
+        this(new TransactionalReceiptAwareEventExecutor(repository), registry, consumerId);
+    }
+
+    public ReceivedEventHandlerInvoker(
+            ReceiptAwareEventExecutor receiptExecutor,
+            EventHandlerRegistry registry,
+            String consumerId) {
+        this.receiptExecutor = Objects.requireNonNull(
+                receiptExecutor, "receiptExecutor must not be null");
         this.registry = Objects.requireNonNull(registry, "registry must not be null");
         this.consumerId = consumerId == null || consumerId.isBlank() ? "__default__" : consumerId;
     }
@@ -72,17 +84,12 @@ public class ReceivedEventHandlerInvoker implements ReceivedEventConsumer {
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public void consume(ReceivedEventEnvelope<? extends DomainEvent> envelope) {
-        Objects.requireNonNull(envelope, "envelope must not be null");
-        DomainEvent event = Objects.requireNonNull(envelope.getPayload(), "payload must not be null");
-        if (repository.exists(consumerId, event.getId())) {
-            return;
-        }
-
-        repository.save(envelope, consumerId);
-        registry.dispatch(event);
-        dispatchEnvelopeHandlers(envelope, event.getClass());
+        receiptExecutor.execute(envelope, consumerId, () -> {
+            DomainEvent event = envelope.getPayload();
+            registry.dispatch(event);
+            dispatchEnvelopeHandlers(envelope, event.getClass());
+        });
     }
 
     @SuppressWarnings("unchecked")

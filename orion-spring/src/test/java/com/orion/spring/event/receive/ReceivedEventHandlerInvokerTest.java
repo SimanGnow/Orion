@@ -6,6 +6,7 @@ import com.orion.event.core.domain.DomainEventHandler;
 import com.orion.event.core.domain.EventHandlerRegistry;
 import com.orion.event.core.domain.EventHandlerInvoker;
 import com.orion.event.core.receive.BrokerPosition;
+import com.orion.event.core.receive.ReceiptAwareEventExecutor;
 import com.orion.event.core.receive.ReceivedEventConsumer;
 import com.orion.event.core.receive.ReceivedEventEnvelope;
 import com.orion.event.core.receive.ReceivedEventHandler;
@@ -36,6 +37,10 @@ class ReceivedEventHandlerInvokerTest {
                     ReceivedEventRepository.class,
                     EventHandlerRegistry.class,
                     String.class)).isNotNull();
+            assertThat(invoker.getConstructor(
+                    ReceiptAwareEventExecutor.class,
+                    EventHandlerRegistry.class,
+                    String.class)).isNotNull();
             assertThat(invoker.getMethod("consume", ReceivedEventEnvelope.class)).isNotNull();
             assertThat(invoker.getMethod("registerHandler", DomainEventHandler.class)).isNotNull();
             assertThat(invoker.getMethod("registerHandler", ReceivedEventHandler.class)).isNotNull();
@@ -59,6 +64,24 @@ class ReceivedEventHandlerInvokerTest {
 
         assertThat(trace).containsExactly("exists", "save", "payload", "envelope");
         assertThat(repository.savedConsumerId).isEqualTo("consumer-A");
+    }
+
+    @Test
+    void delegatesTheCompletePayloadAndEnvelopeDispatchToSharedReceiptExecutor() {
+        List<String> trace = new ArrayList<>();
+        TrackingReceiptExecutor executor = new TrackingReceiptExecutor(trace);
+        EventHandlerRegistry registry = new EventHandlerRegistry();
+        registry.registerHandler(new TracingPayloadHandler(trace));
+        ReceivedEventHandlerInvoker invoker =
+                new ReceivedEventHandlerInvoker(executor, registry, "consumer-A");
+        invoker.registerHandler(new TracingEnvelopeHandler(trace));
+        ReceivedEventEnvelope<SampleEvent> envelope = envelope("evt-shared");
+
+        invoker.consume(envelope);
+
+        assertThat(trace).containsExactly("execute", "payload", "envelope");
+        assertThat(executor.envelope).isSameAs(envelope);
+        assertThat(executor.consumerId).isEqualTo("consumer-A");
     }
 
     @Test
@@ -177,6 +200,27 @@ class ReceivedEventHandlerInvokerTest {
         public boolean exists(String consumerId, String eventId) {
             trace.add("exists");
             return alreadyExists;
+        }
+    }
+
+    private static final class TrackingReceiptExecutor implements ReceiptAwareEventExecutor {
+        private final List<String> trace;
+        private DomainEventEnvelope<? extends DomainEvent> envelope;
+        private String consumerId;
+
+        private TrackingReceiptExecutor(List<String> trace) {
+            this.trace = trace;
+        }
+
+        @Override
+        public void execute(
+                DomainEventEnvelope<? extends DomainEvent> envelope,
+                String consumerId,
+                Runnable dispatch) {
+            trace.add("execute");
+            this.envelope = envelope;
+            this.consumerId = consumerId;
+            dispatch.run();
         }
     }
 

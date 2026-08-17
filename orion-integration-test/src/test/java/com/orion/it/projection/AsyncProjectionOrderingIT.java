@@ -6,6 +6,7 @@ import com.orion.api.event.DomainEvent;
 import com.orion.event.core.codec.EventJsonCodec;
 import com.orion.event.core.domain.EventHandlerRegistry;
 import com.orion.event.core.receive.EventTopicProvider;
+import com.orion.event.core.receive.ReceiptAwareEventExecutor;
 import com.orion.event.core.receive.ReceivedEventRepository;
 import com.orion.event.core.registry.DefaultEventTypeRegistry;
 import com.orion.event.core.registry.RegisteredEvent;
@@ -19,6 +20,7 @@ import com.orion.projection.ProjectionCheckpointStore;
 import com.orion.projection.jpa.JpaProjectionCheckpointStore;
 import com.orion.spring.event.projection.AsyncProjectionRegistrar;
 import com.orion.spring.event.receive.ReceivedEventHandlerInvoker;
+import com.orion.spring.event.receive.TransactionalReceiptAwareEventExecutor;
 import jakarta.persistence.EntityManager;
 import org.apache.kafka.clients.admin.AdminClient;
 import org.apache.kafka.clients.admin.AdminClientConfig;
@@ -260,14 +262,21 @@ class AsyncProjectionOrderingIT {
         }
 
         @Bean
-        ReceivedEventHandlerInvoker receivedEventHandlerInvoker(ReceivedEventRepository repo) {
-            return new ReceivedEventHandlerInvoker(repo, new EventHandlerRegistry(), GROUP);
+        ReceivedEventHandlerInvoker receivedEventHandlerInvoker(
+                ReceiptAwareEventExecutor receiptExecutor) {
+            return new ReceivedEventHandlerInvoker(
+                    receiptExecutor, new EventHandlerRegistry(), GROUP);
         }
 
         @Bean
         ReceivedEventRepository receivedEventRepository(
                 com.orion.jpa.repository.ReceivedEventJpaRepository jpaRepo) {
             return new com.orion.jpa.repository.JpaReceivedEventRepository(jpaRepo);
+        }
+
+        @Bean
+        ReceiptAwareEventExecutor receiptAwareEventExecutor(ReceivedEventRepository repository) {
+            return new TransactionalReceiptAwareEventExecutor(repository);
         }
 
         @Bean

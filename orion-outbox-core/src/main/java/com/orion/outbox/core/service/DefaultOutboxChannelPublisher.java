@@ -4,6 +4,7 @@ import com.orion.event.core.delivery.Channel;
 import com.orion.event.core.delivery.DomainEventDataSnapshot;
 import com.orion.event.core.delivery.OutboxDelivery;
 import com.orion.event.core.domain.EventDispatcher;
+import com.orion.event.core.receive.ReceiptAwareEventExecutor;
 import com.orion.event.transport.EventTransport;
 import com.orion.outbox.core.port.OutboxChannelPublisher;
 
@@ -16,6 +17,7 @@ public final class DefaultOutboxChannelPublisher implements OutboxChannelPublish
 
     private final EventDispatcher eventDispatcher;
     private final EventTransport distributedPublisher;
+    private final ReceiptAwareEventExecutor receiptExecutor;
 
     /**
      * @param distributedPublisher 唯一活动的中性 broker publisher；仅使用 LOCAL 的应用可为空
@@ -23,8 +25,16 @@ public final class DefaultOutboxChannelPublisher implements OutboxChannelPublish
     public DefaultOutboxChannelPublisher(
             EventDispatcher eventDispatcher,
             EventTransport distributedPublisher) {
+        this(eventDispatcher, distributedPublisher, null);
+    }
+
+    public DefaultOutboxChannelPublisher(
+            EventDispatcher eventDispatcher,
+            EventTransport distributedPublisher,
+            ReceiptAwareEventExecutor receiptExecutor) {
         this.eventDispatcher = Objects.requireNonNull(eventDispatcher, "eventDispatcher must not be null");
         this.distributedPublisher = distributedPublisher;
+        this.receiptExecutor = receiptExecutor;
     }
 
     @Override
@@ -37,8 +47,7 @@ public final class DefaultOutboxChannelPublisher implements OutboxChannelPublish
             throw new IllegalArgumentException("delivery.channel must not be null");
         }
         if (channel == Channel.LOCAL) {
-            eventDispatcher.dispatch(com.orion.api.event.EventProcessingMode.SYNC,
-                    DomainEventDataSnapshot.from(delivery));
+            publishLocal(delivery);
             return;
         }
         if (channel == Channel.DISTRIBUTED) {
@@ -49,5 +58,29 @@ public final class DefaultOutboxChannelPublisher implements OutboxChannelPublish
             return;
         }
         throw new IllegalArgumentException("Unsupported delivery channel: " + channel);
+    }
+
+    private void publishLocal(OutboxDelivery delivery) {
+        DomainEventDataSnapshot<?> eventData = DomainEventDataSnapshot.from(delivery);
+        String originConsumerId = delivery.originConsumerId();
+        if (originConsumerId == null) {
+            dispatchLocal(eventData);
+            return;
+        }
+        if (originConsumerId.isBlank()) {
+            throw new IllegalArgumentException("delivery.originConsumerId must not be blank");
+        }
+        if (receiptExecutor == null) {
+            throw new IllegalStateException(
+                    "ReceiptAwareEventExecutor is required for LOCAL_FIRST local delivery");
+        }
+        receiptExecutor.execute(
+                eventData,
+                originConsumerId,
+                () -> dispatchLocal(eventData));
+    }
+
+    private void dispatchLocal(DomainEventDataSnapshot<?> eventData) {
+        eventDispatcher.dispatch(com.orion.api.event.EventProcessingMode.SYNC, eventData);
     }
 }

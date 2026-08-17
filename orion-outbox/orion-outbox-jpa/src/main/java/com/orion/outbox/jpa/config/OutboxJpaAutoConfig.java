@@ -1,7 +1,8 @@
 package com.orion.outbox.jpa.config;
 
-import com.orion.lock.DistributedLock;
+import com.orion.event.core.receive.ReceiptAwareEventExecutor;
 import com.orion.event.transport.EventTransport;
+import com.orion.lock.DistributedLock;
 import com.orion.outbox.core.port.DefaultWorkerIdGenerator;
 import com.orion.outbox.core.port.OutboxChannelPublisher;
 import com.orion.outbox.core.port.OutboxDeliveryReader;
@@ -132,7 +133,8 @@ public class OutboxJpaAutoConfig {
     @ConditionalOnMissingBean(OutboxChannelPublisher.class)
     public DefaultOutboxChannelPublisher defaultOutboxChannelPublisher(
             com.orion.event.core.domain.EventDispatcher eventDispatcher,
-            ObjectProvider<EventTransport> distributedPublishers) {
+            ObjectProvider<EventTransport> distributedPublishers,
+            ObjectProvider<ReceiptAwareEventExecutor> receiptExecutor) {
         List<EventTransport> candidates = distributedPublishers.orderedStream().toList();
         if (candidates.size() > 1) {
             throw new IllegalStateException(
@@ -141,7 +143,8 @@ public class OutboxJpaAutoConfig {
         }
         return new DefaultOutboxChannelPublisher(
                 eventDispatcher,
-                candidates.isEmpty() ? null : candidates.getFirst());
+                candidates.isEmpty() ? null : candidates.getFirst(),
+                receiptExecutor.getIfAvailable());
     }
 
     /**

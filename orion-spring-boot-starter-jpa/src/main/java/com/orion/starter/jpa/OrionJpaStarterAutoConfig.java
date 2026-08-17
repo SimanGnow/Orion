@@ -3,11 +3,13 @@ package com.orion.starter.jpa;
 import com.orion.core.event.domain.TransactionCommittedEventPublisher;
 import com.orion.event.core.delivery.DefaultDeliveryPlanner;
 import com.orion.event.core.delivery.DeliveryPlanner;
-import com.orion.event.transport.EventTransport;
 import com.orion.event.core.domain.EventHandlerRegistry;
+import com.orion.event.core.receive.ReceiptAwareEventExecutor;
 import com.orion.event.core.receive.ReceivedEventRepository;
+import com.orion.event.transport.EventTransport;
 import com.orion.spring.event.DefaultTransactionCommittedEventPublisher;
 import com.orion.spring.event.receive.ReceivedEventHandlerInvoker;
+import com.orion.spring.event.receive.TransactionalReceiptAwareEventExecutor;
 import com.orion.starter.autoconfigure.OrionAutoConfig;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.ObjectProvider;
@@ -33,6 +35,14 @@ import java.util.List;
         afterName = "com.orion.jpa.config.OrionJpaAutoConfig")
 public class OrionJpaStarterAutoConfig {
 
+    @Bean
+    @ConditionalOnMissingBean
+    @ConditionalOnBean(ReceivedEventRepository.class)
+    public ReceiptAwareEventExecutor receiptAwareEventExecutor(
+            ReceivedEventRepository receivedEventRepository) {
+        return new TransactionalReceiptAwareEventExecutor(receivedEventRepository);
+    }
+
     /**
      * P2-7 / 2.1-K1 review / 2.1-K3 followup#2：consumer_id 解析顺序 {@code orion.event.consumer-id}
      * → {@code orion.kafka.consumer-group} → {@code spring.kafka.consumer.group-id}
@@ -51,10 +61,11 @@ public class OrionJpaStarterAutoConfig {
     @ConditionalOnMissingBean
     @ConditionalOnBean(ReceivedEventRepository.class)
     public ReceivedEventHandlerInvoker receivedEventHandlerInvoker(
-            ReceivedEventRepository receivedEventRepository,
+            ReceiptAwareEventExecutor receiptAwareEventExecutor,
             EventHandlerRegistry eventHandlerRegistry,
             @Value("${orion.event.consumer-id:${orion.kafka.consumer-group:${spring.kafka.consumer.group-id:${orion.redis.stream.consumer-group:${spring.application.name:__default__}}}}}") String consumerId) {
-        return new ReceivedEventHandlerInvoker(receivedEventRepository, eventHandlerRegistry, consumerId);
+        return new ReceivedEventHandlerInvoker(
+                receiptAwareEventExecutor, eventHandlerRegistry, consumerId);
     }
 
     @Bean

@@ -3,6 +3,7 @@ package com.orion.it.outbox;
 import com.orion.core.outbox.OutboxEventEntity.EventState;
 import com.orion.event.core.delivery.Channel;
 import com.orion.event.core.delivery.OutboxDelivery;
+import com.orion.event.core.receive.ReceiptAwareEventExecutor;
 import com.orion.event.transport.EventTransport;
 import com.orion.it.fixture.MySqlContainerFixture;
 import com.orion.outbox.core.port.OutboxChannelPublisher;
@@ -29,6 +30,7 @@ import org.springframework.boot.autoconfigure.transaction.TransactionAutoConfigu
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.ApplicationContext;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.TestPropertySource;
 import org.testcontainers.junit.jupiter.Container;
@@ -113,11 +115,17 @@ class OutboxStartupAutoConfigIT {
     @Autowired
     private OutboxChannelPublisher outboxChannelPublisher;
 
+    @Autowired
+    private ApplicationContext applicationContext;
+
     @Test
     void killDashNinePredecessorIsRecoveredAndRepublishedWithinFiveSeconds() {
         assertThat(outboxDeliveryWriter).isInstanceOf(JpaOutboxDeliveryWriter.class);
         assertThat(outboxDeliveryReader).isInstanceOf(JpaOutboxDeliveryReader.class);
         assertThat(outboxChannelPublisher).isInstanceOf(DefaultOutboxChannelPublisher.class);
+        assertThat(applicationContext.getBeansOfType(ReceiptAwareEventExecutor.class))
+                .as("distributed-only startup keeps the LOCAL_FIRST receipt dependency optional")
+                .isEmpty();
 
         // ApplicationReadyEvent 已经在上下文初始化完成时触发；Awaitility 仅作防御性边界。
         Awaitility.await()

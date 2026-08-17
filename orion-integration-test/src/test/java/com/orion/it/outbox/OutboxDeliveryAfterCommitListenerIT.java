@@ -1,17 +1,22 @@
 package com.orion.it.outbox;
 
 import com.orion.api.event.DomainEvent;
+import com.orion.api.event.EventProcessingMode;
 import com.orion.api.event.data.DomainEventEnvelope;
 import com.orion.core.event.domain.TransactionCommittedEventPublisher;
 import com.orion.core.outbox.OutboxEventEntity.EventState;
 import com.orion.event.core.delivery.Channel;
 import com.orion.event.core.delivery.OutboxDelivery;
 import com.orion.event.core.delivery.OutboxDeliveryKey;
+import com.orion.event.core.domain.EventDispatcher;
+import com.orion.event.core.receive.ReceiptAwareEventExecutor;
+import com.orion.event.transport.EventTransport;
 import com.orion.it.fixture.MySqlContainerFixture;
 import com.orion.outbox.core.port.OutboxChannelPublisher;
 import com.orion.outbox.core.port.OutboxDeliveryReader;
 import com.orion.outbox.core.port.WorkerIdGenerator;
 import com.orion.outbox.core.service.OutboxEventService;
+import com.orion.outbox.core.service.DefaultOutboxChannelPublisher;
 import com.orion.outbox.jpa.entity.OutboxEvent;
 import com.orion.outbox.jpa.reader.JpaOutboxDeliveryReader;
 import com.orion.outbox.jpa.repository.OutboxEventRepository;
@@ -101,8 +106,14 @@ class OutboxDeliveryAfterCommitListenerIT {
         }
 
         @Bean
-        RecordingChannelPublisher recordingChannelPublisher() {
-            return new RecordingChannelPublisher();
+        RecordingDispatchTopology recordingDispatchTopology() {
+            return new RecordingDispatchTopology();
+        }
+
+        @Bean
+        OutboxChannelPublisher outboxChannelPublisher(
+                RecordingDispatchTopology topology) {
+            return new DefaultOutboxChannelPublisher(topology, topology, topology);
         }
 
         @Bean
@@ -110,9 +121,9 @@ class OutboxDeliveryAfterCommitListenerIT {
                 OutboxEventService outboxEventService,
                 WorkerIdGenerator workerIdGenerator,
                 OutboxDeliveryReader outboxDeliveryReader,
-                RecordingChannelPublisher recordingChannelPublisher) {
+                OutboxChannelPublisher outboxChannelPublisher) {
             return new EventPublisherListener(
-                    outboxEventService, workerIdGenerator, outboxDeliveryReader, recordingChannelPublisher);
+                    outboxEventService, workerIdGenerator, outboxDeliveryReader, outboxChannelPublisher);
         }
 
         @Bean
@@ -132,7 +143,7 @@ class OutboxDeliveryAfterCommitListenerIT {
     private TransactionCommittedEventPublisher committedEventPublisher;
 
     @Autowired
-    private RecordingChannelPublisher channelPublisher;
+    private RecordingDispatchTopology dispatchTopology;
 
     private JpaOutboxDeliveryWriter writer;
     private TransactionTemplate transactions;
@@ -146,7 +157,7 @@ class OutboxDeliveryAfterCommitListenerIT {
     @AfterEach
     void cleanUp() {
         repository.deleteAll();
-        channelPublisher.clear();
+        dispatchTopology.clear();
     }
 
     @Test
@@ -162,13 +173,34 @@ class OutboxDeliveryAfterCommitListenerIT {
             committedEventPublisher.publishDeliveries(this, List.of(key));
         });
 
-        assertThat(channelPublisher.deliveries).hasSize(1);
-        OutboxDelivery dispatched = channelPublisher.deliveries.getFirst();
+        assertThat(dispatchTopology.distributedDeliveries).hasSize(1);
+        OutboxDelivery dispatched = dispatchTopology.distributedDeliveries.getFirst();
         assertThat(dispatched).isNotSameAs(original);
         assertThat(dispatched.eventData().getEventId()).isEqualTo(key.eventId());
         assertThat(dispatched.channel()).isEqualTo(Channel.DISTRIBUTED);
         assertThat(dispatched.transportTarget()).isEqualTo("kafka");
         assertThat(dispatched.topic()).isEqualTo("stored.topic.after-write");
+        assertThat(repository.findByEventIdAndChannel(key.eventId(), key.channel()).getState())
+                .isEqualTo(EventState.SUCCEED);
+    }
+
+    @Test
+    void commitRoutesPersistedLocalFirstSnapshotThroughSharedReceiptExecution() {
+        OutboxDelivery original = delivery(
+                "event-after-commit-local", Channel.LOCAL, "consumer-A");
+        OutboxDeliveryKey key = OutboxDeliveryKey.from(original);
+
+        transactions.executeWithoutResult(status -> {
+            writer.appendAll(List.of(original));
+            committedEventPublisher.publishDeliveries(this, List.of(key));
+        });
+
+        assertThat(dispatchTopology.receiptConsumerIds).containsExactly("consumer-A");
+        assertThat(dispatchTopology.receiptEnvelopes).singleElement()
+                .satisfies(envelope -> assertThat(envelope.getEventId())
+                        .isEqualTo("event-after-commit-local"));
+        assertThat(dispatchTopology.localEnvelopes).singleElement()
+                .isSameAs(dispatchTopology.receiptEnvelopes.getFirst());
         assertThat(repository.findByEventIdAndChannel(key.eventId(), key.channel()).getState())
                 .isEqualTo(EventState.SUCCEED);
     }
@@ -184,21 +216,29 @@ class OutboxDeliveryAfterCommitListenerIT {
             status.setRollbackOnly();
         });
 
-        assertThat(channelPublisher.deliveries).isEmpty();
+        assertThat(dispatchTopology.distributedDeliveries).isEmpty();
+        assertThat(dispatchTopology.localEnvelopes).isEmpty();
         assertThat(repository.findByEventIdAndChannel(key.eventId(), key.channel())).isNull();
     }
 
     private static OutboxDelivery delivery(String eventId) {
+        return delivery(eventId, Channel.DISTRIBUTED, null);
+    }
+
+    private static OutboxDelivery delivery(
+            String eventId,
+            Channel channel,
+            String originConsumerId) {
         StoredEvent payload = new StoredEvent(eventId, "aggregate-" + eventId, RAISED_AT);
         return new OutboxDelivery(
                 new StoredEventEnvelope(eventId, payload, RAISED_AT),
-                Channel.DISTRIBUTED,
-                "kafka",
-                "original.topic",
+                channel,
+                channel == Channel.DISTRIBUTED ? "kafka" : null,
+                channel == Channel.DISTRIBUTED ? "original.topic" : null,
                 payload.getArId(),
                 "stored.event",
                 1,
-                null);
+                originConsumerId);
     }
 
     private record StoredEvent(String id, String arId, Instant raisedAt) implements DomainEvent {
@@ -241,16 +281,45 @@ class OutboxDeliveryAfterCommitListenerIT {
         }
     }
 
-    static final class RecordingChannelPublisher implements OutboxChannelPublisher {
-        private final List<OutboxDelivery> deliveries = new ArrayList<>();
+    static final class RecordingDispatchTopology
+            implements EventDispatcher, EventTransport, ReceiptAwareEventExecutor {
+        private final List<OutboxDelivery> distributedDeliveries = new ArrayList<>();
+        private final List<DomainEventEnvelope<?>> localEnvelopes = new ArrayList<>();
+        private final List<DomainEventEnvelope<? extends DomainEvent>> receiptEnvelopes =
+                new ArrayList<>();
+        private final List<String> receiptConsumerIds = new ArrayList<>();
 
         @Override
-        public void publish(OutboxDelivery delivery) {
-            deliveries.add(delivery);
+        public void dispatch(EventProcessingMode mode, DomainEventEnvelope<?> event) {
+            assertThat(mode).isEqualTo(EventProcessingMode.SYNC);
+            localEnvelopes.add(event);
+        }
+
+        @Override
+        public String transportTarget() {
+            return "kafka";
+        }
+
+        @Override
+        public void send(OutboxDelivery delivery) {
+            distributedDeliveries.add(delivery);
+        }
+
+        @Override
+        public void execute(
+                DomainEventEnvelope<? extends DomainEvent> envelope,
+                String consumerId,
+                Runnable dispatch) {
+            receiptEnvelopes.add(envelope);
+            receiptConsumerIds.add(consumerId);
+            dispatch.run();
         }
 
         void clear() {
-            deliveries.clear();
+            distributedDeliveries.clear();
+            localEnvelopes.clear();
+            receiptEnvelopes.clear();
+            receiptConsumerIds.clear();
         }
     }
 }

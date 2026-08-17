@@ -1,6 +1,7 @@
 package com.orion.it.event;
 
 import com.orion.event.core.delivery.OutboxDelivery;
+import com.orion.event.core.receive.ReceiptAwareEventExecutor;
 import com.orion.event.transport.EventTransport;
 import com.orion.starter.autoconfigure.OrionAutoConfig;
 import com.orion.starter.autoconfigure.PublishedEventContractValidator;
@@ -127,9 +128,11 @@ class PublishedEventContractValidatorIT {
     }
 
     @Test
-    @DisplayName("U2：LOCAL_FIRST 即使有中性 broker 也必须启动失败")
-    void localFirstEventsAlwaysFailDuringU2() {
+    @DisplayName("U6-S3：即使 broker 与共享 receipt executor 在场，LOCAL_FIRST 仍必须启动失败")
+    void localFirstEventsRemainClosedWithSharedReceiptExecutor() {
         runner.withUserConfiguration(OneNeutralBrokerConfig.class)
+                .withBean(ReceiptAwareEventExecutor.class,
+                        () -> (envelope, consumerId, dispatch) -> dispatch.run())
                 .withPropertyValues("orion.event.scan-packages=com.orion.it.u2capability.localfirst")
                 .run(ctx -> {
                     assertThat(ctx).hasFailed();
