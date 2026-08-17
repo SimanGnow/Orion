@@ -47,7 +47,7 @@
 - [x] Keep the behavior acceptance evidence separate from the process-deviation status.
 - [x] Restore the mandatory five-section shape of the master-plan U6-S2 task and cover all Gate 0 surfaces in the consistency sweep.
 - [x] Confirm the unrelated `OrionJpaAutoConfig.java` worktree edit remains untouched.
-- [ ] Persist Gate 0 in a review follow-up commit and replace the working-tree marker with its real hash when a commit is requested.
+- [x] Persist Gate 0 in review follow-up `9adb4fe` and acceptance synchronization `5312113`.
 
 ## Chunk 1: U6-S3 shared receipt execution
 
@@ -58,10 +58,10 @@
 - Create: `orion-spring/src/test/java/com/orion/spring/event/receive/TransactionalReceiptAwareEventExecutorTest.java`
 - Create: `orion-spring/src/main/java/com/orion/spring/event/receive/TransactionalReceiptAwareEventExecutor.java`
 
-- [ ] Write tests for `exists -> save -> dispatch`, existing-receipt skip, null/blank identity rejection, and dispatch exception propagation.
-- [ ] Run only the new test and observe an assertion-level RED caused by the missing executor behavior.
-- [ ] Implement the narrow executor interface and Spring transaction implementation with `REQUIRES_NEW` and `rollbackFor=Exception.class`.
-- [ ] Re-run the identical command and record GREEN.
+- [x] Start with a reflection-based shape test so the missing public contract produces an assertion-level RED rather than a compilation error.
+- [x] Add typed tests for `exists -> save -> dispatch`, existing-receipt skip, null/blank identity rejection, and dispatch exception propagation.
+- [x] Implement the narrow executor interface and pure algorithm without claiming transaction fidelity yet.
+- [x] Re-run the identical command and record GREEN.
 
 ```bash
 mvn -q -pl orion-spring -am \
@@ -69,42 +69,58 @@ mvn -q -pl orion-spring -am \
   -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 
+### Task 1b: Prove transaction isolation before enabling it
+
+**Files:**
+- Create: `orion-integration-test/src/test/java/com/orion/it/event/LocalFirstSharedReceiptIT.java`
+- Modify: `orion-spring/src/main/java/com/orion/spring/event/receive/TransactionalReceiptAwareEventExecutor.java`
+
+- [x] Add a real MySQL RED in which handler failure rolls back the receipt and same-datasource side effect while the caller catches the exception and commits an outer marker.
+- [x] Confirm the RED is caused by the missing independent transaction boundary, not Docker, compilation or test setup.
+- [x] Add `REQUIRES_NEW` with `rollbackFor=Exception.class` to the executor.
+- [x] Re-run the identical MySQL command and record GREEN.
+
 ### Task 2: Move broker consumption onto the shared executor
 
 **Files:**
 - Modify: `orion-spring/src/main/java/com/orion/spring/event/receive/ReceivedEventHandlerInvoker.java`
 - Modify: `orion-spring/src/test/java/com/orion/spring/event/receive/ReceivedEventHandlerInvokerTest.java`
 - Modify: `orion-spring-boot-starter-jpa/src/main/java/com/orion/starter/jpa/OrionJpaStarterAutoConfig.java`
+- Modify: `orion-integration-test/src/test/java/com/orion/it/projection/AsyncProjectionOrderingIT.java`
+- Modify: `orion-integration-test/src/test/java/com/orion/it/projection/AsyncProjectionMongoIT.java`
 - Test: existing Redis/Kafka neutral consumer tests under `orion-integration-test`
 
-- [ ] Add a RED proving the invoker delegates receipt ordering and skip behavior to the shared executor while retaining payload-before-envelope handler order.
-- [ ] Inject the proxied executor in production starter assembly; keep a direct constructor only for isolated tests/custom assembly.
-- [ ] Remove the transaction annotation from the facade invoker once the executor owns the boundary.
-- [ ] Re-run invoker, Redis and Kafka receipt tests and record GREEN.
+- [x] Add a RED proving the invoker delegates receipt ordering and skip behavior to the shared executor while retaining payload-before-envelope handler order.
+- [x] Inject the proxied executor in production and custom Spring assemblies; keep the repository constructor only for isolated, non-transactional tests.
+- [x] Remove the transaction annotation from the facade invoker once the executor owns the boundary.
+- [x] Re-run invoker, Redis receipt, and the current Kafka neutral receive-boundary tests and record GREEN.
 
 ### Task 3: Wrap the complete LOCAL filter chain for LOCAL_FIRST snapshots
 
 **Files:**
+- Modify: `orion-outbox-core/pom.xml`
 - Modify: `orion-outbox-core/src/main/java/com/orion/outbox/core/service/DefaultOutboxChannelPublisher.java`
+- Create: `orion-outbox-core/src/test/java/com/orion/outbox/core/service/DefaultOutboxChannelPublisherTest.java`
 - Modify: `orion-outbox/orion-outbox-jpa/src/main/java/com/orion/outbox/jpa/config/OutboxJpaAutoConfig.java`
+- Modify: `orion-integration-test/src/test/java/com/orion/it/outbox/OutboxStartupAutoConfigIT.java`
 - Modify: `orion-integration-test/src/test/java/com/orion/it/outbox/OutboxDeliveryAfterCommitListenerIT.java`
 - Modify: `orion-integration-test/src/test/java/com/orion/it/outbox/CompensationExecutorSnapshotTest.java`
 
-- [ ] Add RED cases proving a LOCAL snapshot with origin uses receipt execution around the complete dispatcher, an existing receipt skips the dispatcher, and ordinary LOCAL remains unchanged.
-- [ ] Inject an optional `ReceiptAwareEventExecutor` into `DefaultOutboxChannelPublisher`; use it only for LOCAL + nonblank origin.
-- [ ] Reject blank origin on the LOCAL_FIRST path; never compare origin to decide receipt duplication.
-- [ ] Verify AFTER_COMMIT and compensation use the same behavior.
+- [x] Add direct RED cases proving a LOCAL snapshot with origin uses receipt execution around the complete dispatcher, an existing receipt skips the dispatcher, missing executor fails closed, and ordinary LOCAL remains unchanged.
+- [x] Inject an optional `ReceiptAwareEventExecutor` into `DefaultOutboxChannelPublisher`; use it only for LOCAL + nonblank origin.
+- [x] Reject blank origin on the LOCAL_FIRST path; never compare origin to decide receipt duplication.
+- [x] Verify AFTER_COMMIT and compensation use the same behavior.
 
-### Task 4: Prove transaction rollback and concurrency with MySQL
+### Task 4: Prove full-path rollback and concurrency with MySQL
 
 **Files:**
-- Create: `orion-integration-test/src/test/java/com/orion/it/event/LocalFirstSharedReceiptIT.java`
+- Extend: `orion-integration-test/src/test/java/com/orion/it/event/LocalFirstSharedReceiptIT.java`
 - Reuse: JPA receipt and Outbox Testcontainers support
 
-- [ ] Add RED for handler failure rolling back receipt and same-datasource side effect while the LOCAL Outbox row becomes FAILED.
-- [ ] Add RED for concurrent first arrival: the unique-key loser must not execute the handler; a later retry must skip cleanly.
-- [ ] Add local-first fixture snapshots directly without opening production gates.
-- [ ] Run on real MySQL and record GREEN.
+- [x] Add post-implementation acceptance coverage for handler failure rolling back receipt and same-datasource side effect while the LOCAL Outbox row becomes FAILED; its first run was GREEN, so it is not recorded as RED evidence.
+- [x] Add post-implementation real-MySQL concurrency coverage: the losing `DataIntegrityViolationException` cause chain must prove MySQL 1062, SQLState 23000, and `uk_received_consumer_event`; the loser must not execute the handler, and a later retry must skip cleanly. Its first run was GREEN, so it is not recorded as RED evidence.
+- [x] Add local-first fixture snapshots directly without opening production gates.
+- [x] Run on real MySQL and record GREEN.
 
 ```bash
 mvn -q -pl orion-integration-test -am \
@@ -119,10 +135,11 @@ mvn -q -pl orion-integration-test -am \
 - Modify: `orion-integration-test/src/test/java/com/orion/it/event/DistributedDomainEventOutboxIT.java`
 - Create later during acceptance: `document/project-refactor-plan/acceptance/09-execution-plan-2.x-unified-bus/2x-u6-s3-shared-local-broker-receipts.md`
 
-- [ ] Prove startup still rejects scanned LOCAL_FIRST with a broker present.
-- [ ] Prove dynamic publish still fails before `OutboxDeliveryWriter.appendAll`.
-- [ ] Run S3 focused suites and all U4/U5/U6 guards.
-- [ ] Do not begin S4a until these two closed-gate assertions are green.
+- [x] Prove startup still rejects scanned LOCAL_FIRST with a broker and shared receipt executor present.
+- [x] Prove dynamic publish still fails before `OutboxDeliveryWriter.appendAll` while the production receipt executor is present.
+- [x] Run S3 focused suites and all U4/U5/U6 guards.
+- [x] Do not begin S4a until these two closed-gate assertions are green.
+- [x] Persist the accepted S3 implementation in `40a8c6f` with both LOCAL_FIRST gates still closed.
 
 ## Chunk 2: U6-S4a fail-closed capability and activation
 
