@@ -128,7 +128,7 @@ mvn -q -pl orion-integration-test -am \
   -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 
-### Task 5: Keep both U2 gates closed and accept U6-S3
+### Task 5: Keep both U2 gates closed and record U6-S3 behavior acceptance
 
 **Files:**
 - Modify: `orion-integration-test/src/test/java/com/orion/it/event/PublishedEventContractValidatorIT.java`
@@ -140,6 +140,8 @@ mvn -q -pl orion-integration-test -am \
 - [x] Run S3 focused suites and all U4/U5/U6 guards.
 - [x] Do not begin S4a until these two closed-gate assertions are green.
 - [x] Persist the accepted S3 implementation in `40a8c6f` with both LOCAL_FIRST gates still closed.
+- [x] Record that two Task 4 scenarios were post-implementation acceptance coverage, so S3 has behavior acceptance but does not satisfy the historical TDD completion gate.
+- [x] Record the 2026-08-17 user decision allowing that behavior acceptance to serve as the technical prerequisite for S4a without reconstructing historical RED evidence.
 
 ## Chunk 2: U6-S4a fail-closed capability and activation
 

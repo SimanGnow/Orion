@@ -1,6 +1,6 @@
 # 2.3-U6-S3 LOCAL/broker 共享 receipt 执行内核验收
 
-> 状态：**✅ 已验收**
+> 状态：**⚠️ 行为验收通过；历史 TDD 门禁未满足**
 > 日期：2026-08-17
 > 分支：`refactor/2x-u6-s3-shared-receipt-executor`
 > 基线：`5312113 docs(2.3-U6): 闭合 U6-S2 review 验收并同步后续计划`
@@ -81,6 +81,8 @@ receipt 查询使用 `payload.getId()`，与 `ReceivedEvent` 实际持久化身�
 | gate 与既有路径增强断言 | 被测关闭行为与既有路径在加断言前已经成立 | 作为 characterization / 回归证据，不声称 RED |
 
 上述偏差不覆盖公共 executor、事务边界、broker 委托或 LOCAL publisher 的有效 RED/GREEN 证据。
+但两项后置验收行为没有事先获批的 TDD 例外，因此本切片不能标记为完整“已验收”。2026-08-17
+经用户明确批准，以现有行为验收作为 U6-S4a 的技术前置；该裁决不倒写或补造历史 RED。
 
 ## 7. 已知遗留与后续切片
 

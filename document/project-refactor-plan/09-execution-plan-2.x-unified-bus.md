@@ -4,7 +4,7 @@
 > 权威裁决：[ADR-0008](./adr/0008-unified-event-model-and-bus.md)
 > 设计基线：[`../../docs/superpowers/specs/2026-07-30-unified-event-bus-merge-kickoff-design.md`](../../docs/superpowers/specs/2026-07-30-unified-event-bus-merge-kickoff-design.md)
 > 迁移指南：[`migration/2.3-unified-event-bus-upgrade.md`](./migration/2.3-unified-event-bus-upgrade.md)
-> 状态：**U0、U1、U3、U4、U2、U5、U6-S1、U6-S1b、U6-S3 已验收；U6-S2 行为验收通过、历史 TDD 门禁未满足并已登记；U6-S4a～S4b 与 U7 待执行**
+> 状态：**U0、U1、U3、U4、U2、U5、U6-S1、U6-S1b 已验收；U6-S2、U6-S3 行为验收通过、历史 TDD 门禁未满足并已登记；U6-S4a～S4b 与 U7 待执行**
 > 版本策略：2.2 为 SR 退役终点；本计划在 **2.3 破坏性窗口**执行。U5/U6 收口期间仅保留明确登记的短命 `@Deprecated(forRemoval = true)` 兼容声明，窗口关闭后终态零 Deprecated、零 Integration 兼容面。
 
 ---
@@ -426,7 +426,8 @@ U4、U5、U6-S1/S1b 已验收。
 
 ### 依赖
 
-U6-S3 已验收；目标数据库部署 LOCAL_FIRST 前已按迁移指南完成 U2/V062。
+U6-S3 行为验收通过，历史 TDD 门禁未满足并已如实登记；2026-08-17 经用户明确批准，以该行为验收
+作为 U6-S4a 的技术前置。目标数据库部署 LOCAL_FIRST 前已按迁移指南完成 U2/V062。
 
 ### 参考
 
