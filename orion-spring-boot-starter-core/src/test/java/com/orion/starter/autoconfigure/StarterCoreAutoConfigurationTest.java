@@ -14,6 +14,7 @@ import com.orion.api.filter.FilterType;
 import com.orion.core.application.RequestHandler;
 import com.orion.core.application.mediator.IMediator;
 import com.orion.core.application.mediator.impl.PipelineBehaviorRegistry;
+import com.orion.event.core.domain.EventDispatcher;
 import com.orion.event.core.domain.EventHandlerRegistry;
 import com.orion.event.core.domain.EventHandlerInvoker;
 import org.junit.jupiter.api.DisplayName;
@@ -30,7 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * P1-7 starter-core：业务方仅引入 starter-core 时，应在<b>无 MySQL / Redis</b> 下启动，
- * 装配 Mediator + inmemory EventBus + 事件 handler 基础设施；不应出现任何 JPA/Outbox 绑定 bean。
+ * 装配 Mediator + 内存 EventDispatcher + 事件 handler 基础设施；不应出现任何 JPA/Outbox 绑定 bean。
  */
 @DisplayName("starter-core 自动配置（无 MySQL/Redis 即起）")
 class StarterCoreAutoConfigurationTest {
@@ -44,7 +45,8 @@ class StarterCoreAutoConfigurationTest {
         runner.run(context -> {
             assertThat(context).hasNotFailed();
             assertThat(context).hasSingleBean(IMediator.class);
-            assertThat(context).hasBean("eventBus");
+            assertThat(context).hasSingleBean(EventDispatcher.class);
+            assertThat(context).doesNotHaveBean("eventBus");
             assertThat(context).hasSingleBean(EventHandlerRegistry.class);
             assertThat(context).hasSingleBean(EventHandlerInvoker.class);
             // 核心不带持久化：以下 JPA/Outbox bean 不应存在

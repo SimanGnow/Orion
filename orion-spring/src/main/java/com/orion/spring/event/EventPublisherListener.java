@@ -1,6 +1,5 @@
 package com.orion.spring.event;
 
-import com.orion.event.bus.EventBus;
 import com.orion.event.core.delivery.OutboxDelivery;
 import com.orion.event.core.delivery.OutboxDeliveryKey;
 import com.orion.event.transport.TransportTargetMismatchException;
@@ -19,8 +18,8 @@ import java.util.Objects;
 /**
  * 通过 AFTER_COMMIT 状态机推进一条持久化 Outbox 投递。
  *
- * <p>U2 生产处理只接受 {@link OutboxDeliveryTransactionCommittedEvent}：抢占精确键对应的租约，重新加载不可变快照，
- * 派发记录的通道，然后推进同一键的状态。旧重载仅为 U5 源码兼容而保留，并拒绝直接调用；它们不是 Spring listener。</p>
+ * <p>只接受 {@link OutboxDeliveryTransactionCommittedEvent}：抢占精确键对应的租约，重新加载不可变快照，
+ * 派发记录的通道，然后推进同一键的状态。</p>
  */
 @Slf4j
 public class EventPublisherListener {
@@ -30,28 +29,8 @@ public class EventPublisherListener {
     private final OutboxDeliveryReader outboxDeliveryReader;
     private final OutboxChannelPublisher outboxChannelPublisher;
 
-    /** 保留 U2 之前的构造形状以兼容源码；旧派发路径已在 U2 中禁用。 */
-    @Deprecated(forRemoval = true)
+    /** 创建仅使用不可变 Outbox 快照的 listener。 */
     public EventPublisherListener(
-            EventBus eventBus,
-            OutboxEventService outboxEventService,
-            WorkerIdGenerator workerIdGenerator) {
-        this(outboxEventService, workerIdGenerator, null, null);
-    }
-
-    /** 创建仅使用 U2 快照的 listener，不启用任何旧 EventBus 路由。 */
-    public EventPublisherListener(
-            OutboxEventService outboxEventService,
-            WorkerIdGenerator workerIdGenerator,
-            OutboxDeliveryReader outboxDeliveryReader,
-            OutboxChannelPublisher outboxChannelPublisher) {
-        this(null, outboxEventService, workerIdGenerator, outboxDeliveryReader, outboxChannelPublisher);
-    }
-
-    /** 保留 U2 之前的构造形状以兼容源码；EventBus 有意不再使用。 */
-    @Deprecated(forRemoval = true)
-    public EventPublisherListener(
-            EventBus eventBus,
             OutboxEventService outboxEventService,
             WorkerIdGenerator workerIdGenerator,
             OutboxDeliveryReader outboxDeliveryReader,

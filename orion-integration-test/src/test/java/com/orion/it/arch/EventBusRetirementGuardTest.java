@@ -17,11 +17,12 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * U5 兼容窗口守卫：生产发布只保留 DurableEventPublisher，旧 EventBus 仅能存在于明确的兼容载体。
+ * U6-S4b 终态守卫：生产发布只保留 DurableEventPublisher，EventBus 兼容面全部退役。
  */
-@DisplayName("U5 守卫：EventBus 发布端口与中性传输 SPI 已收口")
+@DisplayName("U6-S4b 守卫：EventBus 兼容窗口已关闭")
 class EventBusRetirementGuardTest {
 
     private static final String EVENT_BUS_FQN = "com.orion.event.bus.EventBus";
@@ -36,12 +37,6 @@ class EventBusRetirementGuardTest {
             "orion-spring/src/main/java/com/orion/spring/event/EventPublisherListener.java";
     private static final String GUARD_SOURCE =
             "orion-integration-test/src/test/java/com/orion/it/arch/EventBusRetirementGuardTest.java";
-
-    private static final Set<String> COMPATIBILITY_SOURCES = Set.of(
-            EVENT_BUS_SOURCE,
-            EVENT_BUS_CONFIG_SOURCE,
-            LISTENER_SOURCE
-    );
 
     private static final Set<String> SKIP_DIRECTORIES = Set.of(
             "target", ".git", ".idea", "graphify-out", "node_modules"
@@ -101,17 +96,16 @@ class EventBusRetirementGuardTest {
     }
 
     @Test
-    @DisplayName("活跃 Java 源码不再使用 EventBus 发布端口")
+    @DisplayName("全部 Java 源码不再使用 EventBus 发布端口")
     void noActiveEventBusReferencesRemain() throws IOException {
         Path repoRoot = findRepoRoot();
         List<String> violations = findJavaViolations(repoRoot, source ->
-                !COMPATIBILITY_SOURCES.contains(source.relativePath())
-                        && (source.content().contains(EVENT_BUS_FQN)
+                source.content().contains(EVENT_BUS_FQN)
                         || Pattern.compile("import\\s+com\\.orion\\.event\\.bus\\.EventBus\\s*;")
-                        .matcher(source.content()).find()));
+                        .matcher(source.content()).find());
 
         assertThat(violations)
-                .as("EventBus 只能保留在三个短期兼容声明源文件中：\n%s",
+                .as("EventBus FQN/import 必须从全部 Java 源码移除：\n%s",
                         violations.isEmpty() ? "(none)" : String.join("\n", violations))
                 .isEmpty();
     }
@@ -132,23 +126,23 @@ class EventBusRetirementGuardTest {
     }
 
     @Test
-    @DisplayName("三处兼容声明均标记 forRemoval")
-    void compatibilityDeclarationsAreShortLived() throws IOException {
+    @DisplayName("EventBus 源文件、运行时 FQN、starter bean 与兼容构造器全部不存在")
+    void eventBusCompatibilitySurfaceIsAbsent() throws IOException {
         Path repoRoot = findRepoRoot();
-        String eventBus = stripComments(Files.readString(repoRoot.resolve(EVENT_BUS_SOURCE)));
         String config = stripComments(Files.readString(repoRoot.resolve(EVENT_BUS_CONFIG_SOURCE)));
         String listener = stripComments(Files.readString(repoRoot.resolve(LISTENER_SOURCE)));
 
-        assertThat(eventBus).containsPattern(
-                "@Deprecated\\s*\\(\\s*forRemoval\\s*=\\s*true\\s*\\)\\s*public interface EventBus");
-        assertThat(config).containsPattern(
-                "(?s)@Deprecated\\s*\\(\\s*forRemoval\\s*=\\s*true\\s*\\).*?"
-                        + "public EventBus eventBus\\s*\\(");
-        assertThat(countMatches(listener, Pattern.compile(
-                "@Deprecated\\s*\\(\\s*forRemoval\\s*=\\s*true\\s*\\)\\s*"
-                        + "public EventPublisherListener\\s*\\(\\s*EventBus\\s+eventBus")))
-                .as("EventPublisherListener 的两个 EventBus 兼容构造器都必须标记 forRemoval")
-                .isEqualTo(2);
+        assertThat(repoRoot.resolve(EVENT_BUS_SOURCE)).doesNotExist();
+        assertThatThrownBy(() -> Class.forName(EVENT_BUS_FQN))
+                .isInstanceOf(ClassNotFoundException.class);
+        assertThat(config)
+                .doesNotContain("import com.orion.event.bus.EventBus;")
+                .doesNotContain("public EventBus eventBus(")
+                .doesNotContain("com.orion.event.bus.EventBus.class");
+        assertThat(listener)
+                .doesNotContain("import com.orion.event.bus.EventBus;")
+                .doesNotContainPattern(
+                        "public EventPublisherListener\\s*\\(\\s*EventBus\\s+eventBus");
     }
 
     private static List<String> findJavaViolations(Path repoRoot, java.util.function.Predicate<SourceFile> predicate)
@@ -178,10 +172,6 @@ class EventBusRetirementGuardTest {
                     }
                 });
         return violations.stream().sorted().toList();
-    }
-
-    private static long countMatches(String source, Pattern pattern) {
-        return pattern.matcher(source).results().count();
     }
 
     private static String stripComments(String source) {

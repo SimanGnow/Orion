@@ -51,22 +51,8 @@ class DeprecatedManifestRetirementGuardTest {
             Comparator.comparing(DeprecatedDeclaration::path)
                     .thenComparing(DeprecatedDeclaration::declaration);
 
-    /**
-     * U5/U6 兼容窗口只允许保留这些声明；窗口关闭时应将此清单恢复为空并删除对应 API。
-     */
-    private static final List<DeprecatedDeclaration> EXPECTED = List.of(
-            new DeprecatedDeclaration(
-                    "orion-event-core/src/main/java/com/orion/event/bus/EventBus.java",
-                    "EventBus"),
-            new DeprecatedDeclaration(
-                    "orion-spring-boot-starter-core/src/main/java/com/orion/starter/autoconfigure/EventBusConfig.java",
-                    "EventBusConfig#eventBus(ObjectProvider<DurableEventPublisher>)"),
-            new DeprecatedDeclaration(
-                    "orion-spring/src/main/java/com/orion/spring/event/EventPublisherListener.java",
-                    "EventPublisherListener#<init>(EventBus,OutboxEventService,WorkerIdGenerator)"),
-            new DeprecatedDeclaration(
-                    "orion-spring/src/main/java/com/orion/spring/event/EventPublisherListener.java",
-                    "EventPublisherListener#<init>(EventBus,OutboxEventService,WorkerIdGenerator,OutboxDeliveryReader,OutboxChannelPublisher)"));
+    /** U6-S4b 关闭兼容窗口后，生产源码不得保留任何 Deprecated 声明。 */
+    private static final List<DeprecatedDeclaration> EXPECTED = List.of();
 
     private static final List<String> RETIRED_SOURCE_FILES = List.of(
             "orion-core/src/main/java/com/orion/core/event/data/EventData.java",
@@ -89,7 +75,7 @@ class DeprecatedManifestRetirementGuardTest {
             "orion-integration-test/src/test/java/com/orion/it/arch/DeprecatedManifestRetirementGuardTest.java";
 
     @Test
-    @DisplayName("production source contains only the U5/U6 compatibility deprecations")
+    @DisplayName("production source contains no deprecated annotations")
     void productionSourceContainsNoDeprecatedAnnotations() throws Exception {
         Path root = findRepoRoot();
 

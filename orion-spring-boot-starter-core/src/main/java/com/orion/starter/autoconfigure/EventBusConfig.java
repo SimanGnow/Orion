@@ -5,14 +5,11 @@ import com.orion.api.filter.Exchange;
 import com.orion.api.filter.Filter;
 import com.orion.core.event.process.AsyncEventProcessingStrategy;
 import com.orion.core.event.process.DirectEventProcessingStrategy;
-import com.orion.event.bus.EventBus;
 import com.orion.event.core.EventProcessingStrategy;
-import com.orion.event.core.delivery.DurableEventPublisher;
 import com.orion.event.core.domain.EventHandlerInvoker;
 import com.orion.eventbus.inmemory.InMemoryEventBus;
 import com.orion.starter.properties.AsyncEventBusProperties;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -53,20 +50,5 @@ public class EventBusConfig {
                 props.getThreadNamePrefix(),
                 props.getShutdownAwait()
         );
-    }
-
-    @Bean
-    @Primary
-    @ConditionalOnMissingBean(com.orion.event.bus.EventBus.class)
-    @Deprecated(forRemoval = true)
-    public EventBus eventBus(
-                             ObjectProvider<DurableEventPublisher> durableEventPublisherProvider) {
-        return event -> {
-            DurableEventPublisher publisher = durableEventPublisherProvider.getIfAvailable();
-            if (publisher == null) {
-                throw new IllegalStateException("durable event publishing is not configured");
-            }
-            publisher.publish(event, com.orion.event.core.delivery.DomainEventDataSnapshot.from(event));
-        };
     }
 }
