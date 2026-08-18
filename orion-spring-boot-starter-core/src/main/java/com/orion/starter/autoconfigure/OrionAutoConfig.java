@@ -13,7 +13,9 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
 
 @Slf4j
 @AutoConfiguration
-@EnableTransactionManagement
+// ReceivedEventHandlerInvoker 等事务 bean 以具体类被注入与查找；最小上下文（无 Boot AOP 默认）里
+// JDK 接口代理会破坏 LOCAL_FIRST 拓扑装配，必须固定类代理。
+@EnableTransactionManagement(proxyTargetClass = true)
 @EnableConfigurationProperties(OrionProperties.class)
 @Import(OrionHandlerBeanDefinitionRegistrar.class)
 @ImportAutoConfiguration({
