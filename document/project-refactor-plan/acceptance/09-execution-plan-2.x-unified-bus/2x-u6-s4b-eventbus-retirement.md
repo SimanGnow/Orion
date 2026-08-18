@@ -94,3 +94,11 @@ starter-core 的 bean 名断言是受影响测试的终态同步，没有引入�
 - 设计：[2026-08-12-u6-local-first-safe-activation-design.md](../../../../docs/superpowers/specs/2026-08-12-u6-local-first-safe-activation-design.md) §6
 - 前置：[2x-u6-s4a-local-first-safe-activation.md](./2x-u6-s4a-local-first-safe-activation.md)
 - 后续：U7
+
+## review followup — 验收文档措辞回归
+
+> 日期：2026-08-18 · 修复 commit：`43311e7`
+
+S4b 验收 docs commit `9bdafc6` 把 2.3 迁移指南状态行改写为“U1～U6 已交付”，丢失
+`U4DecisionConsistencyGuardTest` 断言的“U4 中性消费能力已交付”措辞，U6 里程碑复核时该守卫转红。
+已在状态行恢复该措辞并保留 U6 交付表述；守卫 3/0/0/0 转绿，反向 falseActivation 断言未被触发。

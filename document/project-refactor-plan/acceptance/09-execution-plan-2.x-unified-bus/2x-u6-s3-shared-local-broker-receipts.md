@@ -181,3 +181,25 @@ env JAVA_HOME=/Users/simanone/.sdkman/candidates/java/21.0.9-amzn \
 **历史记录与范围**：本 followup 是新的有效 RED -> GREEN，不改写 §5 的原 U6-S3 TDD 表，也不覆盖 §6 已显式
 接受的历史偏差。U6-S3 状态仍为“行为验收通过；历史 TDD 门禁未满足”；已知无关的
 `U4DecisionConsistencyGuardTest` 迁移文案 finding 和 U6-S1b 状态 finding 不在本修复范围内。
+
+## P1 review followup #2 — 类级 @Transactional 触发 JDK 代理破坏 LOCAL_FIRST 装配
+
+> 日期：2026-08-18 · 修复 commit：`43311e7 fix(2.3-U6): U6 里程碑复核 followup — 固定类代理并恢复 U4 守卫措辞`
+
+**反馈来源**：U6 里程碑复核在 tip `7daf50a` 重跑全 Reactor，`LocalFirstCapabilityAutoConfigIT` ×2 与
+`PublishedEventContractValidatorIT#localFirstEventsStartWithCanonicalCapability` 失败
+（`jdk.proxy2.$Proxy cannot be cast to ReceivedEventHandlerInvoker`）。
+
+**根因**：followup #1（`72cdfb4`）按已批准 Option A 在 `ReceivedEventHandlerInvoker.consume` 加类级
+`@Transactional`。`OrionAutoConfig` 的裸 `@EnableTransactionManagement` 默认 `proxyTargetClass = false`，
+在无 Boot AOP 默认的最小上下文中该 bean 变成 JDK 接口代理，不再可按具体类注入/查找，
+S4a 的 LOCAL_FIRST 拓扑装配（identity 校验、consumerId 读取、`registerHandler` 注册面）全部失效。
+真实 Boot 应用因 `TransactionAutoConfiguration` 默认 CGLIB 未受影响，followup #1 的聚焦测试因此漏网。
+
+**修复**：`OrionAutoConfig` 固定 `@EnableTransactionManagement(proxyTargetClass = true)`，与 Boot 默认
+代理策略一致；不回退 Option A 事务安全网。
+
+**验证**（RED = 全 Reactor 复核失败原样，GREEN = 同命令）：
+`LocalFirstCapabilityAutoConfigIT` 6/0/0/0、`PublishedEventContractValidatorIT` 13/0/0/0、
+`RepositoryConstructorReceiptTransactionIT` 1/0/0/0（CGLIB 下事务安全网仍成立）；
+全 Reactor JDK21 clean install 545/0/0/0。
