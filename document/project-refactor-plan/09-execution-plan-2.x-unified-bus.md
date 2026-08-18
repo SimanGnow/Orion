@@ -4,8 +4,8 @@
 > 权威裁决：[ADR-0008](./adr/0008-unified-event-model-and-bus.md)
 > 设计基线：[`../../docs/superpowers/specs/2026-07-30-unified-event-bus-merge-kickoff-design.md`](../../docs/superpowers/specs/2026-07-30-unified-event-bus-merge-kickoff-design.md)
 > 迁移指南：[`migration/2.3-unified-event-bus-upgrade.md`](./migration/2.3-unified-event-bus-upgrade.md)
-> 状态：**U0、U1、U3、U4、U2、U5、U6-S1、U6-S1b、U6-S4a 已验收；U6-S2、U6-S3 行为验收通过、历史 TDD 门禁未满足并已登记；U6-S4b 与 U7 待执行**
-> 版本策略：2.2 为 SR 退役终点；本计划在 **2.3 破坏性窗口**执行。U5/U6 收口期间仅保留明确登记的短命 `@Deprecated(forRemoval = true)` 兼容声明，窗口关闭后终态零 Deprecated、零 Integration 兼容面。
+> 状态：**U0、U1、U3、U4、U2、U5、U6-S1、U6-S1b、U6-S4a、U6-S4b 已验收；U6-S2、U6-S3 行为验收通过、历史 TDD 门禁未满足并已登记；U7 待执行**
+> 版本策略：2.2 为 SR 退役终点；本计划在 **2.3 破坏性窗口**执行。U6-S4b 已关闭兼容窗口，当前终态为零生产 Deprecated、零 Integration/EventBus 兼容面。
 
 ---
 
@@ -15,9 +15,10 @@
 - U3/U4 可局部并行；U2 必须等待二者验收，不能先激活再补能力。
 - U2 只激活 DISTRIBUTED；LOCAL_FIRST 在 U6 前必须 pre-write fail-fast。
 - `DurableEventPublisher.publish/publishAll` 是唯一活跃发布端口，只允许在活动事务内经 `DeliveryPlanner` 写快照；不得即时 fallback 或
-  `REQUIRES_NEW`。旧 `EventBus.publish(E)` 仅作为 U5/U6 兼容窗口 facade。
+  `REQUIRES_NEW`。旧 `EventBus.publish(E)` facade 已在 U6-S4b 删除。
 - 补偿只读不可变快照；不得重新解析注解、TopicResolver 或当前 broker。
-- U5 删除全部 Integration 类型/命名/旧总线，不留 Integration shim；EventBus 发布 facade、starter bean 与两个 listener 旧构造器仅在兼容窗口内保留，并统一标记 `@Deprecated(forRemoval = true)`，由 U6 关闭窗口时删除。
+- U5 删除全部 Integration 类型/命名/旧总线，不留 Integration shim；U6-S4b 已删除 EventBus 发布 facade、
+  starter bean 与两个 listener 旧构造器，并将生产 `@Deprecated` 清单恢复为空。
 - 每个任务控制在 1～3 个工程日，独立可编译、可验收，并新增对应 acceptance 记录。
 
 ---
@@ -427,7 +428,7 @@ U4、U5、U6-S1/S1b 已验收。
 ### 依赖
 
 U6-S3 行为验收通过，历史 TDD 门禁未满足并已如实登记；2026-08-17 经用户明确批准，以该行为验收
-作为 U6-S4a 的技术前置。目标数据库部署 LOCAL_FIRST 前已按迁移指南完成 U2/V062。
+作为 U6-S4a 的技术前置。目标数据库部署 LOCAL_FIRST 前仍须按迁移指南完成 U2/V062。
 
 ### 参考
 
@@ -436,6 +437,9 @@ U6-S3 行为验收通过，历史 TDD 门禁未满足并已如实登记；2026-0
 - ADR-0008 §2.7 / kickoff 设计 §5.5
 
 ## U6-S4b · EventBus 兼容窗口终结（1 天）
+
+> 状态：**✅ 已验收（2026-08-18）** · 代码 commit：`695dd0e`
+> 验收：[2x-u6-s4b-eventbus-retirement.md](./acceptance/09-execution-plan-2.x-unified-bus/2x-u6-s4b-eventbus-retirement.md)
 
 ### 范围
 

@@ -1,6 +1,6 @@
 # ADR-0008 · 统一事件模型与单一事件总线（2.3）
 
-> 状态：**已接受（Accepted）** · 日期：2026-07-31 · 阶段：2.3 破坏性窗口
+> 状态：**已接受（Accepted）** · 日期：2026-07-31 · U6-S4b 终态确认：2026-08-18 · 阶段：2.3 破坏性窗口
 > 驱动设计：[`../../../docs/superpowers/specs/2026-07-30-unified-event-bus-merge-kickoff-design.md`](../../../docs/superpowers/specs/2026-07-30-unified-event-bus-merge-kickoff-design.md)
 > 执行计划：[`../09-execution-plan-2.x-unified-bus.md`](../09-execution-plan-2.x-unified-bus.md)
 > 迁移指南：[`../migration/2.3-unified-event-bus-upgrade.md`](../migration/2.3-unified-event-bus-upgrade.md)
@@ -38,9 +38,10 @@ ADR-0001 在 2.0 可靠性收敛期选择双总线是正确的阶段性决定；
 ### 2.1 版本与兼容策略
 
 - 2.2 是 SR 退役线终点；统一事件总线在 **2.3 破坏性窗口**交付。
-- 不提供 `@Deprecated` shim、兼容子接口、空 converter Bean 或运行时旧路径 fallback。
-- U1～U4 可在分支内短暂保留新旧能力并行，但不得标弃用；U5 必须删除全部 Integration 家族和双总线入口，
-  U7 以源码/字节码 manifest 守卫终态。
+- 2.3 终态不提供 `@Deprecated` shim、兼容子接口、空 converter Bean 或运行时旧路径 fallback。
+- U1～U4 曾在分支内短暂保留新旧能力并行；U5 删除 Integration 家族和双总线入口，U6-S4b 已删除
+  最后的 `EventBus` 发布 facade、starter bean 与 listener 兼容构造器，生产 `@Deprecated` 清单归零；
+  U7 继续冻结公共 API/字节码 manifest 并完成 fidelity、性能门禁。
 - 升级前必须停止旧实例、排空或回填非终态分布式 Outbox 行；扇出唯一键切换后只允许 roll-forward。
 
 ### 2.2 单一事件模型
@@ -69,8 +70,8 @@ ADR-0001 在 2.0 可靠性收敛期选择双总线是正确的阶段性决定；
 
 ### 2.3 单入口与可靠性等级
 
-`DurableEventPublisher.publish(E)` 是唯一显式生产发布入口，并与聚合事件收集路径共享 `DeliveryPlanner`。
-历史设计中的 `EventBus.publish(E)` 仅作为迁移术语保留，不再是活动 SPI：
+`DurableEventPublisher.publish/publishAll` 是唯一显式生产发布入口，并与聚合事件收集路径共享
+`DeliveryPlanner`。历史 `EventBus.publish(E)` facade 已在 U6-S4b 删除，不再存在源码、运行时 FQN 或 Spring bean：
 
 - 调用时必须存在活动事务，否则立即失败；
 - planner 在调用方事务内解析 `@Published`，生成所有目标通道的不可变 Outbox 快照并整体写入；
@@ -83,7 +84,7 @@ ADR-0001 在 2.0 可靠性收敛期选择双总线是正确的阶段性决定；
 
 ### 2.4 路由与 per-channel Outbox
 
-`DeliveryPlanner` 是路由深模块；`EventBus` 只是门面。逻辑通道固定为：
+`DurableEventPublisher` 负责事务入口与批次约束，`DeliveryPlanner` 是其内部路由深模块。逻辑通道固定为：
 
 | `Delivery` | 生成通道 |
 | --- | --- |
@@ -181,7 +182,7 @@ per-binding receipt identity；`DISTRIBUTED` 异步投影不受影响。此项�
 - U3/U4 先交付中性发送/接收能力，旧路由仍关闭；
 - U2 在旧实例清场和存量快照 preflight 后，只激活 DISTRIBUTED；
 - U5 删除 Integration 家族和双总线；
-- U6 在共享 receipts、统一注册面和仓储 fail-fast 验收后激活 LOCAL_FIRST；
+- U6 在共享 receipts、统一注册面和仓储 fail-fast 验收后激活 LOCAL_FIRST，并在 S4b 关闭 EventBus 兼容窗口；
 - U7 完成 fidelity、性能与终态守卫。
 
 U3 与 U4 可在依赖面允许时并行，但 U2 不得越过两者。每个任务必须独立可编译、通过任务级验收并写
@@ -197,7 +198,7 @@ acceptance 记录。
 - 聚合收集和直发共享同一 planner、Outbox 状态机与可靠性等级。
 - Redis/Kafka 共用中性 wire/消费边界，新增 schema、观测或升级能力不再双份维护。
 - LOCAL_FIRST 的部分成功由 per-channel 行自然表达，receipt 正确性不依赖到达顺序。
-- 2.3 终态没有旧 Integration 兼容面，也没有新的 `@Deprecated` 债务。
+- 2.3 当前终态没有旧 Integration/EventBus 兼容面，生产源码也没有 `@Deprecated` 债务。
 
 ### 4.2 代价与风险
 

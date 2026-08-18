@@ -113,6 +113,7 @@
 | 2.3-U6-S2 DomainEventEnvelope 契约收敛（EventData API 删除，发送/消费/JPA/Outbox/Projection 全链迁移） | ⚠️ 行为验收通过；历史 TDD 门禁未满足（review followup `9adb4fe`；2026-08-16） | [2x-u6-domain-event-envelope-convergence.md](./09-execution-plan-2.x-unified-bus/2x-u6-domain-event-envelope-convergence.md) | 实现 `3df46a2` + 原验收 `5bf1991` + review followup `9adb4fe` |
 | 2.3-U6-S3 LOCAL/broker 共享 receipt 执行内核 | ⚠️ 行为验收通过；历史 TDD 门禁未满足（2026-08-17；聚焦 71 / 0 / 0 / 0；P2 cause 复验 3 / 0 / 0 / 0；已批准作为 S4a 技术前置） | [2x-u6-s3-shared-local-broker-receipts.md](./09-execution-plan-2.x-unified-bus/2x-u6-s3-shared-local-broker-receipts.md) | `40a8c6f` |
 | 2.3-U6-S4a LOCAL_FIRST 安全能力与正式开闸 | ✅ 已验收（2026-08-18；预提交 review 9 项 CLOSED；真 MySQL/Redis/Kafka；全 Reactor 544 / 0 / 0 / 0） | [2x-u6-s4a-local-first-safe-activation.md](./09-execution-plan-2.x-unified-bus/2x-u6-s4a-local-first-safe-activation.md) | `9b2d96b` |
+| 2.3-U6-S4b EventBus 兼容窗口终结 | ✅ 已验收（2026-08-18；15-case guard RED 3 failures → GREEN；双轴 review 无阻断；全 Reactor 544 / 0 / 0 / 0） | [2x-u6-s4b-eventbus-retirement.md](./09-execution-plan-2.x-unified-bus/2x-u6-s4b-eventbus-retirement.md) | `695dd0e` + 本记录 |
 
 ## 跨任务通用遗留
 

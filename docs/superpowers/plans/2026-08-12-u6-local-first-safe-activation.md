@@ -235,11 +235,11 @@ mvn -q -pl orion-integration-test -am \
 - Modify: `orion-integration-test/src/test/java/com/orion/it/arch/DeprecatedManifestRetirementGuardTest.java`
 - Modify: affected constructor/config tests
 
-- [ ] First change the guards to require old source/FQN/import absence and an empty production Deprecated manifest; run and observe assertion-level RED.
-- [ ] Delete the interface, starter facade bean and two compatibility constructors.
-- [ ] Remove obsolete imports and tests; keep `EventDispatcher`, `DurableEventPublisher`, `InMemoryEventBus`, and module names.
-- [ ] Update ADR-0008, the abstraction catalog, and the 2.3 migration guide so `DurableEventPublisher` is the sole production publish port; preserve the existing transactional Outbox and at-least-once constraints.
-- [ ] Re-run identical guards and record GREEN.
+- [x] First change the guards to require old source/FQN/import absence and an empty production Deprecated manifest; run and observe assertion-level RED.
+- [x] Delete the interface, starter facade bean and two compatibility constructors.
+- [x] Remove obsolete imports and tests; keep `EventDispatcher`, `DurableEventPublisher`, `InMemoryEventBus`, and module names.
+- [x] Update ADR-0008, the abstraction catalog, and the 2.3 migration guide so `DurableEventPublisher` is the sole production publish port; preserve the existing transactional Outbox and at-least-once constraints.
+- [x] Re-run identical guards and record GREEN.
 
 ### Task 12: Authoritative verification and acceptance
 
@@ -250,13 +250,12 @@ mvn -q -pl orion-integration-test -am \
 - Modify: `document/project-refactor-plan/migration/2.3-unified-event-bus-upgrade.md`
 - Create: three U6 acceptance records for S3, S4a and S4b
 - Modify: `document/project-refactor-plan/acceptance/README.md`
-- Modify: `document/project-refactor-plan/migration/2.3-unified-event-bus-upgrade.md`
 
-- [ ] Run focused S3/S4a/S4b tests with exact RED/GREEN evidence preserved.
-- [ ] Run Redis, Kafka and MySQL fidelity/receipt suites, U4/U5/U6 architecture guards, and full reactor tests on JDK 21.
-- [ ] Verify source/FQN scans for EventBus and production `@Deprecated` are zero.
-- [ ] Record that target production databases still require the V062 deployment precondition; test execution does not satisfy that operational gate.
-- [ ] Append acceptance/index records only after each slice is green; keep code and acceptance commits separate if commits are requested.
+- [x] Run focused S3/S4a/S4b tests with exact RED/GREEN evidence preserved.
+- [x] Run Redis, Kafka and MySQL fidelity/receipt suites, U4/U5/U6 architecture guards, and full reactor tests on JDK 21.
+- [x] Verify source/FQN scans for EventBus and production `@Deprecated` are zero.
+- [x] Record that target production databases still require the V062 deployment precondition; test execution does not satisfy that operational gate.
+- [x] Append acceptance/index records only after each slice is green; keep code and acceptance commits separate if commits are requested.
 
 ```bash
 mvn -q clean install

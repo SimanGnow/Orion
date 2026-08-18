@@ -3,8 +3,9 @@
 > 上级文档：[`../project-refactor-plan.md`](../project-refactor-plan.md)
 > 相关：[`02-architecture.md`](./02-architecture.md) · [`04-data-layer.md`](./04-data-layer.md)
 > **2.3 后续裁决**：本文 §1/§4 的 Integration 类型与早期 EventBus SPI 是 2.0～2.2 历史目标；
-> [ADR-0008](./adr/0008-unified-event-model-and-bus.md) 已裁决 U5 删除 Integration 家族，并以事务内
-> `DeliveryPlanner + OutboxDelivery` 作为当前目标。现行目标汇总见文末 §6。
+> [ADR-0008](./adr/0008-unified-event-model-and-bus.md) 已裁决 U5 删除 Integration 家族、U6-S4b 删除
+> 最后的 EventBus facade，并以事务内 `DurableEventPublisher + DeliveryPlanner + OutboxDelivery`
+> 作为当前目标。现行目标汇总见文末 §6。
 
 > 2.0 主线所有 SPI **保持同步签名**（同步方法 + 异常 + `CompletionStage` 为可选异步原语），
 > 避免把 Reactor 拽到基础 API 层。响应式适配统一交给 2.1+ 的 `orion-reactive-*` 通过 `Mono/Flux` 包装。
@@ -157,7 +158,7 @@ public enum OutboxState { INIT, PROCESSING, SUCCEED, FAILED }
 
 ---
 
-## 4. EventBus SPI（同步签名，来自 eventuate-tram）
+## 4. 历史 EventBus SPI（2.0～2.2，同步签名）
 
 ```java
 // orion-event-core
@@ -222,16 +223,18 @@ type/version/topic 契约，schema 演进继续复用 §5 的 `EventTypeRegistry
 
 ```java
 public interface DurableEventPublisher {
-    void publish(DomainEventEnvelope<? extends DomainEvent> event);
+    default void publish(Object source, DomainEventEnvelope<? extends DomainEvent> event) { ... }
+    void publishAll(Object source,
+                    List<? extends DomainEventEnvelope<? extends DomainEvent>> events);
 }
 
 public interface DeliveryPlanner {
     List<OutboxDelivery> plan(DomainEventEnvelope<? extends DomainEvent> event);
 }
 
-public interface EventBusImplementation {
-    String type();
-    void publish(OutboxDelivery delivery);
+public interface EventTransport {
+    String transportTarget();
+    void send(OutboxDelivery delivery);
 }
 
 public interface ReceivedEventRepository {
@@ -245,6 +248,8 @@ public interface ReceivedEventRepository {
 - broker 元数据由实现 `DomainEventEnvelope<T>` 的中性 `ReceivedEventEnvelope<T extends DomainEvent>` 承载。
 - api/core `IntegrationEvent`、`IntegrationEventData`、Integration handler/consumer/invoker 和双总线接口
   全部在 U5 直接删除，无 shim。
+- U6-S4b 已删除 `EventBus` 发布 facade、starter bean 与 listener 兼容构造器；生产发布端口只保留
+  `DurableEventPublisher`，生产 `@Deprecated` 清单为空。
 - `LOCAL_FIRST` 的两条腿共享 `(consumerId,eventId)` receipt，但不建立跨通道顺序屏障。
 
 详细签名以 U3/U4 设计与代码验收为准；任何细化都不得改变
