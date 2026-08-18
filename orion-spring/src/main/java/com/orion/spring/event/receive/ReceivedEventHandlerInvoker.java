@@ -13,6 +13,8 @@ import com.orion.event.core.receive.ReceivedEventHandler;
 import com.orion.event.core.receive.ReceivedEventRepository;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.OrderUtils;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Comparator;
 import java.util.List;
@@ -33,8 +35,8 @@ public class ReceivedEventHandlerInvoker implements ReceivedEventConsumer {
             new ConcurrentHashMap<>();
 
     /**
-     * Convenience constructor for isolated, non-transactional tests.
-     * Spring assemblies must inject a proxied {@link ReceiptAwareEventExecutor}.
+     * Compatibility constructor. Spring-managed instances retain receipt/handler atomicity
+     * through the transactional {@link #consume(ReceivedEventEnvelope)} entry point.
      */
     public ReceivedEventHandlerInvoker(
             ReceivedEventRepository repository,
@@ -102,6 +104,9 @@ public class ReceivedEventHandlerInvoker implements ReceivedEventConsumer {
     }
 
     @Override
+    @Transactional(
+            propagation = Propagation.REQUIRES_NEW,
+            rollbackFor = Exception.class)
     public void consume(ReceivedEventEnvelope<? extends DomainEvent> envelope) {
         receiptExecutor.execute(envelope, consumerId, () -> {
             DomainEvent event = envelope.getPayload();
