@@ -44,7 +44,7 @@ Expected: the plan is a dedicated commit after design commit `8114aa7`; the work
 - Reference: `orion-integration-test/src/test/java/com/orion/it/event/LocalFirstSharedReceiptIT.java`
 - Reference: `orion-jpa/src/main/java/com/orion/jpa/repository/JpaReceivedEventRepository.java`
 
-- [ ] **Step 1: Add the real-MySQL regression test without changing production code**
+- [x] **Step 1: Add the real-MySQL regression test without changing production code**
 
 Create the following test. It deliberately selects
 `ReceivedEventHandlerInvoker(ReceivedEventRepository, EventHandlerRegistry, String)` in a Spring `@Bean`, uses the real JPA
@@ -247,7 +247,7 @@ class RepositoryConstructorReceiptTransactionIT {
 }
 ```
 
-- [ ] **Step 2: Run the focused test and require assertion-level RED**
+- [x] **Step 2: Run the focused test and require assertion-level RED**
 
 Run:
 
@@ -264,7 +264,7 @@ Expected: test infrastructure and handler-exception assertions succeed, then the
 `receiptAfterFailure` is true, `effectsAfterFailure` is 1, and `handlerCalls` remains 1 after the skipped retry. A compile,
 container, Spring-context, or setup failure is not valid RED and must be fixed before continuing.
 
-- [ ] **Step 3: Record the exact RED in the closure ledger**
+- [x] **Step 3: Record the exact RED in the closure ledger**
 
 Update only the pending failure fields in
 `docs/superpowers/validation/2026-08-18-u6-repository-constructor-transaction-review-closure-ledger.md`. Do not mark the
@@ -277,7 +277,7 @@ finding implemented or verified.
 - Modify: `orion-spring/src/main/java/com/orion/spring/event/receive/ReceivedEventHandlerInvoker.java`
 - Test: `orion-integration-test/src/test/java/com/orion/it/event/RepositoryConstructorReceiptTransactionIT.java`
 
-- [ ] **Step 1: Add the minimal transaction safety net**
+- [x] **Step 1: Add the minimal transaction safety net**
 
 Import `Propagation` and `Transactional`, replace the repository-constructor Javadoc with the enforced guarantee, and
 annotate `consume`:
@@ -305,14 +305,14 @@ public void consume(ReceivedEventEnvelope<? extends DomainEvent> envelope) {
 Do not change `TransactionalReceiptAwareEventExecutor`, constructor visibility, receipt ordering, handler ordering, or
 starter assembly.
 
-- [ ] **Step 2: Re-run the identical MySQL test and require GREEN**
+- [x] **Step 2: Re-run the identical MySQL test and require GREEN**
 
 Run the exact command from Task 1 Step 2 without changing the test.
 
 Expected: exit 0, 1 test, 0 failures, 0 errors, 0 skipped. The first attempt rolls back both rows and the retry commits one
 receipt plus one handler effect.
 
-- [ ] **Step 3: Run focused unit and real-MySQL regressions**
+- [x] **Step 3: Run focused unit and real-MySQL regressions**
 
 Run:
 
@@ -328,7 +328,7 @@ env JAVA_HOME=/Users/simanone/.sdkman/candidates/java/21.0.9-amzn \
 Expected: exit 0 with all selected tests green. This covers both constructor paths, the canonical executor boundary, the
 existing outer-state transaction scenario, and the new compatibility regression.
 
-- [ ] **Step 4: Run the bounded U4/U5/U6 architecture regression gate**
+- [x] **Step 4: Run the bounded U4/U5/U6 architecture regression gate**
 
 Run:
 
@@ -345,7 +345,7 @@ Expected: exit 0, 32 tests, 0 failures, 0 errors, 0 skipped. This bounded gate e
 `U4DecisionConsistencyGuardTest` migration-guide wording failure from the prior overall-U6 review; this remediation must not
 silently repair or claim closure of that separate finding.
 
-- [ ] **Step 5: Run static and build checks**
+- [x] **Step 5: Run static and build checks**
 
 Run:
 
@@ -364,7 +364,7 @@ env JAVA_HOME=/Users/simanone/.sdkman/candidates/java/21.0.9-amzn \
 
 Expected: both commands exit 0.
 
-- [ ] **Step 6: Commit the code and test together**
+- [x] **Step 6: Commit the code and test together**
 
 ```bash
 git add \
@@ -384,8 +384,9 @@ Do not include acceptance documents in this commit.
 - Modify: `document/project-refactor-plan/acceptance/09-execution-plan-2.x-unified-bus/2x-u6-s3-shared-local-broker-receipts.md`
 - Modify: `document/project-refactor-plan/acceptance/README.md`
 - Modify: `docs/superpowers/validation/2026-08-18-u6-repository-constructor-transaction-review-closure-ledger.md`
+- Modify: `docs/superpowers/plans/2026-08-18-u6-repository-constructor-transaction-safety.md`
 
-- [ ] **Step 1: Append the U6-S3 P1 follow-up**
+- [x] **Step 1: Append the U6-S3 P1 follow-up**
 
 Append a section after the existing P2 follow-up. Record:
 
@@ -397,18 +398,18 @@ Append a section after the existing P2 follow-up. Record:
 - explicit preservation of the historical U6-S3 TDD deviation;
 - canonical shared-executor ownership and the compatibility-only role of the outer transaction.
 
-- [ ] **Step 2: Synchronize the acceptance index**
+- [x] **Step 2: Synchronize the acceptance index**
 
 Keep U6-S3's conditional historical-TDD status. Add the P1 transaction follow-up and code hash to its existing index row;
 do not promote the slice to unconditional acceptance.
 
-- [ ] **Step 3: Bring the closure ledger to VERIFIED, but not CLOSED**
+- [x] **Step 3: Bring the closure ledger to VERIFIED, but not CLOSED**
 
 Replace applicable pending runtime fields with exact RED, GREEN, regression, code-commit, and propagation evidence. Add the
 new remediation plan as its own `CURRENT` propagation row. Move `U6S3-TX-P1-01` through `IMPLEMENTED -> VERIFIED`, while
 leaving final review fields pending and the Closure Report `PARTIALLY CLOSED`. Do not write `CLOSED` before Step 6.
 
-- [ ] **Step 4: Run documentation and focused acceptance checks**
+- [x] **Step 4: Run documentation and focused acceptance checks**
 
 Run:
 
@@ -483,7 +484,7 @@ sed -n '/## 5. TDD 证据/,/## 6. 过程偏差记录/p' \
   | shasum -a 256
 ```
 
-- [ ] **Step 5: Perform final Standards and Spec re-review**
+- [x] **Step 5: Perform final Standards and Spec re-review**
 
 Review the fixed range from baseline `9bdafc6` through the code commit plus the uncommitted acceptance diff against the
 approved design and this plan.
@@ -497,24 +498,25 @@ Each reviewer must return an explicit `PASS` or concrete P0-P2 findings. Persist
 finding blocks closure and the acceptance commit; return to the relevant task, fix it, rerun affected verification, and
 repeat both reviews.
 
-- [ ] **Step 6: Close the ledger only after both reviews pass**
+- [x] **Step 6: Close the ledger only after both reviews pass**
 
 After both axes report `PASS`, set every applicable propagation surface to `CURRENT`, justified `NOT_APPLICABLE`, or
 `HISTORICAL_WITH_FOLLOWUP` for the preserved original U6-S3 implementation plan. Record the review inputs/results, move the
 finding from `VERIFIED -> CLOSED`, and change the Closure Report to `CLOSED`. Any unexplained `STALE` surface or missing
 proof continues to block closure.
 
-- [ ] **Step 7: Commit acceptance evidence separately**
+- [x] **Step 7: Commit acceptance evidence separately**
 
 ```bash
 git add \
   document/project-refactor-plan/acceptance/09-execution-plan-2.x-unified-bus/2x-u6-s3-shared-local-broker-receipts.md \
   document/project-refactor-plan/acceptance/README.md \
-  docs/superpowers/validation/2026-08-18-u6-repository-constructor-transaction-review-closure-ledger.md
+  docs/superpowers/validation/2026-08-18-u6-repository-constructor-transaction-review-closure-ledger.md \
+  docs/superpowers/plans/2026-08-18-u6-repository-constructor-transaction-safety.md
 git commit -m "docs(2.3-U6): close repository transaction follow-up"
 ```
 
-- [ ] **Step 8: Verify final repository state**
+- [x] **Step 8: Verify final repository state**
 
 Run `git status --short --branch`, `git log --oneline --reverse 9bdafc6..HEAD`,
 `git log --stat --oneline --reverse 9bdafc6..HEAD`, and `git diff 9bdafc6..HEAD --check`. Inspect every remediation commit in

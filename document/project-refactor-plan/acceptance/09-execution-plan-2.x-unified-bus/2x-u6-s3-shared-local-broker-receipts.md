@@ -112,3 +112,72 @@ receipt 查询使用 `payload.getId()`，与 `ReceivedEvent` 实际持久化身�
 **验证**：2026-08-17 使用 MySQL 8.4 Testcontainers 重跑 `LocalFirstSharedReceiptIT`，3 / 0 / 0 / 0，
 Surefire 证据同时记录 `SQL Error: 1062, SQLState: 23000` 与
 `received_event.uk_received_consumer_event`。本项只强化已有正确行为的测试证据，没有生产行为修改，也不倒写为新的 TDD RED。
+
+## P1 review followup #2：repository 构造器事务路径
+
+### `U6S3-TX-P1-01` public compatibility path
+
+**基线与反馈**：U6 总体验收在 `9bdafc6` 发现，public repository 构造器直接
+`new TransactionalReceiptAwareEventExecutor(repository)`。自定义 Spring `@Bean` 若选择该构造器，内部 executor
+不经过事务代理，handler 失败前 `saveAndFlush` 可先提交 receipt，使重投被跳过。
+
+**assertion-level RED**：先只新增 `RepositoryConstructorReceiptTransactionIT`，使用 Spring 管理的 invoker、真实
+`JpaReceivedEventRepository`、同一 MySQL 8.4 datasource 的 JDBC 副作用和失败 handler。handler 异常对象、消息与
+cause 均原样传播；随后断言得到 `1 / 1 / 0 / 0`：失败后 receipt=`true`、副作用=`1`，同 envelope retry 后
+handler 调用仍为 `1`，精确证明了提前提交和重试跳过。
+
+**修复**：代码 commit `72cdfb4` 保留两个 public 构造器，并在 Spring 管理的 `consume` 入口增加 compatibility
+safety net：`REQUIRES_NEW` + `rollbackFor=Exception.class`。repository 构造器路径由该入口事务包住 receipt 与
+handler；starter 规范路径仍由注入的代理 `ReceiptAwareEventExecutor` 掌握共享事务所有权，外层安全网不改变
+receipt identity、handler 顺序或 ACK 语义。
+
+**identical GREEN**：测试不作修改，重跑相同 MySQL 命令后为 `1 / 0 / 0 / 0`；首次失败的 receipt 与副作用均
+回滚，retry 第二次执行 handler 并提交一条 receipt 和一条副作用。invoker/executor 与相关 MySQL 聚焦回归为
+`22 / 0 / 0 / 0`，限定 U4/U5/U6 架构守卫为 `32 / 0 / 0 / 0`，全 Reactor `-DskipTests install` exit 0。
+
+RED 与 identical GREEN 使用同一条命令，生产修复前后结果分别为 `1 / 1 / 0 / 0`（exit 1）与
+`1 / 0 / 0 / 0`（exit 0）：
+
+```bash
+env JAVA_HOME=/Users/simanone/.sdkman/candidates/java/21.0.9-amzn \
+  PATH=/Users/simanone/.sdkman/candidates/java/21.0.9-amzn/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin \
+  mvn -q -Dmaven.repo.local=/Users/simanone/Developer/Java/EAAS/.m2/repository \
+  -pl orion-integration-test -am \
+  -Dtest=RepositoryConstructorReceiptTransactionIT \
+  -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+聚焦事务回归 `22 / 0 / 0 / 0`：
+
+```bash
+env JAVA_HOME=/Users/simanone/.sdkman/candidates/java/21.0.9-amzn \
+  PATH=/Users/simanone/.sdkman/candidates/java/21.0.9-amzn/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin \
+  mvn -q -Dmaven.repo.local=/Users/simanone/Developer/Java/EAAS/.m2/repository \
+  -pl orion-integration-test -am \
+  -Dtest=ReceivedEventHandlerInvokerTest,TransactionalReceiptAwareEventExecutorTest,RepositoryConstructorReceiptTransactionIT,LocalFirstSharedReceiptIT,OutboxDeliveryAfterCommitListenerIT \
+  -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+限定架构守卫 `32 / 0 / 0 / 0`：
+
+```bash
+env JAVA_HOME=/Users/simanone/.sdkman/candidates/java/21.0.9-amzn \
+  PATH=/Users/simanone/.sdkman/candidates/java/21.0.9-amzn/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin \
+  mvn -q -Dmaven.repo.local=/Users/simanone/Developer/Java/EAAS/.m2/repository \
+  -pl orion-integration-test -am \
+  -Dtest=DomainEventModelConvergenceGuardTest,U5IntegrationRetirementGuardTest,NeutralReceiveBoundaryGuardTest,EventBusRetirementGuardTest,EventBusShimRetirementGuardTest,DeprecatedManifestRetirementGuardTest \
+  -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+全 Reactor 编译安装：
+
+```bash
+env JAVA_HOME=/Users/simanone/.sdkman/candidates/java/21.0.9-amzn \
+  PATH=/Users/simanone/.sdkman/candidates/java/21.0.9-amzn/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin \
+  mvn -q -Dmaven.repo.local=/Users/simanone/Developer/Java/EAAS/.m2/repository \
+  -DskipTests install
+```
+
+**历史记录与范围**：本 followup 是新的有效 RED -> GREEN，不改写 §5 的原 U6-S3 TDD 表，也不覆盖 §6 已显式
+接受的历史偏差。U6-S3 状态仍为“行为验收通过；历史 TDD 门禁未满足”；已知无关的
+`U4DecisionConsistencyGuardTest` 迁移文案 finding 和 U6-S1b 状态 finding 不在本修复范围内。
