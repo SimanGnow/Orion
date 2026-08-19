@@ -1,6 +1,11 @@
 # U6 Outbox Contract Convergence Implementation Plan
 
 > **For agentic workers:** REQUIRED: Follow the repository's TDD workflow. Steps use checkbox (`- [ ]`) syntax for tracking.
+>
+> **Lifecycle note (2026-08-19):** This file is the immutable pre-implementation execution snapshot. The unchecked
+> boxes below are historical and do not describe current delivery status. U6-S1b was implemented and accepted in
+> `b021f52`; the authoritative result is recorded in
+> [2x-u6-outbox-contract-convergence.md](../../../document/project-refactor-plan/acceptance/09-execution-plan-2.x-unified-bus/2x-u6-outbox-contract-convergence.md).
 
 **Goal:** Remove the duplicate `orion-outbox-core` Outbox entity/factory contracts and the unused `OutboxRepository` port while preserving the canonical `com.orion.core.outbox` behavior.
 

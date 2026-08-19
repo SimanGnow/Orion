@@ -203,3 +203,21 @@ S4a 的 LOCAL_FIRST 拓扑装配（identity 校验、consumerId 读取、`regist
 `LocalFirstCapabilityAutoConfigIT` 6/0/0/0、`PublishedEventContractValidatorIT` 13/0/0/0、
 `RepositoryConstructorReceiptTransactionIT` 1/0/0/0（CGLIB 下事务安全网仍成立）；
 全 Reactor JDK21 clean install 545/0/0/0。
+
+## 2026-08-19 重验收勘误与代理决策传播
+
+上节是 2026-08-18 留存的历史验收原文，其中“类级 `@Transactional`”是术语错误，按 append-only 规则不
+倒写。实际代码始终是在 `ReceivedEventHandlerInvoker.consume()` 上声明**方法级** `@Transactional`；
+`ReceivedEventHandlerInvoker` 类本身没有类级事务注解。此前记录按 `HISTORICAL_WITH_FOLLOWUP` 解释。
+
+`@EnableTransactionManagement(proxyTargetClass = true)` 是用户批准并再次确认的 proxy-remediation Option A，
+与 repository transaction-safety Option A（保留构造器并为 `consume()` 添加事务安全网）不是同一个决策。
+该设置选择 Orion 应用上下文的 class-based Spring AOP 代理策略，影响需要代理的事务、`@Async` 等 bean，
+不只影响 invoker。兼容代价是被代理类必须可继承、被增强方法不得为 `final`/`private`，且扩展代码不得假设
+bean 是 JDK dynamic proxy；收益是现有按 `ReceivedEventHandlerInvoker` 具体类注入、查找和注册的架构在最小
+Spring 上下文与完整 Boot 应用中保持一致。
+
+此代理决策不改变双层事务所有权：repository 构造器路径由方法级 `consume()` 的 `REQUIRES_NEW` 包住 receipt
+与 handler；canonical starter 路径由被代理的 `TransactionalReceiptAwareEventExecutor.execute()` 开启权威
+内层 `REQUIRES_NEW`，并挂起 invoker 外层兼容事务。重验收结果及传播闭环见
+[2026-08-19-u6-milestone-reacceptance-closure-ledger.md](../../../../docs/superpowers/validation/2026-08-19-u6-milestone-reacceptance-closure-ledger.md)。

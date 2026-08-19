@@ -1,8 +1,9 @@
 # U6 Outbox 契约收敛设计
 
-> 状态：已批准，待按实施计划执行
+> 状态：已实施并验收（`b021f52`，2026-08-05）
 > 日期：2026-08-05
 > 基线：`refactor/2x-u6-domain-event-model-convergence` @ `d6638dc`
+> 验收记录：[2x-u6-outbox-contract-convergence.md](../../../document/project-refactor-plan/acceptance/09-execution-plan-2.x-unified-bus/2x-u6-outbox-contract-convergence.md)
 
 ## 目标
 

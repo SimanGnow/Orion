@@ -4,7 +4,7 @@
 > 权威裁决：[ADR-0008](./adr/0008-unified-event-model-and-bus.md)
 > 设计基线：[`../../docs/superpowers/specs/2026-07-30-unified-event-bus-merge-kickoff-design.md`](../../docs/superpowers/specs/2026-07-30-unified-event-bus-merge-kickoff-design.md)
 > 迁移指南：[`migration/2.3-unified-event-bus-upgrade.md`](./migration/2.3-unified-event-bus-upgrade.md)
-> 状态：**U0～U6 已验收（U6 里程碑 2026-08-18 收口；U6-S2、U6-S3 行为验收通过、历史 TDD 门禁未满足并已登记）；U7 待执行**
+> 状态：**U0～U6 已验收（U6 里程碑 2026-08-19 完成事务重点重验收；U6-S2、U6-S3 行为验收通过、历史 TDD 门禁未满足并已登记）；U7 待执行**
 > 版本策略：2.2 为 SR 退役终点；本计划在 **2.3 破坏性窗口**执行。U6-S4b 已关闭兼容窗口，当前终态为零生产 Deprecated、零 Integration/EventBus 兼容面。
 
 ---
@@ -373,6 +373,7 @@ Outbox 状态机仍可把该通道标为 FAILED 并继续另一通道。S3 保�
 
 - `orion-event-core`：receipt-aware executor 端口、共享 `EventHandlerRegistry` 边界
 - `orion-spring`：事务执行器、`ReceivedEventHandlerInvoker`
+- `orion-spring-boot-starter-core`：固定 class-based Spring AOP 代理，保持具体类装配与方法级事务拦截兼容
 - `orion-outbox-core` / `orion-outbox-jpa`：LOCAL 快照派发与装配
 - `orion-integration-test`：MySQL receipt 回滚、并发仲裁与 closed-gate IT
 
@@ -393,6 +394,8 @@ U4、U5、U6-S1/S1b 已验收。
 
 - [`2026-08-12-u6-local-first-safe-activation-design.md`](../../docs/superpowers/specs/2026-08-12-u6-local-first-safe-activation-design.md)
 - [`2026-08-12-u6-local-first-safe-activation.md`](../../docs/superpowers/plans/2026-08-12-u6-local-first-safe-activation.md)
+- [`2026-08-18-u6-repository-constructor-transaction-safety-design.md`](../../docs/superpowers/specs/2026-08-18-u6-repository-constructor-transaction-safety-design.md)
+- [`2026-08-19-u6-milestone-reacceptance-closure-ledger.md`](../../docs/superpowers/validation/2026-08-19-u6-milestone-reacceptance-closure-ledger.md)
 - ADR-0008 §2.7 / U4 receipt 设计 §7～§10
 
 ## U6-S4a · LOCAL_FIRST 安全能力与正式开闸（2～3 天）

@@ -110,3 +110,29 @@ identity, handler ordering, broker adapter, or U6-S4 behavior changes are in sco
 - U6-S3 acceptance receives append-only evidence with exact commands, counts, and real commit hashes.
 - Standards and Spec re-review report no unresolved P0-P2 finding for `U6S3-TX-P1-01`.
 - No merge to `main` occurs without a separate user instruction.
+
+## 7. 2026-08-19 Proxy Strategy Follow-up
+
+The approved transaction-safety Option A above and the later proxy-remediation Option A are two related but distinct
+decisions:
+
+1. Transaction-safety Option A keeps the public repository constructor and adds the method-level `REQUIRES_NEW` safety
+   boundary to `ReceivedEventHandlerInvoker.consume()`.
+2. Proxy-remediation Option A sets `@EnableTransactionManagement(proxyTargetClass = true)` in `OrionAutoConfig`.
+   The user explicitly approved and later reconfirmed this choice. It preserves the existing architecture in which
+   `ReceivedEventHandlerInvoker` is injected and queried by its concrete class, including minimal Spring contexts that do
+   not inherit Spring Boot's default CGLIB setting.
+
+The proxy setting is application-context-wide, not local to `ReceivedEventHandlerInvoker`. Spring's auto-proxy
+infrastructure will use class-based proxies for beans requiring proxying in that context, including transaction-advised
+beans and beans advised through facilities such as `@Async`. This creates the following compatibility conditions:
+
+- code must not require an advised bean to be a JDK dynamic-proxy implementation;
+- classes that require proxying must be subclassable, and advised methods must not be `final` or `private`;
+- concrete-class injection remains supported, while interface-based injection continues to work because the subclass
+  proxy still implements the target interfaces.
+
+This is an accepted framework-wide trade-off, not a relocation of receipt transaction ownership. The canonical starter
+path still uses `TransactionalReceiptAwareEventExecutor.execute()` as the authoritative inner `REQUIRES_NEW` boundary;
+the method-level `consume()` transaction remains the compatibility boundary for the repository-constructor path. Commit
+`43311e7` implements the proxy decision and the U6 reacceptance ledger records its focused and full-reactor proof.
