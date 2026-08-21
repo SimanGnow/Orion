@@ -1,0 +1,249 @@
+# source=3ba0e06; tool=javap -public; normalized=sorted-fqn-signature-no-path-no-compiled-from
+com.orion.api.annotation.Published	public abstract com.orion.api.event.Delivery delivery();
+com.orion.api.annotation.Published	public abstract com.orion.api.event.EventProcessingMode mode();
+com.orion.api.annotation.Published	public abstract java.lang.String topic();
+com.orion.api.annotation.Published	public interface com.orion.api.annotation.Published extends java.lang.annotation.Annotation {
+com.orion.api.annotation.Subscribe	public abstract java.lang.String value();
+com.orion.api.annotation.Subscribe	public interface com.orion.api.annotation.Subscribe extends java.lang.annotation.Annotation {
+com.orion.api.event.Delivery	public final class com.orion.api.event.Delivery extends java.lang.Enum<com.orion.api.event.Delivery> {
+com.orion.api.event.Delivery	public static com.orion.api.event.Delivery valueOf(java.lang.String);
+com.orion.api.event.Delivery	public static com.orion.api.event.Delivery[] values();
+com.orion.api.event.Delivery	public static final com.orion.api.event.Delivery DISTRIBUTED;
+com.orion.api.event.Delivery	public static final com.orion.api.event.Delivery LOCAL;
+com.orion.api.event.Delivery	public static final com.orion.api.event.Delivery LOCAL_FIRST;
+com.orion.api.event.DomainEvent	public abstract java.lang.String getId();
+com.orion.api.event.DomainEvent	public abstract java.time.Instant getRaisedAt();
+com.orion.api.event.DomainEvent	public default java.lang.Long getVersion();
+com.orion.api.event.DomainEvent	public default java.lang.String getArId();
+com.orion.api.event.DomainEvent	public interface com.orion.api.event.DomainEvent {
+com.orion.api.event.EventProcessingMode	public final class com.orion.api.event.EventProcessingMode extends java.lang.Enum<com.orion.api.event.EventProcessingMode> {
+com.orion.api.event.EventProcessingMode	public static com.orion.api.event.EventProcessingMode valueOf(java.lang.String);
+com.orion.api.event.EventProcessingMode	public static com.orion.api.event.EventProcessingMode[] values();
+com.orion.api.event.EventProcessingMode	public static final com.orion.api.event.EventProcessingMode ASYNC;
+com.orion.api.event.EventProcessingMode	public static final com.orion.api.event.EventProcessingMode AUTO;
+com.orion.api.event.EventProcessingMode	public static final com.orion.api.event.EventProcessingMode SYNC;
+com.orion.api.event.MessageHeaders	public com.orion.api.event.Delivery getDelivery();
+com.orion.api.event.MessageHeaders	public com.orion.api.event.EventProcessingMode getMode();
+com.orion.api.event.MessageHeaders	public final class com.orion.api.event.MessageHeaders {
+com.orion.api.event.MessageHeaders	public java.lang.String get(java.lang.String);
+com.orion.api.event.MessageHeaders	public java.lang.String getPartitionKey();
+com.orion.api.event.MessageHeaders	public java.lang.String getSchemaVersion();
+com.orion.api.event.MessageHeaders	public java.lang.String getTopic();
+com.orion.api.event.MessageHeaders	public java.util.Map<java.lang.String, java.lang.String> entries();
+com.orion.api.event.MessageHeaders	public static com.orion.api.event.MessageHeaders of(java.util.Map<java.lang.String, java.lang.String>);
+com.orion.api.event.MessageHeaders	public static com.orion.api.event.MessageHeaders$Builder builder();
+com.orion.api.event.MessageHeaders	public static final java.lang.String KEY_DELIVERY;
+com.orion.api.event.MessageHeaders	public static final java.lang.String KEY_MODE;
+com.orion.api.event.MessageHeaders	public static final java.lang.String KEY_PARTITION_KEY;
+com.orion.api.event.MessageHeaders	public static final java.lang.String KEY_SCHEMA_VERSION;
+com.orion.api.event.MessageHeaders	public static final java.lang.String KEY_TOPIC;
+com.orion.api.event.MessageHeaders$Builder	public com.orion.api.event.MessageHeaders build();
+com.orion.api.event.MessageHeaders$Builder	public com.orion.api.event.MessageHeaders$Builder delivery(com.orion.api.event.Delivery);
+com.orion.api.event.MessageHeaders$Builder	public com.orion.api.event.MessageHeaders$Builder mode(com.orion.api.event.EventProcessingMode);
+com.orion.api.event.MessageHeaders$Builder	public com.orion.api.event.MessageHeaders$Builder partitionKey(java.lang.String);
+com.orion.api.event.MessageHeaders$Builder	public com.orion.api.event.MessageHeaders$Builder put(java.lang.String, java.lang.String);
+com.orion.api.event.MessageHeaders$Builder	public com.orion.api.event.MessageHeaders$Builder schemaVersion(int);
+com.orion.api.event.MessageHeaders$Builder	public com.orion.api.event.MessageHeaders$Builder topic(java.lang.String);
+com.orion.api.event.MessageHeaders$Builder	public com.orion.api.event.MessageHeaders$Builder();
+com.orion.api.event.MessageHeaders$Builder	public final class com.orion.api.event.MessageHeaders$Builder {
+com.orion.api.event.data.DomainEventEnvelope	public abstract T getPayload();
+com.orion.api.event.data.DomainEventEnvelope	public abstract java.lang.String getArId();
+com.orion.api.event.data.DomainEventEnvelope	public abstract java.lang.String getEventId();
+com.orion.api.event.data.DomainEventEnvelope	public abstract java.time.Instant getTimestamp();
+com.orion.api.event.data.DomainEventEnvelope	public interface com.orion.api.event.data.DomainEventEnvelope<T extends com.orion.api.event.DomainEvent> {
+com.orion.event.core.codec.EventJsonCodec	public abstract <T> T decode(java.lang.String, java.lang.Class<T>);
+com.orion.event.core.codec.EventJsonCodec	public abstract java.lang.Object decodeWithUpgrade(java.lang.String, java.lang.String, int, int);
+com.orion.event.core.codec.EventJsonCodec	public abstract java.lang.String encode(java.lang.Object);
+com.orion.event.core.codec.EventJsonCodec	public default java.lang.Object decodeToLatest(java.lang.String, java.lang.String, int);
+com.orion.event.core.codec.EventJsonCodec	public interface com.orion.event.core.codec.EventJsonCodec {
+com.orion.event.core.delivery.Channel	public final class com.orion.event.core.delivery.Channel extends java.lang.Enum<com.orion.event.core.delivery.Channel> {
+com.orion.event.core.delivery.Channel	public static com.orion.event.core.delivery.Channel valueOf(java.lang.String);
+com.orion.event.core.delivery.Channel	public static com.orion.event.core.delivery.Channel[] values();
+com.orion.event.core.delivery.Channel	public static final com.orion.event.core.delivery.Channel DISTRIBUTED;
+com.orion.event.core.delivery.Channel	public static final com.orion.event.core.delivery.Channel LOCAL;
+com.orion.event.core.delivery.DefaultDeliveryPlanner	public com.orion.event.core.delivery.DefaultDeliveryPlanner(java.lang.String);
+com.orion.event.core.delivery.DefaultDeliveryPlanner	public com.orion.event.core.delivery.DefaultDeliveryPlanner(java.lang.String, com.orion.event.core.delivery.LocalFirstDeliveryCapability);
+com.orion.event.core.delivery.DefaultDeliveryPlanner	public final class com.orion.event.core.delivery.DefaultDeliveryPlanner implements com.orion.event.core.delivery.DeliveryPlanner {
+com.orion.event.core.delivery.DefaultDeliveryPlanner	public java.util.List<com.orion.event.core.delivery.OutboxDelivery> plan(com.orion.api.event.data.DomainEventEnvelope<? extends com.orion.api.event.DomainEvent>);
+com.orion.event.core.delivery.DeliveryPlanner	public abstract java.util.List<com.orion.event.core.delivery.OutboxDelivery> plan(com.orion.api.event.data.DomainEventEnvelope<? extends com.orion.api.event.DomainEvent>);
+com.orion.event.core.delivery.DeliveryPlanner	public interface com.orion.event.core.delivery.DeliveryPlanner {
+com.orion.event.core.delivery.DomainEventDataSnapshot	public T getPayload();
+com.orion.event.core.delivery.DomainEventDataSnapshot	public T payload();
+com.orion.event.core.delivery.DomainEventDataSnapshot	public com.orion.event.core.delivery.DomainEventDataSnapshot(java.lang.String, T, java.lang.String, java.time.Instant);
+com.orion.event.core.delivery.DomainEventDataSnapshot	public final boolean equals(java.lang.Object);
+com.orion.event.core.delivery.DomainEventDataSnapshot	public final class com.orion.event.core.delivery.DomainEventDataSnapshot<T extends com.orion.api.event.DomainEvent> extends java.lang.Record implements com.orion.api.event.data.DomainEventEnvelope<T> {
+com.orion.event.core.delivery.DomainEventDataSnapshot	public final int hashCode();
+com.orion.event.core.delivery.DomainEventDataSnapshot	public final java.lang.String toString();
+com.orion.event.core.delivery.DomainEventDataSnapshot	public java.lang.String arId();
+com.orion.event.core.delivery.DomainEventDataSnapshot	public java.lang.String eventId();
+com.orion.event.core.delivery.DomainEventDataSnapshot	public java.lang.String getArId();
+com.orion.event.core.delivery.DomainEventDataSnapshot	public java.lang.String getEventId();
+com.orion.event.core.delivery.DomainEventDataSnapshot	public java.time.Instant getTimestamp();
+com.orion.event.core.delivery.DomainEventDataSnapshot	public java.time.Instant timestamp();
+com.orion.event.core.delivery.DomainEventDataSnapshot	public static <T extends com.orion.api.event.DomainEvent> com.orion.event.core.delivery.DomainEventDataSnapshot<T> from(T);
+com.orion.event.core.delivery.DomainEventDataSnapshot	public static com.orion.event.core.delivery.DomainEventDataSnapshot<? extends com.orion.api.event.DomainEvent> from(com.orion.event.core.delivery.OutboxDelivery);
+com.orion.event.core.delivery.DurableEventPublisher	public abstract void publishAll(java.lang.Object, java.util.List<? extends com.orion.api.event.data.DomainEventEnvelope<? extends com.orion.api.event.DomainEvent>>);
+com.orion.event.core.delivery.DurableEventPublisher	public default void publish(java.lang.Object, com.orion.api.event.data.DomainEventEnvelope<? extends com.orion.api.event.DomainEvent>);
+com.orion.event.core.delivery.DurableEventPublisher	public interface com.orion.event.core.delivery.DurableEventPublisher {
+com.orion.event.core.delivery.LocalFirstDeliveryCapability	public boolean enabled();
+com.orion.event.core.delivery.LocalFirstDeliveryCapability	public com.orion.event.core.delivery.LocalFirstDeliveryCapability(boolean, java.lang.String, java.lang.String);
+com.orion.event.core.delivery.LocalFirstDeliveryCapability	public final boolean equals(java.lang.Object);
+com.orion.event.core.delivery.LocalFirstDeliveryCapability	public final class com.orion.event.core.delivery.LocalFirstDeliveryCapability extends java.lang.Record {
+com.orion.event.core.delivery.LocalFirstDeliveryCapability	public final int hashCode();
+com.orion.event.core.delivery.LocalFirstDeliveryCapability	public final java.lang.String toString();
+com.orion.event.core.delivery.LocalFirstDeliveryCapability	public java.lang.String consumerId();
+com.orion.event.core.delivery.LocalFirstDeliveryCapability	public java.lang.String disabledReason();
+com.orion.event.core.delivery.LocalFirstDeliveryCapability	public java.lang.String requireConsumerId();
+com.orion.event.core.delivery.LocalFirstDeliveryCapability	public static com.orion.event.core.delivery.LocalFirstDeliveryCapability disabled(java.lang.String);
+com.orion.event.core.delivery.LocalFirstDeliveryCapability	public static com.orion.event.core.delivery.LocalFirstDeliveryCapability enabled(java.lang.String);
+com.orion.event.core.delivery.LocalFirstDeliveryCapability	public static final java.lang.String CANONICAL_BEAN_NAME;
+com.orion.event.core.delivery.OutboxDelivery	public com.orion.api.event.data.DomainEventEnvelope<? extends com.orion.api.event.DomainEvent> eventData();
+com.orion.event.core.delivery.OutboxDelivery	public com.orion.event.core.delivery.Channel channel();
+com.orion.event.core.delivery.OutboxDelivery	public com.orion.event.core.delivery.OutboxDelivery(com.orion.api.event.data.DomainEventEnvelope<? extends com.orion.api.event.DomainEvent>, com.orion.event.core.delivery.Channel, java.lang.String, java.lang.String, java.lang.String, java.lang.String, int, java.lang.String);
+com.orion.event.core.delivery.OutboxDelivery	public final boolean equals(java.lang.Object);
+com.orion.event.core.delivery.OutboxDelivery	public final class com.orion.event.core.delivery.OutboxDelivery extends java.lang.Record {
+com.orion.event.core.delivery.OutboxDelivery	public final int hashCode();
+com.orion.event.core.delivery.OutboxDelivery	public final java.lang.String toString();
+com.orion.event.core.delivery.OutboxDelivery	public int schemaVersion();
+com.orion.event.core.delivery.OutboxDelivery	public java.lang.String eventType();
+com.orion.event.core.delivery.OutboxDelivery	public java.lang.String originConsumerId();
+com.orion.event.core.delivery.OutboxDelivery	public java.lang.String partitionKey();
+com.orion.event.core.delivery.OutboxDelivery	public java.lang.String topic();
+com.orion.event.core.delivery.OutboxDelivery	public java.lang.String transportTarget();
+com.orion.event.core.delivery.OutboxDeliveryKey	public com.orion.event.core.delivery.Channel channel();
+com.orion.event.core.delivery.OutboxDeliveryKey	public com.orion.event.core.delivery.OutboxDeliveryKey(java.lang.String, com.orion.event.core.delivery.Channel);
+com.orion.event.core.delivery.OutboxDeliveryKey	public final boolean equals(java.lang.Object);
+com.orion.event.core.delivery.OutboxDeliveryKey	public final class com.orion.event.core.delivery.OutboxDeliveryKey extends java.lang.Record {
+com.orion.event.core.delivery.OutboxDeliveryKey	public final int hashCode();
+com.orion.event.core.delivery.OutboxDeliveryKey	public final java.lang.String toString();
+com.orion.event.core.delivery.OutboxDeliveryKey	public java.lang.String eventId();
+com.orion.event.core.delivery.OutboxDeliveryKey	public static com.orion.event.core.delivery.OutboxDeliveryKey from(com.orion.event.core.delivery.OutboxDelivery);
+com.orion.event.core.delivery.PublishedEventEnvelope	public T payload();
+com.orion.event.core.delivery.PublishedEventEnvelope	public com.orion.event.core.delivery.PublishedEventEnvelope(java.lang.String, java.time.Instant, java.lang.String, int, java.lang.String, java.lang.String, java.lang.String, T);
+com.orion.event.core.delivery.PublishedEventEnvelope	public final boolean equals(java.lang.Object);
+com.orion.event.core.delivery.PublishedEventEnvelope	public final class com.orion.event.core.delivery.PublishedEventEnvelope<T extends com.orion.api.event.DomainEvent> extends java.lang.Record {
+com.orion.event.core.delivery.PublishedEventEnvelope	public final int hashCode();
+com.orion.event.core.delivery.PublishedEventEnvelope	public final java.lang.String toString();
+com.orion.event.core.delivery.PublishedEventEnvelope	public int schemaVersion();
+com.orion.event.core.delivery.PublishedEventEnvelope	public java.lang.String eventId();
+com.orion.event.core.delivery.PublishedEventEnvelope	public java.lang.String eventType();
+com.orion.event.core.delivery.PublishedEventEnvelope	public java.lang.String originConsumerId();
+com.orion.event.core.delivery.PublishedEventEnvelope	public java.lang.String partitionKey();
+com.orion.event.core.delivery.PublishedEventEnvelope	public java.lang.String topic();
+com.orion.event.core.delivery.PublishedEventEnvelope	public java.time.Instant timestamp();
+com.orion.event.core.delivery.PublishedEventEnvelope	public static com.orion.event.core.delivery.PublishedEventEnvelope<? extends com.orion.api.event.DomainEvent> from(com.orion.event.core.delivery.OutboxDelivery, java.lang.String);
+com.orion.event.core.domain.DomainEventHandler	public abstract void handle(E);
+com.orion.event.core.domain.DomainEventHandler	public interface com.orion.event.core.domain.DomainEventHandler<E extends com.orion.api.event.DomainEvent> {
+com.orion.event.core.domain.EventDispatcher	public abstract void dispatch(com.orion.api.event.EventProcessingMode, com.orion.api.event.data.DomainEventEnvelope<?>);
+com.orion.event.core.domain.EventDispatcher	public default java.lang.Object handlerRegistryIdentity();
+com.orion.event.core.domain.EventDispatcher	public interface com.orion.event.core.domain.EventDispatcher {
+com.orion.event.core.domain.EventDispatcherFilter	public class com.orion.event.core.domain.EventDispatcherFilter implements com.orion.api.filter.Filter<com.orion.event.core.domain.EventExchange> {
+com.orion.event.core.domain.EventDispatcherFilter	public com.orion.event.core.domain.EventDispatcherFilter(com.orion.event.core.domain.EventHandlerInvoker);
+com.orion.event.core.domain.EventDispatcherFilter	public int order();
+com.orion.event.core.domain.EventDispatcherFilter	public void filter(com.orion.api.filter.Exchange, com.orion.api.filter.FilterChain) throws java.lang.Exception;
+com.orion.event.core.domain.EventDispatcherFilter	public void filter(com.orion.event.core.domain.EventExchange, com.orion.api.filter.FilterChain<com.orion.event.core.domain.EventExchange>);
+com.orion.event.core.domain.EventExchange	public <V> V attribute(java.lang.String);
+com.orion.event.core.domain.EventExchange	public com.orion.api.event.EventProcessingMode mode();
+com.orion.event.core.domain.EventExchange	public com.orion.api.event.data.DomainEventEnvelope<?> request();
+com.orion.event.core.domain.EventExchange	public com.orion.api.filter.ExchangeType type();
+com.orion.event.core.domain.EventExchange	public com.orion.event.core.domain.EventExchange(com.orion.api.event.EventProcessingMode, com.orion.api.event.data.DomainEventEnvelope<?>);
+com.orion.event.core.domain.EventExchange	public final class com.orion.event.core.domain.EventExchange implements com.orion.api.filter.Exchange<com.orion.api.event.data.DomainEventEnvelope<?>> {
+com.orion.event.core.domain.EventExchange	public java.lang.Object request();
+com.orion.event.core.domain.EventExchange	public java.lang.Object result();
+com.orion.event.core.domain.EventExchange	public void setAttribute(java.lang.String, java.lang.Object);
+com.orion.event.core.domain.EventExchange	public void setResult(java.lang.Object);
+com.orion.event.core.domain.EventHandlerInvoker	public class com.orion.event.core.domain.EventHandlerInvoker {
+com.orion.event.core.domain.EventHandlerInvoker	public com.orion.event.core.domain.EventHandlerInvoker();
+com.orion.event.core.domain.EventHandlerInvoker	public com.orion.event.core.domain.EventHandlerInvoker(com.orion.event.core.domain.EventHandlerRegistry);
+com.orion.event.core.domain.EventHandlerInvoker	public java.lang.Object handlerRegistryIdentity();
+com.orion.event.core.domain.EventHandlerInvoker	public void handle(com.orion.api.event.data.DomainEventEnvelope<? extends com.orion.api.event.DomainEvent>);
+com.orion.event.core.domain.EventHandlerInvoker	public void registerHandler(com.orion.event.core.domain.DomainEventHandler<?>);
+com.orion.event.core.domain.EventHandlerInvoker	public void registerHandler(java.lang.Class<?>, com.orion.event.core.domain.DomainEventHandler<?>);
+com.orion.event.core.domain.EventHandlerRegistry	public com.orion.event.core.domain.EventHandlerRegistry();
+com.orion.event.core.domain.EventHandlerRegistry	public final class com.orion.event.core.domain.EventHandlerRegistry {
+com.orion.event.core.domain.EventHandlerRegistry	public void dispatch(com.orion.api.event.DomainEvent);
+com.orion.event.core.domain.EventHandlerRegistry	public void registerHandler(com.orion.event.core.domain.DomainEventHandler<?>);
+com.orion.event.core.domain.EventHandlerRegistry	public void registerHandler(java.lang.Class<? extends com.orion.api.event.DomainEvent>, com.orion.event.core.domain.DomainEventHandler<?>);
+com.orion.event.core.metadata.MetadataResolver	public com.orion.api.event.MessageHeaders resolve(java.lang.Class<?>, java.lang.String, java.lang.String);
+com.orion.event.core.metadata.MetadataResolver	public com.orion.event.core.metadata.MetadataResolver();
+com.orion.event.core.metadata.MetadataResolver	public final class com.orion.event.core.metadata.MetadataResolver {
+com.orion.event.core.receive.BrokerPosition	public com.orion.event.core.receive.BrokerPosition$Kind kind();
+com.orion.event.core.receive.BrokerPosition	public com.orion.event.core.receive.BrokerPosition(java.lang.String, java.lang.String, com.orion.event.core.receive.BrokerPosition$Kind);
+com.orion.event.core.receive.BrokerPosition	public final boolean equals(java.lang.Object);
+com.orion.event.core.receive.BrokerPosition	public final class com.orion.event.core.receive.BrokerPosition extends java.lang.Record {
+com.orion.event.core.receive.BrokerPosition	public final int hashCode();
+com.orion.event.core.receive.BrokerPosition	public final java.lang.String toString();
+com.orion.event.core.receive.BrokerPosition	public java.lang.String position();
+com.orion.event.core.receive.BrokerPosition	public java.lang.String shard();
+com.orion.event.core.receive.BrokerPosition	public static com.orion.event.core.receive.BrokerPosition kafka(java.lang.String, int, long);
+com.orion.event.core.receive.BrokerPosition	public static com.orion.event.core.receive.BrokerPosition redis(java.lang.String, java.lang.String);
+com.orion.event.core.receive.BrokerPosition$Kind	public final class com.orion.event.core.receive.BrokerPosition$Kind extends java.lang.Enum<com.orion.event.core.receive.BrokerPosition$Kind> {
+com.orion.event.core.receive.BrokerPosition$Kind	public static com.orion.event.core.receive.BrokerPosition$Kind valueOf(java.lang.String);
+com.orion.event.core.receive.BrokerPosition$Kind	public static com.orion.event.core.receive.BrokerPosition$Kind[] values();
+com.orion.event.core.receive.BrokerPosition$Kind	public static final com.orion.event.core.receive.BrokerPosition$Kind KAFKA_OFFSET;
+com.orion.event.core.receive.BrokerPosition$Kind	public static final com.orion.event.core.receive.BrokerPosition$Kind REDIS_RECORD_ID;
+com.orion.event.core.receive.EventTopicProvider	public abstract java.util.Set<java.lang.String> getTopics();
+com.orion.event.core.receive.EventTopicProvider	public interface com.orion.event.core.receive.EventTopicProvider {
+com.orion.event.core.receive.ReceiptAwareEventExecutor	public abstract void execute(com.orion.api.event.data.DomainEventEnvelope<? extends com.orion.api.event.DomainEvent>, java.lang.String, java.lang.Runnable);
+com.orion.event.core.receive.ReceiptAwareEventExecutor	public interface com.orion.event.core.receive.ReceiptAwareEventExecutor {
+com.orion.event.core.receive.ReceivedEventConsumer	public abstract void consume(com.orion.event.core.receive.ReceivedEventEnvelope<? extends com.orion.api.event.DomainEvent>);
+com.orion.event.core.receive.ReceivedEventConsumer	public interface com.orion.event.core.receive.ReceivedEventConsumer {
+com.orion.event.core.receive.ReceivedEventEnvelope	public T getPayload();
+com.orion.event.core.receive.ReceivedEventEnvelope	public T payload();
+com.orion.event.core.receive.ReceivedEventEnvelope	public com.orion.event.core.receive.BrokerPosition brokerPosition();
+com.orion.event.core.receive.ReceivedEventEnvelope	public com.orion.event.core.receive.ReceivedEventEnvelope(java.lang.String, java.time.Instant, java.lang.String, int, java.lang.String, java.lang.String, java.lang.String, T, com.orion.event.core.receive.BrokerPosition);
+com.orion.event.core.receive.ReceivedEventEnvelope	public final boolean equals(java.lang.Object);
+com.orion.event.core.receive.ReceivedEventEnvelope	public final class com.orion.event.core.receive.ReceivedEventEnvelope<T extends com.orion.api.event.DomainEvent> extends java.lang.Record implements com.orion.api.event.data.DomainEventEnvelope<T> {
+com.orion.event.core.receive.ReceivedEventEnvelope	public final int hashCode();
+com.orion.event.core.receive.ReceivedEventEnvelope	public final java.lang.String toString();
+com.orion.event.core.receive.ReceivedEventEnvelope	public int schemaVersion();
+com.orion.event.core.receive.ReceivedEventEnvelope	public java.lang.String eventId();
+com.orion.event.core.receive.ReceivedEventEnvelope	public java.lang.String eventType();
+com.orion.event.core.receive.ReceivedEventEnvelope	public java.lang.String getArId();
+com.orion.event.core.receive.ReceivedEventEnvelope	public java.lang.String getEventId();
+com.orion.event.core.receive.ReceivedEventEnvelope	public java.lang.String originConsumerId();
+com.orion.event.core.receive.ReceivedEventEnvelope	public java.lang.String partitionKey();
+com.orion.event.core.receive.ReceivedEventEnvelope	public java.lang.String topic();
+com.orion.event.core.receive.ReceivedEventEnvelope	public java.time.Instant getTimestamp();
+com.orion.event.core.receive.ReceivedEventEnvelope	public java.time.Instant timestamp();
+com.orion.event.core.receive.ReceivedEventEnvelope	public static <T extends com.orion.api.event.DomainEvent> com.orion.event.core.receive.ReceivedEventEnvelope<T> canonical(java.lang.String, java.time.Instant, java.lang.String, int, java.lang.String, java.lang.String, java.lang.String, T, com.orion.event.core.receive.BrokerPosition);
+com.orion.event.core.receive.ReceivedEventEnvelope	public static <T extends com.orion.api.event.DomainEvent> com.orion.event.core.receive.ReceivedEventEnvelope<T> legacy(java.lang.String, java.time.Instant, java.lang.String, int, java.lang.String, java.lang.String, java.lang.String, T, com.orion.event.core.receive.BrokerPosition);
+com.orion.event.core.receive.ReceivedEventHandler	public abstract void handle(com.orion.event.core.receive.ReceivedEventEnvelope<E>);
+com.orion.event.core.receive.ReceivedEventHandler	public interface com.orion.event.core.receive.ReceivedEventHandler<E extends com.orion.api.event.DomainEvent> {
+com.orion.event.core.receive.ReceivedEventRepository	public abstract boolean exists(java.lang.String, java.lang.String);
+com.orion.event.core.receive.ReceivedEventRepository	public abstract void save(com.orion.api.event.data.DomainEventEnvelope<? extends com.orion.api.event.DomainEvent>, java.lang.String);
+com.orion.event.core.receive.ReceivedEventRepository	public interface com.orion.event.core.receive.ReceivedEventRepository {
+com.orion.event.core.registry.DefaultEventTypeRegistry	public class com.orion.event.core.registry.DefaultEventTypeRegistry implements com.orion.event.core.registry.EventTypeRegistry {
+com.orion.event.core.registry.DefaultEventTypeRegistry	public com.orion.event.core.registry.DefaultEventTypeRegistry();
+com.orion.event.core.registry.DefaultEventTypeRegistry	public com.orion.event.core.registry.DefaultEventTypeRegistry(java.util.List<java.lang.String>);
+com.orion.event.core.registry.DefaultEventTypeRegistry	public com.orion.event.core.registry.DefaultEventTypeRegistry(java.util.List<java.lang.String>, com.orion.event.core.registry.EventUpgraderFactory);
+com.orion.event.core.registry.DefaultEventTypeRegistry	public java.lang.Class<?> resolve(java.lang.String, int);
+com.orion.event.core.registry.DefaultEventTypeRegistry	public java.util.Optional<com.orion.event.core.registry.EventUpgrader> findUpgrader(java.lang.String, int, int);
+com.orion.event.core.registry.DefaultEventTypeRegistry	public java.util.Optional<java.lang.Integer> latestVersion(java.lang.String);
+com.orion.event.core.registry.DefaultEventTypeRegistry	public void register(java.lang.String, int, java.lang.Class<?>);
+com.orion.event.core.registry.EventTypeRegistry	public abstract java.lang.Class<?> resolve(java.lang.String, int);
+com.orion.event.core.registry.EventTypeRegistry	public abstract java.util.Optional<com.orion.event.core.registry.EventUpgrader> findUpgrader(java.lang.String, int, int);
+com.orion.event.core.registry.EventTypeRegistry	public abstract void register(java.lang.String, int, java.lang.Class<?>);
+com.orion.event.core.registry.EventTypeRegistry	public default com.orion.event.core.registry.EventTypeRegistry$ResolvedRead resolveForRead(java.lang.String, int, java.lang.String);
+com.orion.event.core.registry.EventTypeRegistry	public default java.util.Optional<java.lang.Integer> latestVersion(java.lang.String);
+com.orion.event.core.registry.EventTypeRegistry	public interface com.orion.event.core.registry.EventTypeRegistry {
+com.orion.event.core.registry.EventTypeRegistry$ResolvedRead	public com.orion.event.core.registry.EventTypeRegistry$ResolvedRead(java.lang.Class<?>, java.lang.String);
+com.orion.event.core.registry.EventTypeRegistry$ResolvedRead	public final boolean equals(java.lang.Object);
+com.orion.event.core.registry.EventTypeRegistry$ResolvedRead	public final class com.orion.event.core.registry.EventTypeRegistry$ResolvedRead extends java.lang.Record {
+com.orion.event.core.registry.EventTypeRegistry$ResolvedRead	public final int hashCode();
+com.orion.event.core.registry.EventTypeRegistry$ResolvedRead	public final java.lang.String toString();
+com.orion.event.core.registry.EventTypeRegistry$ResolvedRead	public java.lang.Class<?> type();
+com.orion.event.core.registry.EventTypeRegistry$ResolvedRead	public java.lang.String json();
+com.orion.event.core.registry.EventUpgrader	public abstract int fromVersion();
+com.orion.event.core.registry.EventUpgrader	public abstract java.lang.String eventType();
+com.orion.event.core.registry.EventUpgrader	public abstract java.lang.String upgrade(java.lang.String);
+com.orion.event.core.registry.EventUpgrader	public default int order();
+com.orion.event.core.registry.EventUpgrader	public interface com.orion.event.core.registry.EventUpgrader {
+com.orion.event.core.registry.EventUpgraderFactory	public class com.orion.event.core.registry.EventUpgraderFactory {
+com.orion.event.core.registry.EventUpgraderFactory	public com.orion.event.core.registry.EventUpgraderFactory();
+com.orion.event.core.registry.EventUpgraderFactory	public com.orion.event.core.registry.EventUpgraderFactory(java.util.Collection<? extends com.orion.event.core.registry.EventUpgrader>);
+com.orion.event.core.registry.EventUpgraderFactory	public java.util.Optional<com.orion.event.core.registry.EventUpgrader> findUpgrader(java.lang.String, int, int);
+com.orion.event.core.registry.EventUpgraderFactory	public void register(com.orion.event.core.registry.EventUpgrader);
+com.orion.event.core.registry.RegisteredEvent	public abstract int version();
+com.orion.event.core.registry.RegisteredEvent	public abstract java.lang.String type();
+com.orion.event.core.registry.RegisteredEvent	public interface com.orion.event.core.registry.RegisteredEvent extends java.lang.annotation.Annotation {
