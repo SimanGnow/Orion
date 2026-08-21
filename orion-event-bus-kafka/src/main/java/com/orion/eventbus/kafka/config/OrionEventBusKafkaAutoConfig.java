@@ -57,7 +57,14 @@ public class OrionEventBusKafkaAutoConfig {
      */
     @Bean
     KafkaBrokerExclusivityGuard kafkaBrokerExclusivityGuard() {
-        if (ClassUtils.isPresent(REDIS_EVENT_BUS_CLASS, getClass().getClassLoader())) {
+        // Use the context loader so isolated ApplicationContextRunner/classloader setups observe the same
+        // broker classpath as Spring. A null context loader is possible in embedded launchers; fall back to
+        // the auto-config loader for the normal application classpath check.
+        ClassLoader contextClassLoader = Thread.currentThread().getContextClassLoader();
+        if (contextClassLoader == null) {
+            contextClassLoader = getClass().getClassLoader();
+        }
+        if (ClassUtils.isPresent(REDIS_EVENT_BUS_CLASS, contextClassLoader)) {
             throw new IllegalStateException(
                     "检测到 classpath 同时存在 orion-event-bus-redis（RedisEventBus）与 orion-event-bus-kafka"
                             + "--Orion 双 broker 默认二选一，并存非法（ADR-0005 §2.5）。"
