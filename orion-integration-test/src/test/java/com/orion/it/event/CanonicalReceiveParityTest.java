@@ -1,6 +1,7 @@
 package com.orion.it.event;
 
 import com.orion.api.event.DomainEvent;
+import com.orion.event.codec.gson.CanonicalPayloadDecodingException;
 import com.orion.event.codec.gson.GsonEventJsonCodec;
 import com.orion.event.core.codec.EventJsonCodec;
 import com.orion.event.core.receive.BrokerPosition;
@@ -25,6 +26,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -183,6 +185,36 @@ class CanonicalReceiveParityTest {
                 .hasMessage("originConsumerId must be a non-blank JSON string when present");
     }
 
+    @ParameterizedTest(name = "{index}: origin={0}")
+    @MethodSource("invalidOrigins")
+    void invalidOriginsHaveTheSameContractAfterTypedDecode(String invalidOrigin) {
+        String invalidBody = withField("originConsumerId", invalidOrigin);
+
+        assertEquivalentFailure(
+                redisFailure(invalidBody, STREAM_KEY, new CountingCodec(null)),
+                kafkaFailure(invalidBody, KAFKA_TOPIC, PARTITION_KEY, new CountingCodec(null)),
+                IllegalArgumentException.class,
+                "originConsumerId must be a non-blank JSON string when present",
+                null);
+    }
+
+    @ParameterizedTest(name = "{index}: {0}")
+    @MethodSource("typedFailureCases")
+    void allTypedPayloadFailuresHaveTheSameContract(
+            String description,
+            String invalidBody,
+            Supplier<EventJsonCodec> codecFactory,
+            Class<? extends Throwable> expectedType,
+            String expectedMessage,
+            Class<? extends Throwable> expectedCauseType) {
+        assertEquivalentFailure(
+                redisFailure(invalidBody, STREAM_KEY, codecFactory.get()),
+                kafkaFailure(invalidBody, KAFKA_TOPIC, PARTITION_KEY, codecFactory.get()),
+                expectedType,
+                expectedMessage,
+                expectedCauseType);
+    }
+
     private static Stream<Arguments> invalidCanonicalBodies() {
         Stream.Builder<Arguments> cases = Stream.builder();
         cases.add(Arguments.of(null, "canonical envelope must not be blank", null));
@@ -220,15 +252,83 @@ class CanonicalReceiveParityTest {
         return cases.build();
     }
 
+    private static Stream<String> invalidOrigins() {
+        return Stream.of("\" \"", "true", "1");
+    }
+
+    private static Stream<Arguments> typedFailureCases() {
+        String decodeFailure = "canonical payload decode failed: eventType=" + TYPE + ", schemaVersion=2";
+        String missingType = "missing.event.Type";
+        String missingTypeFailure = "canonical payload decode failed: eventType=" + missingType
+                + ", schemaVersion=2";
+
+        return Stream.of(
+                Arguments.of("registry missing", body("2", "\"CNY\"", "null"),
+                        (Supplier<EventJsonCodec>) GsonEventJsonCodec::new,
+                        CanonicalPayloadDecodingException.class, decodeFailure, IllegalStateException.class),
+                Arguments.of("unknown event type", withField("eventType", "\"" + missingType + "\""),
+                        (Supplier<EventJsonCodec>) () -> new GsonEventJsonCodec(null,
+                                new DefaultEventTypeRegistry()),
+                        CanonicalPayloadDecodingException.class, missingTypeFailure, IllegalArgumentException.class),
+                Arguments.of("missing upgrade link", body("1", "null", "null"),
+                        (Supplier<EventJsonCodec>) CanonicalReceiveParityTest::missingUpgradeCodec,
+                        CanonicalPayloadDecodingException.class,
+                        "canonical payload decode failed: eventType=" + TYPE + ", schemaVersion=1",
+                        IllegalStateException.class),
+                Arguments.of("upgrader failure", body("1", "null", "null"),
+                        (Supplier<EventJsonCodec>) CanonicalReceiveParityTest::failingUpgraderCodec,
+                        CanonicalPayloadDecodingException.class,
+                        "canonical payload decode failed: eventType=" + TYPE + ", schemaVersion=1",
+                        IllegalStateException.class),
+                Arguments.of("Gson failure", withPayloadField("raisedAt", "\"not-an-instant\""),
+                        (Supplier<EventJsonCodec>) () -> new GsonEventJsonCodec(null,
+                                registry(new EventUpgraderFactory())),
+                        CanonicalPayloadDecodingException.class, decodeFailure, DateTimeParseException.class),
+                Arguments.of("custom codec failure", body("2", "null", "null"),
+                        (Supplier<EventJsonCodec>) () -> new CountingCodec(
+                                new IllegalStateException("custom codec failed")),
+                        CanonicalPayloadDecodingException.class, decodeFailure, IllegalStateException.class),
+                Arguments.of("non-DomainEvent result", body("2", "null", "null"),
+                        (Supplier<EventJsonCodec>) CanonicalReceiveParityTest::nonDomainEventCodec,
+                        IllegalArgumentException.class,
+                        "canonical payload must decode to DomainEvent: eventType=" + TYPE + ", schemaVersion=2",
+                        null));
+    }
+
     private static Throwable redisFailure(String invalidBody, String streamKey) {
-        return catchThrowable(() -> new RedisReceivedEventDeserializer(
-                new CountingCodec(null), redisProperties()).deserialize(invalidBody, streamKey, "1-0"));
+        return redisFailure(invalidBody, streamKey, new CountingCodec(null));
+    }
+
+    private static Throwable redisFailure(String invalidBody, String streamKey, EventJsonCodec codec) {
+        return catchThrowable(() -> new RedisReceivedEventDeserializer(codec, redisProperties())
+                .deserialize(invalidBody, streamKey, "1-0"));
     }
 
     private static Throwable kafkaFailure(String invalidBody, String topic, String key) {
-        return catchThrowable(() -> new KafkaReceivedEventDeserializer(
-                new CountingCodec(null), kafkaProperties()).deserialize(
+        return kafkaFailure(invalidBody, topic, key, new CountingCodec(null));
+    }
+
+    private static Throwable kafkaFailure(String invalidBody, String topic, String key, EventJsonCodec codec) {
+        return catchThrowable(() -> new KafkaReceivedEventDeserializer(codec, kafkaProperties()).deserialize(
                 new ConsumerRecord<>(topic, 0, 1L, key, invalidBody)));
+    }
+
+    private static void assertEquivalentFailure(
+            Throwable redis,
+            Throwable kafka,
+            Class<? extends Throwable> expectedType,
+            String expectedMessage,
+            Class<? extends Throwable> expectedCauseType) {
+        assertThat(redis).isExactlyInstanceOf(expectedType).hasMessage(expectedMessage);
+        assertThat(kafka).isExactlyInstanceOf(expectedType).hasMessage(expectedMessage);
+        if (expectedCauseType == null) {
+            assertThat(redis.getCause()).isNull();
+            assertThat(kafka.getCause()).isNull();
+            return;
+        }
+        assertThat(redis.getCause()).isExactlyInstanceOf(expectedCauseType);
+        assertThat(kafka.getCause()).isExactlyInstanceOf(expectedCauseType);
+        assertThat(kafka.getCause()).hasMessage(redis.getCause().getMessage());
     }
 
     private static String withoutField(String field) {
@@ -240,6 +340,12 @@ class CanonicalReceiveParityTest {
     private static String withField(String field, String value) {
         JsonObject root = validRoot();
         root.add(field, JsonParser.parseString(value));
+        return root.toString();
+    }
+
+    private static String withPayloadField(String field, String value) {
+        JsonObject root = validRoot();
+        root.getAsJsonObject("payload").add(field, JsonParser.parseString(value));
         return root.toString();
     }
 
@@ -271,6 +377,41 @@ class CanonicalReceiveParityTest {
                 return json.replace("}", ",\"currency\":\"CNY\"}");
             }
         };
+    }
+
+    private static EventJsonCodec missingUpgradeCodec() {
+        EventUpgraderFactory upgraders = new EventUpgraderFactory(List.of(addCurrency()));
+        DefaultEventTypeRegistry registry = new DefaultEventTypeRegistry(List.of(), upgraders);
+        registry.register(TYPE, 1, ParityEvent.class);
+        registry.register(TYPE, 3, ParityEvent.class);
+        return new GsonEventJsonCodec(null, registry);
+    }
+
+    private static EventJsonCodec failingUpgraderCodec() {
+        EventUpgrader failing = new EventUpgrader() {
+            @Override
+            public String eventType() {
+                return TYPE;
+            }
+
+            @Override
+            public int fromVersion() {
+                return 1;
+            }
+
+            @Override
+            public String upgrade(String json) {
+                throw new IllegalStateException("upgrader failed");
+            }
+        };
+        EventUpgraderFactory upgraders = new EventUpgraderFactory(List.of(failing));
+        return new GsonEventJsonCodec(null, registry(upgraders));
+    }
+
+    private static EventJsonCodec nonDomainEventCodec() {
+        DefaultEventTypeRegistry registry = new DefaultEventTypeRegistry();
+        registry.register(TYPE, 2, NonDomainPayload.class);
+        return new GsonEventJsonCodec(null, registry);
     }
 
     private static String body(String schemaVersion, String currency, String origin) {
@@ -364,5 +505,9 @@ class CanonicalReceiveParityTest {
         public Instant getRaisedAt() {
             return raisedAt;
         }
+    }
+
+    static final class NonDomainPayload {
+        private String id;
     }
 }
