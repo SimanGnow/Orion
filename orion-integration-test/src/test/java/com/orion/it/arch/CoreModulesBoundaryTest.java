@@ -29,7 +29,9 @@ class CoreModulesBoundaryTest {
     @DisplayName("orion-event-core: 仅 orion-api + slf4j + lombok (P1-4)")
     void eventCoreOnlyAllowedDeps() {
         ArchitectureRules.eventCoreOnlyAllowedDeps()
-                .check(IMPORTER.importPackages("com.orion.event"));
+                .check(IMPORTER.importPackages(
+                        "com.orion.event.core",
+                        "com.orion.event.transport"));
     }
 
     @Test

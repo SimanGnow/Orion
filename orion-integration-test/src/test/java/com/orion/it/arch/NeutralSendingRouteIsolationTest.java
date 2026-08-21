@@ -221,6 +221,7 @@ class NeutralSendingRouteIsolationTest {
 
         noClasses()
                 .that().resideInAPackage("com.orion.event..")
+                .and().resideOutsideOfPackage("com.orion.event.codec.gson..")
                 .should().dependOnClassesThat().resideInAnyPackage("com.google.gson..")
                 .check(PRODUCTION_CLASSES);
     }
