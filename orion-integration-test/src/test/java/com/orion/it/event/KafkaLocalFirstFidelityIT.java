@@ -8,6 +8,7 @@ import com.orion.event.core.delivery.Channel;
 import com.orion.event.core.delivery.DomainEventDataSnapshot;
 import com.orion.event.core.delivery.DurableEventPublisher;
 import com.orion.event.core.domain.DomainEventHandler;
+import com.orion.event.core.receive.BrokerPosition;
 import com.orion.event.core.receive.EventTopicProvider;
 import com.orion.event.core.receive.ReceivedEventConsumer;
 import com.orion.event.core.receive.ReceivedEventEnvelope;
@@ -40,6 +41,8 @@ import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
+import org.apache.kafka.clients.consumer.OffsetAndMetadata;
+import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
@@ -175,8 +178,10 @@ class KafkaLocalFirstFidelityIT {
         }
 
         @Bean
-        KafkaEnvelopeProbe kafkaEnvelopeProbe(ReceivedEventHandlerInvoker delegate) {
-            return new KafkaEnvelopeProbe(delegate);
+        KafkaEnvelopeProbe kafkaEnvelopeProbe(
+                ReceivedEventHandlerInvoker delegate,
+                ReceivedEventJpaRepository receivedEvents) {
+            return new KafkaEnvelopeProbe(delegate, receivedEvents);
         }
 
         @Bean
@@ -250,7 +255,28 @@ class KafkaLocalFirstFidelityIT {
             assertThat(envelope).isNotNull();
             assertThat(envelope.getEventId()).isEqualTo(eventId);
             assertThat(envelope.originConsumerId()).isEqualTo(CONSUMER_ID);
+            assertThat(envelope.eventType()).isEqualTo(LOCAL_FIRST_TOPIC);
+            assertThat(envelope.schemaVersion()).isEqualTo(1);
+            assertThat(envelope.topic()).isEqualTo(LOCAL_FIRST_TOPIC);
+            assertThat(envelope.partitionKey()).isEqualTo(event.getArId());
+            assertThat(envelope.brokerPosition()).isEqualTo(new BrokerPosition(
+                    "kafka:" + record.topic() + ":" + record.partition(),
+                    Long.toString(record.offset()), BrokerPosition.Kind.KAFKA_OFFSET));
+            assertThat(envelopeProbe.receiptVisibleBeforeReturn()).isTrue();
+            assertThat(committedOffset()).isGreaterThan(record.offset());
         });
+    }
+
+    private static long committedOffset() {
+        try (AdminClient admin = AdminClient.create(Map.of(
+                AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers()))) {
+            Map<TopicPartition, OffsetAndMetadata> offsets = admin.listConsumerGroupOffsets(CONSUMER_ID)
+                    .partitionsToOffsetAndMetadata().get(10, TimeUnit.SECONDS);
+            OffsetAndMetadata offset = offsets.get(new TopicPartition(LOCAL_FIRST_TOPIC, 0));
+            return offset == null ? -1 : offset.offset();
+        } catch (Exception failure) {
+            throw new IllegalStateException("Failed to read LOCAL_FIRST Kafka offset", failure);
+        }
     }
 
     private ConsumerRecord<String, String> requireRecord(String eventId) {
@@ -301,25 +327,38 @@ class KafkaLocalFirstFidelityIT {
 
     static final class KafkaEnvelopeProbe implements ReceivedEventConsumer {
         private final ReceivedEventHandlerInvoker delegate;
+        private final ReceivedEventJpaRepository receivedEvents;
         private final AtomicReference<ReceivedEventEnvelope<?>> lastEnvelope =
                 new AtomicReference<>();
+        private final AtomicReference<Boolean> receiptVisibleBeforeReturn =
+                new AtomicReference<>(false);
 
-        KafkaEnvelopeProbe(ReceivedEventHandlerInvoker delegate) {
+        KafkaEnvelopeProbe(
+                ReceivedEventHandlerInvoker delegate,
+                ReceivedEventJpaRepository receivedEvents) {
             this.delegate = delegate;
+            this.receivedEvents = receivedEvents;
         }
 
         @Override
         public void consume(ReceivedEventEnvelope<? extends com.orion.api.event.DomainEvent> envelope) {
             lastEnvelope.set(envelope);
             delegate.consume(envelope);
+            receiptVisibleBeforeReturn.set(
+                    receivedEvents.existsByConsumerIdAndEventId(CONSUMER_ID, envelope.eventId()));
         }
 
         ReceivedEventEnvelope<?> lastEnvelope() {
             return lastEnvelope.get();
         }
 
+        boolean receiptVisibleBeforeReturn() {
+            return receiptVisibleBeforeReturn.get();
+        }
+
         void reset() {
             lastEnvelope.set(null);
+            receiptVisibleBeforeReturn.set(false);
         }
     }
 }

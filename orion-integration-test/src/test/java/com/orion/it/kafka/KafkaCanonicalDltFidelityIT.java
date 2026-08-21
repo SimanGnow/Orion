@@ -3,9 +3,13 @@ package com.orion.it.kafka;
 import com.orion.api.event.DomainEvent;
 import com.orion.event.codec.gson.GsonEventJsonCodec;
 import com.orion.event.core.codec.EventJsonCodec;
+import com.orion.event.core.receive.BrokerPosition;
 import com.orion.event.core.receive.EventTopicProvider;
 import com.orion.event.core.receive.ReceivedEventConsumer;
+import com.orion.event.core.receive.ReceivedEventEnvelope;
 import com.orion.event.core.registry.DefaultEventTypeRegistry;
+import com.orion.event.core.registry.EventUpgrader;
+import com.orion.event.core.registry.EventUpgraderFactory;
 import com.orion.eventbus.kafka.config.KafkaConsumerAutoConfig;
 import com.orion.eventbus.kafka.config.properties.KafkaEventBusProperties;
 import com.orion.it.fixture.KafkaContainerFixture;
@@ -108,9 +112,30 @@ class KafkaCanonicalDltFidelityIT {
 
         @Bean
         EventJsonCodec eventJsonCodec() {
-            DefaultEventTypeRegistry registry = new DefaultEventTypeRegistry();
+            DefaultEventTypeRegistry registry = new DefaultEventTypeRegistry(
+                    List.of(), new EventUpgraderFactory(List.of(statusUpgrader())));
             registry.register(EVENT_TYPE, 1, RetryEvent.class);
+            registry.register(EVENT_TYPE, 2, RetryEvent.class);
             return new GsonEventJsonCodec(null, registry);
+        }
+
+        private static EventUpgrader statusUpgrader() {
+            return new EventUpgrader() {
+                @Override
+                public String eventType() {
+                    return EVENT_TYPE;
+                }
+
+                @Override
+                public int fromVersion() {
+                    return 1;
+                }
+
+                @Override
+                public String upgrade(String json) {
+                    return json.replace("}", ",\"status\":\"upgraded\"}");
+                }
+            };
         }
 
         @Bean
@@ -173,6 +198,17 @@ class KafkaCanonicalDltFidelityIT {
         Awaitility.await().atMost(Duration.ofSeconds(10))
                 .untilAsserted(() -> assertThat(committedOffset(RECOVER_TOPIC)).isGreaterThan(sent.offset()));
         assertThat(consumeAll(RECOVER_TOPIC + DLT_SUFFIX, Duration.ofSeconds(2))).isEmpty();
+
+        ReceivedEventEnvelope<?> received = consumer.envelope(eventId);
+        assertThat(received).isNotNull();
+        assertThat(received.schemaVersion()).isEqualTo(1);
+        assertThat(received.topic()).isEqualTo(RECOVER_TOPIC);
+        assertThat(received.partitionKey()).isEqualTo("aggregate-1");
+        assertThat(received.payload()).isInstanceOf(RetryEvent.class);
+        assertThat(((RetryEvent) received.payload()).status).isEqualTo("upgraded");
+        assertThat(received.brokerPosition()).isEqualTo(new BrokerPosition(
+                "kafka:" + RECOVER_TOPIC + ":" + sent.partition(), Long.toString(sent.offset()),
+                BrokerPosition.Kind.KAFKA_OFFSET));
     }
 
     private boolean isFailureHeader(Header header) {
@@ -246,14 +282,16 @@ class KafkaCanonicalDltFidelityIT {
     static final class CountingConsumer implements ReceivedEventConsumer {
         private final Map<String, AtomicInteger> attempts = new ConcurrentHashMap<>();
         private final Map<String, AtomicInteger> successes = new ConcurrentHashMap<>();
+        private final Map<String, ReceivedEventEnvelope<?>> envelopes = new ConcurrentHashMap<>();
         private final Map<String, Integer> failFirst = new ConcurrentHashMap<>();
         private final Set<String> failAlways = ConcurrentHashMap.newKeySet();
         private volatile CountDownLatch secondAttemptGate;
         private volatile CountDownLatch secondAttemptEntered;
 
         @Override
-        public void consume(com.orion.event.core.receive.ReceivedEventEnvelope<? extends DomainEvent> envelope) {
+        public void consume(ReceivedEventEnvelope<? extends DomainEvent> envelope) {
             String eventId = envelope.eventId();
+            envelopes.put(eventId, envelope);
             int attempt = attempts.computeIfAbsent(eventId, ignored -> new AtomicInteger()).incrementAndGet();
             if (attempt > 1 && secondAttemptGate != null) {
                 secondAttemptEntered.countDown();
@@ -300,11 +338,16 @@ class KafkaCanonicalDltFidelityIT {
         int successes(String eventId) {
             return successes.getOrDefault(eventId, new AtomicInteger()).get();
         }
+
+        ReceivedEventEnvelope<?> envelope(String eventId) {
+            return envelopes.get(eventId);
+        }
     }
 
     public static final class RetryEvent implements DomainEvent {
         private String id;
         private Instant raisedAt;
+        private String status;
 
         public RetryEvent() {
         }

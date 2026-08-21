@@ -13,11 +13,19 @@ import com.orion.eventbus.kafka.codec.KafkaReceivedEventDeserializer;
 import com.orion.eventbus.kafka.config.properties.KafkaEventBusProperties;
 import com.orion.eventbus.redis.codec.RedisReceivedEventDeserializer;
 import com.orion.eventbus.redis.config.properties.RedisStreamProperties;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -113,22 +121,130 @@ class CanonicalReceiveParityTest {
         assertThat(kafka.getCause()).isInstanceOf(ArithmeticException.class);
     }
 
+    @ParameterizedTest(name = "{index}: {1}")
+    @MethodSource("invalidCanonicalBodies")
+    void allSharedMalformedInputsHaveTheSameContract(
+            String invalidBody,
+            String expectedMessage,
+            Class<? extends Throwable> expectedCauseType) {
+        Throwable redis = redisFailure(invalidBody, STREAM_KEY);
+        Throwable kafka = kafkaFailure(invalidBody, KAFKA_TOPIC, PARTITION_KEY);
+
+        assertThat(redis).isExactlyInstanceOf(IllegalArgumentException.class).hasMessage(expectedMessage);
+        assertThat(kafka).isExactlyInstanceOf(redis.getClass()).hasMessage(expectedMessage);
+        if (expectedCauseType == null) {
+            assertThat(redis.getCause()).isNull();
+            assertThat(kafka.getCause()).isNull();
+        } else {
+            assertThat(redis.getCause()).isInstanceOf(expectedCauseType);
+            assertThat(kafka.getCause()).isExactlyInstanceOf(redis.getCause().getClass());
+            assertThat(kafka.getCause()).hasMessage(redis.getCause().getMessage());
+        }
+    }
+
+    @Test
+    void payloadShapeFailurePrecedesBrokerMismatchOnBothAdapters() {
+        String invalidBody = withField("payload", "[]");
+
+        assertThat(redisFailure(invalidBody, "wrong-stream"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("payload must be a JSON object");
+        assertThat(kafkaFailure(invalidBody, "wire.other", "other-key"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("payload must be a JSON object");
+    }
+
     @Test
     void typedCauseIsRetainedAndOriginIsValidatedAfterDecode() {
         IllegalStateException original = new IllegalStateException("codec failed");
         RedisReceivedEventDeserializer redis = new RedisReceivedEventDeserializer(
                 new CountingCodec(original), redisProperties());
-        assertThatThrownBy(() -> redis.deserialize(body("2", "null", "1"), STREAM_KEY, "1-0"))
+        Throwable redisFailure = catchThrowable(
+                () -> redis.deserialize(body("2", "null", "1"), STREAM_KEY, "1-0"));
+        assertThat(redisFailure)
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("canonical payload decode failed: eventType=" + TYPE + ", schemaVersion=2")
                 .hasCause(original);
 
         KafkaReceivedEventDeserializer kafka = new KafkaReceivedEventDeserializer(
+                new CountingCodec(original), kafkaProperties());
+        Throwable kafkaFailure = catchThrowable(() -> kafka.deserialize(new ConsumerRecord<>(
+                KAFKA_TOPIC, 0, 1L, PARTITION_KEY, body("2", "null", "1"))));
+        assertThat(kafkaFailure)
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(redisFailure.getMessage())
+                .hasCause(original);
+
+        KafkaReceivedEventDeserializer originValidation = new KafkaReceivedEventDeserializer(
                 new CountingCodec(null), kafkaProperties());
-        assertThatThrownBy(() -> kafka.deserialize(new ConsumerRecord<>(KAFKA_TOPIC, 0, 1L,
+        assertThatThrownBy(() -> originValidation.deserialize(new ConsumerRecord<>(KAFKA_TOPIC, 0, 1L,
                 PARTITION_KEY, body("2", "null", "1"))))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("originConsumerId must be a non-blank JSON string when present");
+    }
+
+    private static Stream<Arguments> invalidCanonicalBodies() {
+        Stream.Builder<Arguments> cases = Stream.builder();
+        cases.add(Arguments.of(null, "canonical envelope must not be blank", null));
+        cases.add(Arguments.of("  ", "canonical envelope must not be blank", null));
+        cases.add(Arguments.of("{", "canonical envelope must be valid JSON", JsonParseException.class));
+        cases.add(Arguments.of("[]", "canonical envelope must be a JSON object", null));
+
+        for (String field : new String[]{"eventId", "eventType", "topic", "partitionKey"}) {
+            String message = field + " must be a non-blank JSON string";
+            cases.add(Arguments.of(withoutField(field), message, null));
+            cases.add(Arguments.of(withField(field, "null"), message, null));
+            cases.add(Arguments.of(withField(field, "1"), message, null));
+            cases.add(Arguments.of(withField(field, "\" \""), message, null));
+        }
+
+        String timestampMessage = "timestamp must be a non-blank JSON string";
+        cases.add(Arguments.of(withoutField("timestamp"), timestampMessage, null));
+        cases.add(Arguments.of(withField("timestamp", "null"), timestampMessage, null));
+        cases.add(Arguments.of(withField("timestamp", "1"), timestampMessage, null));
+        cases.add(Arguments.of(withField("timestamp", "\" \""), timestampMessage, null));
+        cases.add(Arguments.of(withField("timestamp", "\"not-an-instant\""),
+                "timestamp must be an ISO-8601 instant", DateTimeParseException.class));
+
+        String schemaMessage = "schemaVersion must be a positive 32-bit integer";
+        cases.add(Arguments.of(withoutField("schemaVersion"), schemaMessage, null));
+        for (String value : new String[]{"null", "\"1\"", "true", "0", "-1"}) {
+            cases.add(Arguments.of(withField("schemaVersion", value), schemaMessage, null));
+        }
+        cases.add(Arguments.of(withField("schemaVersion", "1.5"), schemaMessage, ArithmeticException.class));
+        cases.add(Arguments.of(withField("schemaVersion", "2147483648"), schemaMessage, ArithmeticException.class));
+
+        cases.add(Arguments.of(withoutField("payload"), "payload must be a JSON object", null));
+        cases.add(Arguments.of(withField("payload", "null"), "payload must be a JSON object", null));
+        cases.add(Arguments.of(withField("payload", "[]"), "payload must be a JSON object", null));
+        return cases.build();
+    }
+
+    private static Throwable redisFailure(String invalidBody, String streamKey) {
+        return catchThrowable(() -> new RedisReceivedEventDeserializer(
+                new CountingCodec(null), redisProperties()).deserialize(invalidBody, streamKey, "1-0"));
+    }
+
+    private static Throwable kafkaFailure(String invalidBody, String topic, String key) {
+        return catchThrowable(() -> new KafkaReceivedEventDeserializer(
+                new CountingCodec(null), kafkaProperties()).deserialize(
+                new ConsumerRecord<>(topic, 0, 1L, key, invalidBody)));
+    }
+
+    private static String withoutField(String field) {
+        JsonObject root = validRoot();
+        root.remove(field);
+        return root.toString();
+    }
+
+    private static String withField(String field, String value) {
+        JsonObject root = validRoot();
+        root.add(field, JsonParser.parseString(value));
+        return root.toString();
+    }
+
+    private static JsonObject validRoot() {
+        return JsonParser.parseString(body("2", "\"CNY\"", "null")).getAsJsonObject();
     }
 
     private static EventTypeRegistry registry(EventUpgraderFactory upgraders) {
