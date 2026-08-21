@@ -9,7 +9,7 @@ import com.orion.event.core.registry.EventUpgraderFactory;
 import com.orion.event.core.registry.RegisteredEvent;
 import com.orion.event.core.delivery.OutboxDelivery;
 import com.orion.event.transport.EventTransport;
-import com.orion.eventbus.redis.codec.GsonEventJsonCodec;
+import com.orion.event.codec.gson.GsonEventJsonCodec;
 import com.orion.starter.autoconfigure.EventTypeRegistryConfig;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

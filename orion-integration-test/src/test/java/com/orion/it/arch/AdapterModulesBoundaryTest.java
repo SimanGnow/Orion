@@ -63,6 +63,13 @@ class AdapterModulesBoundaryTest {
     }
 
     @Test
+    @DisplayName("orion-event-codec-gson: 仅 API/event-core/Gson/JDK 依赖")
+    void eventCodecGsonOnlyAllowedDeps() {
+        ArchitectureRules.eventCodecGsonOnlyAllowedDeps()
+                .check(IMPORTER.importPackages("com.orion.event.codec.gson"));
+    }
+
+    @Test
     @DisplayName("orion-spring: 禁止依赖 Boot / JPA / Redis 具体实现")
     void springAdapterNoConcreteInfraDeps() {
         ArchitectureRules.springAdapterNoConcreteInfraDeps()

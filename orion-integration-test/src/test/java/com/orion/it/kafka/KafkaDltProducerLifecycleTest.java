@@ -3,7 +3,7 @@ package com.orion.it.kafka;
 import com.orion.event.core.codec.EventJsonCodec;
 import com.orion.event.core.receive.EventTopicProvider;
 import com.orion.event.core.receive.ReceivedEventConsumer;
-import com.orion.eventbus.kafka.codec.GsonEventJsonCodec;
+import com.orion.event.codec.gson.GsonEventJsonCodec;
 import com.orion.eventbus.kafka.config.KafkaConsumerAutoConfig;
 import com.orion.eventbus.kafka.config.KafkaDltProducerHolder;
 import org.apache.kafka.clients.producer.ProducerConfig;

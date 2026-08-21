@@ -2,7 +2,7 @@ package com.orion.it.kafka;
 
 import com.orion.event.core.codec.EventJsonCodec;
 import com.orion.event.core.receive.EventTopicProvider;
-import com.orion.eventbus.kafka.codec.GsonEventJsonCodec;
+import com.orion.event.codec.gson.GsonEventJsonCodec;
 import com.orion.eventbus.kafka.config.KafkaTopicAdminAutoConfig;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

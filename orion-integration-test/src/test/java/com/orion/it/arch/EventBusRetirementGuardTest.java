@@ -37,6 +37,8 @@ class EventBusRetirementGuardTest {
             "orion-spring/src/main/java/com/orion/spring/event/EventPublisherListener.java";
     private static final String GUARD_SOURCE =
             "orion-integration-test/src/test/java/com/orion/it/arch/EventBusRetirementGuardTest.java";
+    private static final String U7_MANIFEST_SUPPORT_SOURCE =
+            "orion-integration-test/src/test/java/com/orion/it/arch/U7TerminalManifestSupport.java";
 
     private static final Set<String> SKIP_DIRECTORIES = Set.of(
             "target", ".git", ".idea", "graphify-out", "node_modules"
@@ -160,7 +162,9 @@ class EventBusRetirementGuardTest {
                     @Override
                     public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
                         String relativePath = repoRoot.relativize(file).toString().replace('\\', '/');
-                        if (!relativePath.endsWith(".java") || GUARD_SOURCE.equals(relativePath)) {
+                        if (!relativePath.endsWith(".java")
+                                || GUARD_SOURCE.equals(relativePath)
+                                || U7_MANIFEST_SUPPORT_SOURCE.equals(relativePath)) {
                             return FileVisitResult.CONTINUE;
                         }
                         String content = stripComments(Files.readString(file));

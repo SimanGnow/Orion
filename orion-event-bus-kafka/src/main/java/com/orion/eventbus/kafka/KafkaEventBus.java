@@ -23,7 +23,7 @@ import java.util.concurrent.ExecutionException;
  * <p><b>Kafka vs Redis 版本化元数据差异</b>（ADR-0005 §2.6）：redis 把 {@code eventType}/{@code schemaVersion}
  * 注入 JSON envelope 根；Kafka 写入 <b>record header</b>（Kafka 原生元数据载体）。K3 deserializer 读 header 走
  * versioned 升级分支（{@code header 含 eventType/schemaVersion}）、无 header 走 legacy 分支不升级。两者 codec.encode
- * 输出字节等价（同 {@link com.orion.eventbus.kafka.codec.GsonEventJsonCodec}，验收⑤），元数据附着层不同。
+ * 输出字节等价（同 {@link com.orion.event.codec.gson.GsonEventJsonCodec}，验收⑤），元数据附着层不同。
  *
  * <p>构造器兼容红线（§8 #17 精神）：保留无 resolver-provider 的 3 参构造器委托空 provider。
  *

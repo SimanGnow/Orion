@@ -151,6 +151,11 @@
             <artifactId>orion-event-bus-kafka</artifactId>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-event-codec-gson</artifactId>
+            <scope>test</scope>
+        </dependency>
         <!-- 2.1-C1: orion-projection-core：CoreModulesBoundaryTest 边界守卫 + SPI 红线 1 守卫
              需本模块在 test classpath（ArchUnit importPackages 须扫到真实类，否则空扫假绿）。 -->
         <dependency>

@@ -5,7 +5,7 @@ import com.orion.event.core.registry.DefaultEventTypeRegistry;
 import com.orion.event.core.registry.EventTypeRegistry;
 import com.orion.event.core.registry.EventUpgrader;
 import com.orion.event.core.registry.EventUpgraderFactory;
-import com.orion.eventbus.redis.codec.GsonEventJsonCodec;
+import com.orion.event.codec.gson.GsonEventJsonCodec;
 import com.orion.outbox.jpa.kit.GsonKit;
 import com.orion.test.event.FakeEventJsonCodec;
 import org.junit.jupiter.api.Test;

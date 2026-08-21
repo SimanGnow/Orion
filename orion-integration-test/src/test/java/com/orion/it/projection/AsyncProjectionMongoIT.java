@@ -10,7 +10,7 @@ import com.orion.event.core.receive.ReceiptAwareEventExecutor;
 import com.orion.event.core.receive.ReceivedEventRepository;
 import com.orion.event.core.registry.DefaultEventTypeRegistry;
 import com.orion.event.core.registry.RegisteredEvent;
-import com.orion.eventbus.kafka.codec.GsonEventJsonCodec;
+import com.orion.event.codec.gson.GsonEventJsonCodec;
 import com.orion.eventbus.kafka.config.KafkaConsumerAutoConfig;
 import com.orion.eventbus.kafka.config.properties.KafkaEventBusProperties;
 import com.orion.it.fixture.KafkaContainerFixture;

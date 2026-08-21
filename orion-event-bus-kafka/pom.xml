@@ -21,11 +21,10 @@
             <groupId>com.orion</groupId>
             <artifactId>orion-api</artifactId>
         </dependency>
-        <!-- ADR-0005 §2.3：Kafka adapter 自持 Gson（GsonEventJsonCodec，K2 落地），与 Redis 共享
-             EventJsonCodec 接口但独立装配，避免跨 adapter 耦合序列化库版本 / 依赖 starter-redis 引入无关 lettuce/Redisson。 -->
+        <!-- U7：canonical codec 与 receive decoder 由共享 Gson 模块承载；adapter 仅保留 broker 语义。 -->
         <dependency>
-            <groupId>com.google.code.gson</groupId>
-            <artifactId>gson</artifactId>
+            <groupId>com.orion</groupId>
+            <artifactId>orion-event-codec-gson</artifactId>
         </dependency>
         <!-- @ConfigurationProperties / @EnableConfigurationProperties 所在（spring-kafka 不传递 spring-boot，故显式声明；
              版本经 orion-bom 统一管理）。 -->
@@ -84,7 +83,7 @@
                                     <includes>
                                         <include>com.orion:orion-event-core</include>
                                         <include>com.orion:orion-api</include>
-                                        <include>com.google.code.gson:gson</include>
+                                        <include>com.orion:orion-event-codec-gson</include>
                                         <include>org.springframework.boot:spring-boot</include>
                                         <include>org.springframework.boot:spring-boot-autoconfigure</include>
                                         <include>org.springframework.kafka:spring-kafka</include>

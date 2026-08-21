@@ -32,8 +32,8 @@ class NeutralWireEnvelopeParityTest {
                 "origin-consumer");
         PublishedEventEnvelope<?> envelope = PublishedEventEnvelope.from(delivery, "redis");
 
-        String redisJson = new com.orion.eventbus.redis.codec.GsonEventJsonCodec().encode(envelope);
-        String kafkaJson = new com.orion.eventbus.kafka.codec.GsonEventJsonCodec().encode(envelope);
+        String redisJson = new com.orion.event.codec.gson.GsonEventJsonCodec().encode(envelope);
+        String kafkaJson = new com.orion.event.codec.gson.GsonEventJsonCodec().encode(envelope);
         JsonObject redisRoot = JsonParser.parseString(redisJson).getAsJsonObject();
         JsonObject kafkaRoot = JsonParser.parseString(kafkaJson).getAsJsonObject();
 

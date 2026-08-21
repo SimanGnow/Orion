@@ -492,7 +492,7 @@ class ProjectionRedisFidelityIT {
         String partitionKey = payload.getArId() == null || payload.getArId().isBlank()
                 ? payload.getId()
                 : payload.getArId();
-        String payloadJson = new com.orion.eventbus.redis.codec.GsonEventJsonCodec().encode(payload);
+        String payloadJson = new com.orion.event.codec.gson.GsonEventJsonCodec().encode(payload);
         return "{\"eventId\":\"" + payload.getId() + "\","
                 + "\"timestamp\":\"" + payload.getRaisedAt() + "\","
                 + "\"eventType\":\"" + eventType + "\",\"schemaVersion\":1,"

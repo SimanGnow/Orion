@@ -73,6 +73,8 @@ class DeprecatedManifestRetirementGuardTest {
 
     private static final String SELF =
             "orion-integration-test/src/test/java/com/orion/it/arch/DeprecatedManifestRetirementGuardTest.java";
+    private static final String U7_RETIRED_MANIFEST =
+            "orion-integration-test/src/test/resources/u7/terminal-retired-types.txt";
 
     @Test
     @DisplayName("production source contains no deprecated annotations")
@@ -287,7 +289,7 @@ class DeprecatedManifestRetirementGuardTest {
             @Override
             public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
                 String relative = root.relativize(file).toString().replace('\\', '/');
-                if (SELF.equals(relative) || !isAuditedFile(relative)) {
+                if (SELF.equals(relative) || U7_RETIRED_MANIFEST.equals(relative) || !isAuditedFile(relative)) {
                     return FileVisitResult.CONTINUE;
                 }
                 String raw = Files.readString(file);

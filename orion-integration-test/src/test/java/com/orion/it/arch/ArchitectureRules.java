@@ -72,6 +72,15 @@ public final class ArchitectureRules {
             "lombok.."
     };
 
+    /** orion-event-codec-gson 内部实现仅允许 API、event-core、Gson 与 JDK。 */
+    public static final String[] EVENT_CODEC_GSON_ALLOWED_PACKAGES = {
+            "com.orion.event.codec.gson..",
+            "com.orion.api..",
+            "com.orion.event.core..",
+            "com.google.gson..",
+            "java.."
+    };
+
     /**
      * orion-outbox-core 仅允许依赖的包。
      *
@@ -176,16 +185,14 @@ public final class ArchitectureRules {
      * <p>P1-9 Step 4A 收窄：integration 抽象（Consumer/TopicProvider/TypeResolver）已迁 event-core
      * （使用 {@code com.orion.event.core.integration..}）。</p>
      *
-     * <p>P2-8 消化 carve-out #7：{@code IntegrationEventDeserializer} + {@code ReceivedIntegrationEventData}
-     * 已迁入本模块（{@code com.orion.eventbus.redis.codec..}），{@code GsonKit} 迁至 orion-outbox-jpa；
-     * 本模块自此<b>自持 Gson</b>（{@code com.google.gson..}，经 {@code EventJsonCodec}/{@code GsonEventJsonCodec}）。
-     * U4 将 legacy wrapper 收窄到 API 契约，adapter 不再依赖实现基类。</p>
+     * <p>U7：canonical codec/parser 收敛至 {@code orion-event-codec-gson}，本 adapter 只保留 Redis broker
+     * 语义；U4 将 legacy wrapper 收窄到 API 契约，adapter 不再依赖实现基类。</p>
      */
     public static final String[] EVENT_BUS_REDIS_ALLOWED_PACKAGES = {
             "com.orion.eventbus.redis..",
             "com.orion.api..",
             "com.orion.event..",
-            "com.google.gson..",
+            "com.orion.event.codec.gson..",
             "java..",
             "org.slf4j..",
             "lombok..",
@@ -213,7 +220,7 @@ public final class ArchitectureRules {
      *
      * <p>本任务（K1）模块仅含 {@code KafkaEventBusProperties} + {@code KafkaEventBus} 存根，依赖面 =
      * lombok + spring-boot context-properties + real SPI + orion-api，全部在白名单内。K2~K4 落地发布/消费/死信
-     * 时 {@code org.springframework.kafka..} / {@code org.apache.kafka..} / {@code com.google.gson..} /
+     * 时 {@code org.springframework.kafka..} / {@code org.apache.kafka..} /
      * K4 {@code DefaultErrorHandler} 重试用
      * {@code org.springframework.util.backoff.FixedBackOff}（spring-core），故含 {@code org.springframework.util..}。
      */
@@ -221,7 +228,7 @@ public final class ArchitectureRules {
             "com.orion.eventbus.kafka..",
             "com.orion.api..",
             "com.orion.event..",
-            "com.google.gson..",
+            "com.orion.event.codec.gson..",
             "java..",
             "org.slf4j..",
             "lombok..",
@@ -333,6 +340,12 @@ public final class ArchitectureRules {
     public static ArchRule eventCoreOnlyAllowedDeps() {
         return onlyAllowedDeps(EVENT_CORE_ALLOWED_PACKAGES,
                 "orion-event-core must only depend on orion-api + slf4j");
+    }
+
+    /** orion-event-codec-gson: shared Gson implementation without Spring or broker dependencies. */
+    public static ArchRule eventCodecGsonOnlyAllowedDeps() {
+        return onlyAllowedDeps(EVENT_CODEC_GSON_ALLOWED_PACKAGES,
+                "orion-event-codec-gson must only depend on API, event-core, Gson, and the JDK");
     }
 
     /** orion-outbox-core: 仅 orion-api + orion-event-core + slf4j + lombok（P1-4 followup，orion-core 已摘除）。 */

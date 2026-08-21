@@ -14,7 +14,7 @@ import com.orion.event.core.receive.ReceivedEventEnvelope;
 import com.orion.event.core.registry.EventTypeRegistry;
 import com.orion.eventbus.kafka.KafkaEventBus;
 import com.orion.eventbus.kafka.KafkaEventListener;
-import com.orion.eventbus.kafka.codec.GsonEventJsonCodec;
+import com.orion.event.codec.gson.GsonEventJsonCodec;
 import com.orion.eventbus.kafka.codec.KafkaReceivedEventDeserializer;
 import com.orion.eventbus.kafka.config.KafkaConsumerAutoConfig;
 import com.orion.eventbus.kafka.config.properties.KafkaEventBusProperties;
