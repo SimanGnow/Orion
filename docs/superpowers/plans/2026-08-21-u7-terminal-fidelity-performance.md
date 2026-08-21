@@ -746,11 +746,11 @@ env JAVA_HOME=/Users/simanone/.sdkman/candidates/java/21.0.9-amzn \
   PATH=/Users/simanone/.sdkman/candidates/java/21.0.9-amzn/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin \
   mvn -Dmaven.repo.local=/Users/simanone/Developer/Java/EAAS/.m2/repository \
   -pl orion-integration-test -am \
-  -Dtest=DistributedDomainEventOutboxIT,LocalFirstSharedReceiptIT,RepositoryConstructorReceiptTransactionIT,LocalFirstCapabilityAutoConfigIT,LocalFirstDisabledCapabilityJpaIT,OutboxConcurrencyIT,OutboxLeaseRecoveryIT,OutboxStartupAutoConfigIT,RedisNeutralPublisherFidelityIT,ProjectionRedisFidelityIT \
+  -Dtest=DistributedDomainEventOutboxIT,LocalFirstSharedReceiptIT,RepositoryConstructorReceiptTransactionIT,OutboxDeliveryWriterTransactionIT,LocalFirstCapabilityAutoConfigIT,LocalFirstDisabledCapabilityJpaIT,OutboxConcurrencyIT,OutboxLeaseRecoveryIT,OutboxStartupAutoConfigIT,RedisNeutralPublisherFidelityIT,ProjectionRedisFidelityIT \
   -Dsurefire.failIfNoSpecifiedTests=false clean test
 ```
 
-Because `clean` removes stale reports first, require exactly one fresh class report for each of the ten named tests and no selected class missing. Expected: all ten reports have zero failures/errors/skips. The assertions must collectively prove LOCAL, DISTRIBUTED, LOCAL_FIRST, canonical typed payload/topic/type/schema/partition/position, same/different consumer receipt behavior, concurrent first-consume arbitration, rollback, ACK-after-success, target mismatch, complete/incomplete/ambiguous capability startup, disabled capability, and Redis PEL recovery/DLQ. Record per-class totals and map each requirement to exact methods in the ledger.
+Because `clean` removes stale reports first, require exactly one fresh class report for each of the eleven named tests and no selected class missing. Expected: all eleven reports have zero failures/errors/skips. The assertions must collectively prove LOCAL, DISTRIBUTED, LOCAL_FIRST, canonical typed payload/topic/type/schema/partition/position, same/different consumer receipt behavior, concurrent first-consume arbitration, handler and repository rollback, ACK-after-success, target mismatch, complete/incomplete/ambiguous capability startup, disabled capability, and Redis PEL recovery/DLQ. Record per-class totals and map each requirement to exact methods in the ledger.
 
 - [ ] **Step 3: Run the Kafka fidelity and failure-closure group**
 
@@ -761,11 +761,11 @@ env JAVA_HOME=/Users/simanone/.sdkman/candidates/java/21.0.9-amzn \
   PATH=/Users/simanone/.sdkman/candidates/java/21.0.9-amzn/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin \
   mvn -Dmaven.repo.local=/Users/simanone/Developer/Java/EAAS/.m2/repository \
   -pl orion-integration-test,orion-spring-boot-starter-kafka -am \
-  -Dtest=KafkaLocalFirstFidelityIT,KafkaNeutralPublisherFidelityIT,KafkaTopicProvisionerIT,KafkaDltErrorHandlerAssemblyTest,KafkaDltProducerLifecycleTest,StarterKafkaDualBrokerFailFastTest \
+  -Dtest=KafkaLocalFirstFidelityIT,KafkaNeutralPublisherFidelityIT,KafkaTopicProvisionerIT,KafkaDltErrorHandlerAssemblyTest,KafkaDltProducerLifecycleTest,KafkaCanonicalDltFidelityIT,StarterKafkaDualBrokerFailFastTest \
   -Dsurefire.failIfNoSpecifiedTests=false clean test
 ```
 
-Because `clean` removes stale reports first, require exactly one fresh class report for each of the six named tests and no selected class missing. Expected: all six reports have zero failures/errors/skips and prove canonical Kafka publish/consume, typed metadata/position, receipt before offset commit, retry/DLT assembly/lifecycle, topic provisioning and dual-broker startup fail-fast. Record exact methods and totals.
+Because `clean` removes stale reports first, require exactly one fresh class report for each of the seven named tests and no selected class missing. Expected: all seven reports have zero failures/errors/skips and prove canonical Kafka publish/consume, typed upgrade and metadata/position, receipt before offset commit, real retry/DLT recovery plus assembly/lifecycle, topic provisioning and dual-broker startup fail-fast. Record exact methods and totals.
 
 - [ ] **Step 4: Add only evidence that the audit still shows missing**
 

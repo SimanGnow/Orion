@@ -115,6 +115,7 @@
 | 2.3-U6-S4a LOCAL_FIRST 安全能力与正式开闸 | ✅ 已验收（2026-08-18；预提交 review 9 项 CLOSED；真 MySQL/Redis/Kafka；全 Reactor 544 / 0 / 0 / 0） | [2x-u6-s4a-local-first-safe-activation.md](./09-execution-plan-2.x-unified-bus/2x-u6-s4a-local-first-safe-activation.md) | `9b2d96b` |
 | 2.3-U6-S4b EventBus 兼容窗口终结 | ✅ 已验收（2026-08-18；15-case guard RED 3 failures → GREEN；双轴 review 无阻断；review 已 followup ×1 文档措辞 `43311e7`） | [2x-u6-s4b-eventbus-retirement.md](./09-execution-plan-2.x-unified-bus/2x-u6-s4b-eventbus-retirement.md) | `695dd0e` + `43311e7` |
 | 2.3-U6 里程碑收口（六切片终态复核 + 两处回归修复 + 全 Reactor 终态绿证） | ✅ 已验收（2026-08-19 事务重点重验收；聚焦 22 + 代理/守卫 23；全 Reactor JDK21 545 / 0 / 0 / 0；S2/S3 历史 TDD 门禁登记保留） | [2x-u6-milestone-closure.md](./09-execution-plan-2.x-unified-bus/2x-u6-milestone-closure.md) | `43311e7` + [重验收 ledger](../../../docs/superpowers/validation/2026-08-19-u6-milestone-reacceptance-closure-ledger.md) |
+| 2.3-U7 终态守卫、双 adapter fidelity 与性能门（共享 Gson codec、manifest 冻结、真实容器闭环） | ✅ 已验收（2026-08-21；Redis/MySQL 45、Kafka 12、全 Reactor 632 均零失败；Standards/Spec PASS；U7-R1/R2/R3 CLOSED） | [2x-u7-terminal-fidelity-performance.md](./09-execution-plan-2.x-unified-bus/2x-u7-terminal-fidelity-performance.md) | 设计 `a99b33c` + 计划 `341e5bb` + baseline `e3561dc` + 终态代码 `b51ca44` + 本记录 |
 
 ## 跨任务通用遗留
 
@@ -163,18 +164,18 @@
    - 修复（GA-0a）：把 4 个违例 fixture 迁到**兄弟包** `com.orion.it.violation`（非子包——`ClassPathScanningCandidateComponentProvider` 递归扫描子包，子包选址无效，已实测）；`PublishedEventContractValidatorIT` 违例测试显式扫描 `com.orion.it.violation` 仍 fail-fast，违例素材仅隔离未删除。纯测试 fixture/配置隔离，0 产品码/Validator 行为变更。
    - 5 用例全绿 + `MetadataResolverTest`(10) / `PublishedEventContractValidatorIT`(6) / `TopicResolverTest`(11) / `EventTypeRegistryTest`(16) + 2 Redis IT(4) 全绿。详见 [ga-0a 验收](./ga-0a-scan-pollution.md)。
 
-10. **双 adapter deserializer payload 双重解析**（2.1-K3 review 暴露，Kafka/Redis 同款）
-   - `JsonParser.parseString` 已得 payload `JsonObject`，随后 `payload.toString()` 重新序列化、`codec.decode/decodeToLatest` 再次全量解析——每条消费 record 多付一次序列化 + 一次解析 + O(payload) String 分配；legacy 路径无升级器，round-trip 完全可省。
-   - 与 K3 无强绑定：消除需 `EventJsonCodec` 增 `JsonElement` 入参重载（event-core SPI 变更，K3 设计红线禁止本任务内改 event-core）；Redis `IntegrationEventDeserializer` 同款成本。
-   - **触发清理**：2.1-K6 性能基线如不达标则必须修复；否则下次 event-core SPI 演进一并处理（双 adapter 同步改）。
+10. ✅ **双 adapter deserializer payload 双重解析**（2.1-K3 review 暴露，U7 收口）
+   - U7 将 canonical root parse 与内置 Gson tree decode 收敛到 `orion-event-codec-gson`；默认 latest 路径不再执行 payload String round-trip，`EventJsonCodec` 公共 SPI 未增加 Gson 类型。
+   - 同一冻结 harness 的 candidate 相对 legacy：latest 1 KiB Redis/Kafka 分别 `-45.89%/-48.03%`，latest 16 KiB 分别 `-68.29%/-66.78%`；upgrade-on-read 因 `EventUpgrader` String 契约保留一次转换，四格仅 Redis 1 KiB 为 `+8.04%`，其余持平或更快。
+   - **关闭证据**：U7 benchmark blob `883369987d57552c0bece24e8544969f127d8488`、共享 tree decode 与双 adapter parity/结构守卫。
 
-11. **Redis `IntegrationEventDeserializer` legacy 路径 unchecked cast CCE 误标**（2.1-K3 review 暴露的同款存量问题）
-   - K3 followup（`a0454ab`）已修 Kafka 侧：`isAssignableFrom` 预校验 + `asSubclass`，resolver 返回仅实现 api 契约的类时给出准确 warn。Redis 侧同模式未修，双 adapter 诊断行为暂不一致。
-   - **触发清理**：2.1-K6 dual-path 对拍的前置修复；须先写非法 resolver 类型回归 RED，再对齐 Kafka 侧 `isAssignableFrom`/`asSubclass` 诊断，K6 不再允许延后到未定的 redis codec 任务。
+11. ✅ **Redis `IntegrationEventDeserializer` legacy 路径 unchecked cast CCE 误标**（2.1-K3 review 暴露，U5 关闭）
+   - U5 删除 `IntegrationEventDeserializer`、legacy resolver/cast 路径与 Integration received-data 家族，问题随被错误建模的路径本身退役，不再存在可修补的生产入口。
+   - U7 终态源码/FQN manifest 再次确认旧 Redis/Kafka legacy decoder 均缺席；关闭归因仍是 U5，不追记为 U7 修复。
 
-12. **`EventJsonCodec` 测试 fake 重复 ×4**（2.1-K3 review 暴露）
-   - kafka 模块 `RecordingCodec`/`FixedPayloadCodec`/`NoOpCodec` + integration-test 既有 `RecordingCodec`，对 `decodeToLatest` 覆写不一致；接口演进时漏改的 fake 会静默编译到 stale default。`orion-test-support-core` 现有 `FakeEventJsonCodec` 为 Map-based API、非 drop-in。
-   - **触发清理**：下次 `orion-test-support-core` 演进任务收敛为单一可配置 double。
+12. ✅ **`EventJsonCodec` 测试 fake 重复 ×4**（2.1-K3 review 暴露，U5 关闭）
+   - U5 删除 legacy Kafka/Redis decoder 测试及其 `RecordingCodec`/`FixedPayloadCodec`/`NoOpCodec` 重复组；保留的 fake 按当前测试边界各自承担故障注入或 test-support Map API，不再存在旧 default 漏覆写风险。
+   - U7 在 `EventJsonCodec` 不变的前提下完成 shared codec、custom-codec fallback 与 adapter parity 审计，确认没有恢复旧四份重复；关闭归因仍是 U5。
 
 13. ✅ **Redis 消费自动配置存在同型时序风险**（2.1-K3 review followup #2 暴露，**2.1-C6c 收口**）
    - `RedisStreamConsumerAutoConfig` 与 `OrionEventBusRedisAutoConfig.redisStreamListener` 使用 `@ConditionalOnBean(IntegrationEventConsumer.class)`，但未声明晚于提供该 bean 的 `OrionJpaStarterAutoConfig`；生产 imports 同时注册时，可能因自动配置排序过早求值而静默跳过 Redis 消费组件。

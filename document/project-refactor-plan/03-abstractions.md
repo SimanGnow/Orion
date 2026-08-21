@@ -251,6 +251,13 @@ public interface ReceivedEventRepository {
 - U6-S4b 已删除 `EventBus` 发布 facade、starter bean 与 listener 兼容构造器；生产发布端口只保留
   `DurableEventPublisher`，生产 `@Deprecated` 清单为空。
 - `LOCAL_FIRST` 的两条腿共享 `(consumerId,eventId)` receipt，但不建立跨通道顺序屏障。
+- U7 将内置 Gson 实现集中到 `orion-event-codec-gson`；该模块依赖 `orion-event-core + orion-api + Gson`，
+  Redis/Kafka adapter 都依赖它，`orion-event-core` 继续零 Gson。
+- canonical 接收采用共享 `CanonicalReceivedEventDecoder.parse/decode` 两阶段：adapter 仅在中间执行
+  broker topic/key 校验，并在成功后派生 `BrokerPosition`。公共字段、typed payload、origin 与 cause
+  语义由共享层统一。
+- `com.orion.event.codec.gson` 属内置实现包；package-private `TreeEventJsonCodec` 只优化默认实现。
+  对外可实现的序列化扩展点仍且仅有 `EventJsonCodec`，没有新增 tree SPI。
 
 详细签名以 U3/U4 设计与代码验收为准；任何细化都不得改变
 [ADR-0008](./adr/0008-unified-event-model-and-bus.md) 的可靠性和兼容策略。

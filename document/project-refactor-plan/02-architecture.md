@@ -332,3 +332,24 @@ DomainEventBatchProcessor 现在只创建领域数据包装、持久化 DOMAIN O
 
 U0 只冻结上述边界，尚未改变 §5.2 所画的当前 2.2 依赖图。实际模块边由 U3～U5 逐步替换，并由 U7
 终态守卫重新冻结。
+
+### 6.1 U7 终态 codec 所有权与接收流
+
+U7 新增 `orion-event-codec-gson`，依赖方向固定为：
+
+```text
+orion-event-bus-redis ─┐
+                       ├─> orion-event-codec-gson ─> orion-event-core
+orion-event-bus-kafka ─┘                         ├─> orion-api
+                                                 └─> Gson
+```
+
+`orion-event-core` 仍保持零 Gson；Redis/Kafka adapter 不再各自持有 Gson codec 或 canonical 根字段
+解析器。共享 decoder 的两阶段 API 是 `parse -> decode`：先解析并校验 canonical metadata 与 payload
+shape，adapter 在两阶段之间校验 broker topic/key，随后共享层完成 typed decode/origin 校验，adapter
+只派生 `BrokerPosition` 并组装 `ReceivedEventEnvelope`。该顺序保持 payload shape、broker mismatch、typed
+decode、origin 的既有错误优先级。
+
+`com.orion.event.codec.gson` 是 Orion 内置实现包，不是新增扩展面；`TreeEventJsonCodec` 也是 package-private
+性能能力。外部扩展唯一 SPI 仍是 `orion-event-core` 的 `EventJsonCodec`，自定义实现自动走 String fallback。
+终态 manifest、模块 Enforcer 与 ArchUnit 守卫共同禁止 adapter-specific codec 回流。

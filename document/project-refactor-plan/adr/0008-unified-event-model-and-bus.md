@@ -1,6 +1,6 @@
 # ADR-0008 · 统一事件模型与单一事件总线（2.3）
 
-> 状态：**已接受（Accepted）** · 日期：2026-07-31 · U6-S4b 终态确认：2026-08-18 · 阶段：2.3 破坏性窗口
+> 状态：**已接受（Accepted）** · 日期：2026-07-31 · U6-S4b 终态确认：2026-08-18 · U7 终态冻结：2026-08-21 · 阶段：2.3 破坏性窗口
 > 驱动设计：[`../../../docs/superpowers/specs/2026-07-30-unified-event-bus-merge-kickoff-design.md`](../../../docs/superpowers/specs/2026-07-30-unified-event-bus-merge-kickoff-design.md)
 > 执行计划：[`../09-execution-plan-2.x-unified-bus.md`](../09-execution-plan-2.x-unified-bus.md)
 > 迁移指南：[`../migration/2.3-unified-event-bus-upgrade.md`](../migration/2.3-unified-event-bus-upgrade.md)
@@ -41,7 +41,7 @@ ADR-0001 在 2.0 可靠性收敛期选择双总线是正确的阶段性决定；
 - 2.3 终态不提供 `@Deprecated` shim、兼容子接口、空 converter Bean 或运行时旧路径 fallback。
 - U1～U4 曾在分支内短暂保留新旧能力并行；U5 删除 Integration 家族和双总线入口，U6-S4b 已删除
   最后的 `EventBus` 发布 facade、starter bean 与 listener 兼容构造器，生产 `@Deprecated` 清单归零；
-  U7 继续冻结公共 API/字节码 manifest 并完成 fidelity、性能门禁。
+  U7 已冻结公共 API/字节码 manifest，并完成双 adapter fidelity 与性能门禁。
 - 升级前必须停止旧实例、排空或回填非终态分布式 Outbox 行；扇出唯一键切换后只允许 roll-forward。
 
 ### 2.2 单一事件模型
@@ -170,6 +170,16 @@ per-binding receipt identity；`DISTRIBUTED` 异步投影不受影响。此项�
   关于 LOCAL_FIRST broker 异步投影的旧描述由本 ADR 的 broker-only 启动限制覆盖。
 - ADR-0007 的零 Deprecated 终态继续有效；只有 §2.6 明确打开的 repository 类型边界覆盖其旧红线。
 
+### 2.9 U7 接收 codec 终态
+
+- 内置 Gson 实现归 `orion-event-codec-gson`，其依赖只指向 `orion-event-core`、`orion-api` 与 Gson；
+- Redis/Kafka adapter 共同依赖该模块，不再各自解析 canonical root 或持有同名 Gson codec；
+- 共享 decoder 以 `parse/decode` 两阶段包围 adapter 的 broker topic/key 校验，adapter 最终只派生
+  `BrokerPosition` 并组装中性 envelope；
+- 共享实现包与 tree decode 能力均为内部细节；`EventJsonCodec` 是唯一外部扩展 SPI，自定义实现保持
+  String fallback；
+- 两个旧 adapter codec FQN 直接删除，无 shim、反射 fallback 或 relocation metadata。
+
 ---
 
 ## 3. 执行序与开闸
@@ -183,7 +193,7 @@ per-binding receipt identity；`DISTRIBUTED` 异步投影不受影响。此项�
 - U2 在旧实例清场和存量快照 preflight 后，只激活 DISTRIBUTED；
 - U5 删除 Integration 家族和双总线；
 - U6 在共享 receipts、统一注册面和仓储 fail-fast 验收后激活 LOCAL_FIRST，并在 S4b 关闭 EventBus 兼容窗口；
-- U7 完成 fidelity、性能与终态守卫。
+- U7 已完成 fidelity、性能与终态守卫，固定 manifest 与 adapter parity 成为后续变更门禁。
 
 U3 与 U4 可在依赖面允许时并行，但 U2 不得越过两者。每个任务必须独立可编译、通过任务级验收并写
 acceptance 记录。
@@ -197,6 +207,8 @@ acceptance 记录。
 - 业务只定义一个事件对象；是否跨服务由定义处的 `@Published` 显式表达。
 - 聚合收集和直发共享同一 planner、Outbox 状态机与可靠性等级。
 - Redis/Kafka 共用中性 wire/消费边界，新增 schema、观测或升级能力不再双份维护。
+- Redis/Kafka 共用同一 canonical parser 与内置 Gson codec，公共异常 class/message/cause 和升级语义
+  由单点实现守卫。
 - LOCAL_FIRST 的部分成功由 per-channel 行自然表达，receipt 正确性不依赖到达顺序。
 - 2.3 当前终态没有旧 Integration/EventBus 兼容面，生产源码也没有 `@Deprecated` 债务。
 

@@ -4,7 +4,7 @@
 > 权威裁决：[ADR-0008](./adr/0008-unified-event-model-and-bus.md)
 > 设计基线：[`../../docs/superpowers/specs/2026-07-30-unified-event-bus-merge-kickoff-design.md`](../../docs/superpowers/specs/2026-07-30-unified-event-bus-merge-kickoff-design.md)
 > 迁移指南：[`migration/2.3-unified-event-bus-upgrade.md`](./migration/2.3-unified-event-bus-upgrade.md)
-> 状态：**U0～U6 已验收（U6 里程碑 2026-08-19 完成事务重点重验收；U6-S2、U6-S3 行为验收通过、历史 TDD 门禁未满足并已登记）；U7 待执行**
+> 状态：**U0～U7 已验收（U6-S2、U6-S3 行为验收通过、历史 TDD 门禁未满足并已登记；U7 于 2026-08-21 以共享 codec、终态 manifest、真实容器、性能与双轴复审完成收口）**
 > 版本策略：2.2 为 SR 退役终点；本计划在 **2.3 破坏性窗口**执行。U6-S4b 已关闭兼容窗口，当前终态为零生产 Deprecated、零 Integration/EventBus 兼容面。
 
 ---
@@ -480,6 +480,9 @@ U6-S4a 已验收。
 
 ## U7 · 终态守卫、Fidelity 与性能门（2～3 天）
 
+> 状态：**✅ 已验收（2026-08-21）** · 代码终态 `b51ca44` · 全 Reactor `632 / 0 / 0 / 0` ·
+> [验收记录](./acceptance/09-execution-plan-2.x-unified-bus/2x-u7-terminal-fidelity-performance.md)
+
 ### 范围
 
 冻结 2.3 公共 API/删除 manifest；重跑 Redis/Kafka 双 adapter fidelity、Outbox/receipt 并发、事务和启动
@@ -505,6 +508,12 @@ adapter 共同依赖的 Gson receive-codec 薄模块，统一 canonical root 解
 - 完整 Reactor 基线稳定，性能无不可接受回退；若未达标，U7 内消除双重 JSON 解析。
 - Redis/Kafka 不再各自维护 canonical root 字段提取/校验 helper；共享 parser 的成功、畸形字段与升级矩阵一致。
 - 2.3 升级指南可由 2.2 用户逐项执行，无未归属遗留。
+
+验收结果：两个旧 adapter codec 已无 shim 退役；共享 `orion-event-codec-gson` 统一 canonical
+`parse/decode` 与内置 tree decode，Redis/Kafka 仅保留 broker 校验/位点职责。真实 Redis/MySQL gate
+`45 / 0 / 0 / 0`、真实 Kafka gate `12 / 0 / 0 / 0`、最终 Reactor `632 / 0 / 0 / 0`；性能矩阵除
+Redis 1 KiB upgrade-on-read 为 `+8.04%` 外均持平或提升，latest 路径提升 `45.89%～68.29%`。
+独立 Standards/Spec 复审无开放 P0～P2，U7-R1/R2/R3 全部 CLOSED。
 
 ### 依赖
 
