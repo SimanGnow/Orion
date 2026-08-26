@@ -41,7 +41,7 @@
 | Integration/双总线/converter/fallback/生产 Deprecated 为零 | PASS | terminal API/retired manifests、U5/U6/U7 guards |
 | Redis/Kafka topic/type/schema/partition/upgrade/receipt 等价 | PASS | facade tests、52-case parity、真实 Redis/Kafka IT |
 | LOCAL/DISTRIBUTED/LOCAL_FIRST 与失败矩阵齐全 | PASS | Redis/MySQL 11 类、Kafka 7 类固定 gate |
-| 完整 Reactor 稳定 | PASS | 32/32 modules；632 / 0 / 0 / 0 |
+| 完整 Reactor 稳定 | PASS | 32/32 modules；633 / 0 / 0 / 0 |
 | 性能阈值 latest <=15%、upgrade <=20% | PASS | latest 全部显著提升；最大回退 +8.04% |
 | adapter 不重复 canonical helper | PASS | shared module + structure/ArchUnit/Enforcer guards |
 | 2.3 迁移指南可执行 | PASS | 两个旧 FQN 到共享 FQN/依赖动作已落档 |
@@ -119,7 +119,7 @@ Redis 1 KiB upgrade 的 `+8.04%` 低于设计上限 `+20%`；其余三格 upgrad
 mvn -Dmaven.repo.local=/Users/simanone/Developer/Java/EAAS/.m2/repository clean install
 ```
 
-32/32 模块 `BUILD SUCCESS`，耗时 4:35。fresh Surefire XML 共 142 份：
+32/32 模块 `BUILD SUCCESS`，耗时 4:35。fresh Surefire XML 共 143 份：
 
 | 模块 | Tests | 模块 | Tests |
 | --- | ---: | --- | ---: |
@@ -134,12 +134,16 @@ mvn -Dmaven.repo.local=/Users/simanone/Developer/Java/EAAS/.m2/repository clean 
 | `orion-event-bus-kafka` | 31 | `orion-lock-redis` | 0 |
 | `orion-spring` | 46 | `starter-core` | 8 |
 | `starter-jpa` | 11 | `starter-redis` | 1 |
-| `starter-kafka` | 0 | `starter` | 0 |
+| `starter-kafka` | 1 | `starter` | 0 |
 | `example-domain` | 0 | `example-application` | 0 |
 | `example-api` | 0 | `example-bootstrap` | 0 |
 | `orion-example` | 0 | `orion-test-support-core` | 6 |
 | `orion-test-support-jpa` | 9 | `orion-integration-test` | 363 |
-| **TOTAL** | **632** | **Failures / Errors / Skipped** | **0 / 0 / 0** |
+| **TOTAL** | **633** | **Failures / Errors / Skipped** | **0 / 0 / 0** |
+
+> 2026-08-26 定版勘误：2.3 M0 在同一冻结点重新执行 `clean install`，按 fresh Surefire XML 汇总为
+> 143 份、633 项。原表漏计 `starter-kafka` 的 `KafkaNeutralPublisherFidelityIT` 1 项；§4 已明确该
+> 用例属于跨模块 Kafka gate。仅校正计数，不改变 U7 验收结论。
 
 ## 7. 独立复审与 finding 闭环
 

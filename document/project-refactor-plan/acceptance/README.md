@@ -115,7 +115,8 @@
 | 2.3-U6-S4a LOCAL_FIRST 安全能力与正式开闸 | ✅ 已验收（2026-08-18；预提交 review 9 项 CLOSED；真 MySQL/Redis/Kafka；全 Reactor 544 / 0 / 0 / 0） | [2x-u6-s4a-local-first-safe-activation.md](./09-execution-plan-2.x-unified-bus/2x-u6-s4a-local-first-safe-activation.md) | `9b2d96b` |
 | 2.3-U6-S4b EventBus 兼容窗口终结 | ✅ 已验收（2026-08-18；15-case guard RED 3 failures → GREEN；双轴 review 无阻断；review 已 followup ×1 文档措辞 `43311e7`） | [2x-u6-s4b-eventbus-retirement.md](./09-execution-plan-2.x-unified-bus/2x-u6-s4b-eventbus-retirement.md) | `695dd0e` + `43311e7` |
 | 2.3-U6 里程碑收口（六切片终态复核 + 两处回归修复 + 全 Reactor 终态绿证） | ✅ 已验收（2026-08-19 事务重点重验收；聚焦 22 + 代理/守卫 23；全 Reactor JDK21 545 / 0 / 0 / 0；S2/S3 历史 TDD 门禁登记保留） | [2x-u6-milestone-closure.md](./09-execution-plan-2.x-unified-bus/2x-u6-milestone-closure.md) | `43311e7` + [重验收 ledger](../../../docs/superpowers/validation/2026-08-19-u6-milestone-reacceptance-closure-ledger.md) |
-| 2.3-U7 终态守卫、双 adapter fidelity 与性能门（共享 Gson codec、manifest 冻结、真实容器闭环） | ✅ 已验收（2026-08-21；Redis/MySQL 45、Kafka 12、全 Reactor 632 均零失败；Standards/Spec PASS；U7-R1/R2/R3 CLOSED） | [2x-u7-terminal-fidelity-performance.md](./09-execution-plan-2.x-unified-bus/2x-u7-terminal-fidelity-performance.md) | 设计 `a99b33c` + 计划 `341e5bb` + baseline `e3561dc` + 终态代码 `b51ca44` + 本记录 |
+| 2.3-U7 终态守卫、双 adapter fidelity 与性能门（共享 Gson codec、manifest 冻结、真实容器闭环） | ✅ 已验收（2026-08-21；Redis/MySQL 45、Kafka 12、全 Reactor 633 均零失败；Standards/Spec PASS；U7-R1/R2/R3 CLOSED） | [2x-u7-terminal-fidelity-performance.md](./09-execution-plan-2.x-unified-bus/2x-u7-terminal-fidelity-performance.md) | 设计 `a99b33c` + 计划 `341e5bb` + baseline `e3561dc` + 终态代码 `b51ca44` + 本记录 |
+| 2.3-M0 版本定版与本地发布闭环（U7 冻结、32 POM/60 处版本、完整 Reactor、本地 Maven/tag） | ✅ 已完成本地发布（2026-08-26；633 / 0 / 0 / 0；仅本地，未 push/deploy） | [2.3-m0-release-closure.md](./09-execution-plan-2.x-unified-bus/2.3-m0-release-closure.md) | 冻结 `b457c36` + 本记录 |
 
 ## 跨任务通用遗留
 
